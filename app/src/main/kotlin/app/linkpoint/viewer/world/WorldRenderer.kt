@@ -23,6 +23,11 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.UnderwaterCaustics
+import app.linkpoint.core.env.UnderwaterCausticsConfig
+import app.linkpoint.core.env.UnderwaterCausticsPolicy
+import app.linkpoint.core.env.WaterRipplePolicy
+import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -641,6 +646,111 @@ internal class PreparedStaticCandidateCache<V> {
 }
 
 /**
+ * Pure-Kotlin batch state needed to stage per-member static-instance transforms and flush
+ * dirty batches once per frame.
+ */
+internal interface StaticInstanceDirtyBatch {
+    val memberCount: Int
+    val transforms: FloatArray
+    val memberBoundRadii: FloatArray
+    val localHalfExtents: Vec3
+    var transformsDirty: Boolean
+    var boundsDirty: Boolean
+}
+
+/**
+ * Stages per-member static-instance transform updates in CPU memory and coalesces GPU
+ * transform uploads and union-bounds recomputations to at most one flush per dirty batch
+ * per frame (O(K + N) instead of O(K * N)).
+ */
+internal class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch> {
+    internal val dirtyBatches = ArrayList<B>()
+    private val scratchTx = FloatArray(16)
+    internal val scratchUnionBounds = FloatArray(6)
+
+    val dirtyBatchCount: Int
+        get() = dirtyBatches.size
+
+    fun markDirty(batch: B) {
+        if (!batch.transformsDirty && !batch.boundsDirty) {
+            val _ = dirtyBatches.add(batch)
+        }
+        batch.transformsDirty = true
+        batch.boundsDirty = true
+    }
+
+    fun stageMemberTransform(
+        batch: B,
+        memberIndex: Int,
+        posX: Float,
+        posY: Float,
+        posZ: Float,
+        rotX: Float,
+        rotY: Float,
+        rotZ: Float,
+        rotW: Float,
+        scaleX: Float,
+        scaleY: Float,
+        scaleZ: Float,
+    ): Boolean {
+        val _ = Geometry.transform(posX, posY, posZ, rotX, rotY, rotZ, rotW, scaleX, scaleY, scaleZ, out = scratchTx)
+        val base = memberIndex * 16
+        var changed = false
+        for (k in 0 until 16) {
+            if (batch.transforms[base + k] != scratchTx[k]) {
+                changed = true
+                break
+            }
+        }
+        if (!changed) return false
+        val newR = StaticInstancingPolicy.computeBoundRadius(scaleX, scaleY, scaleZ, batch.localHalfExtents)
+        System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
+        batch.memberBoundRadii[memberIndex] = newR
+        markDirty(batch)
+        return true
+    }
+
+    inline fun flushDirtyBatches(
+        onUploadTransforms: (batch: B) -> Unit,
+        onUpdateBounds: (batch: B, bounds: FloatArray) -> Unit,
+    ): Int {
+        val count = dirtyBatches.size
+        if (count == 0) return 0
+        var flushed = 0
+        for (i in 0 until count) {
+            val batch = dirtyBatches[i]
+            val hadDirty = batch.transformsDirty || batch.boundsDirty
+            if (batch.transformsDirty) {
+                onUploadTransforms(batch)
+                batch.transformsDirty = false
+            }
+            if (batch.boundsDirty) {
+                val bounds = StaticInstancingPolicy.computeUnionBounds(
+                    batch.transforms,
+                    batch.memberBoundRadii,
+                    batch.memberCount,
+                    scratchUnionBounds,
+                )
+                onUpdateBounds(batch, bounds)
+                batch.boundsDirty = false
+            }
+            if (hadDirty) flushed++
+        }
+        dirtyBatches.clear()
+        return flushed
+    }
+
+    fun clearDirtyBatches() {
+        for (i in dirtyBatches.indices) {
+            val batch = dirtyBatches[i]
+            batch.transformsDirty = false
+            batch.boundsDirty = false
+        }
+        dirtyBatches.clear()
+    }
+}
+
+/**
  * Pure-Kotlin non-destructive replacement and static-instancing LOD fallback policy shared by
  * Filament ([WorldRenderer]) and OpenGL ES ([app.linkpoint.viewer.world.gles.GlesWorldRenderer]).
  */
@@ -1032,6 +1142,25 @@ class WorldRenderer(
         /** Cached local-space AABB applied to both [entity] and [blendEntity] on rebuilds. */
         var localBoundingBox: Box = Box(0f, 0f, 0f, localHalfExtents.x, localHalfExtents.y, localHalfExtents.z)
 
+        /**
+         * Lazily allocated per-face cache of the last UV transform
+         * `[repeatU, repeatV, offsetU, offsetV, rotation]` uploaded to Filament
+         * (`faces.size * TextureAnimParams.UV_SCRATCH_SIZE`, initialized to `Float.NaN`).
+         * Stays `null` for non-animated prims so they incur zero extra memory overhead.
+         */
+        var appliedTexAnimUv: FloatArray? = null
+
+        fun ensureAppliedTexAnimUv(): FloatArray {
+            appliedTexAnimUv?.let { return it }
+            return FilamentTextureAnimStepper.createAppliedUvCache(faces.size).also {
+                appliedTexAnimUv = it
+            }
+        }
+
+        fun invalidateTexAnimUv(faceIndex: Int) {
+            FilamentTextureAnimStepper.invalidateFace(appliedTexAnimUv, faceIndex)
+        }
+
         /** True after [refreshTextures] has completed for this object as a static singleton fallback. */
         var staticSingletonSynced: Boolean = false
 
@@ -1051,7 +1180,8 @@ class WorldRenderer(
     private val flexDrawnIds = HashSet<Long>()
     private val flexiScratch = FlexiScratchBuffers()
     private var flexiFrameCounter = 0L
-    private val texAnimDrawnIds = HashSet<Long>()
+    private val texAnimDrawnIds = ArrayList<Long>()
+    private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
@@ -1144,9 +1274,11 @@ class WorldRenderer(
     private val rm get() = engine.renderableManager
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
+    private val causticsTintScratch = FloatArray(3)
     private val weatherRenderer = WeatherRenderer(engine, scene, materials)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
+    private var studioLightEntity: Int? = null
     private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
         .toneMapper(ToneMapper.Generic())
         .build(engine)
@@ -1962,6 +2094,12 @@ class WorldRenderer(
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 
+    internal val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
+
+    override fun onRlvaRestrictionsChanged() {
+        val _ = hudControls.syncRlvaHudRestrictions()
+    }
+
     internal val hudStateRevision: Long get() = hudControls.hudStateRevision
 
     /** The HUD currently targeted for Adjust HUD mode, or topmost visible HUD, or null. */
@@ -2612,7 +2750,7 @@ class WorldRenderer(
                 lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
                 setScreenOverlayLayerEnabled(true)
                 renderer.render(view)
-                if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
+                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
                     hudRenderer.setViewport(extW, extH)
                     hudRenderer.render(renderer)
                     if (viewportWidth > 0 && viewportHeight > 0) {
@@ -2726,7 +2864,7 @@ class WorldRenderer(
             if (renderer.beginFrame(extSc, frameTimeNanos)) {
                 try {
                     renderer.render(view)
-                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode) {
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && session.rlva.canShowHud()) {
                         hudRenderer.setViewport(extW, extH)
                         hudRenderer.render(renderer)
                     }
@@ -3433,7 +3571,7 @@ class WorldRenderer(
                         bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
                         renderMainView = { renderer.render(view) },
                     )
-                    if (!pictureInPictureMode) {
+                    if (!pictureInPictureMode && session.rlva.canShowHud()) {
                         hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
                     }
                 }
@@ -3647,6 +3785,11 @@ class WorldRenderer(
 
     override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
 
+    /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the region heightmap. */
+    fun pickTerrainAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): Vec3? = viewportPicker.pickTerrainAtScreen(xPx, yPx, widthPx, heightPx)
+
+    override fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = pickTerrainAtScreen(xPx, yPx, viewportWidth, viewportHeight)
+
     override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
         val w = viewportWidth
         val h = viewportHeight
@@ -3853,6 +3996,7 @@ class WorldRenderer(
                 schedulePredictiveTexturePreloadAsync(now)
             }
         }
+        staticInstancePool.flushDirtyBatches()
         updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
         stepDynamicEffects()
         syncBeacon(now)
@@ -3894,6 +4038,56 @@ class WorldRenderer(
         val envTimeSeconds = ((now - envStart) / 1e9).toFloat()
         if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
             materials.refog(lighting)
+        }
+        val waterPowerPolicy = currentPowerLoadPolicy()
+        val waterPresetLevel = currentGraphicsPreset().level
+        val rippleConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
+            WaterRipplePolicy.resolve(
+                deviceTier = deviceTier,
+                presetLevel = waterPresetLevel,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = waterPowerPolicy.thermalThrottling,
+                conserveMode = waterPowerPolicy.conserveMode,
+            )
+        } else {
+            WaterRippleTierConfig.DISABLED
+        }
+        environmentRenderer.updateWaterRipples(
+            avatarX = avatarPos.x,
+            avatarY = avatarPos.y,
+            avatarZ = avatarPos.z,
+            waterHeight = waterH,
+            dtSeconds = dt,
+            config = rippleConfig,
+        )
+        val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null) {
+            UnderwaterCausticsPolicy.resolve(
+                deviceTier = deviceTier,
+                presetLevel = waterPresetLevel,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = waterPowerPolicy.thermalThrottling,
+                conserveMode = waterPowerPolicy.conserveMode,
+            )
+        } else {
+            UnderwaterCausticsConfig.DISABLED
+        }
+        if (causticsConfig.enabled) {
+            UnderwaterCaustics.resolveTintColor(
+                lightDiffuseR = lighting.lightColor[0],
+                lightDiffuseG = lighting.lightColor[1],
+                lightDiffuseB = lighting.lightColor[2],
+                lightDirZ = lighting.lightDir[2],
+                outRgb = causticsTintScratch,
+            )
+            terrain.updateUnderwaterCaustics(
+                strength = causticsConfig.strength,
+                timeSeconds = envTimeSeconds,
+                colorR = causticsTintScratch[0],
+                colorG = causticsTintScratch[1],
+                colorB = causticsTintScratch[2],
+            )
+        } else {
+            terrain.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
         }
         waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
         if (sunShadowsDirty) {
@@ -3937,6 +4131,7 @@ class WorldRenderer(
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
         syncStudioBackdrop(lookSnap.studioBackdrop)
+        syncStudioLight(lookSnap.studioLight, pose)
 
         val effectsBudget = resolveEffectsBudget()
         val wSettings = weatherSettings
@@ -5513,23 +5708,33 @@ class WorldRenderer(
                 },
             )
         }
-        for (localId in texAnimDrawnIds) {
-            val d = drawn[localId] ?: continue
-            val o = session.scene.get(localId) ?: continue
-            val anim = o.textureAnim
-            if (anim != null && anim.isEnabled) {
-                for (i in d.faces.indices) {
-                    val faceIdx = d.faces[i].faceIndex
-                    if (!anim.appliesToFace(faceIdx)) continue
-                    val baseApp = d.apps.getOrNull(i) ?: WHITE_APPEARANCE
-                    val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
-                    val mi = materialInstanceForFace(d, i) ?: continue
-                    val _ = runCatching {
-                        mi.setParameter("uUvXform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
-                        mi.setParameter("uRotation", animated.rotation)
+        if (texAnimDrawnIds.isNotEmpty()) {
+            val _ = FilamentTextureAnimStepper.step(
+                texAnimDrawnIds = texAnimDrawnIds,
+                drawn = drawn,
+                scene = session.scene,
+                elapsedSeconds = elapsedSeconds,
+                frustumCuller = frustumCuller,
+                uvScratch = texAnimUvScratch,
+                defaultAppearance = WHITE_APPEARANCE,
+                faceCountOf = { it.faces.size },
+                faceIndexOf = { d, faceSlot -> d.faces[faceSlot].faceIndex },
+                appearanceOf = { d, faceSlot -> d.apps.getOrNull(faceSlot) },
+                worldCenterPosOf = { it.worldCenterPos },
+                worldHalfExtentsOf = { it.worldHalfExtents },
+                ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+                applyFaceUv = { d, faceSlot, repeatU, repeatV, offsetU, offsetV, rotation ->
+                    val mi = materialInstanceForFace(d, faceSlot)
+                    if (mi == null) {
+                        false
+                    } else {
+                        runCatching {
+                            mi.setParameter("uUvXform", repeatU, repeatV, offsetU, offsetV)
+                            mi.setParameter("uRotation", rotation)
+                        }.isSuccess
                     }
-                }
-            }
+                },
+            )
         }
     }
 
@@ -6446,7 +6651,10 @@ class WorldRenderer(
         for (p in d.primaryFaceIndices.indices) {
             if (d.primaryFaceIndices[p] == faceIndex) {
                 val inst = rm.getInstance(d.entity)
-                if (inst != 0) rm.setMaterialInstanceAt(inst, p, mi)
+                if (inst != 0) {
+                    rm.setMaterialInstanceAt(inst, p, mi)
+                    d.invalidateTexAnimUv(faceIndex)
+                }
                 return
             }
         }
@@ -6454,7 +6662,10 @@ class WorldRenderer(
             for (p in d.blendFaceIndices.indices) {
                 if (d.blendFaceIndices[p] == faceIndex) {
                     val inst = rm.getInstance(d.blendEntity)
-                    if (inst != 0) rm.setMaterialInstanceAt(inst, p, mi)
+                    if (inst != 0) {
+                        rm.setMaterialInstanceAt(inst, p, mi)
+                        d.invalidateTexAnimUv(faceIndex)
+                    }
                     return
                 }
             }
@@ -7274,15 +7485,19 @@ class WorldRenderer(
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
         val memberIds: LongArray,
-        val transforms: FloatArray,
+        override val transforms: FloatArray,
         val memberTransformInputs: FloatArray,
-        val memberBoundRadii: FloatArray,
+        override val memberBoundRadii: FloatArray,
         val meshLod: String?,
         val referencedTextures: Set<UUID>,
         var hasPreviewMip: Boolean,
-        val localHalfExtents: Vec3,
-        var boundsDirty: Boolean = false,
-    )
+        override val localHalfExtents: Vec3,
+        override var transformsDirty: Boolean = false,
+        override var boundsDirty: Boolean = false,
+    ) : StaticInstanceDirtyBatch {
+        override val memberCount: Int
+            get() = memberIds.size
+    }
 
     private inner class StaticInstancePool {
         private val batches = HashMap<BatchSlotKey, StaticInstanceBatch>()
@@ -7292,7 +7507,14 @@ class WorldRenderer(
         private val activeKeys = HashSet<BatchSlotKey>()
         private val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
         private var scratchTransforms = FloatArray(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH * 16)
-        private val scratchUnionBounds = FloatArray(6)
+        private val dirtyBatchCoordinator = StaticInstanceDirtyBatchCoordinator<StaticInstanceBatch>()
+        private val scratchUnionBox = Box()
+
+        private fun updateScratchUnionBox(bounds: FloatArray): Box {
+            scratchUnionBox.setCenter(bounds[0], bounds[1], bounds[2])
+            scratchUnionBox.setHalfExtent(bounds[3], bounds[4], bounds[5])
+            return scratchUnionBox
+        }
 
         var totalInstanceCount: Int = 0
             private set
@@ -7364,7 +7586,7 @@ class WorldRenderer(
                     }
                     reusedNeedsTransformRecompute = StaticInstancingPolicy.shouldRecomputeReusedBatchTransforms(
                         anyMemberTransformChanged = anyMemberTransformChanged,
-                        boundsDirty = reusableBatch.boundsDirty,
+                        boundsDirty = reusableBatch.boundsDirty || reusableBatch.transformsDirty,
                     )
                 }
                 val batch = if (reusableBatch != null && !reusedNeedsTransformRecompute) {
@@ -7430,10 +7652,11 @@ class WorldRenderer(
                         existing.memberBoundRadii[idx] = newR
                     }
                     val transformsChanged = StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)
-                    if (transformsChanged) {
+                    if (transformsChanged || existing.transformsDirty) {
                         System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         existing.blendInstanceBuffer?.setLocalTransforms(existing.transforms, 0, count)
+                        existing.transformsDirty = false
                         existing.boundsDirty = true
                         if (batchIntersectsProjector) {
                             projectorShadowSceneMotionDirty = true
@@ -7444,16 +7667,9 @@ class WorldRenderer(
                             existing.transforms,
                             existing.memberBoundRadii,
                             count,
-                            scratchUnionBounds,
+                            dirtyBatchCoordinator.scratchUnionBounds,
                         )
-                        val unionBox = Box(
-                            bounds[0],
-                            bounds[1],
-                            bounds[2],
-                            bounds[3],
-                            bounds[4],
-                            bounds[5],
-                        )
+                        val unionBox = updateScratchUnionBox(bounds)
                         WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(existing.entity, existing.blendEntity) { ent ->
                             val ri = rm.getInstance(ent)
                             if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
@@ -7504,16 +7720,9 @@ class WorldRenderer(
                         transforms,
                         memberBoundRadii,
                         count,
-                        scratchUnionBounds,
+                        dirtyBatchCoordinator.scratchUnionBounds,
                     )
-                    val unionBox = Box(
-                        bounds[0],
-                        bounds[1],
-                        bounds[2],
-                        bounds[3],
-                        bounds[4],
-                        bounds[5],
-                    )
+                    val unionBox = updateScratchUnionBox(bounds)
                     if (batchHasPreview) anyPreview = true
                     buildBatch(
                         key = key,
@@ -7549,6 +7758,7 @@ class WorldRenderer(
                     it.remove()
                 }
             }
+            dirtyBatchCoordinator.clearDirtyBatches()
             totalInstanceCount = instanceCount
             hasPreviewMips = anyPreview
         }
@@ -7576,15 +7786,6 @@ class WorldRenderer(
             ) {
                 return false
             }
-            Geometry.transform(pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, rot.w, sx, sy, sz, out = scratchTx)
-            val base = idx * 16
-            var changed = false
-            for (k in 0 until 16) {
-                if (batch.transforms[base + k] != scratchTx[k]) {
-                    changed = true
-                    break
-                }
-            }
             StaticInstancingPolicy.writeTransformInputs(
                 out = batch.memberTransformInputs,
                 index = idx,
@@ -7599,12 +7800,29 @@ class WorldRenderer(
                 sy = sy,
                 sz = sz,
             )
-            if (!changed) return false
+            val base = idx * 16
             val prevX = batch.transforms[base + 12]
             val prevY = batch.transforms[base + 13]
             val prevZ = batch.transforms[base + 14]
             val prevR = batch.memberBoundRadii[idx]
-            val newR = StaticInstancingPolicy.computeBoundRadius(sx, sy, sz, batch.localHalfExtents)
+            if (!dirtyBatchCoordinator.stageMemberTransform(
+                    batch = batch,
+                    memberIndex = idx,
+                    posX = pos.x,
+                    posY = pos.y,
+                    posZ = pos.z,
+                    rotX = rot.x,
+                    rotY = rot.y,
+                    rotZ = rot.z,
+                    rotW = rot.w,
+                    scaleX = sx,
+                    scaleY = sy,
+                    scaleZ = sz,
+                )
+            ) {
+                return false
+            }
+            val newR = batch.memberBoundRadii[idx]
             val projFrustum = activeProjectorFrustum
             if (projFrustum != null &&
                 (
@@ -7614,31 +7832,23 @@ class WorldRenderer(
             ) {
                 projectorShadowSceneMotionDirty = true
             }
-            System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
-            batch.memberBoundRadii[idx] = newR
-            batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
-            batch.blendInstanceBuffer?.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
-            batch.boundsDirty = true
-            val bounds = StaticInstancingPolicy.computeUnionBounds(
-                batch.transforms,
-                batch.memberBoundRadii,
-                batch.memberIds.size,
-                scratchUnionBounds,
-            )
-            val unionBox = Box(
-                bounds[0],
-                bounds[1],
-                bounds[2],
-                bounds[3],
-                bounds[4],
-                bounds[5],
-            )
-            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(batch.entity, batch.blendEntity) { ent ->
-                val ri = rm.getInstance(ent)
-                if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
-            }
-            batch.boundsDirty = false
             return true
+        }
+
+        fun flushDirtyBatches() {
+            val _ = dirtyBatchCoordinator.flushDirtyBatches(
+                onUploadTransforms = { batch ->
+                    batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+                    batch.blendInstanceBuffer?.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+                },
+                onUpdateBounds = { batch, bounds ->
+                    val unionBox = updateScratchUnionBox(bounds)
+                    WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(batch.entity, batch.blendEntity) { ent ->
+                        val ri = rm.getInstance(ent)
+                        if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
+                    }
+                },
+            )
         }
 
         fun hasTexture(textureId: UUID): Boolean = batches.values.any { textureId in it.referencedTextures }
@@ -7680,6 +7890,7 @@ class WorldRenderer(
         }
 
         fun destroyAll() {
+            dirtyBatchCoordinator.clearDirtyBatches()
             for (batch in batches.values) {
                 destroyBatch(batch)
             }
@@ -8707,6 +8918,7 @@ class WorldRenderer(
                 val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
                 for (i in d.faces.indices) {
                     rm.setMaterialInstanceAt(inst, i, mi)
+                    d.invalidateTexAnimUv(i)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.desiredBase[i] = null
@@ -8786,6 +8998,7 @@ class WorldRenderer(
                 if (d.appliedHidden[i]) {
                     val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
                     rm.setMaterialInstanceAt(inst, i, fallbackMi)
+                    d.invalidateTexAnimUv(i)
                     touchIfUnbound(d.applied[i], null)
                     d.applied[i] = null
                     d.appliedHidden[i] = false
@@ -8814,6 +9027,7 @@ class WorldRenderer(
                 instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
             }
             rm.setMaterialInstanceAt(inst, i, mi)
+            d.invalidateTexAnimUv(i)
             touchIfUnbound(d.applied[i], appliedId)
             d.applied[i] = appliedId
             d.desiredBase[i] = null
@@ -9225,6 +9439,54 @@ class WorldRenderer(
             studioSkybox = null
             scene.skybox = reflections.activeSkybox
             if (prev != null) engine.destroySkybox(prev)
+        }
+    }
+
+    /**
+     * Synchronize the client-only studio portrait light: one Filament point
+     * light placed in camera space (key/fill/front/overhead), resolved by
+     * [StudioLight] with the thermal intensity cap. The entity is local
+     * render state only — never sent to the grid — and is destroyed as soon
+     * as the light is disabled or resolves to nothing.
+     */
+    private fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
+        val resolved = StudioLight.resolve(
+            state = state,
+            eye = pose.eye,
+            forward = pose.center - pose.eye,
+            up = pose.up,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+        )
+        if (resolved == null) {
+            studioLightEntity?.let { entity ->
+                scene.remove(entity)
+                lm.destroy(entity)
+                engine.destroyEntity(entity)
+                EntityManager.get().destroy(entity)
+            }
+            studioLightEntity = null
+            return
+        }
+        var entity = studioLightEntity
+        if (entity == null) {
+            entity = EntityManager.get().create()
+            LightManager.Builder(LightManager.Type.POINT)
+                .position(resolved.position.x, resolved.position.y, resolved.position.z)
+                .color(resolved.colorR, resolved.colorG, resolved.colorB)
+                .intensityCandela(resolved.intensityCandela)
+                .falloff(resolved.falloffMeters)
+                .castShadows(false)
+                .build(engine, entity)
+            scene.addEntity(entity)
+            studioLightEntity = entity
+            return
+        }
+        val instance = lm.getInstance(entity)
+        if (instance != 0) {
+            lm.setPosition(instance, resolved.position.x, resolved.position.y, resolved.position.z)
+            lm.setColor(instance, resolved.colorR, resolved.colorG, resolved.colorB)
+            lm.setIntensityCandela(instance, resolved.intensityCandela)
+            lm.setFalloff(instance, resolved.falloffMeters)
         }
     }
 
@@ -10597,6 +10859,13 @@ class WorldRenderer(
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         cubemapGgxPrefilterPass.destroy()
+        studioLightEntity?.let { entity ->
+            scene.remove(entity)
+            lm.destroy(entity)
+            engine.destroyEntity(entity)
+            EntityManager.get().destroy(entity)
+        }
+        studioLightEntity = null
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
@@ -10808,6 +11077,162 @@ internal fun resolveWorldMeshLod(
 internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
+
+internal object FilamentTextureAnimStepper {
+    fun createAppliedUvCache(faceCount: Int): FloatArray = FloatArray(faceCount.coerceAtLeast(0) * TextureAnimParams.UV_SCRATCH_SIZE) { Float.NaN }
+
+    fun invalidateFace(cache: FloatArray?, faceSlot: Int) {
+        if (cache == null || faceSlot < 0) return
+        val base = faceSlot * TextureAnimParams.UV_SCRATCH_SIZE
+        if (base + TextureAnimParams.UV_SCRATCH_SIZE > cache.size) return
+        cache[base + TextureAnimParams.UV_REPEAT_U] = Float.NaN
+        cache[base + TextureAnimParams.UV_REPEAT_V] = Float.NaN
+        cache[base + TextureAnimParams.UV_OFFSET_U] = Float.NaN
+        cache[base + TextureAnimParams.UV_OFFSET_V] = Float.NaN
+        cache[base + TextureAnimParams.UV_ROTATION] = Float.NaN
+    }
+
+    inline fun <D> step(
+        texAnimDrawnIds: Collection<Long>,
+        drawn: Map<Long, D>,
+        scene: SceneStore,
+        elapsedSeconds: Float,
+        frustumCuller: FrustumCuller?,
+        uvScratch: FloatArray,
+        defaultAppearance: FaceAppearance,
+        faceCountOf: (D) -> Int,
+        faceIndexOf: (D, Int) -> Int,
+        appearanceOf: (D, Int) -> FaceAppearance?,
+        worldCenterPosOf: (D) -> Vec3,
+        worldHalfExtentsOf: (D) -> Vec3,
+        ensureAppliedUvCacheOf: (D) -> FloatArray,
+        applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
+    ): Int {
+        require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
+            "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
+        }
+        if (texAnimDrawnIds.isEmpty()) return 0
+        var updatedFaces = 0
+        if (texAnimDrawnIds is List<Long>) {
+            val count = texAnimDrawnIds.size
+            for (idx in 0 until count) {
+                updatedFaces += stepObject(
+                    localId = texAnimDrawnIds[idx],
+                    drawn = drawn,
+                    scene = scene,
+                    elapsedSeconds = elapsedSeconds,
+                    frustumCuller = frustumCuller,
+                    uvScratch = uvScratch,
+                    defaultAppearance = defaultAppearance,
+                    faceCountOf = faceCountOf,
+                    faceIndexOf = faceIndexOf,
+                    appearanceOf = appearanceOf,
+                    worldCenterPosOf = worldCenterPosOf,
+                    worldHalfExtentsOf = worldHalfExtentsOf,
+                    ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
+                    applyFaceUv = applyFaceUv,
+                )
+            }
+        } else {
+            for (localId in texAnimDrawnIds) {
+                updatedFaces += stepObject(
+                    localId = localId,
+                    drawn = drawn,
+                    scene = scene,
+                    elapsedSeconds = elapsedSeconds,
+                    frustumCuller = frustumCuller,
+                    uvScratch = uvScratch,
+                    defaultAppearance = defaultAppearance,
+                    faceCountOf = faceCountOf,
+                    faceIndexOf = faceIndexOf,
+                    appearanceOf = appearanceOf,
+                    worldCenterPosOf = worldCenterPosOf,
+                    worldHalfExtentsOf = worldHalfExtentsOf,
+                    ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
+                    applyFaceUv = applyFaceUv,
+                )
+            }
+        }
+        return updatedFaces
+    }
+
+    inline fun <D> stepObject(
+        localId: Long,
+        drawn: Map<Long, D>,
+        scene: SceneStore,
+        elapsedSeconds: Float,
+        frustumCuller: FrustumCuller?,
+        uvScratch: FloatArray,
+        defaultAppearance: FaceAppearance,
+        faceCountOf: (D) -> Int,
+        faceIndexOf: (D, Int) -> Int,
+        appearanceOf: (D, Int) -> FaceAppearance?,
+        worldCenterPosOf: (D) -> Vec3,
+        worldHalfExtentsOf: (D) -> Vec3,
+        ensureAppliedUvCacheOf: (D) -> FloatArray,
+        applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
+    ): Int {
+        val d = drawn[localId] ?: return 0
+        val o = scene.get(localId) ?: return 0
+        val anim = o.textureAnim ?: return 0
+        if (!anim.isEnabled) return 0
+        if (frustumCuller != null) {
+            val c = worldCenterPosOf(d)
+            val h = worldHalfExtentsOf(d)
+            val hx = kotlin.math.abs(h.x)
+            val hy = kotlin.math.abs(h.y)
+            val hz = kotlin.math.abs(h.z)
+            if (!frustumCuller.intersectsAabb(c.x - hx, c.y - hy, c.z - hz, c.x + hx, c.y + hy, c.z + hz)) {
+                return 0
+            }
+        }
+        val faceCount = faceCountOf(d)
+        if (faceCount <= 0) return 0
+        val appliedCache = ensureAppliedUvCacheOf(d)
+        var updatedFaces = 0
+        for (i in 0 until faceCount) {
+            val faceIdx = faceIndexOf(d, i)
+            if (!anim.appliesToFace(faceIdx)) continue
+            val baseApp = appearanceOf(d, i) ?: defaultAppearance
+            anim.evaluateUv(
+                baseRepeatU = baseApp.repeatU,
+                baseRepeatV = baseApp.repeatV,
+                baseOffsetU = baseApp.offsetU,
+                baseOffsetV = baseApp.offsetV,
+                baseRotation = baseApp.rotation,
+                faceIndex = faceIdx,
+                timeSeconds = elapsedSeconds,
+                out = uvScratch,
+            )
+            val repeatU = uvScratch[TextureAnimParams.UV_REPEAT_U]
+            val repeatV = uvScratch[TextureAnimParams.UV_REPEAT_V]
+            val offsetU = uvScratch[TextureAnimParams.UV_OFFSET_U]
+            val offsetV = uvScratch[TextureAnimParams.UV_OFFSET_V]
+            val rotation = uvScratch[TextureAnimParams.UV_ROTATION]
+            val cacheBase = i * TextureAnimParams.UV_SCRATCH_SIZE
+            if (cacheBase + TextureAnimParams.UV_SCRATCH_SIZE <= appliedCache.size &&
+                appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_U] == repeatU &&
+                appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_V] == repeatV &&
+                appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_U] == offsetU &&
+                appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_V] == offsetV &&
+                appliedCache[cacheBase + TextureAnimParams.UV_ROTATION] == rotation
+            ) {
+                continue
+            }
+            if (applyFaceUv(d, i, repeatU, repeatV, offsetU, offsetV, rotation)) {
+                if (cacheBase + TextureAnimParams.UV_SCRATCH_SIZE <= appliedCache.size) {
+                    appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_U] = repeatU
+                    appliedCache[cacheBase + TextureAnimParams.UV_REPEAT_V] = repeatV
+                    appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_U] = offsetU
+                    appliedCache[cacheBase + TextureAnimParams.UV_OFFSET_V] = offsetV
+                    appliedCache[cacheBase + TextureAnimParams.UV_ROTATION] = rotation
+                }
+                updatedFaces++
+            }
+        }
+        return updatedFaces
+    }
+}
 
 internal object FilamentFlexiStepper {
     inline fun <D, F> step(

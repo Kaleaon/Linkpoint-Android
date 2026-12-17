@@ -1441,4 +1441,164 @@ class RezAndDeRezTest {
             sim.close()
         }
     }
+
+    @Test
+    fun rezInventoryItemForwardsTargetCoordinatesAndFallsBackOnNonFiniteOrDefault() = runBlocking {
+        val sim = FakeSim()
+        val itemId = UUID.fromString("77777777-1111-4111-8111-111111111111")
+        val assetId = UUID.fromString("88888888-2222-4222-8222-222222222222")
+        val targetPrimId = UUID.fromString("99999999-3333-4333-8333-333333333333")
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
+                )
+
+                "http://sim.test/fetch" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to objectsId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to itemId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Dropped Crate",
+                                            "desc" to "",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to assetId,
+                                            "flags" to 0,
+                                            "created_at" to 1712345678,
+                                            "permissions" to mapOf(
+                                                "creator_id" to sim.agent,
+                                                "owner_id" to sim.agent,
+                                                "group_id" to Messages.NULL_UUID,
+                                                "is_owner_group" to false,
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x7FFFFFFF,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x7FFFFFFF,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            session.fetchInventoryFolder(objectsId)
+            val crate = session.inventory.value.findItem(itemId)!!
+
+            fun readRezRayFields(body: ByteArray): Pair<Pair<Vec3, Vec3>, Pair<UUID, Boolean>> {
+                val r = WireReader(body)
+                r.uuid()
+                r.uuid()
+                r.uuid() // AgentID, SessionID, GroupID
+                r.uuid() // FromTaskID
+                r.u8() // BypassRaycast
+                val startArr = r.vec3()
+                val endArr = r.vec3()
+                val start = Vec3(startArr[0], startArr[1], startArr[2])
+                val end = Vec3(endArr[0], endArr[1], endArr[2])
+                val target = r.uuid()
+                val isIntersection = r.u8() != 0
+                return (start to end) to (target to isIntersection)
+            }
+
+            // 1. Targeted prim drop forwards rayStart, rayEnd, rayTargetId, and rayEndIsIntersection.
+            sim.packets.clear()
+            val customStart = Vec3(120f, 118f, 34.5f)
+            val customEnd = Vec3(141.25f, 132.75f, 24.5f)
+            val targetedResult = session.rezInventoryItemResult(
+                item = crate,
+                targetPosition = customEnd,
+                rayStart = customStart,
+                rayTargetId = targetPrimId,
+                rayEndIsIntersection = true,
+            )
+            assertTrue(targetedResult is OutfitActionResult.Success)
+            val (targetedRays, targetedMeta) = readRezRayFields(sim.awaitPacket(Msg.RezObject))
+            assertEquals(customStart, targetedRays.first)
+            assertEquals(customEnd, targetedRays.second)
+            assertEquals(targetPrimId, targetedMeta.first)
+            assertTrue(targetedMeta.second)
+
+            // 2. Non-finite targetPosition falls back to 2m ahead of avatar with NULL_UUID and rayEndIsIntersection=false.
+            sim.packets.clear()
+            val fallbackPos = session.rezInventoryItem(
+                item = crate,
+                targetPosition = Vec3(Float.NaN, 128f, 25f),
+                rayStart = customStart,
+                rayTargetId = targetPrimId,
+                rayEndIsIntersection = true,
+            )
+            val (nonFiniteRays, nonFiniteMeta) = readRezRayFields(sim.awaitPacket(Msg.RezObject))
+            assertTrue(fallbackPos.x.isFinite() && fallbackPos.y.isFinite() && fallbackPos.z.isFinite())
+            assertEquals(fallbackPos, nonFiniteRays.second)
+            assertNotEquals(customStart, nonFiniteRays.first)
+            assertEquals(Messages.NULL_UUID, nonFiniteMeta.first)
+            assertEquals(false, nonFiniteMeta.second)
+
+            // 3. Finite targetPosition with non-finite rayStart still uses targetPosition and falls back rayStart to avatar origin.
+            sim.packets.clear()
+            val terrainEnd = Vec3(135f, 140f, 21f)
+            val terrainPos = session.rezInventoryItem(
+                item = crate,
+                targetPosition = terrainEnd,
+                rayStart = Vec3(Float.POSITIVE_INFINITY, 0f, 0f),
+                rayTargetId = null,
+                rayEndIsIntersection = true,
+            )
+            val (terrainRays, terrainMeta) = readRezRayFields(sim.awaitPacket(Msg.RezObject))
+            assertEquals(terrainEnd, terrainPos)
+            assertEquals(terrainEnd, terrainRays.second)
+            assertTrue(terrainRays.first.x.isFinite() && terrainRays.first.y.isFinite() && terrainRays.first.z.isFinite())
+            assertEquals(Messages.NULL_UUID, terrainMeta.first)
+            assertTrue(terrainMeta.second)
+
+            // 4. Default single-argument caller keeps exact 2m-ahead behavior.
+            sim.packets.clear()
+            val defaultResult = session.rezInventoryItemResult(crate)
+            assertTrue(defaultResult is OutfitActionResult.Success)
+            val (defaultRays, defaultMeta) = readRezRayFields(sim.awaitPacket(Msg.RezObject))
+            assertEquals(fallbackPos, defaultRays.second)
+            assertEquals(Messages.NULL_UUID, defaultMeta.first)
+            assertEquals(false, defaultMeta.second)
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
 }

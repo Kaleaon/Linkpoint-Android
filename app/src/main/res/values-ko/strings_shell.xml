@@ -20,6 +20,9 @@
         <item quantity="other">%1$d 임시</item>
     </plurals>
     <string name="blacklist_type_all">모든 유형</string>
+    <string name="custom_grid_nearby_heading">근처 그리드</string>
+    <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
+    <string name="custom_grid_nearby_scanning">Wi-Fi 네트워크 검색 중…</string>
     <string name="dest_grid_console_clear">퀵메뉴</string>
     <string name="dest_grid_console_cleared_notice">Cleared 콘솔 telemetry 로그</string>
     <plurals name="dest_grid_console_copied_notice">
@@ -304,6 +307,7 @@
     <string name="qr_action_close">QR 시트 닫기</string>
     <string name="qr_action_scan">QR 스캔</string>
     <string name="qr_action_show">QR 표시</string>
+    <string name="qr_action_write_nfc">NFC 태그에 쓰기</string>
     <string name="qr_code_content_description">%1$s QR 코드</string>
     <string name="qr_copied_notice">복사됨!</string>
     <string name="qr_copy_client_config">클라이언트 구성 복사</string>
@@ -318,6 +322,14 @@
     <string name="qr_mcp_secrets_warning_body">이 QR 코드를 스캔하는 사람은 누구나 MCP 베어러 토큰(활성화된 경우 릴레이 토큰 포함)을 받아 이 세션을 제어할 수 있습니다. 비밀 정보가 표시되는 동안 화면 캡처가 차단됩니다.</string>
     <string name="qr_mcp_secrets_warning_confirm">토큰 포함</string>
     <string name="qr_mcp_secrets_warning_title">QR 코드에 비밀 토큰을 포함할까요?</string>
+    <string name="qr_nfc_error_disabled">NFC가 꺼져 있습니다. 기기 설정에서 NFC를 켜세요.</string>
+    <string name="qr_nfc_error_failed">NFC 태그에 쓸 수 없습니다: %1$s</string>
+    <string name="qr_nfc_error_invalid_payload">이 페어링 데이터는 NFC 태그에 쓸 수 없습니다.</string>
+    <string name="qr_nfc_error_not_writable">이 NFC 태그는 읽기 전용이거나 NDEF를 지원하지 않습니다.</string>
+    <string name="qr_nfc_error_too_small">NFC 태그 용량이 부족합니다(%1$d바이트 필요, %2$d바이트 사용 가능).</string>
+    <string name="qr_nfc_waiting_body">쓰기 가능한 NFC 태그를 기기 뒷면에 가까이 대세요.</string>
+    <string name="qr_nfc_waiting_title">NFC 태그 쓰기 준비 완료</string>
+    <string name="qr_nfc_write_success">NFC 태그에 기록되었습니다.</string>
     <string name="qr_places_share_current_cd">현재 위치의 QR 코드 표시</string>
     <string name="qr_places_share_item_cd">%1$s의 QR 코드 표시</string>
     <string name="qr_scan_confirm_apply">세부 정보 채우기</string>
