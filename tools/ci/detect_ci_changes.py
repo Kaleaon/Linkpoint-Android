@@ -164,6 +164,24 @@ OPENSIM_RE = re.compile(
     r")"
 )
 
+IMPORT_BUILD_RE = re.compile(
+    r"^("
+    r"gradle/"
+    r"|gradlew$"
+    r"|build\.gradle"
+    r"|settings\.gradle"
+    r"|gradle\.properties$"
+    r"|core/build\.gradle"
+    r"|app/build\.gradle"
+    r"|tools/ci/import_build_manifest\.py$"
+    r"|tools/ci/export_sync_branches\.py$"
+    r"|\.github/workflows/sync-branches\.yml$"
+    r"|\.github/actions/setup-android-sdk/"
+    r"|\.github/workflows/(ci|reusable-verify)\.yml$"
+    r"|tools/ci/detect_ci_changes\.py$"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "spotless": True,
@@ -175,6 +193,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "filament_matc": True,
     "app_build": True,
     "app_instrumentation": True,
+    "import_build": True,
     "opensim": True,
 }
 
@@ -231,6 +250,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
+    import_build = shared_build or any(IMPORT_BUILD_RE.search(path) for path in non_doc_files)
     opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 
     return {
@@ -244,6 +264,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "filament_matc": filament_matc,
         "app_build": app_build,
         "app_instrumentation": app_instrumentation,
+        "import_build": import_build,
         "opensim": opensim,
     }
 
@@ -503,6 +524,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
+    elif job == "import-build-compile":
+        if not flags["import_build"]:
+            lines.append(
+                "No import-build manifest, exporter, Gradle build, or Android SDK tooling changes detected; "
+                "skipping slim import-build compile check."
+            )
+        else:
+            lines.append("Exporting slim import-build tree and running Kotlin compile verification.")
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
@@ -715,7 +744,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--job",
-        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation", "opensim-live"),
+        choices=(
+            "core-and-mockgrid",
+            "app-test-and-lint",
+            "app-build",
+            "app-instrumentation",
+            "import-build-compile",
+            "opensim-live",
+        ),
         default="",
         help="Optional job name for tailored skip/run log output.",
     )
