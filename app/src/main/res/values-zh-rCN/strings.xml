@@ -556,6 +556,8 @@
     <string name="login_disconnect_chat_tab_im">私聊</string>
     <string name="login_disconnect_chat_tab_local">本地</string>
     <string name="login_disconnect_dismiss_cd">解除警报</string>
+    <string name="login_disconnect_acknowledge">知道了</string>
+    <string name="login_disconnect_kicked_title">你已被断开连接</string>
     <string name="login_disconnect_title">会话断开</string>
     <string name="login_disconnect_view_chat">查看聊天</string>
     <string name="login_reconnect_generic">重新连接</string>

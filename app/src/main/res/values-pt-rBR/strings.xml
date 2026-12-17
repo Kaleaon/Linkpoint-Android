@@ -588,6 +588,8 @@
     <string name="login_disconnect_chat_tab_im">MI</string>
     <string name="login_disconnect_chat_tab_local">Local</string>
     <string name="login_disconnect_dismiss_cd">Dispensar alerta.</string>
+    <string name="login_disconnect_acknowledge">Entendi</string>
+    <string name="login_disconnect_kicked_title">Você foi desconectado</string>
     <string name="login_disconnect_title">Sessão desconectada</string>
     <string name="login_disconnect_view_chat">Ver chat</string>
     <string name="login_reconnect_generic">Reconectar</string>

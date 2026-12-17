@@ -636,6 +636,8 @@
     <string name="login_disconnect_chat_tab_im">الرسائل الفورية</string>
     <string name="login_disconnect_chat_tab_local">محلي</string>
     <string name="login_disconnect_dismiss_cd">إنذار بالطرد</string>
+    <string name="login_disconnect_acknowledge">حسنًا</string>
+    <string name="login_disconnect_kicked_title">تم قطع اتصالك</string>
     <string name="login_disconnect_title">الدورة المفصَّلة</string>
     <string name="login_disconnect_view_chat">عرض الدردشة</string>
     <string name="login_reconnect_generic">إعادة الاتصال</string>

@@ -604,6 +604,8 @@
     <string name="login_disconnect_chat_tab_im">Личные</string>
     <string name="login_disconnect_chat_tab_local">Локальный</string>
     <string name="login_disconnect_dismiss_cd">Закрыть предупреждение</string>
+    <string name="login_disconnect_acknowledge">Понятно</string>
+    <string name="login_disconnect_kicked_title">Вы были отключены</string>
     <string name="login_disconnect_title">Сеанс прерван</string>
     <string name="login_disconnect_view_chat">Открыть чат</string>
     <string name="login_reconnect_generic">Переподключиться</string>

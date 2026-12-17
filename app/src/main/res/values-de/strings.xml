@@ -572,6 +572,8 @@
     <string name="login_disconnect_chat_tab_im">IM</string>
     <string name="login_disconnect_chat_tab_local">Lokal</string>
     <string name="login_disconnect_dismiss_cd">Warnhinweis</string>
+    <string name="login_disconnect_acknowledge">Verstanden</string>
+    <string name="login_disconnect_kicked_title">Du wurdest getrennt</string>
     <string name="login_disconnect_title">Sitzung getrennt</string>
     <string name="login_disconnect_view_chat">Chat anzeigen</string>
     <string name="login_reconnect_generic">Erneut verbinden</string>

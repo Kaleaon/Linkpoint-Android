@@ -88,6 +88,7 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.locale.AppLanguages
@@ -1421,7 +1422,10 @@ fun LoginScreen(host: ViewerHost) {
             }
 
             disconnectNotice?.let { notice ->
-                val canReconnect = !working && name.isNotBlank() && (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
+                val bannerActions = disconnectBannerActions(notice.kicked, hasRetainedDisconnectChat)
+                val canReconnect =
+                    bannerActions.showReconnect && !working && name.isNotBlank() &&
+                        (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
                 val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
                     stringResource(R.string.login_reconnect_region, notice.regionName)
                 } else {
@@ -1462,7 +1466,13 @@ fun LoginScreen(host: ViewerHost) {
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = stringResource(R.string.login_disconnect_title),
+                                        text = stringResource(
+                                            if (notice.kicked) {
+                                                R.string.login_disconnect_kicked_title
+                                            } else {
+                                                R.string.login_disconnect_title
+                                            },
+                                        ),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = cs.error,
@@ -1475,7 +1485,7 @@ fun LoginScreen(host: ViewerHost) {
                                     )
                                 }
                             }
-                            ThemedIconButton(
+                            if (bannerActions.showDismiss) ThemedIconButton(
                                 onClick = { host.dismissDisconnectNotice() },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1488,7 +1498,7 @@ fun LoginScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        ThemedButton(
+                        if (bannerActions.showReconnect) ThemedButton(
                             onClick = {
                                 host.login(
                                     grid,
@@ -1516,7 +1526,18 @@ fun LoginScreen(host: ViewerHost) {
                             Spacer(Modifier.width(8.dp))
                             Text(reconnectLabel)
                         }
-                        if (hasRetainedDisconnectChat) {
+                        if (bannerActions.showAcknowledge) {
+                            ThemedButton(
+                                onClick = { host.dismissDisconnectNotice() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_acknowledge"),
+                            ) {
+                                Text(stringResource(R.string.login_disconnect_acknowledge))
+                            }
+                        }
+                        if (bannerActions.showViewChat) {
                             ThemedButton(
                                 onClick = { showDisconnectChatSheet = true },
                                 variant = ThemedButtonVariant.OUTLINED,

@@ -556,6 +556,8 @@
     <string name="login_disconnect_chat_tab_im">IM</string>
     <string name="login_disconnect_chat_tab_local">ローカル</string>
     <string name="login_disconnect_dismiss_cd">アラートを解除</string>
+    <string name="login_disconnect_acknowledge">了解</string>
+    <string name="login_disconnect_kicked_title">切断されました</string>
     <string name="login_disconnect_title">セッションの切断</string>
     <string name="login_disconnect_view_chat">チャットを見る</string>
     <string name="login_reconnect_generic">再接続</string>
