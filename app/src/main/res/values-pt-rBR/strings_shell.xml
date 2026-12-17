@@ -246,19 +246,34 @@
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
     <string name="offline_hub_accounts_label">Conta</string>
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">Todos os canais</string>
     <string name="offline_hub_chat_clear_search_cd">Limpar pesquisa de chat</string>
     <string name="offline_hub_chat_empty">Nenhum registro de chat salvo para esta conta.</string>
     <string name="offline_hub_chat_empty_search">Nenhuma linha de chat corresponde ao filtro.</string>
     <string name="offline_hub_chat_export_failed">Falha na exportação: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">Não foi possível abrir o arquivo de destino.</string>
     <string name="offline_hub_chat_export_save_cd">Salvar registros como arquivo de texto</string>
-    <string name="offline_hub_chat_export_saved">%1$d linhas de registro salvas.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">%1$d linha de registro salva.</item>
+        <item quantity="many">%1$d linhas de registro salvas.</item>
+        <item quantity="other">%1$d linhas de registro salvas.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Compartilhar registros de chat</string>
-    <string name="offline_hub_chat_load_more">Carregar mais (%1$d restantes)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Carregar mais (%1$d restante)</item>
+        <item quantity="many">Carregar mais (%1$d restantes)</item>
+        <item quantity="other">Carregar mais (%1$d restantes)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Pesquisar transcrições</string>
     <string name="offline_hub_chat_search_placeholder">Filtrar por residente, canal ou mensagem</string>
     <string name="offline_hub_chat_share_failed">Falha ao compartilhar: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Registro de chat do Linkpoint — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Compartilhamento indisponível neste dispositivo.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d linhas salvas</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">%1$d linha salva</item>
+        <item quantity="many">%1$d linhas salvas</item>
+        <item quantity="other">%1$d linhas salvas</item>
+    </plurals>
     <string name="offline_hub_chat_you">Você</string>
     <string name="offline_hub_landmarks_clear_search_cd">Limpar pesquisa de marcos</string>
     <string name="offline_hub_landmarks_connect_teleport">Conectar e teleportar</string>

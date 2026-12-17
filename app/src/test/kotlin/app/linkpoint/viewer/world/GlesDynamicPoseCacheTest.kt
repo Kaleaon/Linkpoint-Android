@@ -1086,4 +1086,396 @@ class GlesDynamicPoseCacheTest {
         assertNotEquals(glesChest, glesLeftHand)
         assertNotEquals(glesChest, glesDetached)
     }
+
+    @Test
+    fun attachmentWorldTransformIntoMatchesAllocationPathWithinTolerance() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val avatar = makeAvatarObject(localId = 10L, pos = Vec3(128.5f, 132.25f, 26.75f)).copy(
+            rotation = Quat.fromEulerDegrees(12f, -18f, 73f),
+        )
+        val attachRoot = SimObject(
+            localId = 20L,
+            fullId = UUID(0x5000L, 20L),
+            parentId = avatar.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 5, // Left Hand
+            position = Vec3(0.12f, -0.08f, 0.21f),
+            rotation = Quat.fromEulerDegrees(15f, 30f, -45f),
+            scale = Vec3(0.35f, 0.4f, 0.5f),
+        )
+        val midChild = SimObject(
+            localId = 21L,
+            fullId = UUID(0x5000L, 21L),
+            parentId = attachRoot.localId,
+            pcode = PCode.PRIM,
+            position = Vec3(-0.07f, 0.14f, 0.05f),
+            rotation = Quat.fromEulerDegrees(-22f, 11f, 64f),
+            scale = Vec3(0.25f, 0.3f, 0.2f),
+        )
+        val leafChild = SimObject(
+            localId = 22L,
+            fullId = UUID(0x5000L, 22L),
+            parentId = midChild.localId,
+            pcode = PCode.PRIM,
+            position = Vec3(0.09f, -0.06f, 0.18f),
+            rotation = Quat.fromEulerDegrees(40f, -25f, 19f),
+            scale = Vec3(0.15f, 0.22f, 0.33f),
+        )
+        val orphanChild = SimObject(
+            localId = 23L,
+            fullId = UUID(0x5000L, 23L),
+            parentId = 99999L,
+            pcode = PCode.PRIM,
+            position = Vec3(0.1f, 0.2f, 0.3f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        listOf(avatar, attachRoot, midChild, leafChild, orphanChild).forEach { scene.putForTest(it) }
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 125f, 26f),
+        )
+        tracker.stateFor(avatar.localId)!!.pose = AvatarRig.computePose(
+            avatar.scale.z,
+            motion = AvatarMotionPose.WALK,
+            phaseSeconds = 0.42f,
+        )
+
+        val scratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
+
+        fun assertParity(member: SimObject, isRigged: Boolean, isAnimesh: Boolean) {
+            val expected = tracker.attachmentWorldTransform(
+                avatar = avatar,
+                avatarWorldPos = avatar.position,
+                avatarWorldRot = avatar.rotation,
+                attachRoot = attachRoot,
+                member = member,
+                scene = scene,
+                isRigged = isRigged,
+                isAnimesh = isAnimesh,
+            )!!
+            val ok = tracker.attachmentWorldTransformInto(
+                avatar = avatar,
+                avatarWorldPos = avatar.position,
+                avatarWorldRot = avatar.rotation,
+                attachRoot = attachRoot,
+                member = member,
+                scene = scene,
+                isRigged = isRigged,
+                out = scratch,
+                isAnimesh = isAnimesh,
+            )
+            assertTrue("Expected attachmentWorldTransformInto to succeed", ok)
+            assertEquals(expected.first.x, scratch.px, 1e-5f)
+            assertEquals(expected.first.y, scratch.py, 1e-5f)
+            assertEquals(expected.first.z, scratch.pz, 1e-5f)
+            assertEquals(expected.second.x, scratch.qx, 1e-5f)
+            assertEquals(expected.second.y, scratch.qy, 1e-5f)
+            assertEquals(expected.second.z, scratch.qz, 1e-5f)
+            assertEquals(expected.second.w, scratch.qw, 1e-5f)
+            assertEquals(expected.third.x, scratch.sx, 1e-5f)
+            assertEquals(expected.third.y, scratch.sy, 1e-5f)
+            assertEquals(expected.third.z, scratch.sz, 1e-5f)
+        }
+
+        // 1. Rigged attachment
+        assertParity(attachRoot, isRigged = true, isAnimesh = false)
+        // 2. Rigid root attachment
+        assertParity(attachRoot, isRigged = false, isAnimesh = false)
+        // 3. Rigid multi-hop linkset child attachment
+        assertParity(leafChild, isRigged = false, isAnimesh = false)
+        // 4. Attached Animesh prim
+        assertParity(leafChild, isRigged = false, isAnimesh = true)
+
+        // 5. Orphan child returns false without mutating scratch outputs
+        val savedPx = scratch.px
+        val savedPy = scratch.py
+        val savedPz = scratch.pz
+        val savedQw = scratch.qw
+        assertFalse(
+            tracker.attachmentWorldTransformInto(
+                avatar = avatar,
+                avatarWorldPos = avatar.position,
+                avatarWorldRot = avatar.rotation,
+                attachRoot = attachRoot,
+                member = orphanChild,
+                scene = scene,
+                isRigged = false,
+                out = scratch,
+                isAnimesh = false,
+            ),
+        )
+        assertEquals(savedPx, scratch.px, 0f)
+        assertEquals(savedPy, scratch.py, 0f)
+        assertEquals(savedPz, scratch.pz, 0f)
+        assertEquals(savedQw, scratch.qw, 0f)
+    }
+
+    @Test
+    fun glesDynamicGeometryStepperCachesOwnerAndGatesUnchangedAttachments() {
+        var nowNanos = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val ownerCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
+        val attachmentScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
+        val txScratch = FloatArray(16)
+
+        val avatar = makeAvatarObject(localId = 10L, pos = Vec3(128f, 128f, 25f))
+        val rigidRoot = SimObject(
+            localId = 20L,
+            fullId = UUID(0x6000L, 20L),
+            parentId = avatar.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 1, // Chest
+            position = Vec3(0.1f, 0.2f, 0.05f),
+            rotation = Quat.fromEulerDegrees(5f, 10f, 15f),
+            scale = Vec3(0.4f, 0.4f, 0.4f),
+        )
+        val rigidChild = SimObject(
+            localId = 21L,
+            fullId = UUID(0x6000L, 21L),
+            parentId = rigidRoot.localId,
+            pcode = PCode.PRIM,
+            position = Vec3(0.05f, -0.03f, 0.1f),
+            rotation = Quat.fromEulerDegrees(0f, 20f, 0f),
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+        )
+        val riggedAttach = SimObject(
+            localId = 22L,
+            fullId = UUID(0x6000L, 22L),
+            parentId = avatar.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 10, // Pelvis
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val animeshAttach = SimObject(
+            localId = 23L,
+            fullId = UUID(0x6000L, 23L),
+            parentId = avatar.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 2, // Skull
+            position = Vec3(0f, 0.15f, 0.25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.6f, 0.6f, 0.6f),
+            isAnimesh = true,
+        )
+        listOf(avatar, rigidRoot, rigidChild, riggedAttach, animeshAttach).forEach { scene.putForTest(it) }
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 120f, 25f),
+        )
+
+        val dAvatar = makeGpuSkinnedAvatarDrawn(avatar.localId)
+        val dRigidRoot = GlesDrawnObject(
+            localId = rigidRoot.localId,
+            signature = 1,
+            faces = listOf(makeBuffer()),
+            apps = listOf(null),
+            ownerAvatarLocalId = avatar.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = false,
+        )
+        val dRigidChild = GlesDrawnObject(
+            localId = rigidChild.localId,
+            signature = 1,
+            faces = listOf(makeBuffer()),
+            apps = listOf(null),
+            ownerAvatarLocalId = avatar.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = false,
+        )
+        val dRigged = GlesDrawnObject(
+            localId = riggedAttach.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            ownerAvatarLocalId = avatar.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        )
+        val dAnimesh = GlesDrawnObject(
+            localId = animeshAttach.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            ownerAvatarLocalId = avatar.localId,
+            animeshRootLocalId = animeshAttach.localId,
+            isBodyAttachment = true,
+            isAnimesh = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        )
+        val drawn = linkedMapOf(
+            avatar.localId to dAvatar,
+            rigidRoot.localId to dRigidRoot,
+            rigidChild.localId to dRigidChild,
+            riggedAttach.localId to dRigged,
+            animeshAttach.localId to dAnimesh,
+        )
+        val transformCounts = HashMap<Long, Int>()
+        val reskinCounts = HashMap<Long, Int>()
+
+        fun runStep(frame: Long) {
+            nowNanos = 1_000_000_000L + frame * 16_000_000L
+            val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+                drawn = drawn,
+                animatedDrawnIds = drawn.keys,
+                flexDrawnIds = emptySet(),
+                scene = scene,
+                avatarTracker = tracker,
+                dt = 0.016f,
+                nowNanos = nowNanos,
+                elapsedSeconds = frame * 0.016f,
+                updateObjectTransform = { d, o, pos, rot, ownerAv, attachRoot ->
+                    transformCounts[d.localId] = (transformCounts[d.localId] ?: 0) + 1
+                    updateGlesObjectTransform(
+                        d = d,
+                        o = o,
+                        pos = pos,
+                        rot = rot,
+                        ownerAv = ownerAv,
+                        attachRoot = attachRoot,
+                        avatarTracker = tracker,
+                        scene = scene,
+                        attachmentScratch = attachmentScratch,
+                        txScratch = txScratch,
+                    )
+                },
+                updateRiggedPose = { d, _, _, _ ->
+                    reskinCounts[d.localId] = (reskinCounts[d.localId] ?: 0) + 1
+                    false
+                },
+                updateStaticVertices = { _, _ -> },
+                camPos = floatArrayOf(128f, 120f, 25f),
+                ownerTransformCache = ownerCache,
+            )
+        }
+
+        // Frame 1: initial transform application for all attachments.
+        runStep(1L)
+        assertEquals(1, transformCounts[rigidRoot.localId])
+        assertEquals(1, transformCounts[rigidChild.localId])
+        assertEquals(1, transformCounts[riggedAttach.localId])
+        assertEquals(1, transformCounts[animeshAttach.localId])
+
+        // Frames 2..5: stationary & pose-throttled avatar must skip all attachment transform updates.
+        val posRefBefore = dRigidRoot.worldCenterPos
+        for (f in 2L..5L) {
+            runStep(f)
+        }
+        assertEquals(1, transformCounts[rigidRoot.localId])
+        assertEquals(1, transformCounts[rigidChild.localId])
+        assertEquals(1, transformCounts[riggedAttach.localId])
+        assertEquals(1, transformCounts[animeshAttach.localId])
+        assertSame(posRefBefore, dRigidRoot.worldCenterPos)
+
+        // Advance poseRevision: rigid attachments + attached Animesh must recompute;
+        // rigged attachment skips transform rebuild (uses avatar root) but still reskins!
+        val riggedReskinsBefore = reskinCounts[riggedAttach.localId] ?: 0
+        val avState = tracker.stateFor(avatar.localId)!!
+        avState.pose = AvatarRig.computePose(avatar.scale.z, motion = AvatarMotionPose.WALK, phaseSeconds = 0.5f)
+        avState.poseRevision += 1L
+        runStep(6L)
+        assertEquals(2, transformCounts[rigidRoot.localId])
+        assertEquals(2, transformCounts[rigidChild.localId])
+        assertEquals(1, transformCounts[riggedAttach.localId])
+        assertEquals(2, transformCounts[animeshAttach.localId])
+        assertEquals(riggedReskinsBefore + 1, reskinCounts[riggedAttach.localId])
+
+        // Move owner avatar: ALL attachments (including rigged) must invalidate and recompute.
+        scene.putForTest(avatar.copy(position = Vec3(138f, 128f, 25f)))
+        runStep(7L)
+        assertEquals(3, transformCounts[rigidRoot.localId])
+        assertEquals(3, transformCounts[rigidChild.localId])
+        assertEquals(2, transformCounts[riggedAttach.localId])
+        assertEquals(3, transformCounts[animeshAttach.localId])
+
+        // Change attachmentPoint on rigidRoot: rigidRoot and its child must invalidate; others skip.
+        val movedSlotRoot = rigidRoot.copy(attachmentPoint = 5)
+        scene.putForTest(movedSlotRoot)
+        runStep(8L)
+        assertEquals(4, transformCounts[rigidRoot.localId])
+        assertEquals(4, transformCounts[rigidChild.localId])
+        assertEquals(2, transformCounts[riggedAttach.localId])
+        assertEquals(3, transformCounts[animeshAttach.localId])
+
+        // Edit linkset parent local position: rigidRoot and its child must invalidate; others skip.
+        scene.putForTest(movedSlotRoot.copy(position = Vec3(0.35f, 0.2f, 0.05f)))
+        runStep(9L)
+        assertEquals(5, transformCounts[rigidRoot.localId])
+        assertEquals(5, transformCounts[rigidChild.localId])
+        assertEquals(2, transformCounts[riggedAttach.localId])
+        assertEquals(3, transformCounts[animeshAttach.localId])
+
+        // Direct updateGlesObjectTransform call with unchanged matrix skips Vec3 reallocation.
+        val unchangedPosRef = dAvatar.worldCenterPos
+        updateGlesObjectTransform(
+            d = dAvatar,
+            o = scene.get(avatar.localId)!!,
+            pos = Vec3(138f, 128f, 25f),
+            rot = avatar.rotation,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = tracker,
+            scene = scene,
+            attachmentScratch = attachmentScratch,
+            txScratch = txScratch,
+        )
+        assertSame(unchangedPosRef, dAvatar.worldCenterPos)
+
+        // External transform overwrite (e.g., syncSceneObjects / patchMovedDrawnTransforms) must
+        // invalidate appliedAttachmentTransformSignature so the next stepper frame restores it.
+        val sigBeforeExternalWrite = dRigidRoot.appliedAttachmentTransformSignature
+        assertTrue(sigBeforeExternalWrite != SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE)
+        val savedTx = dRigidRoot.tx.copyOf()
+        updateGlesObjectTransform(
+            d = dRigidRoot,
+            o = scene.get(rigidRoot.localId)!!,
+            pos = Vec3(50f, 60f, 70f),
+            rot = Quat.IDENTITY,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = tracker,
+            scene = scene,
+            attachmentScratch = attachmentScratch,
+            txScratch = txScratch,
+        )
+        assertEquals(
+            SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE,
+            dRigidRoot.appliedAttachmentTransformSignature,
+        )
+        assertTrue(!savedTx.contentEquals(dRigidRoot.tx))
+
+        // Next stepper frame with unchanged avatar/attachment inputs must recompute and restore d.tx.
+        runStep(10L)
+        assertEquals(6, transformCounts[rigidRoot.localId])
+        assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
+        assertTrue(savedTx.contentEquals(dRigidRoot.tx))
+
+        // Unchanged transform write must not invalidate appliedAttachmentTransformSignature.
+        updateGlesObjectTransform(
+            d = dRigidRoot,
+            o = scene.get(rigidRoot.localId)!!,
+            pos = dRigidRoot.worldCenterPos,
+            rot = dRigidRoot.worldCenterRot,
+            ownerAv = null,
+            attachRoot = null,
+            avatarTracker = tracker,
+            scene = scene,
+            attachmentScratch = attachmentScratch,
+            txScratch = txScratch,
+        )
+        assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
+    }
 }

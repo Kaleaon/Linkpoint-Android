@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -207,7 +208,9 @@ fun InventoryScreen(host: ViewerHost) {
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1575,7 +1578,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
-                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                                         when {
                                             libraryDetail != null -> libraryDetail
@@ -1600,7 +1603,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
-                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                                         when {
                                             libraryDetail != null -> libraryDetail
@@ -1630,7 +1633,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 uiScope.launch {
                                     outfitNotice = try {
                                         val result = host.session.removeOutfitFolderResult(outfitFolderId)
-                                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                             ok.detail?.takeIf { it.isNotBlank() }
                                                 ?: ctx.resources.getQuantityString(
                                                     R.plurals.social_info_remove_folder_success_fallback,
@@ -1842,6 +1845,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryBulkActionBar(
                         capabilities = bulkCaps,
                         busy = mutationBusy,
+                        outfitMutationBusy = isOutfitMutationBusy,
                         progress = bulkProgress,
                         progressVerb = bulkActionVerb,
                         onMove = {
@@ -1861,12 +1865,14 @@ fun InventoryScreen(host: ViewerHost) {
                         },
                         onDeletePermanently = { confirmBulkPermanentDelete = true },
                         onWearOrAdd = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
                                 host.session.wearOrAddItemsBulkAsync(wearItems, onProgress = onProgress)
                             }
                         },
                         onDetach = {
+                            if (isOutfitMutationBusy) return@InventoryBulkActionBar
                             val detachItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                             runBulkOperation(bulkVerbDetaching, bulkPastDetached) { onProgress ->
                                 host.session.detachItemsBulkAsync(detachItems, onProgress = onProgress)
@@ -1968,7 +1974,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val isLibraryFolder = inv.isLibraryFolder(folder.id)
                 uiScope.launch {
                     val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
-                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                         if (libraryDetail != null) {
                             libraryDetail
@@ -1989,7 +1995,7 @@ fun InventoryScreen(host: ViewerHost) {
                 uiScope.launch {
                     outfitNotice = try {
                         val result = host.session.removeOutfitFolderResult(folder.id)
-                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() }
                                 ?: ctx.resources.getQuantityString(
                                     R.plurals.social_info_remove_folder_success_fallback,
@@ -2021,7 +2027,7 @@ fun InventoryScreen(host: ViewerHost) {
             onRezItem = { item ->
                 activeSheetTarget = null
                 val result = host.session.rezInventoryItemResult(item)
-                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                     ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
                 }
             },
@@ -2235,7 +2241,11 @@ fun InventoryScreen(host: ViewerHost) {
             subtreeLoadInProgress || (shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null)
         val shareBlockedMessage = when {
             subtreeLoadError != null -> subtreeLoadError
-            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target) ?: shareFailedMsg
+
+            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target)
+                ?.let { ctx.getString(it.messageResId) }
+                ?: shareFailedMsg
+
             else -> null
         }
 
@@ -2813,7 +2823,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                 val verb = if (add) "Added" else "Attached"
-                val message = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                     ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
                 }
                 if (result.isSuccess) {
@@ -2965,7 +2975,11 @@ fun InventoryScreen(host: ViewerHost) {
             bulkSubtreeLoadInProgress || (bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null)
         val bulkShareBlockedMessage = when {
             bulkSubtreeLoadError != null -> bulkSubtreeLoadError
-            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets) ?: shareFailedMsg
+
+            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets)
+                ?.let { ctx.getString(it.messageResId) }
+                ?: shareFailedMsg
+
             else -> null
         }
 
@@ -3000,6 +3014,7 @@ fun InventoryScreen(host: ViewerHost) {
 private fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
     onMove: () -> Unit,
@@ -3121,7 +3136,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canWearOrAdd) {
                         ThemedButton(
                             onClick = onWearOrAdd,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3139,7 +3154,7 @@ private fun InventoryBulkActionBar(
                     if (capabilities.canDetach) {
                         ThemedButton(
                             onClick = onDetach,
-                            enabled = !busy,
+                            enabled = !busy && !outfitMutationBusy,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -3710,7 +3725,8 @@ internal fun InventoryActionBottomSheet(
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitSwapBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -3757,6 +3773,7 @@ internal fun InventoryActionBottomSheet(
         }
     }
 
+    val sheetCtx = LocalContext.current
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -4012,7 +4029,7 @@ internal fun InventoryActionBottomSheet(
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                 ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
                                             }
                                             if (res.isSuccess) {
@@ -4033,7 +4050,7 @@ internal fun InventoryActionBottomSheet(
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                 ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
                                             }
                                             if (res.isSuccess) {
@@ -4091,7 +4108,7 @@ internal fun InventoryActionBottomSheet(
                                             val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
                                             val res = host.session.detachInventoryItemResult(targetId, pointName)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Detached ${item.name}." },
                                             )
                                         }
                                         .testTag("inventory_sheet_detach_item"),
@@ -4148,7 +4165,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                     ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
                                                 },
                                             )
@@ -4169,7 +4186,7 @@ internal fun InventoryActionBottomSheet(
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
-                                                    InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                    InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
                                                     },
                                                 )
@@ -4204,7 +4221,7 @@ internal fun InventoryActionBottomSheet(
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
                                             val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {
@@ -4872,12 +4889,15 @@ fun GroupsScreen(host: ViewerHost) {
             ?: current
             ?: groups.firstOrNull { it.id == activeGroupId }
             ?: groups.firstOrNull()
-        val rolesPickerGroups = remember(groups, activeGroupId) {
+        val rolesLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val rolesDefaultLocale = Locale.getDefault()
+        val rolesPickerGroups = remember(groups, activeGroupId, rolesLocaleTags, rolesDefaultLocale) {
             GroupListSortFilter.filterAndSort(
                 groups = groups,
                 sortMode = GroupListSortMode.ALPHABETICAL,
                 activeGroupId = activeGroupId,
                 pinActiveGroup = true,
+                locale = rolesDefaultLocale,
             )
         }
         LaunchedEffect(roleGroup?.id) {
@@ -5917,6 +5937,8 @@ fun GroupsScreen(host: ViewerHost) {
             liveNotices,
             chatUnread.groupCounts,
             unreadGroupNotices,
+            LocalConfiguration.current.locales.toLanguageTags(),
+            Locale.getDefault(),
         ) {
             GroupListSortFilter.filterAndSort(
                 groups = groups,
@@ -5929,6 +5951,7 @@ fun GroupsScreen(host: ViewerHost) {
                 groupNotices = liveNotices,
                 unreadChatCounts = chatUnread.groupCounts,
                 unreadNoticeCounts = unreadGroupNotices,
+                locale = Locale.getDefault(),
             )
         }
         LazyColumn(

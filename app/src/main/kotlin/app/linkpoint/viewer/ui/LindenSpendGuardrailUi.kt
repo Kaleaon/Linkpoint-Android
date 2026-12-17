@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
@@ -70,6 +72,8 @@ internal fun SpendGuardrailBanner(
     bannerTestTag: String,
     ackToggleTestTag: String,
     modifier: Modifier = Modifier,
+    onAdjustGuardrails: (() -> Unit)? = null,
+    adjustGuardrailsTestTag: String = "guardrail_adjust_button",
 ) {
     if (!evaluation.hasAnyAlert) return
     val cs = MaterialTheme.colorScheme
@@ -161,6 +165,24 @@ internal fun SpendGuardrailBanner(
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor,
                 )
+                if (onAdjustGuardrails != null) {
+                    ThemedButton(
+                        onClick = onAdjustGuardrails,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(adjustGuardrailsTestTag),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.commerce_guardrail_adjust_button))
+                    }
+                }
             } else if (evaluation.requiresExplicitConfirmation) {
                 Row(
                     modifier = Modifier
@@ -193,7 +215,68 @@ internal fun SpendGuardrailBanner(
     }
 }
 
-/** Per-account spend guardrail settings dialog launched from [TransactionsScreen]. */
+internal enum class GuardrailInputError {
+    NONE,
+    EXCEEDS_MAX_LINDEN,
+    EXCEEDS_MAX_DUPLICATE_WINDOW,
+}
+
+internal data class SpendGuardrailsValidationState(
+    val dailyCapValue: Int?,
+    val singleLimitValue: Int?,
+    val duplicateWindowValue: Int?,
+    val dailyCapError: GuardrailInputError,
+    val singleLimitError: GuardrailInputError,
+    val duplicateWindowError: GuardrailInputError,
+) {
+    val isValid: Boolean
+        get() = dailyCapError == GuardrailInputError.NONE &&
+            singleLimitError == GuardrailInputError.NONE &&
+            duplicateWindowError == GuardrailInputError.NONE
+}
+
+internal fun validateSpendGuardrailsInput(
+    dailyCapText: String,
+    singleLimitText: String,
+    duplicateWindowText: String,
+): SpendGuardrailsValidationState {
+    fun parseRange(raw: String, maxValue: Int, overflowError: GuardrailInputError): Pair<Int?, GuardrailInputError> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return 0 to GuardrailInputError.NONE
+        val parsed = trimmed.toLongOrNull()
+        return if (parsed == null || parsed < 0L || parsed > maxValue.toLong()) {
+            null to overflowError
+        } else {
+            parsed.toInt() to GuardrailInputError.NONE
+        }
+    }
+
+    val (dailyCapValue, dailyCapError) = parseRange(
+        raw = dailyCapText,
+        maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
+        overflowError = GuardrailInputError.EXCEEDS_MAX_LINDEN,
+    )
+    val (singleLimitValue, singleLimitError) = parseRange(
+        raw = singleLimitText,
+        maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
+        overflowError = GuardrailInputError.EXCEEDS_MAX_LINDEN,
+    )
+    val (duplicateWindowValue, duplicateWindowError) = parseRange(
+        raw = duplicateWindowText,
+        maxValue = LindenSpendGuardrailConfig.MAX_DUPLICATE_WINDOW_SECONDS,
+        overflowError = GuardrailInputError.EXCEEDS_MAX_DUPLICATE_WINDOW,
+    )
+    return SpendGuardrailsValidationState(
+        dailyCapValue = dailyCapValue,
+        singleLimitValue = singleLimitValue,
+        duplicateWindowValue = duplicateWindowValue,
+        dailyCapError = dailyCapError,
+        singleLimitError = singleLimitError,
+        duplicateWindowError = duplicateWindowError,
+    )
+}
+
+/** Per-account spend guardrail settings dialog launched from [TransactionsScreen] or commerce flows. */
 @Composable
 internal fun SpendGuardrailsConfigDialog(
     host: ViewerHost,
@@ -215,6 +298,22 @@ internal fun SpendGuardrailsConfigDialog(
         mutableStateOf(initialConfig.mode)
     }
 
+    val validation = remember(dailyCapText, singleLimitText, duplicateWindowText) {
+        validateSpendGuardrailsInput(
+            dailyCapText = dailyCapText,
+            singleLimitText = singleLimitText,
+            duplicateWindowText = duplicateWindowText,
+        )
+    }
+    val lindenRangeError = stringResource(
+        R.string.transactions_guardrails_limit_range_error,
+        LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
+    )
+    val duplicateRangeError = stringResource(
+        R.string.transactions_guardrails_duplicate_window_range_error,
+        LindenSpendGuardrailConfig.MAX_DUPLICATE_WINDOW_SECONDS,
+    )
+
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.large,
@@ -222,13 +321,16 @@ internal fun SpendGuardrailsConfigDialog(
         title = { Text(stringResource(R.string.transactions_guardrails_title)) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemedTextField(
                     value = dailyCapText,
-                    onValueChange = { dailyCapText = it.filter(Char::isDigit).take(8) },
+                    onValueChange = { dailyCapText = it.filter(Char::isDigit).take(9) },
                     label = { Text(stringResource(R.string.transactions_guardrails_daily_cap_label)) },
+                    errorMessage = if (validation.dailyCapError != GuardrailInputError.NONE) lindenRangeError else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
@@ -238,8 +340,9 @@ internal fun SpendGuardrailsConfigDialog(
                 )
                 ThemedTextField(
                     value = singleLimitText,
-                    onValueChange = { singleLimitText = it.filter(Char::isDigit).take(8) },
+                    onValueChange = { singleLimitText = it.filter(Char::isDigit).take(9) },
                     label = { Text(stringResource(R.string.transactions_guardrails_single_limit_label)) },
+                    errorMessage = if (validation.singleLimitError != GuardrailInputError.NONE) lindenRangeError else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
@@ -249,8 +352,9 @@ internal fun SpendGuardrailsConfigDialog(
                 )
                 ThemedTextField(
                     value = duplicateWindowText,
-                    onValueChange = { duplicateWindowText = it.filter(Char::isDigit).take(4) },
+                    onValueChange = { duplicateWindowText = it.filter(Char::isDigit).take(5) },
                     label = { Text(stringResource(R.string.transactions_guardrails_duplicate_window_label)) },
+                    errorMessage = if (validation.duplicateWindowError != GuardrailInputError.NONE) duplicateRangeError else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
@@ -289,13 +393,15 @@ internal fun SpendGuardrailsConfigDialog(
         },
         confirmButton = {
             ThemedButton(
+                enabled = validation.isValid,
                 onClick = {
+                    if (!validation.isValid) return@ThemedButton
                     val config = LindenSpendGuardrailConfig(
-                        dailyCapLinden = dailyCapText.toIntOrNull() ?: 0,
-                        singlePaymentThresholdLinden = singleLimitText.toIntOrNull() ?: 0,
+                        dailyCapLinden = validation.dailyCapValue ?: 0,
+                        singlePaymentThresholdLinden = validation.singleLimitValue ?: 0,
                         mode = selectedMode,
-                        duplicateWindowSeconds = duplicateWindowText.toIntOrNull() ?: 0,
-                    ).clamped()
+                        duplicateWindowSeconds = validation.duplicateWindowValue ?: 0,
+                    )
                     onSave(config)
                 },
                 modifier = Modifier

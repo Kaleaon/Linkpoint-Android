@@ -227,7 +227,9 @@ fun OutfitLookbookSheet(
     val pinnedIds by host.pinnedOutfitIds.collectAsState()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
-    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = isOutfitMutationBusy
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
 
     var localExpanded by rememberSaveable { mutableStateOf(true) }
@@ -303,7 +305,7 @@ fun OutfitLookbookSheet(
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),
                 icon = Icons.Filled.PhotoCamera,
-                enabled = isConnected,
+                enabled = isConnected && !isOutfitMutationBusy,
                 accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
                 onClick = {
                     scope.launch {
@@ -592,7 +594,11 @@ fun OutfitLookbookSheet(
                                         onWearItem = { contentItem: InventoryItem, replace: Boolean ->
                                             if (!isOutfitSwapBusy && isConnected) {
                                                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                                status = executeOutfitItemWearAction(resolvedName, replace = replace) {
+                                                status = executeOutfitItemWearAction(
+                                                    context = ctx,
+                                                    itemName = resolvedName,
+                                                    replace = replace,
+                                                ) {
                                                     host.session.wearItemResult(contentItem, replace = replace)
                                                 }
                                             }
@@ -606,6 +612,7 @@ fun OutfitLookbookSheet(
                                                     wornAttachmentIds = wornAttachmentIds,
                                                 )
                                                 status = executeOutfitItemTakeOffOrDetachAction(
+                                                    context = ctx,
                                                     itemName = itemState.resolvedName,
                                                     isAttachment = itemState.isAttachment,
                                                 ) {
@@ -618,6 +625,7 @@ fun OutfitLookbookSheet(
                                                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                                 scope.launch {
                                                     status = executeOutfitItemRemoveFromOutfitAction(
+                                                        context = ctx,
                                                         linkItem = contentItem,
                                                         isConnected = isConnected,
                                                         successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
@@ -638,7 +646,7 @@ fun OutfitLookbookSheet(
                                         onClick = {
                                             if (isOutfitSwapBusy) return@ThemedButton
                                             scope.launch {
-                                                status = executeOutfitWearAction(folder.name, replace = true) {
+                                                status = ctx.executeOutfitWearAction(folder.name, replace = true) {
                                                     host.session.wearOutfitFolderResult(folder.id, replace = true)
                                                 }
                                             }
@@ -661,7 +669,7 @@ fun OutfitLookbookSheet(
                                         onClick = {
                                             if (isOutfitSwapBusy) return@ThemedButton
                                             scope.launch {
-                                                status = executeOutfitWearAction(folder.name, replace = false) {
+                                                status = ctx.executeOutfitWearAction(folder.name, replace = false) {
                                                     host.session.wearOutfitFolderResult(folder.id, replace = false)
                                                 }
                                             }
