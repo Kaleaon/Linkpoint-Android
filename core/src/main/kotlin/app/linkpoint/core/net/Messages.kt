@@ -1662,30 +1662,26 @@ object Messages {
     ): Outgoing {
         val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
         val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
-        val effectiveCrc = if (crc32 != 0L) {
-            crc32 and 0xFFFFFFFFL
-        } else {
-            InventoryItem.computeCrc32(
-                itemId = itemId,
-                parentId = folderId,
-                creatorId = effectiveCreatorId,
-                ownerId = effectiveOwnerId,
-                lastOwnerId = lastOwnerId,
-                groupId = itemGroupId,
-                baseMask = baseMask,
-                ownerMask = ownerMask,
-                everyoneMask = everyoneMask,
-                groupMask = groupMask,
-                nextOwnerMask = nextOwnerMask,
-                assetId = assetId,
-                assetType = assetType,
-                invType = invType,
-                flags = flags,
-                salePrice = salePrice,
-                saleType = saleType,
-                creationDate = creationDate,
-            )
-        }
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
         return Outgoing(
             Msg.RezObject,
             agentData(agentId, sessionId)
@@ -3199,30 +3195,26 @@ object Messages {
     ): Outgoing {
         val effectiveCreator = if (item.creatorId == NULL_UUID) agentId else item.creatorId
         val effectiveOwner = if (item.ownerId == NULL_UUID) agentId else item.ownerId
-        val crc = if (effectiveCreator != item.creatorId || effectiveOwner != item.ownerId) {
-            InventoryItem.computeCrc32(
-                itemId = item.id,
-                parentId = item.parentId,
-                creatorId = effectiveCreator,
-                ownerId = effectiveOwner,
-                lastOwnerId = item.lastOwnerId,
-                groupId = item.groupId,
-                baseMask = item.baseMask,
-                ownerMask = item.ownerMask,
-                everyoneMask = item.everyoneMask,
-                groupMask = item.groupMask,
-                nextOwnerMask = item.nextOwnerMask,
-                assetId = item.assetId ?: NULL_UUID,
-                assetType = item.assetType,
-                invType = item.invType,
-                flags = item.flags,
-                salePrice = item.salePrice,
-                saleType = item.saleType,
-                creationDate = item.creationDate,
-            )
-        } else {
-            item.effectiveCrc32
-        }
+        val crc = InventoryItem.computeCrc32(
+            itemId = item.id,
+            parentId = item.parentId,
+            creatorId = effectiveCreator,
+            ownerId = effectiveOwner,
+            lastOwnerId = item.lastOwnerId,
+            groupId = item.groupId,
+            baseMask = item.baseMask,
+            ownerMask = item.ownerMask,
+            everyoneMask = item.everyoneMask,
+            groupMask = item.groupMask,
+            nextOwnerMask = item.nextOwnerMask,
+            assetId = item.assetId ?: NULL_UUID,
+            assetType = item.assetType,
+            invType = item.invType,
+            flags = item.flags,
+            salePrice = item.salePrice,
+            saleType = item.saleType,
+            creationDate = item.creationDate,
+        )
         val w = agentData(agentId, sessionId)
             // UpdateData
             .u32(localId)
@@ -5589,6 +5581,8 @@ object Messages {
                 success = r.bool(),
             )
 
+            // ScriptRunningReply (Low 245): fixed SL UDP wire layout (ObjectID, ItemID, Running, Mono).
+            // SLua scripts report Mono=false on the wire; ViewerSession preserves SLUA target state.
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),
