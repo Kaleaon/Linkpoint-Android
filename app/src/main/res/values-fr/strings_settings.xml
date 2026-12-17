@@ -963,6 +963,9 @@
     <string name="settings_parcel_script_info_toggle_show">Infos scripts</string>
     <string name="settings_parcel_script_info_unavailable">Les infos scripts de la parcelle sont indisponibles sur cette grille ou hors ligne.</string>
     <string name="settings_parcel_terraform_mode_tab">Pinceau de terraformation</string>
+    <string name="settings_privacy_system_search_summary_off">Désactivé. Tous les repères, amis et tenues indexés sont effacés de la recherche Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indexer les repères, amis et tenues enregistrés pour la recherche Android. Les messages et identifiants ne sont jamais indexés.</string>
+    <string name="settings_privacy_system_search_title">Indexation dans la recherche système</string>
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>

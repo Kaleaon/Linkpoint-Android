@@ -963,6 +963,9 @@
     <string name="settings_parcel_script_info_toggle_show">Info de scripts</string>
     <string name="settings_parcel_script_info_unavailable">As informações de scripts do terreno não estão disponíveis nesta grade ou desconectado.</string>
     <string name="settings_parcel_terraform_mode_tab">Pincel de terraformação</string>
+    <string name="settings_privacy_system_search_summary_off">Desativado. Todos os marcos, amigos e roupas indexados são removidos da busca do Android.</string>
+    <string name="settings_privacy_system_search_summary_on">Indexa marcos salvos, amigos e roupas na busca do Android. Mensagens de chat e credenciais nunca são indexadas.</string>
+    <string name="settings_privacy_system_search_title">Indexação na busca do sistema</string>
     <string name="settings_reduce_motion">Reduzir o movimento</string>
     <string name="settings_reduce_motion_disabled_summary">Segue Android Remove Animações configuração; ligue para desativar movimento não essencial em Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Activadas: animações decorativas de branding e recuperação se encaixam em quadros estáticos imediatamente.</string>

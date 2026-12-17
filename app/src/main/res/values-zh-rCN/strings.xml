@@ -394,12 +394,15 @@
     <string name="inbound_share_from_app_label">来自 %1$s 的分享</string>
     <string name="inbound_share_login_dismiss_cd">取消排队操作</string>
     <string name="inbound_share_login_ready_direct_chat">登录后即可将分享消息填入聊天。</string>
+    <string name="inbound_share_login_ready_friend_im">登录后将立即打开与 %1$s 的私聊。</string>
+    <string name="inbound_share_login_ready_friend_profile">登录后将立即打开 %1$s 的个人资料。</string>
     <string name="inbound_share_login_ready_home">登录后将立即传送回家。</string>
     <string name="inbound_share_login_ready_image">登录后可上传的分享照片：%1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
         <item quantity="other">登录后可上传 %1$d 张分享照片。</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">登录后将立即传送至 %1$s。</string>
+    <string name="inbound_share_login_ready_outfit">登录后将立即换上服装 %1$s。</string>
     <string name="inbound_share_login_ready_text">登录后可上传的分享笔记已就绪。</string>
     <string name="inbound_share_login_ready_text_choose">登录后即可为分享文本选择目标。</string>
     <string name="inbound_share_login_ready_texture_mode">登录后将打开贴图上传工作室。</string>

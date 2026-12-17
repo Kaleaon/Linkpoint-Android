@@ -415,6 +415,8 @@
     <string name="inbound_share_from_app_label">Отправлено из %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Отменить отложенное действие</string>
     <string name="inbound_share_login_ready_direct_chat">Сообщение готово для чата после входа.</string>
+    <string name="inbound_share_login_ready_friend_im">ЛС с %1$s откроется сразу после входа.</string>
+    <string name="inbound_share_login_ready_friend_profile">Профиль %1$s откроется сразу после входа.</string>
     <string name="inbound_share_login_ready_home">Телепортация домой сразу после входа.</string>
     <string name="inbound_share_login_ready_image">Фото готово к загрузке после входа: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -424,6 +426,7 @@
         <item quantity="other">%1$d фото готовы к загрузке после входа.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Телепортация в %1$s сразу после входа.</string>
+    <string name="inbound_share_login_ready_outfit">Наряд «%1$s» будет надет сразу после входа.</string>
     <string name="inbound_share_login_ready_text">Заметка готова к загрузке после входа.</string>
     <string name="inbound_share_login_ready_text_choose">Текст готов к выбору получателя после входа.</string>
     <string name="inbound_share_login_ready_texture_mode">Студия загрузки текстур откроется после входа.</string>

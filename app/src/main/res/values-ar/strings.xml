@@ -429,6 +429,8 @@
     <string name="inbound_share_from_app_label">تمت المشاركة من %1$s</string>
     <string name="inbound_share_login_dismiss_cd">إلغاء الإجراء المنتظر</string>
     <string name="inbound_share_login_ready_direct_chat">الرسالة المشتركة جاهزة للدردشة بعد تسجيل الدخول.</string>
+    <string name="inbound_share_login_ready_friend_im">سيتم فتح رسالة فورية مع %1$s فور تسجيل الدخول.</string>
+    <string name="inbound_share_login_ready_friend_profile">سيتم فتح ملف %1$s الشخصي فور تسجيل الدخول.</string>
     <string name="inbound_share_login_ready_home">سيتم الانتقال إلى المنزل مباشرة بعد تسجيل الدخول.</string>
     <string name="inbound_share_login_ready_image">صورة مشتركة جاهزة للرفع بعد تسجيل الدخول: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -440,6 +442,7 @@
         <item quantity="other">%1$d صورة مشتركة جاهزة للرفع بعد تسجيل الدخول.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">سيتم الانتقال إلى %1$s مباشرة بعد تسجيل الدخول.</string>
+    <string name="inbound_share_login_ready_outfit">سيتم ارتداء الزي %1$s فور تسجيل الدخول.</string>
     <string name="inbound_share_login_ready_text">ملاحظة مشتركة جاهزة للرفع بعد تسجيل الدخول.</string>
     <string name="inbound_share_login_ready_text_choose">النص المشترك جاهز للتوجيه بعد تسجيل الدخول.</string>
     <string name="inbound_share_login_ready_texture_mode">سيفتح استوديو رفع الأنسجة بعد تسجيل الدخول.</string>

@@ -1303,6 +1303,18 @@ fun LoginScreen(host: ViewerHost) {
                         is PendingShortcutAction.TeleportLandmark ->
                             stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
+                        is PendingShortcutAction.TeleportLocation ->
+                            stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                        is PendingShortcutAction.EquipOutfit ->
+                            stringResource(R.string.inbound_share_login_ready_outfit, shortcut.outfitName)
+
+                        is PendingShortcutAction.OpenFriendIm ->
+                            stringResource(R.string.inbound_share_login_ready_friend_im, shortcut.friendName)
+
+                        is PendingShortcutAction.OpenFriendProfile ->
+                            stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
+
                         null -> null
                     }
 

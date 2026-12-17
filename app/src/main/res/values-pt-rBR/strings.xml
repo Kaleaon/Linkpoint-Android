@@ -408,6 +408,8 @@
     <string name="inbound_share_from_app_label">Compartilhado de %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Dispensar ação na fila</string>
     <string name="inbound_share_login_ready_direct_chat">Mensagem compartilhada pronta para o chat após entrar.</string>
+    <string name="inbound_share_login_ready_friend_im">A conversa IM com %1$s será aberta logo após entrar.</string>
+    <string name="inbound_share_login_ready_friend_profile">O perfil de %1$s será aberto logo após entrar.</string>
     <string name="inbound_share_login_ready_home">Teleportará para casa logo após o login.</string>
     <string name="inbound_share_login_ready_image">Foto compartilhada pronta para envio após o login: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -416,6 +418,7 @@
         <item quantity="other">%1$d fotos compartilhadas prontas para envio após entrar.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Teleportará para %1$s logo após o login.</string>
+    <string name="inbound_share_login_ready_outfit">A roupa %1$s será equipada logo após entrar.</string>
     <string name="inbound_share_login_ready_text">Nota compartilhada pronta para envio após o login.</string>
     <string name="inbound_share_login_ready_text_choose">Texto compartilhado pronto para escolher o destino após entrar.</string>
     <string name="inbound_share_login_ready_texture_mode">O estúdio de envio de texturas será aberto após o login.</string>
