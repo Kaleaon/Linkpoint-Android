@@ -311,7 +311,15 @@
     <string name="world_build_axis_decrease_cd">Diminuer %1$s de %2$s</string>
     <string name="world_build_axis_increase_cd">Augmenter %1$s de %2$s</string>
     <string name="world_build_axis_step_group_cd">Taille du pas</string>
+    <string name="world_build_edit_kind_features">Fonctions</string>
+    <string name="world_build_edit_kind_object_flags">Options d’objet</string>
+    <string name="world_build_edit_kind_object_sale">Paramètres de vente</string>
+    <string name="world_build_edit_kind_shape">Forme</string>
+    <string name="world_build_edit_kind_texture">Texture</string>
+    <string name="world_build_edit_kind_transform">Transformation</string>
     <string name="world_build_redo_applied">Modification d\'objet rétablie</string>
+    <string name="world_build_redo_kind_applied">Modification (%1$s) rétablie</string>
+    <string name="world_build_redo_kind_cd">Rétablir %1$s</string>
     <string name="world_build_studio_add_item">Ajouter un élément</string>
     <string name="world_build_studio_add_item_empty">Aucun élément d\'inventaire chargé ne correspond. Ouvrez les dossiers dans l\'inventaire pour charger des éléments.</string>
     <string name="world_build_studio_add_item_search">Filter les articles d\'inventaire chargés</string>
@@ -521,8 +529,12 @@
     <string name="world_build_studio_script_reset_status">%1$s réinitialisé</string>
     <string name="world_build_studio_script_run">Exécuter le script</string>
     <string name="world_build_studio_script_started_status">%1$s démarré</string>
+    <string name="world_build_studio_script_status_checking">Vérification de l’état…</string>
+    <string name="world_build_studio_script_status_checking_cd">Vérification de l’état du script</string>
     <string name="world_build_studio_script_status_running">En cours</string>
     <string name="world_build_studio_script_status_stopped">Arrêté</string>
+    <string name="world_build_studio_script_status_unknown">État inconnu</string>
+    <string name="world_build_studio_script_status_unknown_cd">État du script inconnu</string>
     <string name="world_build_studio_script_stop">Arrêter le script</string>
     <string name="world_build_studio_script_stopped_status">%1$s arrêté</string>
     <string name="world_build_studio_scripts_reset_all">Tout réinitialiser</string>
@@ -583,6 +595,8 @@
     <string name="world_build_studio_texture_uuid">UUID de texture</string>
     <string name="world_build_studio_update_name_description">Mettre à jour le nom et la description</string>
     <string name="world_build_undo_applied">Dernière modification d\'objet annulée</string>
+    <string name="world_build_undo_kind_applied">Modification (%1$s) annulée</string>
+    <string name="world_build_undo_kind_cd">Annuler %1$s</string>
     <string name="world_cam_pitch_down_cd">Caméscope en bas</string>
     <string name="world_cam_pitch_up_cd">En haut de la caméra</string>
     <string name="world_cam_reset_pill_cd">%1$s, replacer la caméra derrière l\'avatar</string>
