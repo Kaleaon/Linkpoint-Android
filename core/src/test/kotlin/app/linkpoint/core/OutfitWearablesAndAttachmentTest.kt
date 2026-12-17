@@ -17,7 +17,6 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
-import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.HudLayout
@@ -130,11 +129,11 @@ class OutfitWearablesAndAttachmentTest {
     private val outfitTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000022")
     private val outfitRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000024")
 
-    private suspend fun syncInitialWearables(sim: FakeSim) {
+    private suspend fun syncEmptyInitialWearables(sim: FakeSim, session: ViewerSession) {
         val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
         val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(0)
         sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
-        delay(50)
+        val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
     }
 
     private fun skeletonFolders() = listOf(
@@ -678,7 +677,7 @@ class OutfitWearablesAndAttachmentTest {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
-                syncInitialWearables(sim)
+                syncEmptyInitialWearables(sim, session)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
                 assertEquals(1, cofFetchCount)
@@ -822,7 +821,7 @@ class OutfitWearablesAndAttachmentTest {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
-                syncInitialWearables(sim)
+                syncEmptyInitialWearables(sim, session)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
 
@@ -3446,7 +3445,7 @@ class OutfitWearablesAndAttachmentTest {
                     InventoryFolder(sharedAccFolderId, rootId, "Shared Accessories", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
-                syncInitialWearables(sim)
+                syncEmptyInitialWearables(sim, session)
 
                 val result = session.wearOutfitFolderResult(nestedOutfitId, replace = true)
                 assertTrue("Nested outfit wear must succeed, got $result", result is OutfitActionResult.Success)
@@ -3658,7 +3657,7 @@ class OutfitWearablesAndAttachmentTest {
                     ),
                 )
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
-                syncInitialWearables(sim)
+                syncEmptyInitialWearables(sim, session)
                 session.fetchInventoryFolder(gesturesLibraryId)
 
                 val result = session.wearOutfitFolderResult(nextOutfitId, replace = true)
@@ -4608,14 +4607,7 @@ class OutfitWearablesAndAttachmentTest {
                     InventoryFolder(mixedOutfitId, myOutfitsId, "Mixed Outfit", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
-                val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
-                val wearablesPacket = WireWriter()
-                    .uuid(sim.agent)
-                    .uuid(UUID.randomUUID())
-                    .u32(1L)
-                    .u8(0)
-                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray(), true))
-                val _ = sim.awaitState(what = "wearables synced") { session.wornWearables.value.isEmpty() }
+                syncEmptyInitialWearables(sim, session)
 
                 val result = session.wearOutfitFolderResult(mixedOutfitId, replace = false)
                 assertTrue("Mixed outfit with valid items must succeed, got $result", result is OutfitActionResult.Success)
@@ -4927,13 +4919,7 @@ class OutfitWearablesAndAttachmentTest {
                     InventoryFolder(folderId, rootId, "Received Box", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
-                val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
-                val wearablesPacket = WireWriter()
-                    .uuid(sim.agent)
-                    .uuid(UUID.randomUUID())
-                    .u32(1L)
-                    .u8(0)
-                session.dispatchMessageForTest(Received(Msg.AgentWearablesUpdate, wearablesPacket.toByteArray()))
+                syncEmptyInitialWearables(sim, session)
                 session.fetchInventoryFolder(folderId)
 
                 val _ = session.wearFolderOutfitItems(folderId)
@@ -5086,6 +5072,26 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue(unloadedHatTargetId in session.wornAttachmentIds.value)
                 assertFalse(trashedHatId in session.wornAttachmentIds.value)
                 assertFalse(Messages.NULL_UUID in session.wornAttachmentIds.value)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearablesSyncedReflectsServerSyncAndResetsOnLogout() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = createTestViewerSession(testHttp(sim), scope)
+                assertFalse("New session must start with wearablesSynced == false", session.wearablesSynced.value)
+
+                session.connect(buildLogin(sim))
+                syncEmptyInitialWearables(sim, session)
+                assertTrue("wearablesSynced must be true after AgentWearablesUpdate", session.wearablesSynced.value)
+
+                session.logout()
+                assertFalse("wearablesSynced must reset to false on logout", session.wearablesSynced.value)
             } finally {
                 scope.cancel()
             }
