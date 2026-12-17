@@ -52,6 +52,7 @@ import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -402,7 +404,9 @@ internal fun ExperiencesScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { selectedExperienceId = null },
+            paneTitleText = stringResource(R.string.experiences_detail_title),
             sheetState = sheetState,
+            delegateHeaderFocus = true,
         ) {
             ExperienceDetailSheetContent(
                 item = detailItem,
@@ -569,13 +573,20 @@ private fun ExperienceDetailSheetContent(
                 tint = cs.primary,
                 modifier = Modifier.size(22.dp),
             )
+            val headerFocusRequester = LocalPanelHeaderFocusRequester.current
             Text(
                 text = stringResource(R.string.experiences_detail_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .weight(1f)
-                    .linkpointHeading(),
+                    .then(
+                        if (headerFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(headerFocusRequester)
+                        } else {
+                            Modifier.linkpointHeading()
+                        },
+                    ),
             )
             ThemedIconButton(
                 onClick = onClose,
