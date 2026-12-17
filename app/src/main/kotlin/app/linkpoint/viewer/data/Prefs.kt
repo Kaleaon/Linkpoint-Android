@@ -644,6 +644,8 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
+        const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
         const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
@@ -1282,6 +1284,11 @@ class Prefs(
         get() = sp.getBoolean("handheld_gyro_enabled", false)
         set(v) = sp.edit { putBoolean("handheld_gyro_enabled", v) }
 
+    /** Expand camera zoom range up to 496m and bypass simulator constraint planes while keeping RLVa limits (default off). */
+    var disableCameraConstraints: Boolean
+        get() = sp.getBoolean("disable_camera_constraints", false)
+        set(v) = sp.edit { putBoolean("disable_camera_constraints", v) }
+
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)
@@ -1498,9 +1505,9 @@ class Prefs(
 
     /**
      * Purges ephemeral per-grid session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `recent_teleports_*`) for [gridCacheKey] only
-     * (covering both canonical and legacy key variants) while preserving shared app preferences,
-     * credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`) for
+     * [gridCacheKey] only (covering both canonical and legacy key variants) while preserving
+     * shared app preferences, credentials, ToS flags, and user-authored settings.
      */
     fun clearGridSessionCaches(gridCacheKey: String) {
         val customGrids = loadCustomGrids()
@@ -1528,6 +1535,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
@@ -1570,8 +1578,9 @@ class Prefs(
 
     /**
      * Purges ephemeral session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `recent_teleports_*`) across ALL grids while
-     * preserving shared app preferences, credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`)
+     * across ALL grids while preserving shared app preferences, credentials, ToS flags, and
+     * user-authored settings.
      */
     fun clearAllGridSessionCaches() {
         val keysToRemove = sp.all.keys.filter { storedKey ->
@@ -1582,6 +1591,7 @@ class Prefs(
                 storedKey.startsWith("mute_crc_") ||
                 storedKey.startsWith("notifications_") ||
                 storedKey.startsWith("cached_favorites_") ||
+                storedKey.startsWith(KEY_OUTFIT_METADATA_PREFIX) ||
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
@@ -1973,6 +1983,19 @@ class Prefs(
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
+    /** Android 17 Handoff (Continue On) support for transferring session navigation to nearby devices. */
+    var androidHandoffEnabled: Boolean
+        get() = sp.getBoolean(KEY_ANDROID_HANDOFF_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_ANDROID_HANDOFF_ENABLED, v) }
+
+    /**
+     * Opt-in local-network session release over NsdManager/mDNS during Android 17 Handoff.
+     * Defaults to false until the user explicitly opts in.
+     */
+    var localHandoffReleaseEnabled: Boolean
+        get() = sp.getBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, v) }
+
     /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
     var worldMapShowPeople: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, true)
@@ -2100,6 +2123,13 @@ class Prefs(
     var auroraProgressiveAvatarStreaming: Boolean
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
+
+    /** Stylized loading silhouette & feet-up reveal presentation mode for streaming avatars. */
+    var auroraAvatarLoadingSilhouetteMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode
+        get() = app.linkpoint.core.env.AvatarLoadingSilhouetteMode.fromPrefKey(
+            sp.getString("aurora_avatar_loading_silhouette_mode", null),
+        )
+        set(v) = sp.edit { putString("aurora_avatar_loading_silhouette_mode", v.prefKey) }
 
     /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID, scoped per grid. */
     fun avatarHoverHeight(avatarId: UUID, gridScope: String = activeGridCacheKey): Float {
@@ -2587,6 +2617,10 @@ class Prefs(
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
         val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
+        val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
+        val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
+        val assetBlacklistKey = assetBlacklistStorageKey(gridKey, residentName)
+        val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -2607,8 +2641,50 @@ class Prefs(
             if (spendGuardrailsKey != null) {
                 remove(spendGuardrailsKey)
             }
+            if (aoProfileKey != null) {
+                remove(aoProfileKey)
+            }
+            if (legacyAoProfileKey != null && legacyAoProfileKey != aoProfileKey) {
+                remove(legacyAoProfileKey)
+            }
+            if (assetBlacklistKey != null) {
+                remove(assetBlacklistKey)
+            }
+            if (legacyAssetBlacklistKey != null && legacyAssetBlacklistKey != assetBlacklistKey) {
+                remove(legacyAssetBlacklistKey)
+            }
         }
         return updated
+    }
+
+    private fun aoProfileStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "ao_profile_${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyAoProfileStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "ao_profile_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
+    }
+
+    private fun assetBlacklistStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "asset_blacklist_v1_${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyAssetBlacklistStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "asset_blacklist_v1_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
     }
 
     private fun lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {
@@ -2808,6 +2884,10 @@ class Prefs(
     var mcpEnabled: Boolean
         get() = readMcpEnabled()
         set(v) = writeMcpEnabled(v)
+
+    var mcpAppFunctionsEnabled: Boolean
+        get() = readMcpAppFunctionsEnabled()
+        set(v) = writeMcpAppFunctionsEnabled(v)
 
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()

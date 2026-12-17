@@ -545,6 +545,9 @@ internal class GlesTextureCache(
 
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
 
+    /** Force-evict all resident media textures on the GL thread (e.g. explicit cache clear or grid switch). */
+    fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
+
     private fun createGlMediaTexture(
         width: Int,
         height: Int,

@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
@@ -107,7 +109,7 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
     isConnected: Boolean,
     successMessage: String,
     failureMessage: String,
-    removeItem: suspend (UUID) -> Unit,
+    removeItem: suspend (UUID) -> OutfitActionResult,
 ): OutfitStatusMessage {
     if (linkItem.assetType != InventoryActionLogic.ASSET_LINK) {
         return OutfitStatusMessage(
@@ -128,13 +130,12 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
         )
     }
     return try {
-        removeItem(linkItem.id)
-        val result = OutfitActionResult.Success(itemCount = 1, detail = successMessage)
+        val result = removeItem(linkItem.id)
         OutfitStatusMessage(
             text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                 ok.detail?.takeIf { it.isNotBlank() } ?: successMessage
             },
-            isError = false,
+            isError = !result.isSuccess,
         )
     } catch (e: CancellationException) {
         throw e
@@ -217,6 +218,7 @@ internal fun SavedOutfitContentsList(
                 val takeOffLabel = stringResource(R.string.settings_outfit_bom_dialogs_take_off)
                 val detachLabel = stringResource(R.string.bom_layer_detach)
                 val wornBadgeLabel = stringResource(R.string.bom_wardrobe_badge_worn)
+                val inTrashBadgeLabel = stringResource(R.string.outfits_item_badge_in_trash)
                 val requiredBodyPartState = stringResource(R.string.bom_layer_slot_required_body_part)
                 val moreActionsLabel = stringResource(R.string.world_area_search_action_more)
                 val removeFromOutfitLabel = stringResource(R.string.outfits_item_remove_from_outfit)
@@ -250,6 +252,7 @@ internal fun SavedOutfitContentsList(
                             takeOffLabel = takeOffLabel,
                             detachLabel = detachLabel,
                             wornBadgeLabel = wornBadgeLabel,
+                            inTrashBadgeLabel = inTrashBadgeLabel,
                             requiredBodyPartState = requiredBodyPartState,
                             moreActionsLabel = moreActionsLabel,
                             removeFromOutfitLabel = removeFromOutfitLabel,
@@ -278,6 +281,7 @@ private fun SavedOutfitContentItemRow(
     takeOffLabel: String,
     detachLabel: String,
     wornBadgeLabel: String,
+    inTrashBadgeLabel: String,
     requiredBodyPartState: String,
     moreActionsLabel: String,
     removeFromOutfitLabel: String,
@@ -328,6 +332,28 @@ private fun SavedOutfitContentItemRow(
                         text = wornBadgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onPrimaryContainer,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            if (actionState.isTargetInTrash) {
+                Surface(
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    color = cs.errorContainer,
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                inTrashBadgeLabel,
+                                actionState.resolvedName,
+                            )
+                        }
+                        .testTag("${testTagPrefix}_item_trash_badge_${item.id}"),
+                ) {
+                    Text(
+                        text = inTrashBadgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onErrorContainer,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )

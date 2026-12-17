@@ -103,9 +103,6 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDropdownMenuExemptFiles = setOf(
         "components/ThemedControls.kt",
-        // Temporary exemption while active coding task afa2c944 replaces WorldScreen.kt's worn
-        // HUD dropdown with WornHudPanel.
-        "WorldScreen.kt",
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(

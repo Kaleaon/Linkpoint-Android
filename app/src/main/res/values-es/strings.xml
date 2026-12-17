@@ -290,7 +290,6 @@
     <string name="group_members_loading">Carga de la lista de miembros…</string>
     <string name="group_membership_default_title">Grupo de Estados Miembros</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenciar o posponer el chat de grupo</string>
     <string name="group_mute_chip_label">Silenciar</string>
     <string name="group_mute_option_15m">Posponer 15 min</string>
     <string name="group_mute_option_1h">Posponer 1 hora</string>
@@ -796,6 +795,7 @@
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
     <string name="outfits_item_added">Se añadió %1$s</string>
+    <string name="outfits_item_badge_in_trash">En la papelera</string>
     <string name="outfits_item_detached">Se quitó el adjunto %1$s</string>
     <string name="outfits_item_remove_from_outfit">Quitar del atuendo</string>
     <string name="outfits_item_remove_from_outfit_failed">No se pudo quitar %1$s del atuendo</string>

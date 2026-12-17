@@ -69,6 +69,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -1366,6 +1367,7 @@ fun WorldChatBar(
     compactLayout: Boolean = false,
     feedExpanded: Boolean? = null,
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
+    onInputBarHeightChanged: ((Int) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1896,7 +1898,13 @@ fun WorldChatBar(
             contentColor = cs.onSurface,
             border = if (pack.navChrome == NavChrome.LIQUID_GLASS) null else border,
             tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 4.dp else 0.dp,
-            modifier = chatBarModifier,
+            modifier = chatBarModifier.then(
+                if (onInputBarHeightChanged != null) {
+                    Modifier.onSizeChanged { onInputBarHeightChanged(it.height) }
+                } else {
+                    Modifier
+                },
+            ),
         ) {
             Row(
                 modifier = Modifier

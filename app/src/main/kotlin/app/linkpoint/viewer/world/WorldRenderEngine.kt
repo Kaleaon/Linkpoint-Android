@@ -34,6 +34,9 @@ private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnaps
 private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
     MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
 
+private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
+
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
  */
@@ -234,6 +237,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
 
+    /**
+     * True exactly while the renderer is reducing the client-only studio
+     * light's effective intensity below the requested value for thermal
+     * protection. Renderers without a studio light report false.
+     */
+    val studioLightThermalCapActive: StateFlow<Boolean>
+        get() = DefaultStudioLightThermalCapState
+
     val stats: WorldStats
     val supportsViewportVideoRecording: Boolean
         get() = false
@@ -272,6 +283,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun toggleHudVisibility(id: Long)
     fun showAllHuds()
     fun hideAllHuds()
+    fun onRlvaRestrictionsChanged() = Unit
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)
@@ -301,6 +313,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
     fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = null
+    fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = null
     fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? = null
     fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean = false
     fun pickDiagnosticCenter(): Boolean
@@ -345,6 +358,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(flushTextures: Boolean = true, flushGeometry: Boolean = true)
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
     fun destroy()
 }

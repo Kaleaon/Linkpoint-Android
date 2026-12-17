@@ -6,11 +6,11 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` delegates to `.github/workflows/reusable-verify.yml`, running five parallel isolated read-only jobs (gated by a `preflight` guardrail and change-detection job) with per-PR concurrency cancellation. Each job checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
 
-1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), running `spotlessCheck` (ratcheted against the PR/merge-queue/push base on `pull_request`, `merge_group`, and `push` events, or in unratcheted full-repository mode via `-PspotlessRatchetFrom=none` on `schedule` and manual `workflow_dispatch` runs), `:core:test`, `:core:compileBenchmarkTestKotlin`, `:core:compileLiveTestKotlin` (opt-in `:core:benchmarkTest` and `:core:liveTest` execution stays excluded from PR JVM runs), `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` in a single consolidated `--dependency-verification=strict --continue --build-cache --no-daemon` Gradle invocation
+1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), running `spotlessCheck` (ratcheted against the PR/merge-queue/push base on `pull_request`, `merge_group`, and `push` events, or in unratcheted full-repository mode via `-PspotlessRatchetFrom=none` on `schedule` and manual `workflow_dispatch` runs), `:core:test`, `:core:settingsTest`, `:core:compileBenchmarkTestKotlin`, `:core:compileLiveTestKotlin` (opt-in `:core:benchmarkTest` and `:core:liveTest` execution stays excluded from PR JVM runs), `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` in a single consolidated `--dependency-verification=strict --continue --build-cache --no-daemon` Gradle invocation
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
 3. **Android App Release Lint** (`verify / Android App Release Lint`) — runs `./gradlew :app:lintRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace` in parallel with debug tests and APK assembly, sharing the Gradle build cache
 4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 175 MiB (`183,500,800` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
-5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
+5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
@@ -28,9 +28,9 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 - **Pull requests required** before merging to `main`.
 - **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, `check_response_timeout_minutes: 60`, `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) paired with path-aware `merge_group` change detection in `.github/workflows/reusable-verify.yml` and `.github/workflows/opensim-live.yml`.
-- **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group`):
+- **Required status checks** (all from GitHub Actions, each triggered on `pull_request` and `merge_group`, with `Sensitive Path Gate` also triggered on `pull_request_review`):
   - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — runs unless cancelled and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
-  - `verify / Sensitive Path Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — passes immediately for non-sensitive PRs and on `merge_group`, and requires an authorized `.github/CODEOWNERS` approval on the current head SHA when `.github/sensitive-paths.json` classifies a pull request as sensitive)
+  - `Sensitive Path Gate` (`.github/workflows/sensitive-path-gate.yml` — dedicated lightweight workflow triggered on `pull_request`, `pull_request_review` (`submitted`, `dismissed`), and `merge_group` with an isolated concurrency group; passes immediately for non-sensitive PRs and on `merge_group`, and requires an authorized `.github/CODEOWNERS` approval on the current head SHA when `.github/sensitive-paths.json` classifies a pull request as sensitive)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
 - **Automatic head-branch deletion** (`delete_branch_on_merge: true`) configured on the repository by `tools/ci/apply_main_ruleset.sh` so GitHub deletes merged pull request branches automatically without extra workflow tokens.
 
@@ -63,7 +63,7 @@ Live ruleset updates are never applied automatically on `push` to `main` or on a
    - Add an environment-scoped secret `RULESET_ADMIN_TOKEN` containing a fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read and write** (never expose this token to pull request workflows or automatic push triggers).
    - Add a repository secret `RULESET_AUDIT_TOKEN` containing a separate fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** so `.github/workflows/ruleset-drift-check.yml` executes full `--verify` checks instead of skipping admin verification.
 2. **Two-phase rollout procedure (safe enablement while CI stabilizes):**
-   - Pull requests modifying `.github/rulesets/*.json` require `@Kaleaon` approval via `.github/CODEOWNERS` and `verify / Sensitive Path Gate`. Never add entries to `bypass_actors` in any declarative ruleset file.
+   - Pull requests modifying `.github/rulesets/*.json` require `@Kaleaon` approval via `.github/CODEOWNERS` and `Sensitive Path Gate`. Never add entries to `bypass_actors` in any declarative ruleset file.
    - **Phase 1 (`phase: phase1`) — immediate direct-push & deletion protection:**
      - Open **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase1` to preview payloads without modifying live settings.
      - Re-run with `dry_run: false` and `phase: phase1`, then approve the pending `ruleset-admin` deployment as `@Kaleaon`.
@@ -292,8 +292,29 @@ In `app/build.gradle.kts`, `signingConfigs.release` is created only when
 without those variables remain unsigned (`app-release-unsigned.apk`), while
 passing `-PrequireReleaseSigning=true` (as `publish.yml` does) fails the build
 closed if any signing variable or the keystore file is missing. Debug builds
-(`:app:assembleDebug`, `:app:testDebugUnitTest`) continue to use Android's
-standard local debug keystore without requiring any secrets.
+(`:app:assembleDebug`, `:app:testDebugUnitTest`) default to Android's standard
+local `~/.android/debug.keystore` without requiring any secrets, and optionally
+support an external debug keystore via `DEBUG_KEYSTORE_PATH`,
+`DEBUG_KEYSTORE_PASSWORD`, `DEBUG_KEY_ALIAS`, and `DEBUG_KEY_PASSWORD` (as
+Gradle properties or environment variables; the keystore file must live outside
+the repository tree, and partial configuration fails fast). Release signing
+remains strictly isolated from debug signing.
+
+### Build performance & memory tuning
+
+- **Debug ABI scoping (`-Plinkpoint.debugAbis`):** Debug builds default to
+  `arm64-v8a,x86_64` (instead of all four NDK ABIs) and CMake compiles native
+  libraries with `-O1` in `Debug` builds while retaining `-O3` for `Release` /
+  `RelWithDebInfo`. Pass `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI
+  device iteration or `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs.
+  Release builds always package `arm64-v8a` and `armeabi-v7a`.
+- **Test worker parallelism & memory tuning:** Unit test tasks across `:app`,
+  `:core`, and `:mockgrid` cap `maxParallelForks` at `2` by default so parallel
+  JVM test forks do not exhaust container memory. High-RAM workstations can tune
+  test forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `-Plinkpoint.appTestMaxHeapSize=<size>`,
+  `-Plinkpoint.coreTestMaxHeapSize=<size>`, and
+  `-Plinkpoint.mockgridTestMaxHeapSize=<size>`.
 
 **Migrating from `debug.keystore` builds:** Users who previously installed an
 APK signed with the retired `debug.keystore` certificate must perform a
