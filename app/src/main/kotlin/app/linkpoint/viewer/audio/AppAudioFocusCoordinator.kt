@@ -54,6 +54,7 @@ class AppAudioFocusCoordinator internal constructor(
     private var voiceFocusListener: ((Int) -> Unit)? = null
     private var voiceFocusActive: Boolean = false
     private var telecomVoiceActive: Boolean = false
+    private var telecomVoiceHeld: Boolean = false
     private var voiceFocusTransientlyLost: Boolean = false
     private var voiceFocusGeneration: Long = 0L
     private var voiceFocusRequestToken: Long? = null
@@ -96,6 +97,9 @@ class AppAudioFocusCoordinator internal constructor(
     val isTelecomVoiceActive: Boolean
         get() = synchronized(lock) { telecomVoiceActive }
 
+    val isTelecomVoiceHeld: Boolean
+        get() = synchronized(lock) { telecomVoiceHeld }
+
     val isRingtoneFocusActive: Boolean
         get() = synchronized(lock) { ringtoneFocusActive }
 
@@ -121,10 +125,41 @@ class AppAudioFocusCoordinator internal constructor(
         tonePreviewFocusActive ||
         tonePreviewFocusTransientlyLost
 
-    private fun higherThanMediaFocusStateLocked(): MediaFocusState = if (voiceFocusTransientlyLost || ringtoneFocusTransientlyLost || tonePreviewFocusTransientlyLost) {
+    private fun higherThanMediaFocusStateLocked(): MediaFocusState = if (
+        voiceFocusTransientlyLost ||
+        telecomVoiceHeld ||
+        ringtoneFocusTransientlyLost ||
+        tonePreviewFocusTransientlyLost
+    ) {
         MediaFocusState.PAUSED
     } else {
         MediaFocusState.DUCKED
+    }
+
+    /**
+     * Marks whether an active Android Telecom voice call is currently held (`onSetInactive`).
+     *
+     * While Telecom voice is active and held, parcel media transitions to [MediaFocusState.PAUSED]
+     * (matching raw voice `AUDIOFOCUS_LOSS_TRANSIENT`) so parcel audio never bleeds over an
+     * interrupting phone call. When hold ends, parcel media returns to
+     * [higherThanMediaFocusStateLocked].
+     */
+    fun setTelecomVoiceHeld(held: Boolean) {
+        synchronized(lock) {
+            if (!telecomVoiceActive) {
+                telecomVoiceHeld = false
+                return
+            }
+            if (telecomVoiceHeld == held) return
+            telecomVoiceHeld = held
+            if (mediaWanted && !mediaLostPermanently) {
+                _mediaFocusState.value = if (held) {
+                    MediaFocusState.PAUSED
+                } else {
+                    higherThanMediaFocusStateLocked()
+                }
+            }
+        }
     }
 
     /**
@@ -146,6 +181,7 @@ class AppAudioFocusCoordinator internal constructor(
             synchronized(lock) {
                 if (telecomVoiceActive) return
                 telecomVoiceActive = true
+                telecomVoiceHeld = false
                 mediaTokenToAbandon = if (mediaFocusHeld) mediaFocusRequestToken else null
                 if (mediaFocusHeld) {
                     mediaFocusHeld = false
@@ -218,8 +254,12 @@ class AppAudioFocusCoordinator internal constructor(
             }
         } else {
             val shouldRestoreMedia = synchronized(lock) {
-                if (!telecomVoiceActive) return
+                if (!telecomVoiceActive) {
+                    telecomVoiceHeld = false
+                    return
+                }
                 telecomVoiceActive = false
+                telecomVoiceHeld = false
                 mediaWanted && !mediaLostPermanently && !hasHigherThanMediaFocusLocked()
             }
             if (shouldRestoreMedia) {
@@ -1078,6 +1118,7 @@ class AppAudioFocusCoordinator internal constructor(
             voiceFocusListener = null
             voiceFocusActive = false
             telecomVoiceActive = false
+            telecomVoiceHeld = false
             voiceFocusTransientlyLost = false
             voiceFocusRequestToken = null
             voiceFocusGeneration++

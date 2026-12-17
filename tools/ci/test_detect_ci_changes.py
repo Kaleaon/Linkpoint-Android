@@ -38,6 +38,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": True,
                 "spotless": False,
                 "core": False,
                 "mockgrid": False,
@@ -58,6 +59,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": True,
                 "mockgrid": False,
@@ -78,6 +80,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": True,
                 "spotless": False,
                 "core": False,
                 "mockgrid": False,
@@ -137,6 +140,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": True,
                 "core": True,
                 "mockgrid": False,
@@ -157,6 +161,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": True,
                 "mockgrid": False,
@@ -177,6 +182,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": True,
                 "mockgrid": False,
@@ -201,12 +207,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_core_main_triggers_core_mockgrid_app_app_build_and_instrumentation_without_matc(self) -> None:
+    def test_routine_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Protocol.kt"])
         self.assertEqual(
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": True,
                 "core": True,
                 "mockgrid": True,
@@ -215,11 +222,49 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
                 "import_build": False,
                 "opensim": True,
             },
         )
+
+    def test_android_test_referenced_core_main_paths_trigger_instrumentation(self) -> None:
+        core_instrumentation_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/image/J2kDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/image/J2kEncoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/image/J2kEntropy.kt",
+            "core/src/main/kotlin/app/linkpoint/core/image/TextureCompression.kt",
+            "core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings.kt",
+        )
+        for path in core_instrumentation_paths:
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["core"], flags)
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["ci_helpers"], flags)
+
+    def test_ci_helpers_flag_matches_tools_ci_opensim_and_github_only(self) -> None:
+        for path in (
+            "tools/ci/check_pinned_actions.sh",
+            "tools/opensim/live.py",
+            ".github/workflows/pr-audit.yml",
+            ".github/CODEOWNERS",
+        ):
+            with self.subTest(ci_helper_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["ci_helpers"], flags)
+        for path in (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
+            "mockgrid/src/main/kotlin/MockGridMain.kt",
+            "docs/AUTO-PUBLISH.md",
+        ):
+            with self.subTest(non_ci_helper_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["ci_helpers"], flags)
 
     def test_core_test_fixtures_triggers_core_mockgrid_and_app_tests_but_not_release_build_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt"])
@@ -236,6 +281,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": True,
                 "core": False,
                 "mockgrid": True,
@@ -256,6 +302,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": True,
                 "core": False,
                 "mockgrid": False,
@@ -276,6 +323,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": False,
                 "mockgrid": False,
@@ -296,6 +344,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": False,
                 "mockgrid": False,
@@ -316,6 +365,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": True,
                 "core": False,
                 "mockgrid": False,
@@ -336,6 +386,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": True,
                 "core": False,
                 "mockgrid": False,
@@ -356,6 +407,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": False,
                 "mockgrid": False,
@@ -376,6 +428,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": False,
                 "spotless": False,
                 "core": False,
                 "mockgrid": False,
@@ -385,7 +438,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": True,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
                 "opensim": False,
             },
         )
@@ -408,6 +461,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app"], flags)
                 self.assertTrue(flags["filament_matc"], flags)
                 self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["import_build"], flags)
                 self.assertFalse(flags["app_instrumentation"], flags)
 
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
@@ -481,6 +535,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             flags,
             {
                 "code": True,
+                "ci_helpers": True,
                 "spotless": False,
                 "core": True,
                 "mockgrid": True,
@@ -541,7 +596,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(matc_flags["filament_matc"])
         self.assertTrue(matc_flags["app_build"])
         self.assertFalse(matc_flags["app_instrumentation"])
-        self.assertFalse(matc_flags["import_build"])
+        self.assertTrue(matc_flags["import_build"])
         self.assertFalse(matc_flags["jvm_gradle"])
 
         gmd_flags = detector.classify_changed_files([".github/actions/setup-android-gmd/action.yml"])
@@ -555,6 +610,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
             "tools/ci/import_build_manifest.py",
+            "tools/ci/check_import_build_budget.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",
         ):
@@ -564,6 +620,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     flags,
                     {
                         "code": True,
+                        "ci_helpers": True,
                         "spotless": False,
                         "core": False,
                         "mockgrid": False,
@@ -587,10 +644,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "gradle/libs.versions.toml",
             "gradlew",
             "gradle.properties",
+            "materials/prim_lit.mat",
+            "materials/include/common_lighting.glsl",
+            "tools/compile_materials.sh",
+            "tools/ci/setup_filament_matc.sh",
+            "tools/ci/filament_matc.sha256",
             "tools/ci/import_build_manifest.py",
+            "tools/ci/check_import_build_budget.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",
             ".github/actions/setup-android-sdk/action.yml",
+            ".github/actions/setup-filament-matc/action.yml",
             ".github/workflows/ci.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/detect_ci_changes.py",
@@ -616,9 +680,11 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         enabled_flags = detector.classify_changed_files(["tools/ci/import_build_manifest.py"])
         enabled_msg = detector.format_job_summary("import-build-compile", enabled_flags, "Detected 1 changed file(s).")
         self.assertIn("Exporting slim import-build tree", enabled_msg)
+        self.assertIn("Filament material compilation", enabled_msg)
 
         skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("shader source, material tooling", skipped_msg)
         self.assertIn("skipping slim import-build compile check", skipped_msg)
 
 
@@ -1832,9 +1898,19 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
         self.assertIn(
+            "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+            ci_text,
+        )
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            ci_text,
+        )
+        self.assertNotIn("cancel-in-progress: true", ci_text)
+        self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
             ci_text,
         )
+        self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
         self.assertNotIn("\n    paths:\n", ci_text)
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
@@ -1909,16 +1985,46 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":mockgrid:test", core_runs)
         self.assertNotIn("--no-configuration-cache", core_runs)
 
+        self.assertNotIn("ci-helper-tests", jobs, "ci-helper-tests must be consolidated into preflight")
+        self.assertIn("sensitive-path-gate", jobs, "sensitive-path-gate must remain a separate leaf job so unapproved sensitive PRs still run downstream verification")
+        preflight_job = jobs.get("preflight", {})
+        self.assertEqual(preflight_job.get("name"), "Preflight & Repo Guardrails")
+        self.assertNotIn("if", preflight_job)
+        preflight_steps = preflight_job.get("steps", [])
+        helper_steps = [
+            step
+            for step in preflight_steps
+            if "unittest discover -s tools/ci" in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(helper_steps), 1)
+        self.assertEqual(
+            helper_steps[0].get("if"),
+            "steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
+        )
+        sensitive_gate_job = jobs.get("sensitive-path-gate", {})
+        self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
+        self.assertEqual(sensitive_gate_job.get("needs"), ["preflight"])
+
         self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-release"].get("if"), "needs.preflight.outputs.app == 'true'")
+        self.assertEqual(
+            jobs["app-lint-release"].get("if"),
+            "github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'",
+        )
+        self.assertEqual(
+            jobs["app-instrumentation"].get("if"),
+            "needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')",
+        )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
         self.assertIn(":app:lintRelease", str(release_lint_step.get("run") or ""))
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
+        self.assertNotIn("ci-helper-tests", verify_gate_needs)
+        self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
+        self.assertNotIn('check_job "ci-helper-tests"', verify_gate_runs)
 
         self.assertEqual(len(junit_steps), 3, f"Expected 3 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         for job_id, step_name, step_if in junit_steps:
