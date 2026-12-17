@@ -38,8 +38,10 @@ internal data class UnlitMaterialKey(
     val rotation: Float,
     val khrBase: TextureTransform = TextureTransform(),
     val doubleSided: Boolean = false,
+    val twoPassBlend: Boolean = false,
     val outputLinear: Boolean = true,
     val hud: Boolean = false,
+    val baseTextureRequiresShaderSrgbDecode: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -48,6 +50,7 @@ internal data class UnlitMaterialKey(
             textureNative: Long,
             blend: Boolean,
             doubleSided: Boolean = false,
+            twoPassBlend: Boolean = false,
             outputLinear: Boolean = true,
             hud: Boolean = false,
             isolationKey: Long = 0L,
@@ -55,6 +58,7 @@ internal data class UnlitMaterialKey(
             khrBase: TextureTransform = TextureTransform(),
             masked: Boolean = false,
             cutoff: Float = 0f,
+            baseTextureRequiresShaderSrgbDecode: Boolean = false,
         ): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend && !masked,
             masked = masked,
@@ -77,8 +81,10 @@ internal data class UnlitMaterialKey(
             rotation = app.rotation,
             khrBase = khrBase,
             doubleSided = doubleSided,
+            twoPassBlend = blend && !masked && !hud && doubleSided && twoPassBlend,
             outputLinear = outputLinear,
             hud = hud,
+            baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
             isolationKey = isolationKey,
         )
     }
@@ -118,6 +124,7 @@ internal data class LitMaterialKey(
     val emissiveNative: Long,
     val khrEmissive: TextureTransform,
     val doubleSided: Boolean,
+    val twoPassBlend: Boolean = false,
     val emissiveMask: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val normalMapIsRg8: Boolean = false,
@@ -157,6 +164,7 @@ internal data class LitMaterialKey(
             isolationKey: Long,
             occlusionNative: Long,
             khrOcclusion: TextureTransform,
+            twoPassBlend: Boolean = false,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             return LitMaterialKey(
@@ -193,6 +201,7 @@ internal data class LitMaterialKey(
                 emissiveNative = emissiveNative,
                 khrEmissive = khrEmissive,
                 doubleSided = resolved.doubleSided,
+                twoPassBlend = blended && resolved.doubleSided && twoPassBlend,
                 emissiveMask = emissiveMask,
                 legacyNormalUv = legacyNormalUv,
                 normalMapIsRg8 = normalMapIsRg8,
@@ -317,6 +326,7 @@ internal data class LitMaterialKey(
             isolationKey: Long = 0L,
             occlusionNative: Long = 0L,
             khrOcclusion: TextureTransform = TextureTransform(),
+            twoPassBlend: Boolean = false,
         ): LitMaterialKey = create(
             masked = false,
             blended = true,
@@ -339,6 +349,7 @@ internal data class LitMaterialKey(
             isolationKey = isolationKey,
             occlusionNative = occlusionNative,
             khrOcclusion = khrOcclusion,
+            twoPassBlend = twoPassBlend,
         )
     }
 }

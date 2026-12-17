@@ -554,13 +554,17 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Grid Access</string>
     <string name="shell_login_agree_tos_checkbox">I agree to the Terms of Service of the grid I\'m logging into</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 or secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">The previous device may still be closing its session. Wait a moment or log out there, then retry sign in.</string>
+    <string name="shell_login_already_logged_in_retry">Retry sign in</string>
     <string name="shell_login_avatar_name">Avatar name</string>
     <string name="shell_login_back_cd">Back</string>
     <string name="shell_login_before_logging_in_read_the">Before logging in, read the Terms of Service published by %1$s on its website.</string>
     <string name="shell_login_biometric_cancelled">Biometric unlock cancelled. Enter your password manually or try again.</string>
     <string name="shell_login_biometric_failed">Biometric unlock failed: %1$s</string>
+    <string name="shell_login_biometric_not_found">No saved password was found for this account. Enter your password manually.</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>
+    <string name="shell_login_biometric_unavailable">Biometric unlock is unavailable. Enter your password manually.</string>
     <string name="shell_login_blocker_accept_grid_tos">Accept %1$s Terms of Service to log in.</string>
     <string name="shell_login_blocker_accept_tos">Accept the grid Terms of Service to log in.</string>
     <string name="shell_login_blocker_enter_mfa_code">Enter the code from your authenticator app to verify and log in.</string>
@@ -588,6 +592,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_grid">Grid</string>
     <string name="shell_login_grid_authentication_terminal">// GRID AUTHENTICATION TERMINAL</string>
     <string name="shell_login_grid_label_optional">Grid label (optional)</string>
+    <string name="shell_login_handoff_banner_local">Handoff ready — signing in will ask your other device on this Wi-Fi network to log out cleanly first.</string>
+    <string name="shell_login_handoff_banner_region">Continuing handoff to %1$s (%2$s tab).</string>
+    <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_home">Home</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">http://grid.example.org:8002/</string>

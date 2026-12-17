@@ -190,7 +190,7 @@ data class RenderTierPolicy(
             dithering = FilamentDithering.TEMPORAL,
             maxSunShadowCascades = STANDARD_MAX_SUN_CASCADES,
             maxShadowMapSize = STANDARD_MAX_SHADOW_MAP_SIZE,
-            maxShadowType = FilamentShadowType.PCSS,
+            maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
             allowHeavyPostAndAa = true,
@@ -211,6 +211,7 @@ data class RenderTierPolicy(
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(
             tier = DeviceTier.HIGH_END,
+            maxShadowType = FilamentShadowType.PCSS,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
         )
 

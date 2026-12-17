@@ -37,8 +37,18 @@ import kotlinx.coroutines.withContext
 internal class ViewerHostSettingsBackupController(
     private val host: ViewerHost,
 ) {
-    fun reloadPreferencesFromStore() {
+    fun reloadPreferencesFromStore(syncActiveGrid: Boolean = false) {
         val prefs = host.prefs
+
+        // Resolve custom grids and active grid scope before loading any grid-scoped preferences
+        // (including avatarOverrides, contacts, maturity, translation threads, RLVa, Lovense, and automation).
+        host.customGrids.value = prefs.loadCustomGrids()
+        val effectiveGridKey = if (syncActiveGrid) {
+            host.syncActiveGridStateInMemory(clearUntilRelogGroupSnoozes = false).key
+        } else {
+            host.activeGrid.value.key
+        }
+        val activeGridScope = prefs.activeGridCacheKey
 
         // Appearance & UI
         val resolvedPalette = Palettes.byKey(prefs.paletteKey).key
@@ -88,6 +98,7 @@ internal class ViewerHostSettingsBackupController(
             host.refreshRenderBackendCapabilityAsync()
         }
         host.dynamicSkyIbl.value = prefs.dynamicSkyIbl
+        host.pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
         host.shadowDetail.value = prefs.shadowDetail
         host.shadowResolutionScale.value = prefs.shadowResolutionScale
         host.glowOn.value = prefs.glowOn
@@ -109,7 +120,7 @@ internal class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
-        host.avatarOverrides.value = prefs.loadAvatarOverrides()
+        host.avatarOverrides.value = prefs.loadAvatarOverrides(activeGridScope)
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
         host.gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
         host.drawDistanceMeters.value = prefs.drawDistanceMeters
@@ -175,13 +186,10 @@ internal class ViewerHostSettingsBackupController(
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 
         // Grids & Navigation
-        host.customGrids.value = prefs.loadCustomGrids()
-        host.refreshActiveGrid()
-        val activeGridScope = prefs.activeGridCacheKey
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
         host.keepWifiOn.value = prefs.keepWifiOn
-        host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+        host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
 
         // Social & AO
@@ -224,15 +232,7 @@ internal class ViewerHostSettingsBackupController(
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
-        val accountKey = host.activeAccountKey()
-        val legacyAccount = host.legacyActiveAccountKey()
-        host.reloadContactSets()
-        host.aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
-        host.assetBlacklistStore.loadPermanent(
-            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
-            clearTemporary = false,
-            selfAvatarId = host.session.selfId,
-        )
+        host.reloadAccountScopedPreferencesFromStore()
         host.session.updatePresenceConfig(
             host.session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -256,7 +256,6 @@ internal class ViewerHostSettingsBackupController(
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
         host.biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
-        host.lindenLedger.reloadGuardrails(accountKey)
         host.bugReporter.reloadPreferences()
         val scopePref = prefs.mcpAccessScope
         host.mcpAccessScope.value = scopePref
@@ -274,45 +273,55 @@ internal class ViewerHostSettingsBackupController(
         host.cacheTotalLimitMb.value = targetLimitMb
         host.cacheAutoPurgeEnabled.value = targetAutoPurge
         host.cacheMinFreeDiskMb.value = targetMinFreeMb
-        host.scope.launch(Dispatchers.IO) {
-            host.withGridCacheLock {
-                val previousStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
-                val previousStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
-                host.caches.setTotalLimitMb(targetLimitMb)
-                host.caches.setDiskSpacePolicy(
-                    DiskSpacePolicy(
-                        minFreeDiskBytes = targetMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                        autoPurgeEnabled = targetAutoPurge,
-                    ),
-                )
-                for ((bucket, enabled) in bucketStates) {
-                    host.caches.setBucketEnabled(bucket, enabled)
-                }
-                val newStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
-                val newStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
-                val needsStreamReset =
-                    (!newStreamingEnabled && previousStreamingEnabled) ||
-                        newStreamingLimitBytes != previousStreamingLimitBytes ||
-                        host.streamingCache.streamingBytesUsed() > newStreamingLimitBytes
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main) { host.parcelAudio.releaseActivePlayersForCacheReset() }
-                }
-                try {
-                    host.streamingCache.reconfigure(
-                        newRootDir = host.caches.rootDirectory(),
-                        newStreamingLimitBytes = newStreamingLimitBytes,
-                        newDownloadsLimitBytes = host.caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                        newStreamingEnabled = newStreamingEnabled,
-                        newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+        host.trackGridCacheJob(
+            host.scope.launch(Dispatchers.IO) {
+                host.withGridCacheLock {
+                    if (syncActiveGrid) {
+                        val switchedGrid = host.switchActiveGridCacheForResolvedGridLocked(
+                            clearUntilRelogGroupSnoozes = false,
+                        )
+                        if (switchedGrid) {
+                            host.reloadAccountScopedPreferencesFromStore()
+                        }
+                    }
+                    val previousStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
+                    val previousStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
+                    host.caches.setTotalLimitMb(targetLimitMb)
+                    host.caches.setDiskSpacePolicy(
+                        DiskSpacePolicy(
+                            minFreeDiskBytes = targetMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                            autoPurgeEnabled = targetAutoPurge,
+                        ),
                     )
-                    host.cacheOverview.value = host.caches.overview()
-                } finally {
+                    for ((bucket, enabled) in bucketStates) {
+                        host.caches.setBucketEnabled(bucket, enabled)
+                    }
+                    val newStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
+                    val newStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
+                    val needsStreamReset =
+                        (!newStreamingEnabled && previousStreamingEnabled) ||
+                            newStreamingLimitBytes != previousStreamingLimitBytes ||
+                            host.streamingCache.streamingBytesUsed() > newStreamingLimitBytes
                     if (needsStreamReset) {
-                        withContext(Dispatchers.Main + NonCancellable) { host.parcelAudio.reconnectActiveStreams() }
+                        withContext(Dispatchers.Main) { host.parcelAudio.releaseActivePlayersForCacheReset() }
+                    }
+                    try {
+                        host.streamingCache.reconfigure(
+                            newRootDir = host.caches.rootDirectory(),
+                            newStreamingLimitBytes = newStreamingLimitBytes,
+                            newDownloadsLimitBytes = host.caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                            newStreamingEnabled = newStreamingEnabled,
+                            newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                        )
+                        host.cacheOverview.value = host.caches.overview()
+                    } finally {
+                        if (needsStreamReset) {
+                            withContext(Dispatchers.Main + NonCancellable) { host.parcelAudio.reconnectActiveStreams() }
+                        }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
     private fun syncNotificationTonesFromPrefs() {
@@ -414,8 +423,14 @@ internal class ViewerHostSettingsBackupController(
         document: SettingsBackupDocument,
         selectedCategories: Set<SettingsCategory>,
     ): SettingsImportResult {
-        val result = host.prefs.importSettingsBackup(document, selectedCategories)
-        reloadPreferencesFromStore()
+        val result = host.prefs.importSettingsBackup(
+            document = document,
+            selectedCategories = selectedCategories,
+            syncActiveGridCacheKey = !host.isAnySessionActiveOrReconnecting(),
+        )
+        reloadPreferencesFromStore(
+            syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories,
+        )
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Restored ${result.appliedEntryCount} settings across ${result.appliedCategories.size} categories",
@@ -424,8 +439,13 @@ internal class ViewerHostSettingsBackupController(
     }
 
     fun resetSettingsCategories(categories: Set<SettingsCategory>): SettingsRollbackSnapshot {
-        val rollback = host.prefs.resetSettingsCategories(categories)
-        reloadPreferencesFromStore()
+        val rollback = host.prefs.resetSettingsCategories(
+            categories = categories,
+            syncActiveGridCacheKey = !host.isAnySessionActiveOrReconnecting(),
+        )
+        reloadPreferencesFromStore(
+            syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in categories,
+        )
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Reset ${categories.size} settings categories (${rollback.totalAffectedEntries} stored entries)",
@@ -434,8 +454,13 @@ internal class ViewerHostSettingsBackupController(
     }
 
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
-        host.prefs.restoreSettingsRollback(snapshot)
-        reloadPreferencesFromStore()
+        host.prefs.restoreSettingsRollback(
+            snapshot = snapshot,
+            syncActiveGridCacheKey = !host.isAnySessionActiveOrReconnecting(),
+        )
+        reloadPreferencesFromStore(
+            syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories,
+        )
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Undid settings change across ${snapshot.categories.size} categories",

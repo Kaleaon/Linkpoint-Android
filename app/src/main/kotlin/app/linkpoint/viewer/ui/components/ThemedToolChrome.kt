@@ -98,6 +98,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
@@ -261,7 +262,7 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
             BorderStroke(1.dp, colorScheme.outlineVariant)
 
-        look.card == CardStyle.BOX && pack.uppercaseHeaders ->
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
             BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
@@ -298,7 +299,7 @@ internal fun panelChromeStyle(
     val closeIconSize: Dp? = when {
         isBeveled -> 13.dp
 
-        look.card in setOf(CardStyle.CAP, CardStyle.BOX, CardStyle.RULE, CardStyle.CHAMFER) ||
+        look.card in setOf(CardStyle.CAP, CardStyle.BOX, CardStyle.CRT, CardStyle.RULE, CardStyle.CHAMFER) ||
             pack.navChrome == NavChrome.MAC_AQUA -> 18.dp
 
         else -> null
@@ -306,26 +307,38 @@ internal fun panelChromeStyle(
     val divider = when {
         look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
+        look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
         look.card == CardStyle.FLAT -> PanelDividerStyle.NONE
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
         look.card == CardStyle.CAP -> PanelSubtitlePlacement.BELOW_HEADER
-        look.card == CardStyle.BOX && pack.uppercaseHeaders -> PanelSubtitlePlacement.BELOW_HEADER
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders -> PanelSubtitlePlacement.BELOW_HEADER
         else -> PanelSubtitlePlacement.IN_HEADER
     }
     val headerBackground = when {
-        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> accentColor
+        (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
+            look.head == HeadStyle.TITLEBAR -> accentColor
+
         look.card == CardStyle.CHAMFER -> accentColor.copy(alpha = 0.14f)
-        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> accentColor.copy(alpha = 0.14f)
+
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> accentColor.copy(alpha = 0.14f)
+
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
+
         pack.navChrome == NavChrome.ORBITAL_HUD -> accentColor.copy(alpha = 0.10f)
+
         else -> Color.Transparent
     }
     val titleStyle = when (look.head) {
         HeadStyle.SWEEP -> typography.labelLarge.copy(
             letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,
             fontWeight = FontWeight.Bold,
+        )
+
+        HeadStyle.TITLEBAR -> typography.labelLarge.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = pack.headerLetterSpacing.sp,
         )
 
         HeadStyle.PIVOT -> if (look.card == CardStyle.FLAT) {
@@ -340,22 +353,28 @@ internal fun panelChromeStyle(
 
         HeadStyle.STACK -> when {
             pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-            look.card == CardStyle.BOX && pack.uppercaseHeaders -> typography.labelLarge.copy(letterSpacing = 1.1.sp)
+
+            (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders ->
+                typography.labelLarge.copy(letterSpacing = 1.1.sp)
+
             look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+
             pack.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
+
             pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+
             else -> typography.titleMedium
         }
     }
     val formatTitle: (String) -> String = when {
         look.card == CardStyle.FLAT -> { s -> s.lowercase() }
         pack.navChrome == NavChrome.LEFT_RAIL -> { s -> "◆ ${s.uppercase()}" }
-        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "[ ${s.uppercase()} ]" }
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "[ ${s.uppercase()} ]" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
     }
     val formatSubtitle: (String) -> String = when {
-        look.card == CardStyle.BOX && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
+        (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders && !isBeveled -> { s -> "// $s" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
     }
@@ -363,6 +382,8 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.secondary
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
+
+        look.head == HeadStyle.TITLEBAR -> headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> {
             val orbitalHeaderBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
@@ -374,7 +395,8 @@ internal fun panelChromeStyle(
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
 
-        look.head == HeadStyle.SWEEP || (look.card == CardStyle.BOX && pack.uppercaseHeaders) ||
+        look.head == HeadStyle.SWEEP || look.head == HeadStyle.TITLEBAR ||
+            ((look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders) ||
             look.card == CardStyle.FLAT || look.head == HeadStyle.EDITORIAL -> headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> subtitleColor
@@ -570,36 +592,61 @@ internal fun PanelSpineContainer(
     }
 }
 
+internal enum class ChromeSurfaceDecorationKind {
+    FROSTED,
+    GLOSS,
+    BEVEL,
+    STANDARD,
+}
+
+internal fun resolveChromeSurfaceDecorationKind(
+    pack: LayoutPack,
+    hasContainerColorOverride: Boolean = false,
+): ChromeSurfaceDecorationKind = when (LookResolver.surfaceTreatmentFor(pack)) {
+    SurfaceTreatment.FROSTED -> if (hasContainerColorOverride) {
+        ChromeSurfaceDecorationKind.STANDARD
+    } else {
+        ChromeSurfaceDecorationKind.FROSTED
+    }
+
+    SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
+
+    SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
+
+    SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
     colorScheme: ColorScheme,
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
-): Modifier = when (pack.navChrome) {
-    NavChrome.LIQUID_GLASS -> if (containerColorOverride == null) {
-        themedLiquidGlass(
-            cornerRadius = pack.cornerLarge,
-            alpha = glassAlpha,
-            refractionStrength = 0.95f,
+): Modifier {
+    val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
+        SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
+            themedLiquidGlass(
+                cornerRadius = pack.cornerLarge,
+                alpha = glassAlpha,
+                refractionStrength = 0.95f,
+            )
+        } else {
+            this
+        }
+
+        SurfaceTreatment.GLOSS -> frutigerAeroGloss(
+            cornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp,
+            tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
         )
-    } else {
-        this
+
+        SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
+
+        SurfaceTreatment.STANDARD -> this
     }
-
-    NavChrome.PIP_BOY -> pipBoyCornerBrackets(color = accentColor)
-
-    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> bevel3DFrame(raised = true, thickness = 2.dp)
-
-    NavChrome.FRUTIGER_AERO -> frutigerAeroGloss(
-        cornerRadius = 14.dp,
-        tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
-    )
-
-    else -> if (pack.shadowPolicy == ShadowPolicy.BEVEL) {
-        bevel3DFrame(raised = true, thickness = 2.dp)
+    return if (pack.navChrome == NavChrome.PIP_BOY) {
+        treatmentModifier.pipBoyCornerBrackets(color = accentColor)
     } else {
-        this
+        treatmentModifier
     }
 }
 
@@ -708,7 +755,7 @@ internal fun hudSurfaceColors(
     )
     val refBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
-        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black
+        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
         else -> style.containerColor.copy(alpha = 1f)
@@ -1199,8 +1246,8 @@ internal fun hudChipColors(
     }
     return when (navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
-            val fg = ColorContrast.ensureMinContrast(accent, Color.Black, ColorContrast.WCAG_AA_TEXT)
-            fg to Color.Black
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.background
         }
 
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
@@ -1299,7 +1346,7 @@ fun ThemedHudChip(
     val bg = when {
         isActive -> baseBg
         pack.navChrome == NavChrome.LIQUID_GLASS -> Color.Transparent
-        resolvedLook.look.card == CardStyle.CAP -> Color.Black.copy(alpha = 0.85f)
+        resolvedLook.look.card == CardStyle.CAP -> cs.background.copy(alpha = 0.85f)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     val chipBorderColor = hudChipBorderColor(
@@ -1324,13 +1371,33 @@ fun ThemedHudChip(
             else -> BorderStroke(resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp), chipBorderColor)
         }
     }
+    val densityTokens = resolvedLook.densityTokens
+    val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
+        activeCueColor
+    } else {
+        chipBorderColor
+    }
+    val effectiveBg = if (enabled || bg == Color.Transparent) {
+        bg
+    } else {
+        bg.copy(alpha = bg.alpha * 0.38f)
+    }
+    val effectiveBorder = if (enabled || border == null) {
+        border
+    } else {
+        BorderStroke(
+            width = border.width,
+            color = effectiveBorderColor.copy(alpha = effectiveBorderColor.alpha * 0.38f),
+        )
+    }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {
         val barHeight = hudChipActiveCueThickness(NavChrome.TOP_PIVOT)
+        val barColor = if (enabled) activeCueColor else activeCueColor.copy(alpha = 0.38f)
         Modifier.drawWithContent {
             drawContent()
             val px = barHeight.toPx()
             drawRect(
-                color = activeCueColor,
+                color = barColor,
                 topLeft = Offset(0f, size.height - px),
                 size = Size(size.width, px),
             )
@@ -1410,7 +1477,7 @@ fun ThemedHudChip(
             Modifier.frutigerAeroGloss(cornerRadius = 24.dp, tint = cs.surfaceContainerHigh)
 
         pack.navChrome == NavChrome.MAC_AQUA && isActive ->
-            Modifier.macAquaGel(tint = accent, cornerRadius = 24.dp)
+            Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
 
         else -> Modifier
     }
@@ -1424,19 +1491,37 @@ fun ThemedHudChip(
                 .defaultMinSize(minHeight = 36.dp)
                 .then(skinSurfaceModifier)
                 .clip(shape)
-                .then(if (bg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) Modifier.background(bg, shape) else Modifier)
-                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .then(
+                    if (effectiveBg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) {
+                        Modifier.background(effectiveBg, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(if (effectiveBorder != null) Modifier.border(effectiveBorder, shape) else Modifier)
                 .then(topPivotBarModifier)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = densityTokens.menuItemHorizontalPadding,
+                    vertical = densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(
+                (densityTokens.listSpacing * 0.6f).coerceAtLeast(4.dp),
+                Alignment.CenterHorizontally,
+            ),
         ) {
             if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
                 Box(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (isActive) fg else cs.outlineVariant.copy(alpha = 0.55f)),
+                        .background(
+                            if (isActive) {
+                                effectiveFg
+                            } else {
+                                cs.outlineVariant.copy(alpha = if (enabled) 0.55f else 0.25f)
+                            },
+                        ),
                 )
             }
             if (showStatefulActiveCue) {

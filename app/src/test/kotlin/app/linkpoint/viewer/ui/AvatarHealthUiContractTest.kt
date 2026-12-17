@@ -26,7 +26,7 @@ class AvatarHealthUiContractTest {
         assertTrue(
             "World Tools menu must include Avatar Health chip",
             worldScreen.contains("world_avatar_health_chip") &&
-                worldScreen.contains("activeTool = ActiveWorldTool.AVATAR_HEALTH"),
+                worldScreen.contains("onClick = { onSelectTool(ActiveWorldTool.AVATAR_HEALTH) }"),
         )
         assertTrue(
             "WorldScreen modal sheet must render AvatarHealthSheet",

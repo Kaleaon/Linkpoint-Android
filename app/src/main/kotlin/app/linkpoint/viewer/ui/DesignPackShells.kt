@@ -19,11 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -113,6 +115,12 @@ internal fun PipBoyConsoleShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
     Box(
         modifier = Modifier
@@ -123,16 +131,17 @@ internal fun PipBoyConsoleShell(
         Row(Modifier.fillMaxSize()) {
             if (state.isWide) {
                 ScrollableShellRail(
-                    baseWidth = 118.dp,
+                    baseWidth = resolvePackRailBaseWidth(packGeometry),
                     modifier = Modifier
                         .fillMaxHeight()
                         .background(cs.surface)
+                        .shadow(chromeElevation, RectangleShape)
                         .testTag("shell_pipboy_rail"),
                     contentPadding = PaddingValues(
                         vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
-                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                    verticalArrangement = Arrangement.spacedBy((panelGap * 0.5f).coerceIn(2.dp, 6.dp)),
                 ) {
                     Text(
                         text = stringResource(R.string.shell_design_pack_pip_os),
@@ -141,7 +150,7 @@ internal fun PipBoyConsoleShell(
                         color = cs.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
-                    HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.7f))
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
                         Row(
@@ -151,7 +160,7 @@ internal fun PipBoyConsoleShell(
                                 .clip(navShape)
                                 .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
                                 .border(
-                                    width = if (active) 1.5.dp else 1.dp,
+                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
                                     color = if (active) cs.primary else cs.outlineVariant,
                                     shape = navShape,
                                 )
@@ -160,6 +169,7 @@ internal fun PipBoyConsoleShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
+                                .shellChatDropTarget(state, dest, navShape)
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -185,7 +195,7 @@ internal fun PipBoyConsoleShell(
                         }
                     }
                 }
-                VerticalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.65f))
+                VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
             }
 
             ShellScaffoldFrame(
@@ -199,7 +209,7 @@ internal fun PipBoyConsoleShell(
                         modifier = Modifier.background(cs.surface),
                     ) {
                         // Top phosphor bezel hairline + status row
-                        HorizontalDivider(thickness = 1.5.dp, color = cs.primary)
+                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                         ShellHeaderRow(
                             state = state,
                             titleText = "[ ${state.title} ]",
@@ -288,8 +298,12 @@ internal fun PipBoyConsoleShell(
                 bottomBar = {
                     Surface(
                         color = cs.surface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = dockBarHeight)
                             .testTag("shell_pipboy_telemetry_bar"),
                     ) {
                         Column(
@@ -297,7 +311,7 @@ internal fun PipBoyConsoleShell(
                                 .fillMaxWidth()
                                 .safeBottomBarPadding(),
                         ) {
-                            HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.8f))
+                            HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -435,6 +449,12 @@ internal fun StargateCommandShell(
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = state.look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
 
     Row(
         modifier = Modifier
@@ -444,16 +464,17 @@ internal fun StargateCommandShell(
     ) {
         if (state.isWide) {
             ScrollableShellRail(
-                baseWidth = 96.dp,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
+                    .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_stargate_rail"),
                 contentPadding = PaddingValues(
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                     horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                 ),
-                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.75f).coerceIn(4.dp, 8.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -463,7 +484,7 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = cs.primary,
                 )
-                HorizontalDivider(color = cs.primary.copy(alpha = 0.55f))
+                HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -471,13 +492,14 @@ internal fun StargateCommandShell(
                         shape = navShape,
                         color = if (active) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainer,
                         border = BorderStroke(
-                            width = if (active) 1.5.dp else 1.dp,
+                            width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                             color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
+                            .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         Column(
@@ -506,7 +528,7 @@ internal fun StargateCommandShell(
                     }
                 }
             }
-            VerticalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.45f))
+            VerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
         }
 
         ShellScaffoldFrame(
@@ -554,14 +576,18 @@ internal fun StargateCommandShell(
                         titleLetterSpacing = 1.4.sp,
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 6.dp),
                     )
-                    HorizontalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.55f))
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
                 }
             },
             bottomBar = {
                 Surface(
                     color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = dockBarHeight)
                         .testTag("shell_stargate_dock"),
                 ) {
                     Column(
@@ -569,7 +595,7 @@ internal fun StargateCommandShell(
                             .fillMaxWidth()
                             .safeBottomBarPadding(),
                     ) {
-                        HorizontalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.5f))
+                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
@@ -685,6 +711,12 @@ internal fun LiquidGlassShell(
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
 
     Row(
@@ -697,18 +729,19 @@ internal fun LiquidGlassShell(
             Box(
                 modifier = Modifier
                     .safeStartRailPadding()
-                    .padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = panelGap, top = panelGap, bottom = panelGap),
             ) {
                 Box(
                     modifier = Modifier
-                        .width(rememberAdaptiveRailWidth(84.dp))
+                        .width(rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
                         .fillMaxHeight()
+                        .shadow(chromeElevation, glassContainerShape)
                         .themedLiquidGlass(
                             cornerRadius = layout.cornerLarge,
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
                         )
-                        .border(1.dp, cs.outlineVariant, glassContainerShape)
+                        .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     ScrollableShellRail(
@@ -719,7 +752,7 @@ internal fun LiquidGlassShell(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                         ),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
+                        verticalArrangement = Arrangement.spacedBy((panelGap * 0.6f).coerceIn(4.dp, 8.dp)),
                     ) {
                         NavDestination.ALL_ITEMS.forEach { dest ->
                             val active = state.isDestinationActive(dest)
@@ -733,7 +766,7 @@ internal fun LiquidGlassShell(
                                                 .clip(navShape)
                                                 .background(cs.primaryContainer.copy(alpha = 0.85f))
                                                 .border(
-                                                    1.dp,
+                                                    chromeRuleWidth,
                                                     cs.outlineVariant,
                                                     navShape,
                                                 )
@@ -746,6 +779,7 @@ internal fun LiquidGlassShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
+                                    .shellChatDropTarget(state, dest, navShape)
                                     .padding(vertical = 6.dp, horizontal = 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -789,12 +823,13 @@ internal fun LiquidGlassShell(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .shadow(chromeElevation, glassContainerShape)
                                 .themedLiquidGlass(
                                     cornerRadius = layout.cornerLarge,
                                     alpha = 0.80f,
                                     refractionStrength = 1.0f,
                                 )
-                                .border(1.dp, cs.outlineVariant, glassContainerShape)
+                                .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape)
                                 .testTag("shell_liquid_glass_topbar"),
                         ) {
                             ShellHeaderRow(
@@ -813,18 +848,20 @@ internal fun LiquidGlassShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(4.dp))
                         .testTag("shell_liquid_glass_dock"),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = dockBarHeight)
+                            .shadow(chromeElevation, glassContainerShape)
                             .themedLiquidGlass(
                                 cornerRadius = layout.cornerLarge,
                                 alpha = 0.82f,
                                 refractionStrength = 1.1f,
                             )
-                            .border(1.dp, cs.outlineVariant, glassContainerShape),
+                            .border(chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant), glassContainerShape),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -906,6 +943,12 @@ internal fun M3ExpressiveShell(
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val bodySheetShape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge)
 
     Row(
@@ -919,14 +962,16 @@ internal fun M3ExpressiveShell(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
-                modifier = Modifier.testTag("shell_m3_expressive_rail"),
+                modifier = Modifier
+                    .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
+                    .testTag("shell_m3_expressive_rail"),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
+                    verticalArrangement = Arrangement.spacedBy((panelGap * 0.4f).coerceIn(0.dp, 6.dp)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)))
@@ -965,10 +1010,14 @@ internal fun M3ExpressiveShell(
                             interactionSource = interactionSource,
                             modifier = Modifier
                                 .shellTabFocusRing(interactionSource, navShape)
+                                .shellChatDropTarget(state, dest, navShape)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }
+            }
+            if (chromeBorder != null) {
+                VerticalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.5f))
             }
         }
 
@@ -1016,9 +1065,12 @@ internal fun M3ExpressiveShell(
                 if (rememberShouldScrollCompactNavBar()) {
                     Surface(
                         color = cs.surfaceContainerHigh,
-                        tonalElevation = 4.dp,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = dockBarHeight)
                             .testTag("shell_m3_expressive_dock"),
                     ) {
                         AdaptiveCompactNavBar(
@@ -1078,8 +1130,11 @@ internal fun M3ExpressiveShell(
                 } else {
                     NavigationBar(
                         containerColor = cs.surfaceContainerHigh,
-                        tonalElevation = 4.dp,
-                        modifier = Modifier.testTag("shell_m3_expressive_dock"),
+                        tonalElevation = chromeElevation,
+                        windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                        modifier = Modifier
+                            .heightIn(min = dockBarHeight)
+                            .testTag("shell_m3_expressive_dock"),
                     ) {
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">Куплено: %1$s за %2$s</string>
+    <string name="commerce_area_search_buy_price">Купить за %1$s</string>
+    <string name="commerce_area_search_confirm_buy_message">Купить «%1$s» (%2$s) за %3$s?</string>
+    <string name="commerce_area_search_confirm_buy_title">Купить %1$s?</string>
+    <string name="commerce_area_search_filter_max_price">Макс. L$</string>
+    <string name="commerce_area_search_filter_min_price">Мин. L$</string>
+    <string name="commerce_area_search_filter_sale_header">Продажа</string>
+    <string name="commerce_area_search_sale_badge">Продаётся · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Конвертировать .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Конвертация геометрии Collada XML, нормалей, UV и материалов в бинарный glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Меш готов (%1$s треуг.)</string>

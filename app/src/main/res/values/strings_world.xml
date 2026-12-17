@@ -217,6 +217,7 @@
     <string name="world_action_section_render_override">Avatar Rendering Override</string>
     <string name="world_action_sit_blocked_rlva">Sit blocked by RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$.1f m)</string>
+    <string name="world_action_stand_blocked_rlva">Stand blocked by RLVa</string>
     <string name="world_action_take_chip">Take</string>
     <string name="world_action_take_copy_chip">Take Copy</string>
     <string name="world_action_unpack_chip">Unpack</string>
@@ -243,6 +244,7 @@
     <string name="world_ao_yield_hud_title">Yield to Worn HUD AO</string>
     <string name="world_area_search_action_beacon">Beacon</string>
     <string name="world_area_search_action_clear_beacon">Clear beacon</string>
+    <string name="world_area_search_action_deselect">Deselect</string>
     <string name="world_area_search_action_focus">Focus</string>
     <string name="world_area_search_action_inspect">Inspect object</string>
     <string name="world_area_search_action_more">More actions</string>
@@ -256,22 +258,108 @@
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_back_to_nearby">Back to Nearby</string>
     <string name="world_area_search_browse_nearby">Browse Nearby</string>
+    <string name="world_area_search_build_studio_title">Build Studio</string>
+    <string name="world_area_search_bulk_action_blacklist">Blacklist</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="one">Blacklisted %1$d object</item>
+        <item quantity="other">Blacklisted %1$d objects</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="one">Deleted %1$d object</item>
+        <item quantity="other">Deleted %1$d objects</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="one">Muted %1$d object</item>
+        <item quantity="other">Muted %1$d objects</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="one">Returned %1$d object</item>
+        <item quantity="other">Returned %1$d objects</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="one">Took %1$d object</item>
+        <item quantity="other">Took %1$d objects</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">Clear Active Beacon (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="one">Permanently blacklist and derender %1$d selected object?</item>
+        <item quantity="other">Permanently blacklist and derender %1$d selected objects?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="one">Blacklist %1$d object?</item>
+        <item quantity="other">Blacklist %1$d objects?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="one">Permanently delete %1$d selected object from the region?</item>
+        <item quantity="other">Permanently delete %1$d selected objects from the region?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="one">Delete %1$d object?</item>
+        <item quantity="other">Delete %1$d objects?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="one">Mute %1$d selected object?</item>
+        <item quantity="other">Mute %1$d selected objects?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="one">Mute %1$d object?</item>
+        <item quantity="other">Mute %1$d objects?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="one">Return %1$d selected object to its owner?</item>
+        <item quantity="other">Return %1$d selected objects to their owner?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="one">Return %1$d object?</item>
+        <item quantity="other">Return %1$d objects?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="one">Take %1$d selected object into your inventory?</item>
+        <item quantity="other">Take %1$d selected objects into your inventory?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="one">Take %1$d object?</item>
+        <item quantity="other">Take %1$d objects?</item>
+    </plurals>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
+    <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
+    <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
+    <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_my_objects">My Objects</string>
+    <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
+    <string name="world_area_search_filter_permissions_header">Permissions</string>
+    <string name="world_area_search_filter_reset">Reset Filters</string>
+    <string name="world_area_search_filters_subtitle">Filter by metadata, permissions, and sale price</string>
+    <string name="world_area_search_filters_title">Area Search Filters</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_area_search_hover_text">Hover Text</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="one">Loading creator metadata (%1$d remaining)…</item>
+        <item quantity="other">Loading creator metadata (%1$d remaining)…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">Inspect Nearest</string>
+    <string name="world_area_search_inspector_subtitle_empty">Select an object from Nearby to inspect</string>
     <string name="world_area_search_lights">Lights</string>
     <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
     <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
+    <string name="world_area_search_object_inspector_title">Object Inspector</string>
     <string name="world_area_search_objects">Objects</string>
+    <string name="world_area_search_order_frozen">Order frozen</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Region</string>
     <string name="world_area_search_scripted">Scripted</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">Sort: Distance</string>
+    <string name="world_area_search_sort_name">Sort: Name (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">Beacon: %1$s</string>
+    <string name="world_area_search_tag_group">Group: %1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">Teleport blocked by RLVa</string>
     <string name="world_area_search_teleport_disconnected">Connect to a region before teleporting</string>
     <string name="world_area_search_teleport_failed">Unable to teleport to this location</string>
@@ -915,7 +1003,11 @@
     <string name="world_lsl_script_editor_find_toggle">Find and Replace</string>
     <string name="world_lsl_script_editor_goto_action">Go</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Line #</string>
+    <string name="world_lsl_script_editor_indent">Indent</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Jump to line %1$d, column %2$d</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
@@ -925,9 +1017,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">Script asset ID is unavailable from the simulator</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_outdent">Outdent</string>
     <string name="world_lsl_script_editor_read_only_badge">Read-only</string>
     <string name="world_lsl_script_editor_read_only_body">This script does not grant modify permission. Its source code cannot be edited or overwritten, but you can still inspect or toggle its running state.</string>
     <string name="world_lsl_script_editor_read_only_title">Script is read-only (no modify)</string>
+    <string name="world_lsl_script_editor_redo">Redo</string>
     <string name="world_lsl_script_editor_replace_action">Replace</string>
     <string name="world_lsl_script_editor_replace_all_action">All</string>
     <string name="world_lsl_script_editor_replace_placeholder">Replace with…</string>
@@ -937,6 +1031,9 @@
     <string name="world_lsl_script_editor_running">Running</string>
     <string name="world_lsl_script_editor_save_compile">Save &amp; Compile</string>
     <string name="world_lsl_script_editor_saving">Saving…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">SLua is not supported on this region</string>
+    <string name="world_lsl_script_editor_snippets">Insert snippet</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Compile failed (%1$d error)</item>
         <item quantity="other">Compile failed (%1$d errors)</item>
@@ -951,6 +1048,12 @@
     <string name="world_lsl_script_editor_status_save_failed">Save failed</string>
     <string name="world_lsl_script_editor_status_stopped">Stopped · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Stopped</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">Insert %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">Compiler target: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">Undo</string>
     <string name="world_lsl_script_editor_unsaved_changes">Unsaved changes</string>
     <string name="world_lsl_source_code_cd">LSL script source code</string>
     <string name="world_map_action_pan_east">Pan east</string>
@@ -1323,9 +1426,11 @@
     <string name="world_sound_explorer_blacklisted">Blacklisted</string>
     <string name="world_sound_explorer_category_avatar">Avatar</string>
     <string name="world_sound_explorer_category_object">Object</string>
+    <string name="world_sound_explorer_collapse_details">Collapse details</string>
     <string name="world_sound_explorer_copy_uuid">Copy Sound UUID</string>
     <string name="world_sound_explorer_empty">No recent sounds recorded in this region.</string>
     <string name="world_sound_explorer_empty_filtered">No sounds match the current filter.</string>
+    <string name="world_sound_explorer_expand_details">Expand details</string>
     <string name="world_sound_explorer_filter_all">All</string>
     <string name="world_sound_explorer_filter_avatars">Avatars</string>
     <string name="world_sound_explorer_filter_objects">Objects</string>
