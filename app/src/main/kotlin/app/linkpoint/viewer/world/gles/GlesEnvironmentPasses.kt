@@ -250,13 +250,61 @@ internal class GlesEnvironmentPasses(
     // ---- Particles + Sky Beacon ----
     private var particleVbo = 0
     private var particleIbo = 0
-    private val particleStride = 12 + 16 + 8 // pos3f + color4f + uv2f
-    private val maxParticles = 1536
+    private val particleStride = GlesParticleBatchPacker.VERTEX_STRIDE_BYTES
+    private val maxParticles = GlesParticleBatchPacker.DEFAULT_MAX_PARTICLES
+    private val particlePacker =
+        GlesParticleBatchPacker(
+            maxParticles = maxParticles,
+            maxBeacons = GlesParticleBatchPacker.MAX_BEACON_QUADS,
+        )
     private val particleData =
         ByteBuffer
             .allocateDirect(
-                maxParticles * 4 * particleStride,
+                particlePacker.vertexBufferCapacityBytes,
             ).order(ByteOrder.nativeOrder())
+    private var activeParticleTexFlipYLoc = -1
+    private val particleDrawSink =
+        object : GlesParticleDrawSink {
+            override fun orphanVbo(capacityBytes: Int) {
+                GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, capacityBytes, null, GLES20.GL_STREAM_DRAW)
+            }
+
+            override fun uploadVbo(
+                offsetBytes: Int,
+                sizeBytes: Int,
+                data: ByteBuffer,
+            ) {
+                GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, offsetBytes, sizeBytes, data)
+            }
+
+            override fun drawParticleBatch(
+                textureId: UUID,
+                emissive: Boolean,
+                indexCount: Int,
+                indexByteOffset: Int,
+            ) {
+                val useWhite =
+                    textureId == FaceAppearance.NULL_ID ||
+                        textureId == FaceAppearance.BLANK_ID ||
+                        AvatarTextureSlots.isInvisibleTexture(textureId)
+                val particleTex = if (useWhite) null else textures.peekResident(textureId)
+                val glTex = particleTex?.glId ?: textures.whiteTextureId
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
+                GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, if (emissive) GLES20.GL_ONE else GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
+            }
+
+            override fun drawBeacons(
+                indexCount: Int,
+                indexByteOffset: Int,
+            ) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+                GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
+            }
+        }
 
     // ---- World-Space Weather Precipitation Volume ----
     private var weatherVbo = 0
@@ -1304,6 +1352,24 @@ internal class GlesEnvironmentPasses(
             }
         }
 
+        val totalQuads =
+            particlePacker.packFrame(
+                outBuffer = particleData,
+                particleBatches = particleBatches,
+                beacon = beacon,
+                categoryBeacons = categoryBeacons,
+                rx = rx,
+                ry = ry,
+                rz = rz,
+                ux = ux,
+                uy = uy,
+                uz = uz,
+                maxSpritesTotal = maxSpritesTotal,
+                beaconHalfWidth = beaconHalfWidth,
+                frustumCuller = frustumCuller,
+            )
+        if (totalQuads <= 0) return
+
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glDepthMask(false)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -1316,6 +1382,7 @@ internal class GlesEnvironmentPasses(
         if (linearOutLoc >= 0) {
             GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
         }
+        activeParticleTexFlipYLoc = program.uniform("uTexFlipY")
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
@@ -1336,133 +1403,7 @@ internal class GlesEnvironmentPasses(
             GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, particleStride, 28)
         }
 
-        var remaining = maxSpritesTotal.coerceIn(0, maxParticles)
-        if (hasParticles) {
-            for ((key, sprites) in particleBatches) {
-                if (sprites.isEmpty() || remaining <= 0) continue
-                val batchCount = minOf(sprites.size, remaining, maxParticles)
-                remaining -= batchCount
-
-                particleData.clear()
-                for (i in 0 until batchCount) {
-                    val s = sprites[i]
-                    val hx = s.sizeX * 0.5f
-                    val hy = s.sizeY * 0.5f
-                    putQuad(
-                        s.x - rx * hx - ux * hy,
-                        s.y - ry * hx - uy * hy,
-                        s.z - rz * hx - uz * hy,
-                        s.x + rx * hx - ux * hy,
-                        s.y + ry * hx - uy * hy,
-                        s.z + rz * hx - uz * hy,
-                        s.x + rx * hx + ux * hy,
-                        s.y + ry * hx + uy * hy,
-                        s.z + rz * hx + uz * hy,
-                        s.x - rx * hx + ux * hy,
-                        s.y - ry * hx + uy * hy,
-                        s.z - rz * hx + uz * hy,
-                        s.r,
-                        s.g,
-                        s.b,
-                        s.a,
-                    )
-                }
-                particleData.flip()
-
-                val texId = key.first
-                val emissive = key.second
-                val useWhite =
-                    texId == FaceAppearance.NULL_ID ||
-                        texId == FaceAppearance.BLANK_ID ||
-                        AvatarTextureSlots.isInvisibleTexture(texId)
-                val particleTex = if (useWhite) null else textures.peekResident(texId)
-                val glTex = particleTex?.glId ?: textures.whiteTextureId
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
-                GLES20.glUniform1f(program.uniform("uTexFlipY"), if (particleTex?.isTopDown == true) 1f else 0f)
-                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, if (emissive) GLES20.GL_ONE else GLES20.GL_ONE_MINUS_SRC_ALPHA)
-                GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
-                GLES20.glDrawElements(GLES20.GL_TRIANGLES, batchCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
-            }
-        }
-
-        if (beacon != null || categoryBeacons.isNotEmpty()) {
-            particleData.clear()
-            var emittedBeacons = 0
-            if (beacon != null && emittedBeacons < maxParticles) {
-                val bx = beacon.position.x
-                val by = beacon.position.y
-                val bz = beacon.position.z
-                val halfW = 0.22f
-                val topZ = bz + 96f
-                putQuad(
-                    bx - rx * halfW,
-                    by - ry * halfW,
-                    bz,
-                    bx + rx * halfW,
-                    by + ry * halfW,
-                    bz,
-                    bx + rx * halfW,
-                    by + ry * halfW,
-                    topZ,
-                    bx - rx * halfW,
-                    by - ry * halfW,
-                    topZ,
-                    0.15f,
-                    0.92f,
-                    1.0f,
-                    0.78f,
-                )
-                emittedBeacons++
-            }
-            val safeHalfW = beaconHalfWidth.coerceIn(0.08f, 1.0f)
-            for (cb in categoryBeacons) {
-                if (emittedBeacons >= maxParticles) break
-                val bx = cb.position.x
-                val by = cb.position.y
-                val bz = cb.position.z
-                if (frustumCuller != null &&
-                    !BeaconClassifier.isColumnVisible(
-                        frustumCuller = frustumCuller,
-                        x = bx,
-                        y = by,
-                        z = bz,
-                        halfWidthMeters = safeHalfW,
-                        heightMeters = CATEGORY_BEACON_HEIGHT_METERS,
-                    )
-                ) {
-                    continue
-                }
-                val topZ = bz + CATEGORY_BEACON_HEIGHT_METERS
-                val cat = cb.category
-                putQuad(
-                    bx - rx * safeHalfW,
-                    by - ry * safeHalfW,
-                    bz,
-                    bx + rx * safeHalfW,
-                    by + ry * safeHalfW,
-                    bz,
-                    bx + rx * safeHalfW,
-                    by + ry * safeHalfW,
-                    topZ,
-                    bx - rx * safeHalfW,
-                    by - ry * safeHalfW,
-                    topZ,
-                    cat.r,
-                    cat.g,
-                    cat.b,
-                    cat.a,
-                )
-                emittedBeacons++
-            }
-            if (emittedBeacons > 0) {
-                particleData.flip()
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
-                GLES20.glUniform1f(program.uniform("uTexFlipY"), 0f)
-                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-                GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
-                GLES20.glDrawElements(GLES20.GL_TRIANGLES, emittedBeacons * 6, GLES20.GL_UNSIGNED_SHORT, 0)
-            }
-        }
+        particlePacker.dispatch(particleData, particleDrawSink)
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
@@ -1472,70 +1413,6 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
-    }
-
-    private fun putQuad(
-        x0: Float,
-        y0: Float,
-        z0: Float,
-        x1: Float,
-        y1: Float,
-        z1: Float,
-        x2: Float,
-        y2: Float,
-        z2: Float,
-        x3: Float,
-        y3: Float,
-        z3: Float,
-        r: Float,
-        g: Float,
-        b: Float,
-        a: Float,
-    ) {
-        particleData
-            .putFloat(
-                x0,
-            ).putFloat(y0)
-            .putFloat(z0)
-            .putFloat(r)
-            .putFloat(g)
-            .putFloat(b)
-            .putFloat(a)
-            .putFloat(0f)
-            .putFloat(0f)
-        particleData
-            .putFloat(
-                x1,
-            ).putFloat(y1)
-            .putFloat(z1)
-            .putFloat(r)
-            .putFloat(g)
-            .putFloat(b)
-            .putFloat(a)
-            .putFloat(1f)
-            .putFloat(0f)
-        particleData
-            .putFloat(
-                x2,
-            ).putFloat(y2)
-            .putFloat(z2)
-            .putFloat(r)
-            .putFloat(g)
-            .putFloat(b)
-            .putFloat(a)
-            .putFloat(1f)
-            .putFloat(1f)
-        particleData
-            .putFloat(
-                x3,
-            ).putFloat(y3)
-            .putFloat(z3)
-            .putFloat(r)
-            .putFloat(g)
-            .putFloat(b)
-            .putFloat(a)
-            .putFloat(0f)
-            .putFloat(1f)
     }
 
     private fun uploadTerrainComposition(
@@ -1667,19 +1544,22 @@ internal class GlesEnvironmentPasses(
     }
 
     private fun buildParticleBuffers() {
-        val idx = ByteBuffer.allocateDirect(maxParticles * 6 * 2).order(ByteOrder.nativeOrder())
-        for (q in 0 until maxParticles) {
-            val b = q * 4
-            idx.putShort(b.toShort()).putShort((b + 1).toShort()).putShort((b + 2).toShort())
-            idx.putShort(b.toShort()).putShort((b + 2).toShort()).putShort((b + 3).toShort())
-        }
-        idx.flip()
+        val idx =
+            ByteBuffer
+                .allocateDirect(particlePacker.indexBufferCapacityBytes)
+                .order(ByteOrder.nativeOrder())
+        particlePacker.fillQuadIndices(idx)
         val ids = IntArray(2)
         GLES20.glGenBuffers(2, ids, 0)
         particleVbo = ids[0]
         particleIbo = ids[1]
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, maxParticles * 4 * particleStride, null, GLES20.GL_DYNAMIC_DRAW)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            particlePacker.vertexBufferCapacityBytes,
+            null,
+            GLES20.GL_STREAM_DRAW,
+        )
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
         GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, idx.remaining(), idx, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
