@@ -150,9 +150,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Activado — el dictado por voz en la barra de chat 3D se envía inmediatamente al terminar el reconocimiento</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimizado</string>
+    <string name="settings_background_battery_opt_badge_restricted">Restringido</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Sin restricciones</string>
-    <string name="settings_background_battery_opt_restricted">Optimizado — Android puede acelerar o pausar sesiones de fondo. Pulse para abrir la configuración de la batería del sistema.</string>
+    <string name="settings_background_battery_opt_optimized">Optimizado — Android puede limitar o pausar las sesiones en segundo plano. Pulsa para abrir los ajustes de batería del sistema.</string>
+    <string name="settings_background_battery_opt_restricted">Restringido — Android bloquea las sesiones en segundo plano y el reinicio del servicio. Pulsa para abrir los ajustes de batería y elegir Optimizado o Sin restricciones.</string>
     <string name="settings_background_battery_opt_title">Optimización de la batería de Android</string>
+    <string name="settings_background_battery_opt_unavailable">No se pudieron abrir los ajustes de batería del sistema automáticamente. Abre Ajustes de Android, ve a Aplicaciones, selecciona Linkpoint y elige Batería.</string>
     <string name="settings_background_battery_opt_unrestricted">Sin restricciones — Android no pausará Linkpoint en el fondo. Pulse para revisar la configuración del sistema.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Off — permite a Android dormir Wi-Fi cuando ocio para ahorrar batería</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — mantiene un bloqueo Wi-Fi de baja latencia mientras se ha iniciado sesión para reducir las gotas de fondo</string>
@@ -266,6 +269,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Conexión y segundo plano</string>
     <string name="settings_connection_subtitle_battery_optimized">Batería optimizada</string>
+    <string name="settings_connection_subtitle_battery_restricted">Batería restringida</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batería sin restricciones</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconexión apagado</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconexión en</string>

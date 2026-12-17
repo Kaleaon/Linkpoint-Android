@@ -129,6 +129,10 @@ open class FakeWorldRenderEngine(
     override fun start() = Unit
     override fun stop() = Unit
     override fun trimMemory(aggressive: Boolean) = Unit
-    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) = Unit
+    override fun invalidateGpuCaches(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean,
+    ) = Unit
     override fun destroy() = Unit
 }

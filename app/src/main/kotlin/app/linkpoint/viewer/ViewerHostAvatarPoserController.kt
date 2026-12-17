@@ -1,9 +1,17 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.scene.AvatarPoseAnimCompiler
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.BodyLandmark3D
+import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
+import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.PoseAnimExportOptions
+import app.linkpoint.core.scene.PoseLandmarkRetargeter
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.PoseRetargetOptions
+import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.viewer.ui.components.EditHistoryStack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -158,5 +166,58 @@ internal class ViewerHostAvatarPoserController(
         val updated = customPosePresets.value.filterNot { it.id == id }
         customPosePresets.value = updated
         saveCustomPresetsJson(AvatarPoser.serializePresets(updated))
+    }
+
+    /**
+     * Compile the current [AvatarPoseState] into a validated Second Life binary `.anim` v1.0
+     * payload ready for grid upload or local SAF export.
+     */
+    fun compileCurrentPoseAnim(
+        options: PoseAnimExportOptions = PoseAnimExportOptions(),
+    ): CompiledPoseAnim = AvatarPoseAnimCompiler.compile(poseState.value, options)
+
+    /**
+     * Retarget on-device 3D body landmarks onto [AvatarPoseState] while keeping existing rotations
+     * for low-confidence/occluded joints, recording the entire capture as a single undoable step.
+     */
+    fun applyCapturedPoseLandmarks(
+        landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
+        options: PoseRetargetOptions = PoseRetargetOptions(),
+    ): PoseRetargetResult {
+        val before = pendingDragBaseline ?: poseState.value
+        pendingDragBaseline = null
+        val result = PoseLandmarkRetargeter.retarget(
+            landmarks = landmarks,
+            currentRotations = before.rotations,
+            options = options,
+        )
+        if (result.updatedBones.isNotEmpty()) {
+            val after = before.copy(
+                enabled = true,
+                rotations = result.rotations,
+                activePresetName = null,
+            )
+            poseState.value = after
+            if (after != before) {
+                history.recordTransition(before, after)
+                syncHistoryFlags()
+            }
+        }
+        return result
+    }
+
+    /**
+     * Complete post-upload playback of a published pose animation. When [playInWorld] is true,
+     * disables local `selfPoserOverrides` first to prevent double-applied joint rotations, then
+     * invokes [onPlayAnimation] with the uploaded [assetId].
+     */
+    fun completePublishedPoseUpload(
+        assetId: UUID,
+        playInWorld: Boolean,
+        onPlayAnimation: (UUID) -> Unit,
+    ) {
+        if (!playInWorld) return
+        setAvatarPoserEnabled(false)
+        onPlayAnimation(assetId)
     }
 }

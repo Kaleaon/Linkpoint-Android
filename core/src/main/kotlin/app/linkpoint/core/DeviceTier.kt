@@ -95,6 +95,9 @@ data class DeviceTierDefaults(
     val maxWebViewProfiles: Int = STANDARD_MAX_WEBVIEW_PROFILES,
     val maxTranslationModels: Int = STANDARD_MAX_TRANSLATION_MODELS,
     val minFreeDiskForModelDownloadMb: Int = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+    val maxLiveTranslators: Int = STANDARD_MAX_LIVE_TRANSLATORS,
+    val translationCacheMaxEntries: Int = STANDARD_TRANSLATION_CACHE_MAX_ENTRIES,
+    val maxTranslationMessageStates: Int = DEFAULT_MAX_TRANSLATION_MESSAGE_STATES,
     val allowHiRes2kSnapshot: Boolean = true,
     val panoramaFaceSizePx: Int = DEFAULT_PANORAMA_FACE_SIZE_PX,
     val panoramaOutputWidth: Int = DEFAULT_PANORAMA_OUTPUT_WIDTH,
@@ -191,6 +194,14 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 512
         const val STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 256
         const val HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 128
+        const val CONSTRAINED_MAX_LIVE_TRANSLATORS = 2
+        const val STANDARD_MAX_LIVE_TRANSLATORS = 4
+        const val HIGH_END_MAX_LIVE_TRANSLATORS = 6
+        const val CONSTRAINED_TRANSLATION_CACHE_MAX_ENTRIES = 64
+        const val STANDARD_TRANSLATION_CACHE_MAX_ENTRIES = 128
+        const val HIGH_END_TRANSLATION_CACHE_MAX_ENTRIES = 256
+        const val CONSTRAINED_MAX_TRANSLATION_MESSAGE_STATES = CONSTRAINED_MAX_CHAT_ENTRIES
+        const val DEFAULT_MAX_TRANSLATION_MESSAGE_STATES = DEFAULT_MAX_CHAT_ENTRIES
         const val CONSTRAINED_PANORAMA_FACE_SIZE_PX = 256
         const val DEFAULT_PANORAMA_FACE_SIZE_PX = 512
         const val CONSTRAINED_PANORAMA_OUTPUT_WIDTH = 1024
@@ -263,6 +274,9 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = CONSTRAINED_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = CONSTRAINED_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            maxLiveTranslators = CONSTRAINED_MAX_LIVE_TRANSLATORS,
+            translationCacheMaxEntries = CONSTRAINED_TRANSLATION_CACHE_MAX_ENTRIES,
+            maxTranslationMessageStates = CONSTRAINED_MAX_TRANSLATION_MESSAGE_STATES,
             allowHiRes2kSnapshot = false,
             panoramaFaceSizePx = CONSTRAINED_PANORAMA_FACE_SIZE_PX,
             panoramaOutputWidth = CONSTRAINED_PANORAMA_OUTPUT_WIDTH,
@@ -327,6 +341,9 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = STANDARD_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = STANDARD_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            maxLiveTranslators = STANDARD_MAX_LIVE_TRANSLATORS,
+            translationCacheMaxEntries = STANDARD_TRANSLATION_CACHE_MAX_ENTRIES,
+            maxTranslationMessageStates = DEFAULT_MAX_TRANSLATION_MESSAGE_STATES,
             allowHiRes2kSnapshot = true,
             panoramaFaceSizePx = DEFAULT_PANORAMA_FACE_SIZE_PX,
             panoramaOutputWidth = DEFAULT_PANORAMA_OUTPUT_WIDTH,
@@ -391,6 +408,9 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = HIGH_END_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = HIGH_END_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            maxLiveTranslators = HIGH_END_MAX_LIVE_TRANSLATORS,
+            translationCacheMaxEntries = HIGH_END_TRANSLATION_CACHE_MAX_ENTRIES,
+            maxTranslationMessageStates = DEFAULT_MAX_TRANSLATION_MESSAGE_STATES,
             allowHiRes2kSnapshot = true,
             panoramaFaceSizePx = DEFAULT_PANORAMA_FACE_SIZE_PX,
             panoramaOutputWidth = DEFAULT_PANORAMA_OUTPUT_WIDTH,

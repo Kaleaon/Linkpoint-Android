@@ -5,12 +5,16 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.chat.BoundedTranslationCache
+import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.DeferredTextureDestroyQueue
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -159,6 +163,42 @@ class MemoryTrimPipelineTest {
         } finally {
             host.unregisterActiveRenderEngine(recorder)
         }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryNormalAndAggressiveEmptyBoundedTranslationCache() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val engineField = ChatTranslationController::class.java.getDeclaredField("engine").apply {
+            isAccessible = true
+        }
+        val engine = engineField.get(host.chatTranslationController) as MlKitChatTranslationEngine
+        val cacheField = MlKitChatTranslationEngine::class.java.getDeclaredField("cache").apply {
+            isAccessible = true
+        }
+        val cache = cacheField.get(engine) as BoundedTranslationCache
+
+        cache.put(
+            text = "Hola",
+            targetLanguage = "en",
+            sourceLanguageHint = "es",
+            result = TranslationResult.Translated("Hello", "es", "en"),
+        )
+        assertEquals(1, cache.size())
+
+        host.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals("NORMAL trim must empty BoundedTranslationCache", 0, cache.size())
+
+        cache.put(
+            text = "Bonjour",
+            targetLanguage = "en",
+            sourceLanguageHint = "fr",
+            result = TranslationResult.Translated("Hello", "fr", "en"),
+        )
+        assertEquals(1, cache.size())
+
+        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals("AGGRESSIVE trim must empty BoundedTranslationCache", 0, cache.size())
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -504,7 +544,11 @@ class MemoryTrimPipelineTest {
             tiers += tier
         }
 
-        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) {
             gpuInvalidations += flushTextures to flushGeometry
         }
     }
