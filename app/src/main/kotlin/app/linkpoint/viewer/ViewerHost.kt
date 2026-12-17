@@ -1699,6 +1699,8 @@ class ViewerHost(
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
     private var loginJob: kotlinx.coroutines.Job? = null
+
+    @Volatile
     private var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
@@ -6255,16 +6257,25 @@ class ViewerHost(
     suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
         if (session.state.value == ConnectionState.DISCONNECTED) return true
         bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        logout()
-        val job = logoutJob
-        val completed = if (job != null) {
-            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-                job.join()
-                true
-            } ?: false
-        } else {
-            session.state.value == ConnectionState.DISCONNECTED
+        val existingJob = logoutJob
+        val job = when {
+            existingJob?.isActive == true -> existingJob
+
+            session.state.value == ConnectionState.LOGGING_OUT -> null
+
+            else -> {
+                logout()
+                logoutJob
+            }
         }
+        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            if (job != null) {
+                job.join()
+            } else {
+                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
+            }
+            true
+        } ?: false
         return completed && session.state.value == ConnectionState.DISCONNECTED
     }
 
