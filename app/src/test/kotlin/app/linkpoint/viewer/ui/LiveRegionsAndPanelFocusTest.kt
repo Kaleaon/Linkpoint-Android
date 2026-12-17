@@ -143,6 +143,8 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("ChatScreen must track chatScreenVisible on ViewerHost", chatScreen.contains("host.setChatScreenVisible(true)") && chatScreen.contains("host.setChatScreenVisible(false)"))
         assertTrue("GroupsChat must coalesce group chat entries", chatScreen.contains("ingestGroupChat("))
         assertTrue("GroupsChat must expose group_chat_live_region", chatScreen.contains("testTag(\"group_chat_live_region\")"))
+        assertTrue("Messages must expose im_chat_live_region", chatScreen.contains("testTag(\"im_chat_live_region\")"))
+        assertTrue("Messages IM announcer must be identity-bound to the open partner", chatScreen.contains("remember(id) { ChatAnnouncementCoalescer() }"))
     }
 
     @Test

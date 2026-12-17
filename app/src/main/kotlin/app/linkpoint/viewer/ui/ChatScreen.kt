@@ -1218,7 +1218,51 @@ private fun Messages(
     val activeConfId = openConferenceId
     val look = LocalLinkpointLook.current
 
+    // Visible-IM announcer (mirror c704): identity-bound to the open
+    // partner. Switching or closing replaces the coalescer, dropping
+    // any pending burst and re-baselining scrollback silently; keeping
+    // the same thread preserves the pending burst. Conference threads
+    // are not wired yet (ConferenceChatEntry is a distinct type).
+    val imCoalescer = remember(id) { ChatAnnouncementCoalescer() }
+    var imLiveAnnouncement by remember(id) { mutableStateOf("") }
+    var imPendingVersion by remember(id) { mutableIntStateOf(0) }
+    val imSessionKey = if (id != null) {
+        me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
+    } else {
+        null
+    }
+    val openImLines = imsBySession[imSessionKey].orEmpty()
+
+    LaunchedEffect(openImLines, mutedIds, imCoalescer) {
+        if (id != null && imCoalescer.ingest(openImLines, mutedIds)) {
+            val immediate = imCoalescer.flush(System.currentTimeMillis())
+            if (immediate != null) {
+                imLiveAnnouncement = immediate
+            } else {
+                imPendingVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(imPendingVersion, imCoalescer) {
+        if (imCoalescer.hasPending) {
+            val waitMs = imCoalescer.remainingDelayMs(System.currentTimeMillis())
+            if (waitMs > 0L) delay(waitMs)
+            imCoalescer.flush(System.currentTimeMillis(), force = true)?.let {
+                imLiveAnnouncement = it
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
+        if (imLiveAnnouncement.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(imLiveAnnouncement)
+                    .testTag("im_chat_live_region"),
+            )
+        }
         if (look.look.chips && id == null && activeConfId == null && (threads.isNotEmpty() || sortedConferences.isNotEmpty())) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
