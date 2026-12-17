@@ -504,6 +504,44 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun nearbyChatToastQueueHonorsScaledTimeoutAndUpdatesWithoutReplayingScrollback() {
+        val queue = NearbyChatToastQueue(timeoutMs = 20_000L)
+        val scrollback = listOf(testChatEntry(id = 10L, text = "Scrollback"))
+        assertTrue(queue.ingest(scrollback, nowMs = 1_000L).isEmpty())
+
+        val first = testChatEntry(id = 11L, text = "Hello with 20s timeout")
+        val afterFirst = queue.ingest(scrollback + first, nowMs = 2_000L)
+        assertEquals(listOf(11L), afterFirst.map { it.entry.id })
+        assertEquals(22_000L, afterFirst.single().expiresAtMs)
+        assertEquals(listOf(11L), queue.pruneExpired(nowMs = 21_999L).map { it.entry.id })
+
+        // Updating timeout must NOT reset lastSeenId or replay scrollback/first.
+        queue.updateTimeoutMs(30_000L)
+        val second = testChatEntry(id = 12L, text = "Hello with 30s timeout")
+        val afterSecond = queue.ingest(scrollback + first + second, nowMs = 22_000L)
+        assertEquals(listOf(12L), afterSecond.map { it.entry.id })
+        assertEquals(52_000L, afterSecond.single().expiresAtMs)
+        assertEquals(30_000L, queue.nextExpiryDelayMs(nowMs = 22_000L))
+    }
+
+    @Test
+    fun nearbyChatToastQueueHandlesLongMaxValueWithoutOverflowOrAutoExpiry() {
+        val queue = NearbyChatToastQueue(timeoutMs = Long.MAX_VALUE)
+        assertTrue(queue.ingest(emptyList(), nowMs = 100_000L).isEmpty())
+
+        val msg = testChatEntry(id = 1L, text = "Persistent accessible toast")
+        val queued = queue.ingest(listOf(msg), nowMs = 100_000L)
+        assertEquals(listOf(1L), queued.map { it.entry.id })
+        assertEquals(Long.MAX_VALUE, queued.single().expiresAtMs)
+        assertNull(queue.nextExpiryDelayMs(nowMs = 100_000L))
+        assertEquals(listOf(1L), queue.pruneExpired(nowMs = Long.MAX_VALUE - 1L).map { it.entry.id })
+
+        // Opening the mini-feed still clears persistent toasts immediately.
+        assertTrue(queue.clear().isEmpty())
+        assertTrue(queue.activeItems().isEmpty())
+    }
+
+    @Test
     fun unreadBadgeOverlayVisibilityAndReducedMotionBehaveAsSpecified() {
         // Unread badge formatting and showFeed suppression
         assertNull(worldChatUnreadBadgeLabel(localUnreadCount = 0, showFeed = false))
