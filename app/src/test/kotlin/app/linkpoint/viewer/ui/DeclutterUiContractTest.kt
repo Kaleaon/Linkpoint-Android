@@ -140,16 +140,16 @@ class DeclutterUiContractTest {
         assertTrue("More tab must keep My Profile card tag", more.contains("more_item_my_profile"))
         assertTrue("More tab must render 2x2 Quick-Access tile grid", more.contains("more_quick_tiles"))
         assertTrue(
-            "More tab must group Avatar & Creation section",
-            more.contains("R.string.more_section_avatar_creation") && shellStrings.contains("Avatar &amp; Creation"),
+            "More tab must group World and Assets section",
+            more.contains("R.string.more_section_world_and_assets") && shellStrings.contains("World and Assets"),
         )
         assertTrue(
-            "More tab must group World & Social section",
-            more.contains("R.string.more_section_world_social") && shellStrings.contains("World &amp; Social"),
+            "More tab must group Social and Grid section",
+            more.contains("R.string.more_section_social_and_grid") && shellStrings.contains("Social and Grid"),
         )
         assertTrue(
-            "More tab must group Viewer & System section",
-            more.contains("R.string.more_section_viewer_system") && shellStrings.contains("Viewer &amp; System"),
+            "More tab must group System and Account section",
+            more.contains("R.string.more_section_system_and_account") && shellStrings.contains("System and Account"),
         )
         assertTrue("More tab must keep per-item test tags", more.contains("more_item_\${"))
     }
