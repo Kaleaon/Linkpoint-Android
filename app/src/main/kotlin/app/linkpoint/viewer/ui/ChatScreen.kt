@@ -2425,13 +2425,22 @@ internal fun ConferenceConversationView(
                             null
                         }
                         val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
-                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
-                            Color(resolvedSenderSet.colorArgb!!)
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
                         val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
                             !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
+                        }
+                        val confCs = MaterialTheme.colorScheme
+                        val cardSurface = when {
+                            isKeywordMatch -> keywordAlertStyle.bubbleSurface
+                            line.outgoing -> confCs.primaryContainer
+                            else -> confCs.surfaceContainer
+                        }
+                        val senderTint = if (!lineIsMuted && resolvedSenderSet?.colorArgb != null) {
+                            rememberContrastSafeContactColor(
+                                colorArgb = resolvedSenderSet.colorArgb!!,
+                                surface = cardSurface,
+                            )
+                        } else {
+                            confCs.primary
                         }
                         ThemedCard(
                             modifier = Modifier
@@ -4045,10 +4054,19 @@ internal fun TranscriptList(
                 }
                 val effectiveSenderHeader = senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
                 val senderColor = when {
-                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> Color(senderSetInfo.colorArgb!!)
+                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
+                        rememberContrastSafeContactColor(
+                            colorArgb = senderSetInfo.colorArgb!!,
+                            surface = bubbleBg,
+                        )
+                    }
+
                     msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
+
                     msg.isHistorical -> cs.onSurfaceVariant
+
                     msg.outgoing -> cs.primary
+
                     else -> cs.onSurface
                 }
                 val bodyColor = when {
