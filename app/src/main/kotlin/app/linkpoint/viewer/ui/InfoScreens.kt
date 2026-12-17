@@ -5580,14 +5580,22 @@ fun GroupsScreen(host: ViewerHost) {
                                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                         trailingIcon = {
                                             Box {
+                                                val activeRoleFilter = selectedRoleFilter
+                                                val roleFilterStateDescription = if (activeRoleFilter != null) {
+                                                    stringResource(R.string.group_filter_roles_state_active, activeRoleFilter)
+                                                } else {
+                                                    stringResource(R.string.group_filter_role_all)
+                                                }
                                                 ThemedIconButton(
                                                     onClick = { roleFilterExpanded = true },
+                                                    stateDescription = roleFilterStateDescription,
+                                                    activeContainer = activeRoleFilter != null,
                                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                                 ) {
                                                     Icon(
                                                         Icons.Filled.Tune,
                                                         contentDescription = stringResource(R.string.group_filter_roles_cd),
-                                                        tint = if (selectedRoleFilter != null) cs.primary else cs.onSurfaceVariant,
+                                                        tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                                                     )
                                                 }
                                                 DropdownMenu(
