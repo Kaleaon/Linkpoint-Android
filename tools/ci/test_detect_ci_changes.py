@@ -1861,6 +1861,112 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertIn('check_job "import-build-compile"', verify_gate_run)
 
+    def test_reusable_verify_runs_unratcheted_spotless_on_merge_group_and_main_push(self) -> None:
+        wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow = json.loads(ruby_extract.stdout)
+        core_steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
+        spotless_step = next(
+            step for step in core_steps if step.get("id") == "core-mockgrid-tests"
+        )
+        script = str(spotless_step["run"])
+        marker = 'if [ "${RUN_CORE}" = "true" ]; then'
+        self.assertIn(marker, script)
+        spotless_prefix = script.split(marker, 1)[0] + '\nprintf "RATCHET_FROM=%s\\nARGS=%s\\n" "${RATCHET_FROM}" "${GRADLE_ARGS[*]}"\n'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git_env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+            subprocess.check_call(["git", "init", "-b", "main"], cwd=repo, stdout=subprocess.DEVNULL)
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "a.txt"], cwd=repo, stdout=subprocess.DEVNULL)
+            subprocess.check_call(["git", "commit", "-m", "base"], cwd=repo, env=git_env, stdout=subprocess.DEVNULL)
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            subprocess.check_call(["git", "checkout", "-b", "feature"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "b.txt").write_text("feature\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "b.txt"], cwd=repo, stdout=subprocess.DEVNULL)
+            subprocess.check_call(["git", "commit", "-m", "feature"], cwd=repo, env=git_env, stdout=subprocess.DEVNULL)
+            head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            subprocess.check_call(["git", "checkout", "main"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.check_call(["git", "merge", "--no-ff", "feature", "-m", "merge pr"], cwd=repo, env=git_env, stdout=subprocess.DEVNULL)
+
+            def run_case(extra_env: dict[str, str]) -> str:
+                env = {
+                    **os.environ,
+                    "RUN_SPOTLESS": "true",
+                    "PR_BASE_SHA": "",
+                    "PR_HEAD_SHA": "",
+                    "PUSH_BEFORE": "",
+                    "GITHUB_REF": "",
+                    **extra_env,
+                }
+                proc = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", spotless_prefix],
+                    cwd=repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout
+
+            for event_name, ref in (
+                ("schedule", "refs/heads/main"),
+                ("workflow_dispatch", "refs/heads/main"),
+                ("merge_group", "refs/heads/gh-readonly-queue/main/pr-1-abc"),
+                ("push", "refs/heads/main"),
+            ):
+                with self.subTest(unratcheted_event=event_name, ref=ref):
+                    out = run_case({
+                        "GITHUB_EVENT_NAME": event_name,
+                        "GITHUB_REF": ref,
+                        "PUSH_BEFORE": base_sha,
+                    })
+                    self.assertIn("Running Spotless in full-repository mode (unratcheted)", out)
+                    self.assertIn("RATCHET_FROM=none", out)
+                    self.assertIn("ARGS=spotlessCheck -PspotlessRatchetFrom=none", out)
+
+            pr_merge_out = run_case({
+                "GITHUB_EVENT_NAME": "pull_request",
+                "PR_BASE_SHA": base_sha,
+                "PR_HEAD_SHA": head_sha,
+            })
+            self.assertIn(f"Running Spotless (ratcheted from {base_sha})", pr_merge_out)
+            self.assertIn(f"RATCHET_FROM={base_sha}", pr_merge_out)
+
+            non_main_push_out = run_case({
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_REF": "refs/heads/feature",
+                "PUSH_BEFORE": base_sha,
+            })
+            self.assertIn(f"Running Spotless (ratcheted from {base_sha})", non_main_push_out)
+            self.assertIn(f"RATCHET_FROM={base_sha}", non_main_push_out)
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
