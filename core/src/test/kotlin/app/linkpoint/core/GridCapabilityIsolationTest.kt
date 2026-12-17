@@ -136,6 +136,7 @@ class GridCapabilityIsolationTest {
         assertTrue(agniProfile.supportsMapLayerCap)
         assertTrue(agniProfile.supportsServerReleaseNotes)
         assertTrue(agniProfile.supportsUploadBakedTexture)
+        assertFalse("SL profile must disable legacy UDP inventory folder fetch fallback", agniProfile.supportsUdpInventoryFolderFetch)
         assertFalse("SL profile must not expose OpenSim export flag", agniProfile.supportsOpenSimExport)
         assertTrue("SL profile must not expose OpenSimExtras", agniProfile.openSimExtras.isEmpty())
         assertEquals(70, agniProfile.serverLimits.maxAgentGroups)
@@ -148,6 +149,7 @@ class GridCapabilityIsolationTest {
         assertEquals("", osBaseline.seedCapabilityUrl)
         assertFalse(osBaseline.singleUseSeedCapability)
         assertFalse(osBaseline.supportsSlStunDefaults)
+        assertTrue("OpenSim baseline must allow UDP inventory folder fetch fallback", osBaseline.supportsUdpInventoryFolderFetch)
         assertFalse(osBaseline.supportsAis3)
         assertNull(osBaseline.serverLimits.maxAgentGroups)
 
@@ -188,6 +190,7 @@ class GridCapabilityIsolationTest {
         assertEquals(GridPlatform.OPENSIM, osProfile!!.platform)
         assertTrue(osProfile.supportsOpenSimExport)
         assertTrue(osProfile.supportsFetchInventory2)
+        assertTrue(osProfile.supportsUdpInventoryFolderFetch)
         assertFalse(osProfile.supportsAis3)
         assertFalse(osProfile.supportsSlStunDefaults)
         assertEquals(42, osProfile.serverLimits.maxAgentGroups)
@@ -203,6 +206,11 @@ class GridCapabilityIsolationTest {
         assertTrue(localBaseline.openSimExtras.isEmpty())
         assertFalse(localBaseline.supportsOpenSimExport)
         assertFalse(localBaseline.supportsSlStunDefaults)
+        assertTrue("LocalGrid must allow UDP inventory folder fetch fallback", localBaseline.supportsUdpInventoryFolderFetch)
+        assertTrue(
+            "UNKNOWN platform must allow UDP inventory folder fetch fallback",
+            GridCapabilityProfile(platform = GridPlatform.UNKNOWN).supportsUdpInventoryFolderFetch,
+        )
         assertNull(localBaseline.serverLimits.sayRange)
 
         // Switching back to Agni resets its previous session's stale capability URLs by default.
