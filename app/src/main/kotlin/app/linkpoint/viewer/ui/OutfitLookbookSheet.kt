@@ -370,6 +370,7 @@ fun OutfitLookbookSheet(
                     searchOpen = !searchOpen
                     if (!searchOpen) searchQuery = ""
                 },
+                checked = searchOpen,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("outfit_lookbook_search_toggle"),
