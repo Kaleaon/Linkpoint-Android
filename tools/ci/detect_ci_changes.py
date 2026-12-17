@@ -218,6 +218,8 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "opensim": True,
 }
 
+ALL_FALSE_FLAGS: dict[str, bool] = {key: False for key in ALL_TRUE_FLAGS}
+
 PULL_REQUEST_EVENTS: frozenset[str] = frozenset({"pull_request", "pull_request_review"})
 
 
@@ -260,11 +262,11 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     """Return CI execution flags for the given list of repo-relative file paths."""
     files = [path.strip() for path in changed_files if path and path.strip()]
     if not files:
-        return dict(ALL_TRUE_FLAGS)
+        return dict(ALL_FALSE_FLAGS)
 
     non_doc_files = [path for path in files if not DOC_ONLY_RE.search(path)]
     if not non_doc_files:
-        return {key: False for key in ALL_TRUE_FLAGS}
+        return dict(ALL_FALSE_FLAGS)
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
     ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
@@ -318,7 +320,7 @@ def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
         return None
 
     files = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
-    return files or None
+    return files
 
 
 ZERO_SHA = "0" * 40
@@ -337,9 +339,10 @@ def fetch_pr_changed_files_from_api(
 ) -> list[str] | None:
     """Fetch changed file paths for a PR via the GitHub REST API.
 
-    Returns ``None`` if required parameters are missing, the API call fails,
-    the response hits the pagination cap (``max_pages`` or ``max_files``), or
-    no files are returned, allowing callers to fall back to a local git diff.
+    Returns ``None`` if required parameters are missing, the API call fails, or
+    the response hits the pagination cap (``max_pages`` or ``max_files``),
+    allowing callers to fall back to a local git diff. Returns ``[]`` when the
+    API confirms zero changed files.
     """
     repo = (repo or "").strip()
     pr_number = str(pr_number or "").strip()
@@ -386,7 +389,7 @@ def fetch_pr_changed_files_from_api(
     except (urllib.error.URLError, OSError, TimeoutError, ValueError):
         return None
 
-    if next_url is not None or not files:
+    if next_url is not None:
         return None
     return files
 
@@ -463,6 +466,8 @@ def _classify_pr_flags(
         return dict(ALL_TRUE_FLAGS), "Could not determine PR merge-commit diff; running full verification."
 
     flags = classify_changed_files(changed_files)
+    if not any(path and path.strip() for path in changed_files):
+        return flags, f"Empty diff (0 changed files) detected in {source}; skipping code verification."
     if not flags["code"]:
         return flags, "Docs-only pull request detected."
 
