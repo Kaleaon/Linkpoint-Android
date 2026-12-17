@@ -394,7 +394,7 @@ class SessionTeardownAndWorldLifecycleTest {
             Boolean::class.javaPrimitiveType,
         )
         assertTrue(
-            "ViewerHost.selectActiveGrid() must be public",
+            "ViewerHost.selectActiveGrid() must be public for centralized grid activation",
             java.lang.reflect.Modifier.isPublic(selectMethod.modifiers),
         )
     }

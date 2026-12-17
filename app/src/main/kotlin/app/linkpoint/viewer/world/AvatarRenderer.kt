@@ -326,6 +326,13 @@ internal class AvatarRenderer(
         buf.asFloatBuffer().put(scratch, 0, boneCount * 16)
         buf.limit(boneCount * 64)
         rm.setBonesAsMatrices(ri, buf, boneCount, 0)
+        if (drawn.blendEntity != 0) {
+            val blendRi = rm.getInstance(drawn.blendEntity)
+            if (blendRi != 0) {
+                buf.rewind()
+                rm.setBonesAsMatrices(blendRi, buf, boneCount, 0)
+            }
+        }
     }
 
     /** Update an existing system avatar body's GPU bone palette or CPU vertex buffers if its pose moved. */
@@ -410,19 +417,20 @@ internal class AvatarRenderer(
             any = true
         }
         if (any) {
-            val ri = rm.getInstance(drawn.entity)
-            if (ri != 0) {
-                rm.setAxisAlignedBoundingBox(
-                    ri,
-                    Box(
-                        (minX + maxX) / 2f,
-                        (minY + maxY) / 2f,
-                        (minZ + maxZ) / 2f,
-                        ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
-                        ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
-                        ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
-                    ),
-                )
+            val box = Box(
+                (minX + maxX) / 2f,
+                (minY + maxY) / 2f,
+                (minZ + maxZ) / 2f,
+                ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
+                ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
+                ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+            )
+            drawn.localBoundingBox = box
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+                val ri = rm.getInstance(ent)
+                if (ri != 0) {
+                    rm.setAxisAlignedBoundingBox(ri, box)
+                }
             }
         }
     }
