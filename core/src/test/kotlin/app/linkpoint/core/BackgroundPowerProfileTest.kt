@@ -43,7 +43,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 class BackgroundPowerProfileTest {
@@ -194,7 +193,7 @@ class BackgroundPowerProfileTest {
         FakeSim("RootDefaultPowerSim", 1000, 1001).use { root ->
             FakeSim("ChildDefaultPowerSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
-                val fakeMono = AtomicLong(5_000L)
+                val fakeMono = FakeMonotonicClock(5_000L)
                 val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val createdCircuits = ConcurrentHashMap<Int, app.linkpoint.core.net.Circuit>()
                 val session = ViewerSession(
@@ -212,6 +211,7 @@ class BackgroundPowerProfileTest {
                     },
                     monotonicClock = fakeMono::get,
                     backgroundPauseDelayMs = 10_000L,
+                    backgroundPauseDelay = fakeMono::awaitDelay,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
                 )
@@ -245,7 +245,8 @@ class BackgroundPowerProfileTest {
 
                     // Transition to background pause -> default intervals adapt to BACKGROUND_PAUSED (25s).
                     session.setForeground(false)
-                    fakeMono.addAndGet(10_000L)
+                    fakeMono.awaitWaiter()
+                    fakeMono.advanceBy(10_000L)
                     val _ = session.powerProfile.awaitState(what = "background power profile") { it.isBackgroundPaused }
 
                     assertEquals(BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS, session.idleAgentUpdateIntervalMs())
@@ -273,13 +274,14 @@ class BackgroundPowerProfileTest {
         FakeSim("RootPausedOnlySim", 1000, 1001).use { root ->
             FakeSim("ChildPausedOnlySim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
-                val fakeMono = AtomicLong(5_000L)
+                val fakeMono = FakeMonotonicClock(5_000L)
                 val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val session = ViewerSession(
                     http = caps.http(),
                     scope = sc,
                     monotonicClock = fakeMono::get,
                     backgroundPauseDelayMs = 10_000L,
+                    backgroundPauseDelay = fakeMono::awaitDelay,
                     foregroundIdleUpdateIntervalMs = 80L,
                     backgroundIdleUpdateIntervalMs = 80L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -308,7 +310,8 @@ class BackgroundPowerProfileTest {
                     // Enter background pause and wait for the one-shot pause transition AgentUpdate on child.
                     child.agentUpdates.clear()
                     session.setForeground(false)
-                    fakeMono.addAndGet(10_000L)
+                    fakeMono.awaitWaiter()
+                    fakeMono.advanceBy(10_000L)
                     val _ = session.agentPaused.awaitState(what = "agentPaused true") { it }
                     val _ = child.awaitState(what = "initial paused child Far clamp") { sim ->
                         sim.agentUpdates
@@ -342,13 +345,14 @@ class BackgroundPowerProfileTest {
         FakeSim("RootPowerSim", 1000, 1001).use { root ->
             FakeSim("ChildPowerSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
-                val fakeMono = AtomicLong(5_000L)
+                val fakeMono = FakeMonotonicClock(5_000L)
                 val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val session = ViewerSession(
                     http = caps.http(),
                     scope = sc,
                     monotonicClock = fakeMono::get,
                     backgroundPauseDelayMs = 10_000L,
+                    backgroundPauseDelay = fakeMono::awaitDelay,
                     foregroundIdleUpdateIntervalMs = 1_000L,
                     backgroundIdleUpdateIntervalMs = 2_000L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -387,7 +391,8 @@ class BackgroundPowerProfileTest {
 
                     // Background past debounce delay -> AgentPause + BACKGROUND_THROTTLE + clamped Far on root and child.
                     session.setForeground(false)
-                    fakeMono.addAndGet(10_000L)
+                    fakeMono.awaitWaiter()
+                    fakeMono.advanceBy(10_000L)
                     val _ = session.powerProfile.awaitState(what = "background power profile") { it.isBackgroundPaused }
                     assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, session.powerProfile.value)
                     assertEquals(

@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.NotificationManager
 import android.content.Context
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -33,7 +34,10 @@ object LocaleRefreshCoordinator {
                 if (manager != null) {
                     manager.ensureChannelsRegistered(context)
                 } else {
-                    AndroidBackgroundNotificationPoster(context).ensureChannelsRegistered()
+                    AndroidBackgroundNotificationPoster(
+                        context = context,
+                        channelConfigProvider = backgroundNotificationChannelConfigProvider(Prefs(appContext)),
+                    ).ensureChannelsRegistered()
                 }
             },
             refreshVoiceCallNotifications = {

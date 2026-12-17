@@ -15,6 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPORT_SCRIPT = REPO_ROOT / "tools/ci/export_sync_branches.py"
 SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-branches.yml"
+LEGACY_SYNC_WORKFLOW = REPO_ROOT / ".github/workflows/sync-import-build.yml"
 
 sys.path.insert(0, str(REPO_ROOT / "tools/ci"))
 import check_import_build_budget  # noqa: E402
@@ -66,6 +67,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/benchmarkTest/kotlin/CoreBench.kt": ("class CoreBench\n", False),
             "mockgrid/src/main/kotlin/MockGrid.kt": ("class MockGrid\n", False),
             "test-vectors/sample.bin": ("vector-data\n", False),
+            "tools/opensim/live.py": ("print('opensim')\n", False),
+            "tools/j2k/make-fixtures.sh": ("#!/usr/bin/env sh\n", True),
             # non-build tooling/docs excluded from both
             "README.md": ("# Demo\n", False),
             "docs/guide.md": ("# Guide\n", False),
@@ -136,6 +139,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/testFixtures/kotlin/FakeGrid.kt",
             "README.md",
             "tools/ci/helper.py",
+            "tools/opensim/live.py",
+            "tools/j2k/make-fixtures.sh",
             "app/src/main/untracked.tmp",
         ):
             self.assertNotIn(forbidden, import_files)
@@ -143,11 +148,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 10)  # 9 test/fixture files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 12)  # 11 test/fixture/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("mockgrid/src/main/kotlin/MockGrid.kt", tests_files)
         self.assertIn("test-vectors/sample.bin", tests_files)
         self.assertIn("core/src/testFixtures/kotlin/FakeGrid.kt", tests_files)
+        self.assertIn("tools/opensim/live.py", tests_files)
+        self.assertIn("tools/j2k/make-fixtures.sh", tests_files)
+        self.assertTrue(os.access(tests_dir / "tools/j2k/make-fixtures.sh", os.X_OK))
+        self.assertNotIn("tools/ci/helper.py", tests_files)
         self.assertNotIn("app/src/main/kotlin/App.kt", tests_files)
         self.assertNotIn("README.md", tests_files)
 
@@ -155,8 +164,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 14)
-        self.assertEqual(manifest["tests_only_file_count"], 9)
-        self.assertEqual(manifest["tests_only_total_files"], 10)
+        self.assertEqual(manifest["tests_only_file_count"], 11)
+        self.assertEqual(manifest["tests_only_total_files"], 12)
+        self.assertIn("tools/opensim/", manifest["included_prefixes"])
+        self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
     def test_budget_gate_fails_and_prints_per_directory_counts(self) -> None:
         _, work, _ = self._create_synthetic_repo()
@@ -203,8 +214,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(len(remote_import_files), 14)
         self.assertIn("gradlew", remote_import_files)
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 10)
+        self.assertEqual(len(remote_tests_files), 12)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
+        self.assertIn("tools/opensim/live.py", remote_tests_files)
+        self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
 
         # Re-publishing the exact same tree is a no-op.
         noop = export_sync_branches.publish_staged_branches(
@@ -255,17 +268,30 @@ class ExportSyncBranchesTest(unittest.TestCase):
         for rel in result.import_build_files:
             self.assertFalse(rel.startswith("mockgrid/"), msg=f"unexpected mockgrid file: {rel}")
             self.assertFalse(rel.startswith("test-vectors/"), msg=f"unexpected test-vectors file: {rel}")
+            self.assertFalse(rel.startswith("tools/opensim/"), msg=f"unexpected tools/opensim file: {rel}")
+            self.assertFalse(rel.startswith("tools/j2k/"), msg=f"unexpected tools/j2k file: {rel}")
             self.assertNotIn("/src/test/", rel)
             self.assertNotIn("/src/androidTest/", rel)
             self.assertNotIn("/src/benchmarkTest/", rel)
             self.assertNotIn("/src/liveTest/", rel)
             self.assertNotIn("/src/testFixtures/", rel)
 
+        self.assertTrue(
+            any(rel.startswith("tools/opensim/") for rel in result.tests_only_files),
+            msg="tests-only export must retain tools/opensim/ harness files",
+        )
+        self.assertTrue(
+            any(rel.startswith("tools/j2k/") for rel in result.tests_only_files),
+            msg="tests-only export must retain tools/j2k/ harness files",
+        )
+
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
         head_sha = self._git(REPO_ROOT, "rev-parse", "HEAD")
         self.assertEqual(manifest["source_sha"], head_sha)
         self.assertEqual(manifest["import_build_file_count"], result.import_build_count)
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
+        self.assertIn("tools/opensim/", manifest["included_prefixes"])
+        self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
     def test_import_build_parity_with_check_import_build_budget(self) -> None:
         _, work, _ = self._create_synthetic_repo()
@@ -303,10 +329,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
     def test_sync_workflow_configuration_guardrails(self) -> None:
         self.assertTrue(SYNC_WORKFLOW.is_file(), msg="sync-branches.yml must exist")
+        self.assertFalse(
+            LEGACY_SYNC_WORKFLOW.exists(),
+            msg="legacy sync-import-build.yml must be removed so sync-branches.yml is the sole publisher",
+        )
         text = SYNC_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("branches: [main]", text)
         self.assertIn("workflow_dispatch:", text)
-        self.assertIn("cancel-in-progress: false", text)
+        self.assertIn("cancel-in-progress: true", text)
+        self.assertNotIn("cancel-in-progress: false", text)
         self.assertIn("contents: read", text)
         self.assertIn("contents: write", text)
         self.assertIn("./.github/actions/setup-android-sdk", text)
@@ -315,6 +346,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("--dependency-verification=strict", text)
         self.assertIn("--max-import-files 999", text)
         self.assertIn("--publish-from-staging", text)
+        self.assertIn("LINKPOINT_TESTS_REPO", text)
+        self.assertIn("TESTS_REPO_TOKEN", text)
 
 
 if __name__ == "__main__":
