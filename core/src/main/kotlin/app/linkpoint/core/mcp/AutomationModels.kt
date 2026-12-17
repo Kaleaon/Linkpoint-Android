@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.util.Locale
 
 /** Trigger event categories supported by [AutomationRuleEngine]. */
 enum class AutomationTriggerType {
@@ -62,6 +63,7 @@ data class AutomationRule(
     val enabled: Boolean = true,
     val debounceMs: Long = triggerType.defaultDebounceMs,
     val cooldownMs: Long = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
+    val gridScope: String = "",
 ) {
     fun sanitized(): AutomationRule = copy(
         id = id.trim().take(64).ifBlank { "rule_${System.currentTimeMillis()}" },
@@ -76,6 +78,7 @@ data class AutomationRule(
             AutomationTriggerType.MIN_COOLDOWN_MS,
             AutomationTriggerType.MAX_COOLDOWN_MS,
         ),
+        gridScope = gridScope.trim().lowercase(Locale.ROOT).take(64),
     )
 }
 
@@ -91,6 +94,7 @@ data class AutomationContextSnapshot(
     val batterySaverActive: Boolean = false,
     val thermalThrottlingActive: Boolean = false,
     val appInForeground: Boolean = true,
+    val gridScope: String? = null,
 )
 
 /**
@@ -443,6 +447,9 @@ object AutomationStorageCodec {
                                 put("enabled", rule.enabled)
                                 put("debounceMs", rule.debounceMs)
                                 put("cooldownMs", rule.cooldownMs)
+                                if (rule.gridScope.isNotEmpty()) {
+                                    put("gridScope", rule.gridScope)
+                                }
                             },
                         )
                     }
@@ -484,6 +491,7 @@ object AutomationStorageCodec {
                         ?: triggerType.defaultDebounceMs,
                     cooldownMs = obj["cooldownMs"]?.jsonPrimitive?.longOrNull
                         ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS,
+                    gridScope = obj["gridScope"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 ).sanitized()
             }
         }.getOrDefault(emptyList())
