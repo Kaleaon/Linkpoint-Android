@@ -20926,30 +20926,45 @@ class ViewerSession(
             val eff = inv.effectiveAssetType(item)
             resolveWearableSlot(item, inv) != null || eff == 5 || eff == 13 || eff == 6 || eff == 49
         }
+        fun estimateAttachmentCount(): Int = rawItems.count { item ->
+            if (inv.isItemInTrash(item)) return@count false
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(resolved)) return@count false
+            val eff = inv.effectiveAssetTypeForResolved(resolved)
+            resolveWearableSlot(item, inv) == null && (eff == 6 || eff == 49)
+        }
         if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
             if (!wearablesSyncedFromServer) {
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
-                if (hasResolvedLibraryOutfitItems(folderId, inv)) {
-                    val estimatedAttachmentCount = rawItems.count { item ->
-                        if (inv.isItemInTrash(item)) return@count false
-                        val resolved = inv.resolveItem(item)
-                        if (inv.isItemInTrash(resolved)) return@count false
-                        val eff = inv.effectiveAssetTypeForResolved(resolved)
-                        resolveWearableSlot(item, inv) == null && (eff == 6 || eff == 49)
-                    }
+                val hasUnresolvedAttachmentLinks = unresolvedLinks.any {
+                    it.invType == 6 || it.invType == 17 || it.invType == 22
+                }
+                if (hasUnresolvedAttachmentLinks || hasResolvedLibraryOutfitItems(folderId, inv)) {
                     scope.launch {
-                        withOutfitMutationLock(folderId = folderId) {
-                            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
-                            val _ = applyFolderOutfitItemsAsync(
+                        if (hasUnresolvedAttachmentLinks) {
+                            ensureLinkTargetsLoaded(unresolvedLinks)
+                            if (!isConnectedForOutfitAction()) return@launch
+                        }
+                        if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
+                            withOutfitMutationLock(folderId = folderId) {
+                                if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                                val _ = applyFolderOutfitItemsAsync(
+                                    folderId = folderId,
+                                    notifyUnsyncedWearables = false,
+                                    linkTargetsPrefetched = hasUnresolvedAttachmentLinks,
+                                )
+                            }
+                        } else {
+                            val _ = applyFolderOutfitItems(
                                 folderId = folderId,
                                 notifyUnsyncedWearables = false,
-                                linkTargetsPrefetched = false,
+                                linkTargetsPrefetched = hasUnresolvedAttachmentLinks,
                             )
                         }
                     }
-                    return estimatedAttachmentCount
+                    return estimateAttachmentCount()
                 }
                 return applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false, linkTargetsPrefetched = false)
             }
@@ -20974,7 +20989,7 @@ class ViewerSession(
                     val _ = applyFolderOutfitItemsAsync(folderId, linkTargetsPrefetched = false)
                 }
             }
-            return estimatedCount
+            return if (wearablesSyncedFromServer) estimatedCount else estimateAttachmentCount()
         }
         return applyFolderOutfitItems(folderId, linkTargetsPrefetched = false)
     }
@@ -21269,7 +21284,7 @@ class ViewerSession(
                 replace = false,
                 keepNonLibraryItem = { raw -> resolveLinkedItem(raw, _inventory.value) },
             )
-            if (materialized.failureMessage != null) {
+            if (materialized.failureMessage != null || !isConnectedForOutfitAction()) {
                 return 0
             }
             effectiveWearables = materialized.wearableItems
