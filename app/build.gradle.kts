@@ -1,4 +1,6 @@
 import com.sun.management.OperatingSystemMXBean
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
@@ -563,6 +565,17 @@ if (isImportBuild) {
     tasks.matching { it.name.startsWith("lint") }.configureEach {
         enabled = false
     }
+}
+
+abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
+
+val lintAnalysisLimiter =
+    gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
+    usesService(lintAnalysisLimiter)
 }
 
 abstract class StampReleaseManifestTask : DefaultTask() {
