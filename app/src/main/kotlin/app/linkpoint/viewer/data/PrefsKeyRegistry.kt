@@ -367,6 +367,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("bug_auto_save_downloads", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("bug_upload_endpoint", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
         add(ExactPrefKeySpec("mcp_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("mcp_app_functions_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mcp_lan_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mcp_access_scope", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
         add(ExactPrefKeySpec("mcp_public_endpoint_url", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
