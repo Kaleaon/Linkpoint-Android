@@ -70,6 +70,7 @@ class WaterMaterialDriver(
     private val gpuTextures: GpuTextures,
     initialEnvironmentMap: Texture? = null,
     initialRefractionMap: Texture? = null,
+    initialRefractionDepthMap: Texture? = null,
 ) {
     /** Above-water surface material instance (`materials/water.mat`). */
     val waterMi: MaterialInstance = materials.water.createInstance()
@@ -95,6 +96,9 @@ class WaterMaterialDriver(
     /** Refraction texture currently bound to `uRefractionMap` (identity-gated). */
     private var appliedRefractionMap: Texture? = null
 
+    /** Sampleable refraction depth texture currently bound to `uRefractionDepthMap` (identity-gated). */
+    private var appliedRefractionDepthMap: Texture? = null
+
     init {
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
@@ -115,7 +119,9 @@ class WaterMaterialDriver(
         waterMi.setParameter("uUseEnvironmentMap", 0f)
         // Screen-space refraction: white placeholder + analytic path until the first bind lands.
         waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+        waterMi.setParameter("uRefractionDepthMap", materials.white, materials.shadowMapSampler)
         waterMi.setParameter("uUseRefraction", 0f)
+        waterMi.setParameter("uRefractionDepthEnabled", 0f)
         waterMi.setParameter("uRefractionOffset", 0f)
         waterMi.setParameter("uRefractionEta", 0f)
         waterMi.setParameter("uRefractionDispersion", 0f)
@@ -130,7 +136,7 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uVolumetric", 0f)
         // Seed active cubemap and refraction textures for instances created mid-session.
         bindEnvironmentMap(initialEnvironmentMap)
-        bindRefractionMap(initialRefractionMap)
+        bindRefractionMap(initialRefractionMap, initialRefractionDepthMap)
     }
 
     /**
@@ -150,20 +156,34 @@ class WaterMaterialDriver(
     }
 
     /**
-     * Identity-gated screen-space refraction texture bind (`uRefractionMap` + `uUseRefraction`).
-     * Always binds with [Materials.clampLinearSampler] so non-mipmapped offscreen targets
-     * never sample mipmaps or wrap across screen edges.
+     * Identity-gated screen-space refraction color and depth texture bind (`uRefractionMap` +
+     * `uUseRefraction`, and `uRefractionDepthMap` + `uRefractionDepthEnabled`).
+     * Always binds `uRefractionMap` with [Materials.clampLinearSampler] and `uRefractionDepthMap`
+     * with [Materials.shadowMapSampler] (`NEAREST` + `CLAMP_TO_EDGE`). Passing a null color
+     * [texture] always unbinds both color and depth samplers.
      */
-    fun bindRefractionMap(texture: Texture?) {
+    fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
         val bind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
-        if (!bind.changed) return
-        if (bind.texture != null) {
-            waterMi.setParameter("uRefractionMap", bind.texture, materials.clampLinearSampler)
-        } else {
-            waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+        if (bind.changed) {
+            if (bind.texture != null) {
+                waterMi.setParameter("uRefractionMap", bind.texture, materials.clampLinearSampler)
+            } else {
+                waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+            }
+            waterMi.setParameter("uUseRefraction", if (bind.useEnvironmentMap) 1f else 0f)
+            appliedRefractionMap = texture
         }
-        waterMi.setParameter("uUseRefraction", if (bind.useEnvironmentMap) 1f else 0f)
-        appliedRefractionMap = texture
+        val effectiveDepth = resolveEffectiveRefractionDepthTexture(texture, depthTexture)
+        val depthBind = resolveEnvironmentMapBind(effectiveDepth, appliedRefractionDepthMap)
+        if (depthBind.changed) {
+            if (depthBind.texture != null) {
+                waterMi.setParameter("uRefractionDepthMap", depthBind.texture, materials.shadowMapSampler)
+            } else {
+                waterMi.setParameter("uRefractionDepthMap", materials.white, materials.shadowMapSampler)
+            }
+            waterMi.setParameter("uRefractionDepthEnabled", if (depthBind.useEnvironmentMap) 1f else 0f)
+            appliedRefractionDepthMap = effectiveDepth
+        }
     }
 
     /**
@@ -396,6 +416,11 @@ class WaterMaterialDriver(
         engine.destroyMaterialInstance(underwaterMi)
     }
 }
+
+internal fun <T : Any> resolveEffectiveRefractionDepthTexture(
+    colorTexture: T?,
+    depthTexture: T?,
+): T? = if (colorTexture != null) depthTexture else null
 
 internal fun <T : Any> rebindWaterNormalMapSlots(
     normalMapTex: T?,

@@ -21,6 +21,7 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "app/src/debug/",
     "core/src/main/",
     "gradle/",
+    "materials/",
 )
 
 IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
@@ -35,6 +36,9 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         "gradlew",
         "gradlew.bat",
         "settings.gradle.kts",
+        "tools/ci/filament_matc.sha256",
+        "tools/ci/setup_filament_matc.sh",
+        "tools/compile_materials.sh",
     }
 )
 

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,6 +91,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1099,7 +1099,7 @@ private fun LslScriptEditorDialogContent(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
+                                    .clip(LocalLinkpointLook.current.badgeShape)
                                     .background(cs.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1146,7 +1146,7 @@ private fun LslScriptEditorDialogContent(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
+                                    .clip(LocalLinkpointLook.current.badgeShape)
                                     .background(cs.errorContainer.copy(alpha = 0.35f)),
                                 contentAlignment = Alignment.Center,
                             ) {

@@ -108,7 +108,6 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -243,6 +242,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1537,7 +1537,16 @@ fun WorldScreen(
                             selectedPick = null
                             sharedMediaTarget = null
                             activeTool = ActiveWorldTool.NONE
-                            quickBuyTarget = hit
+                            val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
+                            if (resolvedHit.obj.localId != hit.obj.localId) {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.requestObjectProperties(
+                                        resolvedHit.obj.localId,
+                                        resolvedHit.fullId ?: resolvedHit.obj.fullId,
+                                    )
+                                }
+                            }
+                            quickBuyTarget = resolvedHit
                         },
                         onOpenContents = {
                             sharedMediaTarget = null
@@ -1751,16 +1760,21 @@ fun WorldScreen(
                 }
 
                 ClickAction.BUY -> {
-                    if (targetId == null) {
-                        quickTouchBanner = hit to "Unable to buy $label"
+                    val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
+                    val resolvedTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId
+                    if (resolvedTargetId == null) {
+                        quickTouchBanner = resolvedHit to "Unable to buy $label"
                     } else {
+                        if (resolvedHit.obj.localId != liveObj.localId) {
+                            host.session.requestObjectProperties(resolvedHit.obj.localId, resolvedTargetId)
+                        }
                         quickTouchBanner = null
                         selectedPick = null
                         sharedMediaTarget = null
                         hudMenuOpen = false
                         hudEditLayoutMode = false
                         activeTool = ActiveWorldTool.NONE
-                        quickBuyTarget = hit
+                        quickBuyTarget = resolvedHit
                     }
                 }
 
@@ -5487,8 +5501,15 @@ fun WorldScreen(
                             isHud = target.isHud,
                         )
                     }
-                    quickBuyTarget?.let { buyHit ->
+                    quickBuyTarget?.let { rawBuyHit ->
                         val objectProperties by host.session.objectProperties.collectAsState()
+                        val rawBuyTargetId = rawBuyHit.fullId ?: rawBuyHit.obj.fullId
+                        val liveBuyObj = if (!rawBuyHit.isAvatar && rawBuyTargetId != null) {
+                            host.session.scene.findByFullId(rawBuyTargetId) ?: rawBuyHit.obj
+                        } else {
+                            rawBuyHit.obj
+                        }
+                        val buyHit = resolveLinksetRootHit(host.session.scene, rawBuyHit, liveBuyObj)
                         val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
                         val buyProps = buyTargetId?.let { objectProperties[it] }
                             ?: host.session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
@@ -6117,8 +6138,8 @@ private fun AlwaysRunToggleButton(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
-                    .background(cs.surfaceContainerHigh, CircleShape)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                    .background(cs.surfaceContainerHigh, look.badgeShape)
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), look.badgeShape),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Lock,
@@ -7131,7 +7152,7 @@ internal fun WorldHudMenuDropdown(
     onAdjustHud: (HudOption) -> Unit,
     onDetachHud: (HudOption) -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+    ThemedDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
         val sceneStructuralRevision by scene.structuralRevision.collectAsState()
         ThemedDropdownMenuItem(
             text = { Text(stringResource(R.string.world_hud_show_all)) },

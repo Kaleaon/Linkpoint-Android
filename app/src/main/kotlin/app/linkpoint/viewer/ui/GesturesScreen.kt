@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,6 +31,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -62,9 +64,11 @@ fun GesturesScreen(host: ViewerHost) {
         }
     }
 
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedGestures by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items) {
+    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
             queryChanged = false,
             isCrawling = crawlProgress.isCrawling,
@@ -77,6 +81,7 @@ fun GesturesScreen(host: ViewerHost) {
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_GESTURE,
             dispatcher = Dispatchers.Default,
+            locale = defaultLocale,
         )
         hasLoadedGestures = true
     }
