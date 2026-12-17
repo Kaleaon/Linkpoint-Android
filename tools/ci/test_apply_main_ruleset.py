@@ -146,12 +146,13 @@ else:
         self,
         api_payload: object,
         repo: str = "Kaleaon/Linkpoint-Android",
+        branch_payloads: dict[str, object] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        if isinstance(api_payload, dict) and set(api_payload.keys()).intersection(
+        if branch_payloads is None and isinstance(api_payload, dict) and set(api_payload.keys()).intersection(
             {"main", "import-build", "tests-only"}
         ):
-            payloads_by_branch = {
+            payloads_by_branch: dict[str, object] = {
                 "main": _build_matching_effective_rules(),
                 "import-build": _build_matching_sync_effective_rules(),
                 "tests-only": _build_matching_sync_effective_rules(),
@@ -163,6 +164,8 @@ else:
                 "import-build": _build_matching_sync_effective_rules(),
                 "tests-only": _build_matching_sync_effective_rules(),
             }
+            if branch_payloads is not None:
+                payloads_by_branch.update(branch_payloads)
 
         payloads_file = tmpdir / "payloads.json"
         payloads_file.write_text(json.dumps(payloads_by_branch), encoding="utf-8")
@@ -542,7 +545,7 @@ print(json.dumps(payloads[branch]))
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"({branch}): missing effective rule type deletion", result.stderr)
                 self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
-                self.assertIn("ruleset-sync.yml", result.stderr)
+                self.assertIn(".github/workflows/ruleset-sync.yml", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
                 self.assertIn(f"/repos/Kaleaon/Linkpoint-Android/rules/branches/{branch}", logged_args)
 
@@ -552,6 +555,7 @@ print(json.dumps(payloads[branch]))
                 self.assertIn(f"({branch}): unexpected API response type Hash", result.stderr)
                 self.assertIn(f"({branch}): missing effective rule type deletion", result.stderr)
                 self.assertIn(".github/rulesets/sync-branches-protection.json", result.stderr)
+                self.assertIn(".github/workflows/ruleset-sync.yml", result.stderr)
 
     def test_verify_effective_fails_when_sync_branch_has_forbidden_rule(self) -> None:
         for branch in ("import-build", "tests-only"):

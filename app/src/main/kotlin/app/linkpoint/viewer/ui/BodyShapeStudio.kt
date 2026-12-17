@@ -150,9 +150,14 @@ internal fun BodyShapeStudioContent(
     }
 
     LaunchedEffect(syncState) {
-        val currentShapeItemId = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-            ?: wornShapeItemId
-        host.appearanceDraft.onSyncStateChanged(syncState, shapeItemId = currentShapeItemId)
+        val wornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+        val currentShapeItemId = wornShape?.itemId ?: wornShapeItemId
+        host.appearanceDraft.onSyncStateChanged(
+            syncState = syncState,
+            shapeItemId = currentShapeItemId,
+            shapeName = wornShape?.name,
+            ownerId = host.session.selfId,
+        )
     }
 
     fun applyParamsToScene(next: ByteArray) {
@@ -232,7 +237,7 @@ internal fun BodyShapeStudioContent(
         if (!canSyncBodyShapeToGrid(currentState.hydrated, isConnected, syncState)) return
         localStatus = null
         syncError = null
-        host.appearanceDraft.onSyncStarted()
+        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
         host.session.clearAppearanceSyncStatus()
         scope.launch {
             var syncedOk = false

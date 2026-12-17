@@ -190,9 +190,12 @@ class OutboundChatQueue(
      * - Items whose recorded [QueuedChatMessage.gridKey] or [QueuedChatMessage.accountId] does not
      *   match [currentGridKey] / [currentAccountId] are discarded and reported in
      *   [OutboundChatFlushReport.discardedScopeMismatchIds].
-     * - Queued [OutboundChatTarget.LocalChat] items whose recorded `regionName` does not match
-     *   [currentRegionName] (case-insensitive) are discarded as stale and reported in
-     *   [OutboundChatFlushReport.discardedRegionMismatchIds].
+     * - Queued [OutboundChatTarget.LocalChat] items carrying a non-blank `regionName` are deferred
+     *   in [QueuedChatStatus.PENDING] (counted in [OutboundChatFlushReport.deferredCount]) when
+     *   [currentRegionName] is `null` or blank, failing closed until the region handshake completes.
+     * - Once a non-blank [currentRegionName] is available, queued [OutboundChatTarget.LocalChat]
+     *   items whose recorded `regionName` does not match [currentRegionName] (case-insensitive) are
+     *   discarded as stale and reported in [OutboundChatFlushReport.discardedRegionMismatchIds].
      * - Items for which [isItemReady] returns `false` remain [QueuedChatStatus.PENDING] in place
      *   and are counted in [OutboundChatFlushReport.deferredCount], allowing subsequent ready items
      *   to flush while preserving strict FIFO order within each chat target.
@@ -248,6 +251,10 @@ class OutboundChatQueue(
                         }
                         if (!isStillConnected()) {
                             break
+                        }
+                        if (isLocalChatAwaitingRegion(candidate.target, normalizedRegion)) {
+                            index++
+                            continue
                         }
                         if (!isItemReady(candidate)) {
                             index++
@@ -332,6 +339,11 @@ class OutboundChatQueue(
             }
         }
         return false
+    }
+
+    private fun isLocalChatAwaitingRegion(target: OutboundChatTarget, currentRegion: String?): Boolean {
+        if (target !is OutboundChatTarget.LocalChat) return false
+        return !target.regionName.isNullOrBlank() && currentRegion == null
     }
 
     private fun isStaleLocalChatForRegion(target: OutboundChatTarget, currentRegion: String?): Boolean {
