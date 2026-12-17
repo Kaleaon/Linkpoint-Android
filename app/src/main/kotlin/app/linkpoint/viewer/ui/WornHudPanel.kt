@@ -128,6 +128,9 @@ internal fun WornHudPanel(
     onReattachHud: (HudOption) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    canShowHuds: Boolean = true,
+    canTouchHud: (HudOption) -> Boolean = { true },
+    rlvaRestrictionNotice: String? = null,
     showAllTestTag: String = "world_hud_show_all",
     hideAllTestTag: String = "world_hud_hide_all",
 ) {
@@ -144,6 +147,18 @@ internal fun WornHudPanel(
             .fillMaxWidth()
             .testTag("world_worn_hud_panel"),
     ) {
+        if (!rlvaRestrictionNotice.isNullOrBlank()) {
+            Text(
+                text = rlvaRestrictionNotice,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.tertiary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("world_hud_rlva_notice"),
+            )
+        }
+
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -151,7 +166,7 @@ internal fun WornHudPanel(
         ) {
             ThemedButton(
                 onClick = onShowAll,
-                enabled = wornHuds.isNotEmpty(),
+                enabled = canShowHuds && wornHuds.isNotEmpty(),
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -163,7 +178,7 @@ internal fun WornHudPanel(
             }
             ThemedButton(
                 onClick = onHideAll,
-                enabled = wornHuds.isNotEmpty(),
+                enabled = canShowHuds && wornHuds.isNotEmpty(),
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -221,7 +236,7 @@ internal fun WornHudPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (option in wornHuds) {
-                    val isShown = option.localId in visibleHudIds
+                    val isShown = canShowHuds && option.localId in visibleHudIds
                     val statusLabel = stringResource(
                         if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
                     )
@@ -252,6 +267,7 @@ internal fun WornHudPanel(
                                 ThemedSwitch(
                                     checked = isShown,
                                     onCheckedChange = { onToggleHudVisibility(option) },
+                                    enabled = canShowHuds,
                                     modifier = Modifier
                                         .semantics {
                                             contentDescription = toggleCd
@@ -289,6 +305,7 @@ internal fun WornHudPanel(
                                 if (hasSharedMedia(option)) {
                                     ThemedButton(
                                         onClick = { onOpenHudMedia(option) },
+                                        enabled = canShowHuds && canTouchHud(option),
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -305,6 +322,7 @@ internal fun WornHudPanel(
                                 }
                                 ThemedButton(
                                     onClick = { onAdjustHud(option) },
+                                    enabled = canShowHuds,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

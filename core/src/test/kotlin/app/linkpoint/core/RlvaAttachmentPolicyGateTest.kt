@@ -1479,6 +1479,10 @@ class RlvaAttachmentPolicyGateTest {
                 // Teach known points for rightItem (Right Hand = 6) and leftItem (Left Hand = 5).
                 assertTrue(session.attachInventoryItemResult(rightItem, attachmentPt = 6, add = true).isSuccess)
                 assertTrue(session.attachInventoryItemResult(leftItem, attachmentPt = 5, add = true).isSuccess)
+                sim.activitySignal.awaitCondition(what = "initial teaching RezSingleAttachmentFromInv packets") {
+                    val sent = decodeSingleAttachPackets(sim)
+                    sent.any { it.first == rightItemId } && sent.any { it.first == leftItemId }
+                }
                 sim.receivedPackets.clear()
 
                 session.setRlvaEnabled(true)

@@ -949,6 +949,8 @@
     <string name="world_hud_quick_chip">クイック</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">HUD スケールを縮小</string>
     <string name="world_hud_scale_increase_cd">HUD スケールを拡大</string>
     <string name="world_hud_scale_reset_cd">HUD のスケールと位置をリセット</string>
