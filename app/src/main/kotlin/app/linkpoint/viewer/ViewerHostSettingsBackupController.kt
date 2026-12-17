@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.mcp.McpAccessScope
@@ -154,7 +155,12 @@ internal class ViewerHostSettingsBackupController(
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
         host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
-        host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
+        val reloadedMouselookVis = prefs.mouselookSelfVisibility
+        host.mouselookSelfVisibility.value = reloadedMouselookVis
+        host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
+        host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
+            mouselookSelfVisibility = reloadedMouselookVis,
+        )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host.audioSettings.value = AudioSettings.load(prefs)
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
@@ -172,6 +178,8 @@ internal class ViewerHostSettingsBackupController(
         // Social & AO
         host.contacts.value = prefs.loadContacts(activeGridScope)
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
+        host.serverDmHistorySyncEnabled.value = prefs.serverDmHistorySyncEnabled
+        host.session.setServerDmSyncEnabled(prefs.serverDmHistorySyncEnabled)
         host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)
