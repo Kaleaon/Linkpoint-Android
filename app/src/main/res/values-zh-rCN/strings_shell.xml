@@ -219,9 +219,9 @@
     <string name="more_places_subtitle">收藏、地标、历史记录、SLurl 与目的地</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
-    <string name="more_section_avatar_creation">神通创建( C)</string>
-    <string name="more_section_viewer_system">查看器系统( S)</string>
-    <string name="more_section_world_social">世界社会协会</string>
+    <string name="more_section_social_and_grid">社交与网格</string>
+    <string name="more_section_system_and_account">系统与账号</string>
+    <string name="more_section_world_and_assets">世界与资产</string>
     <string name="more_settings_label">设置外观( E)</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
@@ -238,19 +238,28 @@
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
     <string name="offline_hub_accounts_label">账号</string>
     <string name="offline_hub_chat_all_channel">全部 (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">全部频道</string>
     <string name="offline_hub_chat_clear_search_cd">清除聊天搜索</string>
     <string name="offline_hub_chat_empty">此账号没有已保存的聊天记录。</string>
     <string name="offline_hub_chat_empty_search">没有匹配筛选条件的聊天记录。</string>
     <string name="offline_hub_chat_export_failed">导出失败：%1$s</string>
+    <string name="offline_hub_chat_export_open_failed">无法打开目标文件。</string>
     <string name="offline_hub_chat_export_save_cd">将记录保存为文本文件</string>
-    <string name="offline_hub_chat_export_saved">已保存 %1$d 条记录。</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="other">已保存 %1$d 条记录。</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">分享聊天记录</string>
-    <string name="offline_hub_chat_load_more">加载更多（剩余 %1$d 条）</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="other">加载更多（剩余 %1$d 条）</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">搜索聊天记录</string>
     <string name="offline_hub_chat_search_placeholder">按居民、频道或消息筛选</string>
     <string name="offline_hub_chat_share_failed">分享失败：%1$s</string>
+    <string name="offline_hub_chat_share_subject">Linkpoint 聊天记录 — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">此设备不支持分享。</string>
-    <string name="offline_hub_chat_stored_summary">已存储 %1$d 条记录</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="other">已存储 %1$d 条记录</item>
+    </plurals>
     <string name="offline_hub_chat_you">你</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
     <string name="offline_hub_landmarks_connect_teleport">连接并传送</string>
@@ -612,6 +621,7 @@
     <string name="shell_login_tab_sign_in">登录</string>
     <string name="shell_login_tab_splash_destinations">欢迎页与目的地</string>
     <string name="shell_login_unlock_saved_password">解锁已保存的密码</string>
+    <string name="shell_login_use_saved_login">使用已保存的登录信息</string>
     <string name="shell_login_verify_and_log_in">验证并登录</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 控制台</string>
     <string name="shell_login_world_display_name">显示名称</string>

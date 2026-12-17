@@ -219,9 +219,9 @@
     <string name="more_places_subtitle">즐겨찾기, 랜드마크, 기록, SLurl 및 목적지</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
-    <string name="more_section_avatar_creation">아바타 &amp; 창조</string>
-    <string name="more_section_viewer_system">뷰어 &amp; 시스템</string>
-    <string name="more_section_world_social">세계 &amp; 사회</string>
+    <string name="more_section_social_and_grid">소셜 및 그리드</string>
+    <string name="more_section_system_and_account">시스템 및 계정</string>
+    <string name="more_section_world_and_assets">월드 및 에셋</string>
     <string name="more_settings_label">설정 및 외관</string>
     <string name="more_settings_subtitle">테마, 레이아웃 팩 &amp; 그래픽</string>
     <string name="more_sound_label">소리, 목소리 및 미디어</string>
@@ -238,19 +238,28 @@
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="offline_hub_accounts_label">계정</string>
     <string name="offline_hub_chat_all_channel">전체 (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">모든 채널</string>
     <string name="offline_hub_chat_clear_search_cd">채팅 검색 지우기</string>
     <string name="offline_hub_chat_empty">이 계정에 저장된 채팅 로그가 없습니다.</string>
     <string name="offline_hub_chat_empty_search">필터와 일치하는 채팅 줄이 없습니다.</string>
     <string name="offline_hub_chat_export_failed">내보내기 실패: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">대상 파일을 열 수 없습니다.</string>
     <string name="offline_hub_chat_export_save_cd">로그를 텍스트 파일로 저장</string>
-    <string name="offline_hub_chat_export_saved">%1$d개의 로그 줄을 저장했습니다.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="other">%1$d개의 로그 줄을 저장했습니다.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">채팅 로그 공유</string>
-    <string name="offline_hub_chat_load_more">더 불러오기 (%1$d개 남음)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="other">더 불러오기 (%1$d개 남음)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">대화 기록 검색</string>
     <string name="offline_hub_chat_search_placeholder">주민, 채널 또는 메시지로 필터링</string>
     <string name="offline_hub_chat_share_failed">공유 실패: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Linkpoint 채팅 로그 — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">이 기기에서는 공유를 사용할 수 없습니다.</string>
-    <string name="offline_hub_chat_stored_summary">저장된 %1$d줄</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="other">저장된 %1$d줄</item>
+    </plurals>
     <string name="offline_hub_chat_you">나</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
     <string name="offline_hub_landmarks_connect_teleport">연결 및 텔레포트</string>
@@ -612,6 +621,7 @@
     <string name="shell_login_tab_sign_in">로그인</string>
     <string name="shell_login_tab_splash_destinations">시작 화면 및 목적지</string>
     <string name="shell_login_unlock_saved_password">저장된 비밀번호 잠금 해제</string>
+    <string name="shell_login_use_saved_login">저장된 로그인 사용</string>
     <string name="shell_login_verify_and_log_in">확인 및 로그인</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT 데모</string>
     <string name="shell_login_world_display_name">표시 이름</string>

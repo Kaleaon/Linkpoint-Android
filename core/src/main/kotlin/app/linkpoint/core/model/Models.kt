@@ -5268,7 +5268,10 @@ data class GroupNoticeSummary(
     val subject: String,
     val hasAttachment: Boolean,
     val assetType: Int,
-)
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(assetType) else null
+}
 
 /** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
 data class GroupNoticeMessage(

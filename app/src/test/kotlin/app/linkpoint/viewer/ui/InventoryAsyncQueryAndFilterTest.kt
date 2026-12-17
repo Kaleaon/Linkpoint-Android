@@ -631,7 +631,7 @@ class InventoryAsyncQueryAndFilterTest {
 
             override fun isEmpty(): Boolean = backing.isEmpty()
 
-            override fun get(key: UUID): String? {
+            override fun get(key: UUID?): String? {
                 if (key == creatorId) creatorLookupCount++
                 return backing[key]
             }

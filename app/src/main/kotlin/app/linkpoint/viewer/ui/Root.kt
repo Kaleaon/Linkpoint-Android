@@ -125,6 +125,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -175,6 +176,20 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LinkpointApp(host: ViewerHost) {
+    val hostActivity = LocalContext.current.findActivity()
+    LaunchedEffect(host, hostActivity) {
+        val activeActivity = hostActivity ?: return@LaunchedEffect
+        host.pendingCredentialSave.collect { pending ->
+            if (pending != null) {
+                host.consumePendingCredentialSave(pending.id)
+                val _ = host.credentialGateway.savePasswordCredential(
+                    activity = activeActivity,
+                    id = pending.id,
+                    password = pending.password,
+                )
+            }
+        }
+    }
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
@@ -1165,6 +1180,8 @@ private fun Main(
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
                         )
                     val shellBody: @Composable () -> Unit = {
                         activeContent(destination, false) { zenMode = !zenMode }
@@ -2590,6 +2607,9 @@ private fun PolishedGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
@@ -2603,9 +2623,10 @@ private fun PolishedGlassShell(
                     Modifier
                         .verticalScroll(rememberScrollState())
                         .selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height((spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)))
                     for (dest in NavDestination.ALL_ITEMS) {
                         val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
@@ -2632,7 +2653,7 @@ private fun PolishedGlassShell(
                             },
                             interactionSource = interactionSource,
                             modifier = Modifier
-                                .shellTabFocusRing(interactionSource, MaterialTheme.shapes.medium)
+                                .shellTabFocusRing(interactionSource, navShape)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
@@ -2701,8 +2722,12 @@ private fun PolishedGlassShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                            ),
                             horizontalArrangement = Arrangement.SpaceEvenly,
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.selectedDestination.compactSelection() == dest
@@ -2714,11 +2739,11 @@ private fun PolishedGlassShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(MaterialTheme.shapes.medium)
+                                    .clip(navShape)
                                     .background(pillBg)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = MaterialTheme.shapes.medium,
+                                        shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -2758,6 +2783,9 @@ private fun TerminalWireframeShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
@@ -2767,8 +2795,8 @@ private fun TerminalWireframeShell(
                     .fillMaxHeight()
                     .background(cs.surface)
                     .testTag("shell_terminal_rail"),
-                contentPadding = PaddingValues(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
             ) {
                 Text(
                     stringResource(R.string.shell_root_nav),
@@ -2786,11 +2814,12 @@ private fun TerminalWireframeShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
-                            .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
+                            .clip(navShape)
+                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, navShape)
+                            .background(if (active) cs.primaryContainer else cs.surface, navShape)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = MaterialTheme.shapes.small,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).padding(horizontal = 8.dp, vertical = 8.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -2856,9 +2885,12 @@ private fun TerminalWireframeShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
@@ -2868,16 +2900,17 @@ private fun TerminalWireframeShell(
                             itemModifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(navShape)
                                 .border(
                                     1.dp,
                                     if (active) cs.primary else cs.outlineVariant,
-                                    MaterialTheme.shapes.small,
+                                    navShape,
                                 ).background(
                                     if (active) cs.primaryContainer else Color.Transparent,
-                                    MaterialTheme.shapes.small,
+                                    navShape,
                                 ).shellTabSelectable(
                                     selected = active,
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 ).padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
@@ -2929,10 +2962,13 @@ private fun LcarsSplitFrameShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
+    val layout = state.layout
+    val look = state.look
     val imeVisible = rememberImeVisible()
     val spineWidth = rememberAdaptiveRailWidth(114.dp)
+    val navShape = look.navIndicatorShape
+    val spacingUnit = layout.spacingUnit
+    val listSpacing = look.listSpacing
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors =
         listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
@@ -3167,7 +3203,8 @@ private fun LcarsSplitFrameShell(
                             .fillMaxHeight()
                             .testTag("shell_lcars_rail"),
                         applySystemBarPadding = false,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        contentPadding = PaddingValues(vertical = (spacingUnit * 0.2f).coerceIn(0.dp, 4.dp)),
+                        verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) {
                         val subViewSelections by host.subViews.activeSubViews.collectAsState()
                         val activeMoreSubscreen by host.activeMoreSubscreen.collectAsState()
@@ -3180,27 +3217,17 @@ private fun LcarsSplitFrameShell(
                             val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
                             val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
                             val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
-                            val shape =
-                                if (idx == NavDestination.ALL_ITEMS.lastIndex) {
-                                    RoundedCornerShape(
-                                        bottomStart = layout.cornerMedium,
-                                        topEnd = layout.cornerMedium,
-                                        bottomEnd = layout.cornerMedium,
-                                    )
-                                } else {
-                                    look.navIndicatorShape
-                                }
                             Column(
                                 modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(shape)
+                                    .clip(navShape)
                                     .background(bg)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = shape,
+                                        shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(horizontal = 6.dp, vertical = 5.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -3258,7 +3285,6 @@ private fun LcarsSplitFrameShell(
                                             minRatio = ColorContrast.WCAG_AA_TEXT,
                                         )
                                     val performSubViewAudio = rememberUiAudioPerformer()
-                                    val subShape = look.navIndicatorShape
                                     Column(
                                         modifier =
                                         Modifier
@@ -3266,7 +3292,7 @@ private fun LcarsSplitFrameShell(
                                             .padding(start = 10.dp)
                                             .selectableGroup()
                                             .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                                     ) {
                                         subEntries.forEach { entry ->
                                             val isSubActive = entry.id == selectedSubId
@@ -3277,11 +3303,11 @@ private fun LcarsSplitFrameShell(
                                                 Modifier
                                                     .fillMaxWidth()
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .clip(subShape)
+                                                    .clip(navShape)
                                                     .background(segBg)
                                                     .shellTabSelectable(
                                                         selected = isSubActive,
-                                                        shape = subShape,
+                                                        shape = navShape,
                                                         onClick = {
                                                             if (!isSubActive) {
                                                                 performSubViewAudio(UiInteractionSound.TAB_SWITCH)
@@ -3376,9 +3402,12 @@ private fun LcarsSplitFrameShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
@@ -3390,11 +3419,11 @@ private fun LcarsSplitFrameShell(
                             itemModifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(look.buttonShape)
+                                .clip(navShape)
                                 .background(pillBg)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = look.buttonShape,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
@@ -3437,6 +3466,9 @@ private fun MetroPivotShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
@@ -3446,8 +3478,11 @@ private fun MetroPivotShell(
                     .fillMaxHeight()
                     .background(cs.background)
                     .testTag("shell_metro_rail"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
+                    vertical = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
+                ),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
             ) {
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
@@ -3458,9 +3493,10 @@ private fun MetroPivotShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(navShape)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = RectangleShape,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).padding(vertical = 6.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -3521,8 +3557,13 @@ private fun MetroPivotShell(
                             items = NavDestination.COMPACT_PIVOT_ITEMS,
                             selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
                             forceScroll = true,
-                            contentPadding = PaddingValues(start = 16.dp, end = 24.dp, top = 0.dp, bottom = 4.dp),
-                            scrollHorizontalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(
+                                start = spacingUnit.coerceIn(12.dp, 16.dp),
+                                end = (spacingUnit * 1.5f).coerceIn(16.dp, 24.dp),
+                                top = 0.dp,
+                                bottom = (spacingUnit * 0.3f).coerceIn(2.dp, 6.dp),
+                            ),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 2f).coerceIn(12.dp, 24.dp)),
                             verticalAlignment = Alignment.Bottom,
                         ) { dest, itemModifier, _ ->
                             val active = state.isDestinationActive(dest)
@@ -3532,9 +3573,10 @@ private fun MetroPivotShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(navShape)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = RectangleShape,
+                                        shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(top = 2.dp, bottom = 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -3624,6 +3666,9 @@ private fun RuleAndRailShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
 
     Row(
         modifier =
@@ -3640,6 +3685,8 @@ private fun RuleAndRailShell(
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
                     .testTag("shell_rule_rail_rail"),
+                contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(10.dp))
@@ -3660,10 +3707,11 @@ private fun RuleAndRailShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
+                            .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = RectangleShape,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3744,8 +3792,9 @@ private fun RuleAndRailShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
+                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                         horizontalArrangement = Arrangement.SpaceEvenly,
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
@@ -3754,10 +3803,11 @@ private fun RuleAndRailShell(
                             itemModifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .clip(navShape)
                                 .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RectangleShape,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 ).testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3808,6 +3858,9 @@ private fun PressEditorialShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
@@ -3817,8 +3870,11 @@ private fun PressEditorialShell(
                     .fillMaxHeight()
                     .background(cs.background)
                     .testTag("shell_press_rail"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                    vertical = spacingUnit.coerceIn(8.dp, 14.dp),
+                ),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
             ) {
                 Text(
                     stringResource(R.string.shell_root_contents),
@@ -3839,9 +3895,10 @@ private fun PressEditorialShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(navShape)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = RectangleShape,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).padding(vertical = 8.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -3905,8 +3962,9 @@ private fun PressEditorialShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
+                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
                         horizontalArrangement = Arrangement.SpaceEvenly,
-                        scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
@@ -3915,9 +3973,10 @@ private fun PressEditorialShell(
                             itemModifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .clip(navShape)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = RectangleShape,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 ).padding(horizontal = if (isScrollable) 10.dp else 0.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
@@ -3964,8 +4023,11 @@ private fun OrbitalHudShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val capsuleShape = look.navIndicatorShape
+    val look = state.look
+    val navShape = look.navIndicatorShape
+    val capsuleShape = navShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = look.listSpacing
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
@@ -3975,8 +4037,11 @@ private fun OrbitalHudShell(
                     .fillMaxHeight()
                     .background(cs.surfaceContainer)
                     .testTag("shell_orbital_rail"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
+                    vertical = spacingUnit.coerceIn(8.dp, 12.dp),
+                ),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.75f).coerceIn(4.dp, 10.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -3994,16 +4059,16 @@ private fun OrbitalHudShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                            .clip(capsuleShape)
+                            .clip(navShape)
                             .border(
                                 width = if (active) 1.5.dp else 1.dp,
                                 color = if (active) cs.primary else cs.outlineVariant,
-                                shape = capsuleShape,
+                                shape = navShape,
                             ).background(
                                 if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
                             ).shellTabSelectable(
                                 selected = active,
-                                shape = capsuleShape,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).padding(vertical = 8.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -4090,8 +4155,12 @@ private fun OrbitalHudShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                                vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                            ),
                             horizontalArrangement = Arrangement.SpaceEvenly,
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.selectedDestination.compactSelection() == dest
@@ -4101,11 +4170,11 @@ private fun OrbitalHudShell(
                                 itemModifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(capsuleShape)
+                                    .clip(navShape)
                                     .background(if (active) cs.primaryContainer else Color.Transparent)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = capsuleShape,
+                                        shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -4144,6 +4213,9 @@ private fun CompactDockShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val navShape = state.look.navIndicatorShape
+    val spacingUnit = state.layout.spacingUnit
+    val listSpacing = state.look.listSpacing
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             ScrollableShellRail(
@@ -4153,8 +4225,11 @@ private fun CompactDockShell(
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
                     .testTag("shell_compact_rail"),
-                contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(
+                    vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
+                    horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                ),
+                verticalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 for (dest in NavDestination.ALL_ITEMS) {
@@ -4166,11 +4241,11 @@ private fun CompactDockShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(navShape)
                             .background(if (active) cs.primaryContainer else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = MaterialTheme.shapes.small,
+                                shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -4229,8 +4304,12 @@ private fun CompactDockShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                            vertical = (spacingUnit * 0.25f).coerceIn(2.dp, 4.dp),
+                        ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
@@ -4239,11 +4318,11 @@ private fun CompactDockShell(
                             itemModifier
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(MaterialTheme.shapes.small)
+                                .clip(navShape)
                                 .background(if (active) cs.primaryContainer else Color.Transparent)
                                 .shellTabSelectable(
                                     selected = active,
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 ).padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),

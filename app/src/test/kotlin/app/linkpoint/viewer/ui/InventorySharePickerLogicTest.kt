@@ -125,23 +125,23 @@ class InventorySharePickerLogicTest {
 
         val noTransEval = InventorySharePickerLogic.evaluateItem(state, noTransferItem)
         assertFalse(noTransEval.canShare)
-        assertNotNull(noTransEval.blockedReason)
+        assertEquals(InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM, noTransEval.blockedReason)
 
         val linkEval = InventorySharePickerLogic.evaluateItem(state, linkItem)
         assertFalse(linkEval.canShare)
-        assertTrue(linkEval.blockedReason.orEmpty().contains("link", ignoreCase = true))
+        assertEquals(InventoryShareBlockedReason.LINK_ITEM, linkEval.blockedReason)
 
         val trashEval = InventorySharePickerLogic.evaluateItem(state, trashItem)
         assertFalse(trashEval.canShare)
-        assertTrue(trashEval.blockedReason.orEmpty().contains("Trash", ignoreCase = true))
+        assertEquals(InventoryShareBlockedReason.TRASH_ITEM, trashEval.blockedReason)
 
         val cofEval = InventorySharePickerLogic.evaluateItem(state, cofItem)
         assertFalse(cofEval.canShare)
-        assertTrue(cofEval.blockedReason.orEmpty().contains("Current Outfit", ignoreCase = true))
+        assertEquals(InventoryShareBlockedReason.CURRENT_OUTFIT_ITEM, cofEval.blockedReason)
 
         val libEval = InventorySharePickerLogic.evaluateItem(state, libraryItem)
         assertFalse(libEval.canShare)
-        assertTrue(libEval.blockedReason.orEmpty().contains("Library", ignoreCase = true))
+        assertEquals(InventoryShareBlockedReason.LIBRARY_ITEM, libEval.blockedReason)
     }
 
     @Test
@@ -198,11 +198,29 @@ class InventorySharePickerLogicTest {
 
         val restrictedEval = InventorySharePickerLogic.evaluateFolder(state, restrictedFolder)
         assertFalse(restrictedEval.canShare)
-        assertTrue(restrictedEval.blockedReason.orEmpty().contains("non-transferable", ignoreCase = true))
+        assertEquals(
+            InventoryShareBlockedReason.FOLDER_CONTAINS_NON_TRANSFERABLE,
+            restrictedEval.blockedReason,
+        )
 
-        assertFalse(InventorySharePickerLogic.evaluateFolder(state, libRoot).canShare)
-        assertFalse(InventorySharePickerLogic.evaluateFolder(state, trash).canShare)
-        assertFalse(InventorySharePickerLogic.evaluateFolder(state, cof).canShare)
+        val libEval = InventorySharePickerLogic.evaluateFolder(state, libRoot)
+        assertFalse(libEval.canShare)
+        assertEquals(InventoryShareBlockedReason.LIBRARY_FOLDER, libEval.blockedReason)
+
+        val trashEval = InventorySharePickerLogic.evaluateFolder(state, trash)
+        assertFalse(trashEval.canShare)
+        assertEquals(InventoryShareBlockedReason.SYSTEM_FOLDER, trashEval.blockedReason)
+
+        val cofEval = InventorySharePickerLogic.evaluateFolder(state, cof)
+        assertFalse(cofEval.canShare)
+        assertEquals(InventoryShareBlockedReason.SYSTEM_FOLDER, cofEval.blockedReason)
+    }
+
+    @Test
+    fun allShareBlockedReasonsMapToDistinctStringResources() {
+        val ids = InventoryShareBlockedReason.entries.map { it.messageResId }
+        assertEquals(InventoryShareBlockedReason.entries.size, ids.toSet().size)
+        assertTrue(ids.all { it != 0 })
     }
 
     @Test

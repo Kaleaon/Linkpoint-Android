@@ -229,9 +229,9 @@
     <string name="more_places_subtitle">Favoritos, hitos, historial, SLurl y destinos</string>
     <string name="more_report_abuse_label">Denuncia de abusos</string>
     <string name="more_report_abuse_subtitle">Informar acoso, sabotaje e infracciones de los términos de servicio</string>
-    <string name="more_section_avatar_creation">Avatar y creación</string>
-    <string name="more_section_viewer_system">Visor y sistema</string>
-    <string name="more_section_world_social">Mundo y social</string>
+    <string name="more_section_social_and_grid">Social y Grid</string>
+    <string name="more_section_system_and_account">Sistema y cuenta</string>
+    <string name="more_section_world_and_assets">Mundo y recursos</string>
     <string name="more_settings_label">Ajustes y apariencia</string>
     <string name="more_settings_subtitle">Temas, paquetes de diseño y gráficos</string>
     <string name="more_sound_label">Sonido, voz y medios</string>
@@ -248,19 +248,34 @@
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
     <string name="offline_hub_accounts_label">Cuenta</string>
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">Todos los canales</string>
     <string name="offline_hub_chat_clear_search_cd">Borrar búsqueda de chat</string>
     <string name="offline_hub_chat_empty">No hay registros de chat guardados para esta cuenta.</string>
     <string name="offline_hub_chat_empty_search">Ninguna línea de chat coincide con tu filtro.</string>
     <string name="offline_hub_chat_export_failed">Error al exportar: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">No se pudo abrir el archivo de destino.</string>
     <string name="offline_hub_chat_export_save_cd">Guardar registros como archivo de texto</string>
-    <string name="offline_hub_chat_export_saved">Se guardaron %1$d líneas de registro.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">Se guardó %1$d línea de registro.</item>
+        <item quantity="many">Se guardaron %1$d líneas de registro.</item>
+        <item quantity="other">Se guardaron %1$d líneas de registro.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Compartir registros de chat</string>
-    <string name="offline_hub_chat_load_more">Cargar más (%1$d restantes)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Cargar más (%1$d restante)</item>
+        <item quantity="many">Cargar más (%1$d restantes)</item>
+        <item quantity="other">Cargar más (%1$d restantes)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Buscar transcripciones</string>
     <string name="offline_hub_chat_search_placeholder">Filtrar por residente, canal o mensaje</string>
     <string name="offline_hub_chat_share_failed">Error al compartir: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Registro de chat de Linkpoint — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Compartir no está disponible en este dispositivo.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d líneas guardadas</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">%1$d línea guardada</item>
+        <item quantity="many">%1$d líneas guardadas</item>
+        <item quantity="other">%1$d líneas guardadas</item>
+    </plurals>
     <string name="offline_hub_chat_you">Tú</string>
     <string name="offline_hub_landmarks_clear_search_cd">Borrar búsqueda de hitos</string>
     <string name="offline_hub_landmarks_connect_teleport">Conectar y teletransportar</string>
@@ -630,6 +645,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_tab_sign_in">Iniciar sesión</string>
     <string name="shell_login_tab_splash_destinations">Portada y destinos</string>
     <string name="shell_login_unlock_saved_password">Desbloquear contraseña guardada</string>
+    <string name="shell_login_use_saved_login">Usar inicio de sesión guardado</string>
     <string name="shell_login_verify_and_log_in">Verificar e iniciar sesión</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // CONSOLA LINKPOINT</string>
     <string name="shell_login_world_display_name">Nombre visible</string>
