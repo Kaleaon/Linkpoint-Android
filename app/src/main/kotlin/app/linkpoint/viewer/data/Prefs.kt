@@ -616,6 +616,8 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
+        const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
         const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
@@ -1942,6 +1944,19 @@ class Prefs(
     var keepWifiOn: Boolean
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
+
+    /** Android 17 Handoff (Continue On) support for transferring session navigation to nearby devices. */
+    var androidHandoffEnabled: Boolean
+        get() = sp.getBoolean(KEY_ANDROID_HANDOFF_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_ANDROID_HANDOFF_ENABLED, v) }
+
+    /**
+     * Opt-in local-network session release over NsdManager/mDNS during Android 17 Handoff.
+     * Defaults to false until the user explicitly opts in.
+     */
+    var localHandoffReleaseEnabled: Boolean
+        get() = sp.getBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, v) }
 
     /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
     var worldMapShowPeople: Boolean

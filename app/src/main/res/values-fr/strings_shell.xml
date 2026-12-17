@@ -563,12 +563,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Accès au réseau</string>
     <string name="shell_login_agree_tos_checkbox">J\'accepte les conditions d\'utilisation de la grille à laquelle je me connecte</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
+    <string name="shell_login_already_logged_in_handoff_hint">L\'appareil précédent est peut-être encore en train de fermer sa session. Patientez un instant ou déconnectez-vous dessus, puis réessayez.</string>
+    <string name="shell_login_already_logged_in_retry">Réessayer la connexion</string>
     <string name="shell_login_avatar_name">Nom de l\'avatar</string>
     <string name="shell_login_back_cd">Retour</string>
     <string name="shell_login_before_logging_in_read_the">Avant de vous connecter, lisez les Conditions d\'utilisation publiées par %1$s sur son site Web.</string>
     <string name="shell_login_biometric_cancelled">Déverrouillage biométrique annulé. Saisissez votre mot de passe manuellement ou réessayez.</string>
     <string name="shell_login_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
-    <string name="shell_login_biometric_not_found">Aucun mot de passe enregistré n'a été trouvé pour ce compte. Saisissez votre mot de passe manuellement.</string>
+    <string name="shell_login_biometric_not_found">Aucun mot de passe enregistré n\'a été trouvé pour ce compte. Saisissez votre mot de passe manuellement.</string>
     <string name="shell_login_biometric_subtitle">Vérifiez votre identité pour renseigner le mot de passe enregistré de %1$s</string>
     <string name="shell_login_biometric_title">Déverrouiller le compte enregistré</string>
     <string name="shell_login_biometric_unavailable">Le déverrouillage biométrique est indisponible. Saisissez votre mot de passe manuellement.</string>
@@ -599,6 +601,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_grid">Grille</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL D\'AUTENTICATION GRID</string>
     <string name="shell_login_grid_label_optional">Étiquette de grille (facultatif)</string>
+    <string name="shell_login_handoff_banner_local">Transfert prêt — la connexion demandera d\'abord à votre autre appareil sur ce réseau Wi-Fi de se déconnecter proprement.</string>
+    <string name="shell_login_handoff_banner_region">Poursuite du transfert vers %1$s (onglet %2$s).</string>
+    <string name="shell_login_handoff_banner_tab">Poursuite du transfert (onglet %1$s).</string>
     <string name="shell_login_hide_password_cd">Masquer le mot de passe</string>
     <string name="shell_login_home">Sommaire</string>
     <string name="shell_login_invalid_uri_error">Saisissez une URI de connexion http:// ou https:// valide</string>
