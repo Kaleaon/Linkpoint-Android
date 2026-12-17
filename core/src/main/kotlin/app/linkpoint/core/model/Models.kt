@@ -1448,6 +1448,26 @@ data class InventoryState(
         return cur.id
     }
 
+    /**
+     * Return the validated target item UUID for [item], or `null` when an `AT_LINK` has a null or
+     * zero (`00000000-0000-0000-0000-000000000000`) target UUID, forms a cycle, or when a direct
+     * item has a zero UUID.
+     */
+    fun validatedLinkTargetId(item: InventoryItem): UUID? {
+        val zeroUuid = UUID(0L, 0L)
+        if (item.assetType != 24) return item.id.takeUnless { it == zeroUuid }
+        var cur = item
+        val visited = HashSet<UUID>()
+        while (cur.assetType == 24) {
+            if (!visited.add(cur.id)) return null
+            val targetId = cur.assetId ?: return null
+            if (targetId == zeroUuid || targetId in visited) return null
+            val next = findItem(targetId) ?: return targetId
+            cur = next
+        }
+        return cur.id.takeUnless { it == zeroUuid }
+    }
+
     /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
     fun resolveLinkedFolderId(item: InventoryItem): UUID? {
         if (item.assetType != 25) return null
@@ -5453,6 +5473,10 @@ data class TaskInventoryItem(
     val ownerMask: Long = 0L,
     val nextOwnerMask: Long = 0L,
     val ownerId: UUID? = null,
+    val baseMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val groupId: UUID? = null,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
@@ -5616,9 +5640,13 @@ object TaskInventoryParser {
         var assetType = -1
         var invType = -1
         var flags = 0L
+        var baseMask = 0L
         var ownerMask = 0L
+        var groupMask = 0L
+        var everyoneMask = 0L
         var nextMask = 0L
         var ownerId: UUID? = null
+        var groupId: UUID? = null
 
         fun flush() {
             val id = itemId ?: return
@@ -5634,6 +5662,10 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
                 ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                baseMask = baseMask,
+                groupMask = groupMask,
+                everyoneMask = everyoneMask,
+                groupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -5643,9 +5675,13 @@ object TaskInventoryParser {
             assetType = -1
             invType = -1
             flags = 0L
+            baseMask = 0L
             ownerMask = 0L
+            groupMask = 0L
+            everyoneMask = 0L
             nextMask = 0L
             ownerId = null
+            groupId = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -5689,9 +5725,13 @@ object TaskInventoryParser {
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
                         "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "base_mask" -> baseMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "group_mask" -> groupMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "everyone_mask" -> everyoneMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "group_id" -> groupId = runCatching { UUID.fromString(value) }.getOrNull()
                     }
                 }
             }

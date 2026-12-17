@@ -852,6 +852,8 @@ internal fun ConnectionSettingsPanel(
 
     val autoReconnect by host.autoReconnect.collectAsState()
     val keepWifiOn by host.keepWifiOn.collectAsState()
+    val androidHandoffEnabled by host.androidHandoffEnabled.collectAsState()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
     val dataSaverMode by host.cellularDataSaverMode.collectAsState()
     val dataSaverPreset by host.cellularDataSaverPreset.collectAsState()
     val dataBudgetMb by host.cellularDataBudgetMb.collectAsState()
@@ -982,6 +984,43 @@ internal fun ConnectionSettingsPanel(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_android_handoff_section"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_connection_handoff_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_connection_handoff_enabled_title),
+                summary = if (androidHandoffEnabled) {
+                    stringResource(R.string.settings_connection_handoff_enabled_summary_on)
+                } else {
+                    stringResource(R.string.settings_connection_handoff_enabled_summary_off)
+                },
+                checked = androidHandoffEnabled,
+                onCheckedChange = { host.setAndroidHandoffEnabled(it) },
+                modifier = Modifier.testTag("settings_android_handoff_toggle"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_connection_handoff_local_release_title),
+                summary = if (localHandoffReleaseEnabled) {
+                    stringResource(R.string.settings_connection_handoff_local_release_summary_on)
+                } else {
+                    stringResource(R.string.settings_connection_handoff_local_release_summary_off)
+                },
+                checked = localHandoffReleaseEnabled,
+                onCheckedChange = { host.setLocalHandoffReleaseEnabled(it) },
+                enabled = androidHandoffEnabled,
+                modifier = Modifier.testTag("settings_local_handoff_release_toggle"),
+            )
         }
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
         Column(
