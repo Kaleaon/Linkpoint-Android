@@ -467,6 +467,73 @@
     <string name="world_beacon_width_label">Largura das balizas</string>
     <string name="world_beacons_highlights_section">Balizas e destaques</string>
     <string name="world_beacons_highlights_subtitle">Destaque superfícies transparentes e localize objetos com scripts, físicos, de som, partículas ou mídia em 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">%1$d conjunto bloqueado ignorado</item>
+        <item quantity="many">%1$d conjuntos bloqueados ignorados</item>
+        <item quantity="other">%1$d conjuntos bloqueados ignorados</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Os conjuntos selecionados já estão alinhados</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Já alinhado · %1$d bloqueado ignorado</item>
+        <item quantity="many">Já alinhado · %1$d bloqueados ignorados</item>
+        <item quantity="other">Já alinhado · %1$d bloqueados ignorados</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Ancorar à raiz (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Ancorar à raiz</string>
+    <string name="world_build_align_axis_section">Eixo do mundo</string>
+    <string name="world_build_align_distribute_action">Distribuir igualmente</string>
+    <string name="world_build_align_distribute_section">Espaçamento</string>
+    <string name="world_build_align_edge_center">Centro</string>
+    <string name="world_build_align_edge_max">Máx</string>
+    <string name="world_build_align_edge_min">Mín</string>
+    <string name="world_build_align_edge_section">Borda de alinhamento</string>
+    <string name="world_build_align_edit_kind">Alinhar</string>
+    <string name="world_build_align_mode_distribute">Distribuir</string>
+    <string name="world_build_align_mode_flush">Nivelar</string>
+    <string name="world_build_align_mode_section">Modo de alinhamento</string>
+    <string name="world_build_align_mode_stack">Empilhar</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Alinhamento refeito (%1$d conjunto atualizado)</item>
+        <item quantity="many">Alinhamento refeito (%1$d conjuntos atualizados)</item>
+        <item quantity="other">Alinhamento refeito (%1$d conjuntos atualizados)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d conjunto distribuído em %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos distribuídos em %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos distribuídos em %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d conjunto distribuído em %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos distribuídos em %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos distribuídos em %2$s · %3$d ignorados</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d conjunto alinhado a %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos alinhados a %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos alinhados a %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d conjunto alinhado a %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos alinhados a %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos alinhados a %2$s · %3$d ignorados</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d conjunto empilhado em %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos empilhados em %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos empilhados em %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d conjunto empilhado em %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos empilhados em %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos empilhados em %2$s · %3$d ignorados</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Selecione 3 ou mais conjuntos para distribuir.</string>
+    <string name="world_build_align_select_two_hint">Selecione 2 ou mais prims para alinhar ou empilhar.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Alinhamento desfeito (%1$d conjunto restaurado)</item>
+        <item quantity="many">Alinhamento desfeito (%1$d conjuntos restaurados)</item>
+        <item quantity="other">Alinhamento desfeito (%1$d conjuntos restaurados)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Diminuir %1$s em %2$s</string>
     <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
@@ -787,6 +854,7 @@
     <string name="world_build_studio_size_x">Tamanho X</string>
     <string name="world_build_studio_size_y">Tamanho Y</string>
     <string name="world_build_studio_size_z">Tamanho Z</string>
+    <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_contents">Conteúdo</string>
     <string name="world_build_studio_tab_create">Criar</string>
     <string name="world_build_studio_tab_features">Recursos</string>
@@ -1433,6 +1501,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Sensor de rotação indisponível neste dispositivo</string>
     <string name="world_quick_prefs_hover_text">Texto flutuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto enquanto o Escudo de privacidade está ativo (preferência salva mantida)</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
     <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
     <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>

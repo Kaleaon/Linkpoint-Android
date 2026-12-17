@@ -192,6 +192,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -210,6 +211,7 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -269,6 +271,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PointerCapturePolicy
@@ -293,8 +296,10 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.scaleCapturedPointerDelta
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
+import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -361,6 +366,12 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
+
+internal fun isDockedViewportPanelOpen(
+    activeTool: ActiveWorldTool,
+    camControlsExpanded: Boolean,
+): Boolean = activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT ||
+    camControlsExpanded
 
 @Composable
 internal fun WorldZenToggleButton(
@@ -508,6 +519,9 @@ fun WorldScreen(
             }
         }
 
+        val initialOptionalNames = RenderTierPolicy.forTier(host.deviceTier)
+            .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -521,6 +535,7 @@ fun WorldScreen(
             },
             completeAttempt = { host.completeRenderAttempt() },
             shouldPreloadCore = { needsCorePreload },
+            optionalNames = initialOptionalNames,
             prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
@@ -623,7 +638,34 @@ fun WorldScreen(
 
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
     val deviceTier by host.deviceTierState.collectAsState()
-    LaunchedEffect(renderer, deviceTier) { renderer.updateDeviceTier(deviceTier) }
+    LaunchedEffect(renderer, deviceTier) {
+        renderer.updateDeviceTier(deviceTier)
+        if (renderer is WorldRenderer) {
+            val missing = renderer.missingMaterialsForTier(deviceTier)
+            if (missing.isNotEmpty()) {
+                val activeTargetApi = renderer.activeFilamentApi.toMaterialTargetApi()
+                val _ = StagedMaterialPreloader.stageMissingMaterials(
+                    engine = renderer,
+                    missingNames = missing,
+                    prepareMaterial = { name ->
+                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+                    },
+                    attachMaterial = { activeRenderer, name, payload ->
+                        activeRenderer.attachOptionalMaterial(name, payload)
+                    },
+                    warmMaterialVariant = { activeRenderer, name ->
+                        val _ = activeRenderer.warmOptionalMaterialVariant(name)
+                    },
+                    cancelPendingWarmups = { activeRenderer ->
+                        activeRenderer.cancelPendingMaterialWarmups()
+                    },
+                    onMaterialFailure = { name, error ->
+                        Log.w("WorldScreen", "Deferred material '$name' failed to stage on tier upgrade; continuing without it", error)
+                    },
+                )
+            }
+        }
+    }
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()
@@ -1418,12 +1460,16 @@ fun WorldScreen(
     }
     val windowHasFocus by host.worldInput.windowHasFocus.collectAsState()
     val pointerCaptured by host.worldInput.pointerCaptured.collectAsState()
+    val textInputFocused by host.worldInput.textInputFocusedState.collectAsState()
+    val dockedPanelOpen = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     LaunchedEffect(
         surfaceViewRef,
         camMode,
         isActive,
         windowHasFocus,
         anyOverlayOpen,
+        dockedPanelOpen,
+        textInputFocused,
         imeVisible,
         isInPip,
     ) {
@@ -1432,8 +1478,9 @@ fun WorldScreen(
             worldActive = isActive,
             windowHasFocus = windowHasFocus,
             overlayOpen = anyOverlayOpen,
-            textInputFocused = host.worldInput.textInputFocused || imeVisible,
+            textInputFocused = textInputFocused || imeVisible,
             isInPip = isInPip,
+            dockedPanelOpen = dockedPanelOpen,
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
     }
@@ -1526,7 +1573,13 @@ fun WorldScreen(
                         scene = host.session.scene,
                         label = label,
                         rlvaEnabled = host.rlvaEnabled.value,
-                        maxTouchDistanceMeters = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null,
+                        evaluateTouchReach = {
+                            host.session.queryRlvaTouchReach(
+                                localId = hit.obj.localId,
+                                position = hit.worldPoint,
+                                rlvaEnabled = host.rlvaEnabled.value,
+                            )
+                        },
                         canSit = host.session.rlva.canSit(),
                         isSeated = host.session.isSeated.value,
                         canUnsit = host.session.rlva.canUnsit(),
@@ -2056,41 +2109,13 @@ fun WorldScreen(
         )
     }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
-    DisposableEffect(
-        gyroViewfinder,
-        renderer,
-        isWorldResumed,
-        activeTool,
-        gyroViewfinderState.enabled,
-        gyroViewfinderState.locked,
-    ) {
-        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
-            renderer.cameraRig.applyGyroViewfinderDelta(
-                deltaYawRad = delta.deltaYawRad,
-                deltaPitchRad = delta.deltaPitchRad,
-                deltaRollDeg = delta.deltaRollDeg,
-                applyRoll = applyRoll,
-            )
-        }
-        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
-        val canTrack = isWorldResumed && phototoolsOpen
-        if (canTrack && gyroViewfinderState.enabled && !gyroViewfinderState.locked) {
-            if (!renderer.cameraRig.gyroViewfinderActive) {
-                renderer.cameraRig.beginGyroViewfinder()
-            }
-            gyroViewfinder.syncTracking(true)
-        } else {
-            gyroViewfinder.syncTracking(false)
-            if (!phototoolsOpen || !gyroViewfinderState.enabled) {
-                renderer.cameraRig.endGyroViewfinder()
-            }
-        }
-        onDispose {
-            gyroViewfinder.stopTracking()
-            gyroViewfinder.onCameraDelta = null
-            renderer.cameraRig.endGyroViewfinder()
-        }
-    }
+    GyroViewfinderLifecycleEffect(
+        gyroViewfinder = gyroViewfinder,
+        cameraRig = renderer.cameraRig,
+        isWorldResumed = isWorldResumed,
+        activeTool = activeTool,
+        gyroViewfinderState = gyroViewfinderState,
+    )
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val gyroController = remember(ctx, hostWindowView) {
         GyroCameraController(
@@ -2974,9 +2999,15 @@ fun WorldScreen(
                             }
                             sv.onCapturedPointerDelta = { dx, dy ->
                                 val cfg = host.worldInput.config.value
-                                val sens = cfg.lookSensitivity
-                                val signedDy = if (cfg.invertLookY) -dy else dy
-                                renderer.cameraRig.handleTouchDrag(dx * sens, signedDy * sens)
+                                scaleCapturedPointerDelta(
+                                    dx = dx,
+                                    dy = dy,
+                                    sensitivity = cfg.lookSensitivity,
+                                    invertLookX = cfg.invertLookX,
+                                    invertLookY = cfg.invertLookY,
+                                ) { scaledDx, scaledDy ->
+                                    renderer.cameraRig.handleTouchDrag(scaledDx, scaledDy)
+                                }
                             }
                             sv.onCapturedPointerPrimaryAction = { pressed ->
                                 if (pressed) {
@@ -3651,123 +3682,25 @@ fun WorldScreen(
                         when (activeTopBanner) {
                             TopCenterBannerKind.HUD_ADJUST -> {
                                 val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
-                                Surface(
-                                    shape = look.buttonShape,
-                                    color = cs.surfaceContainer.copy(alpha = 0.88f),
-                                    contentColor = cs.onSurface,
-                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
-                                    shadowElevation = 6.dp,
-                                    modifier = Modifier
-                                        .widthIn(max = 368.dp)
-                                        .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
-                                        .testTag("world_hud_adjust_bar"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(cs.primary, CircleShape),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.world_world_adjusting, activeHudLabel),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        Surface(
-                                            shape = look.badgeShape,
-                                            color = cs.primaryContainer.copy(alpha = 0.92f),
-                                            contentColor = cs.onPrimaryContainer,
-                                            modifier = Modifier.testTag("world_hud_scale_badge"),
-                                        ) {
-                                            Text(
-                                                text = "$hudScalePercent%",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                        ThemedButton(
-                                            onClick = {
-                                                renderer.resetHudLayout()
-                                                hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("world_hud_adjust_reset"),
-                                            variant = ThemedButtonVariant.TEXT,
-                                        ) {
-                                            Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
-                                        }
-                                        ThemedButton(
-                                            onClick = {
-                                                performHaptic(HapticEffect.CONFIRM)
-                                                hudEditLayoutMode = false
-                                            },
-                                            colors = ButtonDefaults.filledTonalButtonColors(
-                                                containerColor = cs.primaryContainer,
-                                                contentColor = cs.onPrimaryContainer,
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("world_hud_adjust_done"),
-                                            variant = ThemedButtonVariant.TONAL,
-                                        ) {
-                                            Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
+                                HudAdjustModeBanner(
+                                    activeHudLabel = activeHudLabel,
+                                    hudScalePercent = hudScalePercent,
+                                    onReset = {
+                                        renderer.resetHudLayout()
+                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                    },
+                                    onDone = {
+                                        performHaptic(HapticEffect.CONFIRM)
+                                        hudEditLayoutMode = false
+                                    },
+                                )
                             }
 
                             TopCenterBannerKind.DIAGNOSTIC_PICK -> {
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = cs.tertiaryContainer.copy(alpha = 0.95f),
-                                    contentColor = cs.onTertiaryContainer,
-                                    border = BorderStroke(1.5.dp, cs.tertiary),
-                                    modifier = Modifier
-                                        .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
-                                        .testTag("world_diagnostic_pick_banner"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Icon(Icons.Filled.TouchApp, contentDescription = null)
-                                        Text(
-                                            text = stringResource(R.string.world_world_tap_any_3d_object_or),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        ThemedButton(
-                                            onClick = { renderer.pickDiagnosticCenter() },
-                                            variant = ThemedButtonVariant.TONAL,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_diagnostic_pick_reticle"),
-                                        ) {
-                                            Text(stringResource(R.string.world_diagnostic_inspect_reticle))
-                                        }
-                                        ThemedButton(
-                                            onClick = { diagnosticPickMode = false },
-                                            variant = ThemedButtonVariant.TEXT,
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_diagnostic_pick_cancel"),
-                                        ) {
-                                            Text(stringResource(R.string.world_world_ao_cancel))
-                                        }
-                                    }
-                                }
+                                DiagnosticPickModeBanner(
+                                    onInspectReticle = { renderer.pickDiagnosticCenter() },
+                                    onCancel = { diagnosticPickMode = false },
+                                )
                             }
 
                             TopCenterBannerKind.MCP_APPROVAL -> {
@@ -3789,74 +3722,18 @@ fun WorldScreen(
                             }
 
                             TopCenterBannerKind.RENDER_FALLBACK -> {
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = cs.tertiaryContainer.copy(alpha = 0.94f),
-                                    contentColor = cs.onTertiaryContainer,
-                                    border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
-                                    modifier = Modifier
-                                        .semantics { liveRegion = LiveRegionMode.Polite }
-                                        .testTag("render_fallback_banner"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Info,
-                                            contentDescription = null,
-                                            tint = cs.onTertiaryContainer,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.render_fallback_title),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                text = renderBackendStatus.fallbackReason?.formatLocalized()
-                                                    ?: stringResource(
-                                                        R.string.render_fallback_running_gles,
-                                                        renderBackendStatus.detectedGlesLabel,
-                                                    ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
-                                        }
-                                        ThemedButton(
-                                            onClick = {
-                                                host.dismissRenderFallbackNotice()
-                                                onOpenGraphicsSettings()
-                                            },
-                                            variant = ThemedButtonVariant.TEXT,
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("render_fallback_settings_button"),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.render_fallback_settings_action),
-                                                color = cs.onTertiaryContainer,
-                                                style = MaterialTheme.typography.labelMedium,
-                                            )
-                                        }
-                                        ThemedIconButton(
-                                            onClick = { host.dismissRenderFallbackNotice() },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("render_fallback_dismiss_button"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
-                                                tint = cs.onTertiaryContainer,
-                                            )
-                                        }
-                                    }
-                                }
+                                RenderFallbackModeBanner(
+                                    fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
+                                        ?: stringResource(
+                                            R.string.render_fallback_running_gles,
+                                            renderBackendStatus.detectedGlesLabel,
+                                        ),
+                                    onOpenSettings = {
+                                        host.dismissRenderFallbackNotice()
+                                        onOpenGraphicsSettings()
+                                    },
+                                    onDismiss = { host.dismissRenderFallbackNotice() },
+                                )
                             }
 
                             TopCenterBannerKind.AUTOPILOT -> {
@@ -6963,7 +6840,237 @@ internal fun resolveLocalTurnRate(
 }
 
 @Composable
-private fun ContextualFireButton(
+internal fun HudAdjustModeBanner(
+    activeHudLabel: String,
+    hudScalePercent: Int,
+    onReset: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Surface(
+        shape = look.buttonShape,
+        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        contentColor = cs.onSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .widthIn(max = 368.dp)
+            .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
+            .testTag("world_hud_adjust_bar"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(cs.primary, CircleShape),
+                )
+                Text(
+                    text = stringResource(R.string.world_world_adjusting, activeHudLabel),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Surface(
+                    shape = look.badgeShape,
+                    color = cs.primaryContainer.copy(alpha = 0.92f),
+                    contentColor = cs.onPrimaryContainer,
+                    modifier = Modifier.testTag("world_hud_scale_badge"),
+                ) {
+                    Text(
+                        text = "$hudScalePercent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onReset,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_hud_adjust_reset"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
+                }
+                ThemedButton(
+                    onClick = onDone,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_hud_adjust_done"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DiagnosticPickModeBanner(
+    onInspectReticle: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.tertiaryContainer.copy(alpha = 0.95f),
+        contentColor = cs.onTertiaryContainer,
+        border = BorderStroke(1.5.dp, cs.tertiary),
+        modifier = Modifier
+            .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
+            .testTag("world_diagnostic_pick_banner"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.TouchApp, contentDescription = null)
+                Text(
+                    text = stringResource(R.string.world_world_tap_any_3d_object_or),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onInspectReticle,
+                    variant = ThemedButtonVariant.TONAL,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_diagnostic_pick_reticle"),
+                ) {
+                    Text(stringResource(R.string.world_diagnostic_inspect_reticle))
+                }
+                ThemedButton(
+                    onClick = onCancel,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_diagnostic_pick_cancel"),
+                ) {
+                    Text(stringResource(R.string.world_world_ao_cancel))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RenderFallbackModeBanner(
+    fallbackMessage: String,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.tertiaryContainer.copy(alpha = 0.94f),
+        contentColor = cs.onTertiaryContainer,
+        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("render_fallback_banner"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = cs.onTertiaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.render_fallback_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = fallbackMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onOpenSettings,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("render_fallback_settings_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.render_fallback_settings_action),
+                        color = cs.onTertiaryContainer,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("render_fallback_dismiss_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
+                        tint = cs.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ContextualFireButton(
     pressed: Boolean,
     onPressedChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -7014,11 +7121,10 @@ private fun ContextualFireButton(
         shadowElevation = 6.dp,
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
-            .size(64.dp)
             .testTag("world_fire_button"),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -7032,7 +7138,7 @@ private fun ContextualFireButton(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Clip,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -7077,7 +7183,7 @@ internal fun dispatchQuickTouch(
     scene: SceneStore,
     label: String,
     rlvaEnabled: Boolean,
-    maxTouchDistanceMeters: Float?,
+    evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
     canSit: Boolean,
     isSeated: Boolean,
     canUnsit: Boolean,
@@ -7092,8 +7198,9 @@ internal fun dispatchQuickTouch(
     disconnectedBannerProvider: () -> String? = { null },
 ): QuickTouchOutcome {
     fun dispatchTouch(): QuickTouchOutcome {
-        val maxTouch = if (rlvaEnabled) maxTouchDistanceMeters else null
-        if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
+        val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
+        if (touchReach.blockedByRlva) {
+            val maxTouch = touchReach.maxDistanceMeters ?: 0f
             return QuickTouchOutcome(
                 bannerMessage = "Too far to touch (RLVa limit: %.1f m)".format(maxTouch),
                 performHaptic = false,
@@ -8507,6 +8614,56 @@ internal fun WorldToolsTeleportHistoryPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+internal fun GyroViewfinderLifecycleEffect(
+    gyroViewfinder: HandheldGyroViewfinderController,
+    cameraRig: CameraRig,
+    isWorldResumed: Boolean,
+    activeTool: ActiveWorldTool,
+    gyroViewfinderState: GyroViewfinderState,
+) {
+    DisposableEffect(gyroViewfinder, cameraRig) {
+        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
+            cameraRig.applyGyroViewfinderDelta(
+                deltaYawRad = delta.deltaYawRad,
+                deltaPitchRad = delta.deltaPitchRad,
+                deltaRollDeg = delta.deltaRollDeg,
+                applyRoll = applyRoll,
+            )
+        }
+        onDispose {
+            gyroViewfinder.stopTracking()
+            gyroViewfinder.onCameraDelta = null
+            cameraRig.endGyroViewfinder()
+        }
+    }
+    DisposableEffect(
+        gyroViewfinder,
+        cameraRig,
+        isWorldResumed,
+        activeTool,
+        gyroViewfinderState.enabled,
+        gyroViewfinderState.locked,
+    ) {
+        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
+        val canTrack = isWorldResumed && phototoolsOpen
+        if (phototoolsOpen && gyroViewfinderState.enabled) {
+            if (!cameraRig.gyroViewfinderActive) {
+                cameraRig.beginGyroViewfinder()
+            }
+            if (canTrack && !gyroViewfinderState.locked) {
+                gyroViewfinder.syncTracking(true)
+            } else {
+                gyroViewfinder.syncTracking(false)
+            }
+        } else {
+            gyroViewfinder.syncTracking(false)
+            cameraRig.endGyroViewfinder()
+        }
+        onDispose {}
     }
 }
 

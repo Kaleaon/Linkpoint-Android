@@ -690,4 +690,253 @@ class TerrainPbrSliceAndArrayUploadTest {
         assertArrayEquals(floatArrayOf(0f, 0f, 0f), lastEmissiveFactors[0], 1e-6f)
         assertTrue(emissiveTexId in unboundIds)
     }
+
+    @Test
+    fun resetTerrainPbrCachesResetsEmissiveAndOcclusionTransformsAndOffsetsToIdentity() {
+        val matRotatedId = UUID.fromString("56565656-0000-0000-0000-000000000001")
+        val matIdentityId = UUID.fromString("56565656-0000-0000-0000-000000000002")
+        val emissiveTexId = UUID.fromString("56565656-0000-0000-0000-000000000010")
+        val occTexId = UUID.fromString("56565656-0000-0000-0000-000000000011")
+        val slice = ByteArray(16) { 0x7F }
+
+        val materials = mapOf(
+            matRotatedId to GltfMaterial(
+                emissive = floatArrayOf(0.5f, 0.25f, 1.0f),
+                emissiveStrength = 2.0f,
+                occlusionStrength = 0.8f,
+                textures = mapOf(
+                    TextureSlot.EMISSIVE to emissiveTexId,
+                    TextureSlot.OCCLUSION to occTexId,
+                ),
+                transforms = mapOf(
+                    TextureSlot.EMISSIVE to TextureTransform(0.3f, 0.6f, 2f, 3f, 0f),
+                    TextureSlot.OCCLUSION to TextureTransform(0.15f, 0.45f, 4f, 5f, 0f),
+                ),
+            ),
+            matIdentityId to GltfMaterial(
+                emissive = floatArrayOf(1.0f, 1.0f, 1.0f),
+                occlusionStrength = 0.5f,
+                textures = mapOf(
+                    TextureSlot.EMISSIVE to emissiveTexId,
+                    TextureSlot.OCCLUSION to occTexId,
+                ),
+            ),
+        )
+
+        val state = TerrainPbrLayerState()
+        val gpuFloat3 = mutableMapOf<String, FloatArray>()
+        val gpuFloat4 = mutableMapOf<String, FloatArray>()
+        val unboundIds = mutableListOf<UUID>()
+
+        fun tick(matId: UUID) {
+            reconcileTerrainPbrLayers(
+                info = TerrainInfo(
+                    detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+                    startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                    heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+                    materialIds = listOf(matId, null, null, null),
+                ),
+                state = state,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                resolveDetailSlice = { null },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                resolveOcclusionSlice = { if (it == occTexId) slice else null },
+                resolveEmissiveSlice = { if (it == emissiveTexId) slice else null },
+                uploadDetailSlice = { _, _ -> },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
+                uploadOcclusionSlice = { _, _ -> },
+                uploadEmissiveSlice = { _, _ -> },
+                updateDetailUse = { a -> gpuFloat4["uDetailUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateNormalUse = { a -> gpuFloat4["uNormalUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateMrUse = { a -> gpuFloat4["uMrUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateOcclusionUse = { f -> gpuFloat4["uOcclusionUse"] = f.copyOf() },
+                updateEmissiveUse = { a -> gpuFloat4["uEmissiveUse"] = FloatArray(4) { if (a[it]) 1f else 0f } },
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateEmissiveFactor = { slot, r, g, b -> gpuFloat3["uEmissiveFactor$slot"] = floatArrayOf(r, g, b) },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                updateOcclusionTransform = { slot, xf ->
+                    gpuFloat4["uOcclusionXform$slot"] = floatArrayOf(xf.m00, xf.m01, xf.m10, xf.m11)
+                },
+                updateOcclusionOffsets = { xfs ->
+                    gpuFloat4["uOcclusionOffset01"] = floatArrayOf(xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    gpuFloat4["uOcclusionOffset23"] = floatArrayOf(xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateEmissiveTransform = { slot, xf ->
+                    gpuFloat4["uEmissiveXform$slot"] = floatArrayOf(xf.m00, xf.m01, xf.m10, xf.m11)
+                },
+                updateEmissiveOffsets = { xfs ->
+                    gpuFloat4["uEmissiveOffset01"] = floatArrayOf(xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    gpuFloat4["uEmissiveOffset23"] = floatArrayOf(xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+            )
+        }
+
+        // Apply non-identity emissive and occlusion transforms to GPU uniforms.
+        tick(matRotatedId)
+        assertArrayEquals(floatArrayOf(2f, 0f, 0f, 3f), gpuFloat4["uEmissiveXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0.3f, 0.6f, 0f, 0f), gpuFloat4["uEmissiveOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(4f, 0f, 0f, 5f), gpuFloat4["uOcclusionXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0.15f, 0.45f, 0f, 0f), gpuFloat4["uOcclusionOffset01"], 1e-6f)
+
+        // Resetting caches must reset all transform/offset/factor/use GPU uniforms alongside pbrState.
+        var sliceCacheResetCount = 0
+        resetTerrainPbrCaches(
+            state = state,
+            onUnbindTexture = { unboundIds += it },
+            resetSliceCache = { sliceCacheResetCount++ },
+            isMaterialAlive = { true },
+            setFloat3 = { name, x, y, z -> gpuFloat3[name] = floatArrayOf(x, y, z) },
+            setFloat4 = { name, x, y, z, w -> gpuFloat4[name] = floatArrayOf(x, y, z, w) },
+        )
+        assertEquals(1, sliceCacheResetCount)
+        assertTrue(emissiveTexId in unboundIds)
+        assertTrue(occTexId in unboundIds)
+        for (i in 0..3) {
+            assertArrayEquals(floatArrayOf(0f, 0f, 0f), gpuFloat3["uEmissiveFactor$i"], 1e-6f)
+            assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uEmissiveXform$i"], 1e-6f)
+            assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uOcclusionXform$i"], 1e-6f)
+        }
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveOffset23"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionOffset23"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uDetailUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uNormalUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uMrUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionUse"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveUse"], 1e-6f)
+
+        // Subsequent material with IDENTITY transforms relies on the reset GPU uniforms staying identity.
+        tick(matIdentityId)
+        assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uEmissiveXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uEmissiveOffset01"], 1e-6f)
+        assertArrayEquals(floatArrayOf(1f, 0f, 0f, 1f), gpuFloat4["uOcclusionXform0"], 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f), gpuFloat4["uOcclusionOffset01"], 1e-6f)
+
+        // Dead material instance must skip uniform writes while still clearing state and slice cache.
+        var uniformWritesWhileDead = 0
+        resetTerrainPbrCaches(
+            state = state,
+            resetSliceCache = { sliceCacheResetCount++ },
+            isMaterialAlive = { false },
+            setFloat3 = { _, _, _, _ -> uniformWritesWhileDead++ },
+            setFloat4 = { _, _, _, _, _ -> uniformWritesWhileDead++ },
+        )
+        assertEquals(2, sliceCacheResetCount)
+        assertEquals(0, uniformWritesWhileDead)
+        assertFalse(state.emissiveApplied[0])
+        assertFalse(state.occlusionApplied[0])
+    }
+
+    @Test
+    fun resolveTerrainSrgbArrayMipmappableUsesRgba8CapabilityWhenSrgb8A8Unsupported() {
+        assertTrue(
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = true,
+                supportsSrgb8A8Mipmaps = true,
+                supportsRgba8Mipmaps = false,
+            ),
+        )
+        assertFalse(
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = true,
+                supportsSrgb8A8Mipmaps = false,
+                supportsRgba8Mipmaps = true,
+            ),
+        )
+        assertTrue(
+            "RGBA8 fallback must use supportsRgba8Mipmaps instead of supportsSrgb8A8Mipmaps",
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = false,
+                supportsSrgb8A8Mipmaps = false,
+                supportsRgba8Mipmaps = true,
+            ),
+        )
+        assertFalse(
+            resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = false,
+                supportsSrgb8A8Mipmaps = true,
+                supportsRgba8Mipmaps = false,
+            ),
+        )
+    }
+
+    @Test
+    fun sliceCacheEvictAllFreesUploadedSlicesAndPreservesSameFrameSharedUuids() {
+        val dim = 4
+        val sample = TextureData(
+            width = dim,
+            height = dim,
+            hasAlpha = false,
+            levels = listOf(ByteArray(dim * dim * 4) { 0x42 }),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        val cache = TerrainPbrSliceCache(
+            dim = dim,
+            maxEntries = 4,
+            dispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+        )
+        try {
+            val sharedId = UUID.fromString("78787878-0000-0000-0000-000000000001")
+            val uniqueIds = List(8) { i -> UUID.fromString("78787878-0000-0000-0000-00000000001$i") }
+            var fetchCalls = 0
+            val fetched = mutableSetOf<UUID>()
+
+            // First batch of 4 slices (including sharedId) populates cache; reading sharedId twice in the
+            // same reconcile pass hits cache both times before post-upload evictAll clears the batch.
+            assertNull(
+                cache.requestOrGet(sharedId) {
+                    fetchCalls++
+                    sample
+                },
+            )
+            assertEquals(1, fetchCalls)
+            val firstHit = cache.requestOrGet(sharedId) {
+                fetchCalls++
+                sample
+            }
+            val secondHit = cache.requestOrGet(sharedId) {
+                fetchCalls++
+                sample
+            }
+            assertNotNull(firstHit)
+            assertNotNull(secondHit)
+            assertEquals("Same-frame shared UUID must hit sliceCache without re-fetching", 1, fetchCalls)
+
+            fetched += sharedId
+            cache.evictAll(fetched)
+            assertEquals("Post-upload evictAll must release uploaded slices", 0, cache.readyCount)
+
+            // Process 8 more slices in batches of 4 without any eviction thrashing.
+            for (batch in uniqueIds.chunked(4)) {
+                val uploaded = mutableListOf<UUID>()
+                for (id in batch) {
+                    assertNull(cache.requestOrGet(id) { sample })
+                }
+                assertEquals(4, cache.readyCount)
+                for (id in batch) {
+                    assertNotNull(cache.requestOrGet(id) { sample })
+                    uploaded += id
+                }
+                cache.evictAll(uploaded)
+                assertEquals(0, cache.readyCount)
+            }
+        } finally {
+            cache.clear()
+        }
+    }
 }
