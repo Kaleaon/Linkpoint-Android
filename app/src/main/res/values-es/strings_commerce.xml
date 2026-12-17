@@ -72,6 +72,7 @@
     <string name="commerce_grid_search_show_on_map">Mostrar en el mapa</string>
     <string name="commerce_grid_search_teleport">Teletransporte</string>
     <string name="commerce_guardrail_ack_label">He revisado este aviso y quiero continuar</string>
+    <string name="commerce_guardrail_adjust_button">Ajustar límites de gasto</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Este pago eleva el gasto de hoy a L$ %1$d, superando tu límite diario de L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Posible pago duplicado: ya enviaste L$ %1$d a %2$s a las %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Aumenta o flexibiliza tu límite de gasto en Transacciones para enviar este pago.</string>
@@ -156,7 +157,12 @@
     <string name="commerce_upload_quoted_fee_remaining">Tarifas clasificadas: %1$s → Permanecer: %2$s</string>
     <string name="commerce_upload_refresh_balance">Saldo de referencia</string>
     <string name="commerce_upload_server_fee_quote">COTIZACIÓN DE TARIFA DEL SERVIDOR</string>
+    <string name="transactions_30d_inflow">Ingresos (30 días)</string>
+    <string name="transactions_30d_outflow">Gasto (30 días)</string>
+    <string name="transactions_7d_inflow">Ingresos (7 días)</string>
     <string name="transactions_7d_outflow">Gasto (7 días)</string>
+    <string name="transactions_all_inflow">Ingresos totales</string>
+    <string name="transactions_all_outflow">Gasto total</string>
     <string name="transactions_clear_history">Borrar historial</string>
     <string name="transactions_clear_history_confirm">Borrar</string>
     <string name="transactions_clear_history_done">Libro local de L$ borrado.</string>
@@ -174,9 +180,12 @@
         <item quantity="other">Se exportaron %1$d transacciones a CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Error desconocido</string>
+    <string name="transactions_filtered_label_format">%1$s (Filtrado)</string>
     <string name="transactions_guardrails_button">Límites de gasto</string>
     <string name="transactions_guardrails_daily_cap_label">Tope diario (L$, 0 = desactivado)</string>
     <string name="transactions_guardrails_duplicate_window_label">Ventana de pago duplicado (segundos, 0 = desactivado)</string>
+    <string name="transactions_guardrails_duplicate_window_range_error">Ingresa de 0 a %1$d segundos.</string>
+    <string name="transactions_guardrails_limit_range_error">Ingresa de 0 a L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Bloqueo estricto</string>
     <string name="transactions_guardrails_mode_label">Aplicación del límite</string>
     <string name="transactions_guardrails_mode_soft">Aviso suave</string>
@@ -184,6 +193,7 @@
     <string name="transactions_guardrails_saved">Límites de gasto guardados.</string>
     <string name="transactions_guardrails_single_limit_label">Umbral de aviso por pago (L$, 0 = desactivado)</string>
     <string name="transactions_guardrails_title">Límites de gasto L$</string>
+    <string name="transactions_today_inflow">Ingresos de hoy</string>
     <string name="transactions_today_outflow">Gasto de hoy</string>
     <string name="transactions_top_recipients_title">Principales destinatarios</string>
     <string name="transactions_window_30d">30 días</string>

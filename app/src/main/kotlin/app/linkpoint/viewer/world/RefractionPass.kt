@@ -28,7 +28,8 @@ import com.google.android.filament.View
  * owns three instances of this class: one mono pass, and one per eye for
  * the stereoscopic preview (each rendering from its eye's pose — the pass
  * reads whatever pose the shared camera holds when it renders). The 360°
- * cubemap capture has no pass and samples the mono texture.
+ * cubemap capture unbinds the refraction map and uses the analytic water
+ * path (as do offscreen local reflection probe and planar mirror passes).
  */
 class RefractionPass(
     private val engine: Engine,
@@ -118,5 +119,40 @@ class RefractionPass(
     fun destroy() {
         target.destroyTarget()
         engine.destroyView(view)
+    }
+}
+
+/**
+ * Scopes water refraction texture binding to main camera passes so secondary
+ * offscreen renders (local reflection probes, planar mirrors) and 360° panorama
+ * cubemap captures use the view-independent analytic water path instead of
+ * sampling the main viewport refraction map.
+ */
+internal object WaterRefractionPassScope {
+    inline fun renderPanoramaPass(
+        unbindRefraction: () -> Unit,
+        renderPanoramaView: () -> Unit,
+    ) {
+        unbindRefraction()
+        renderPanoramaView()
+    }
+
+    inline fun renderMonoPasses(
+        runRefraction: Boolean,
+        unbindRefraction: () -> Unit,
+        renderRefractionPass: () -> Unit,
+        renderLocalProbePass: () -> Unit,
+        renderPlanarMirrorPass: () -> Unit,
+        bindMonoRefraction: () -> Unit,
+        renderMainView: () -> Unit,
+    ) {
+        unbindRefraction()
+        renderRefractionPass()
+        renderLocalProbePass()
+        renderPlanarMirrorPass()
+        if (runRefraction) {
+            bindMonoRefraction()
+        }
+        renderMainView()
     }
 }
