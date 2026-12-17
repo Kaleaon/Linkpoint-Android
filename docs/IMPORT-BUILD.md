@@ -60,7 +60,7 @@ This writes `/tmp/linkpoint-sync/import-build` and `/tmp/linkpoint-sync/tests-on
 `.github/workflows/sync-branches.yml` keeps `import-build` and `tests-only` mirrored to `main`:
 
 - **Triggers:**
-  - Every push to `main` (with `cancel-in-progress: true` so rapid PR merges supersede stale runs instead of queue-starving).
+  - Every push to `main` (with `cancel-in-progress: false` on the shared concurrency group so active runs complete instead of starving during PR merge bursts while GitHub Actions coalesces queued runs to at most one latest pending run).
   - A periodic catch-up schedule (`*/30 * * * *`, every 30 minutes) that is a fast no-op whenever the mirrored trees already match `main`.
   - Manual `workflow_dispatch` with `dry_run` (default `false`) and `verify_build` (default `false`).
 - **Fast, decoupled mirroring:** The `sync-branches` mirror job runs only `tools/ci/export_sync_branches.py` (allowlist export, required-file & 999-file budget enforcement, linear parent commits, and `git push --atomic`), completing in seconds without duplicating the heavy Android SDK / Gradle / check pipeline that `.github/workflows/ci.yml` (`verify / Verify Gate`) already enforces on `main`.
