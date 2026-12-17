@@ -386,26 +386,30 @@ fun WorldRadialPieMenu(
     val mutedIds by session.mutedIds.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val performHaptic = rememberHapticPerformer()
-
-    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !session.rlva.canShowNames()
-    }
-    val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
-        if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
-    }
-    val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
-    val canSitByRlva = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || session.rlva.canSit()
-    }
-    val maxSitDist = remember(rlvaEnabled, rlvaRestrictions) {
-        if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
-    }
-    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
-    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowNames()
+    }
+    val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+        session.queryRlvaTouchReach(
+            localId = obj.localId,
+            position = hit.worldPoint,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
+    val touchBlockedByRlva = touchReach.blockedByRlva
+    val sitReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+        session.queryRlvaSitReach(
+            targetId = targetId,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
+    val sitBlockedByRlva = sitReach.blockedByRlva
+
     val props = if (!hit.isAvatar) {
         (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     } else {

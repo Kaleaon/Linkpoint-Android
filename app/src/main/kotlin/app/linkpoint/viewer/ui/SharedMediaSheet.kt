@@ -597,6 +597,7 @@ fun SharedMediaSheet(
     val audioSettings by host.audioSettings.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
 
     val obj = hit.obj
@@ -1442,10 +1443,19 @@ fun SharedMediaSheet(
         ThemedFlowActionRow(
             modifier = Modifier.testTag("shared_media_action_strip"),
         ) {
-            val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
-                if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
+            val touchReach = remember(isHud, rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+                if (isHud) {
+                    ViewerSession.RlvaTouchReach(allowed = true, exemptAsHudOrSelfAttachment = true)
+                } else {
+                    session.queryRlvaTouchReach(
+                        localId = obj.localId,
+                        position = hit.worldPoint,
+                        rlvaEnabled = rlvaEnabled,
+                    )
+                }
             }
-            val touchBlockedByRlva = !isHud && maxTouchDist != null && hit.distance > maxTouchDist
+            val maxTouchDist = touchReach.maxDistanceMeters
+            val touchBlockedByRlva = touchReach.blockedByRlva
             val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
             ThemedChip(
