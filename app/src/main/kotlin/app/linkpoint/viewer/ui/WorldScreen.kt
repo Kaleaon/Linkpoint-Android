@@ -265,7 +265,6 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
-import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -474,6 +473,8 @@ fun WorldScreen(
                 detectedGlesMinor = glesMinor,
                 detectedVulkanCapability = vulkanCapability,
                 audioPcmTapProvider = host.worldAudioPcmTapProvider,
+                multiHudState = host.multiHudState,
+                onHudStateMutated = host::onMultiHudStateMutated,
             ).also { (engine, _) ->
                 engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                     host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -488,18 +489,6 @@ fun WorldScreen(
                 )
                 if (previous != null && previous !== engine) {
                     engine.cameraRig.copyFrom(previous.cameraRig)
-                    val activeRawTransform = previous.displayedHudId
-                        ?.let { previous.hudLayoutSnapshots()[it] }
-                        ?: HudLayoutTransform()
-                    engine.restoreHudLayout(
-                        displayedHudId = previous.displayedHudId,
-                        scaleFactor = activeRawTransform.scaleFactor,
-                        offsetX = activeRawTransform.offsetX,
-                        offsetY = activeRawTransform.offsetY,
-                        visibleHudIds = previous.visibleHudIds,
-                        layouts = previous.hudLayoutSnapshots(),
-                        knownWornHudIds = previous.wornHuds.map { it.localId },
-                    )
                     engine.hudEditLayoutMode = previous.hudEditLayoutMode
                     engine.renderDebugFilter = previous.renderDebugFilter
                 }

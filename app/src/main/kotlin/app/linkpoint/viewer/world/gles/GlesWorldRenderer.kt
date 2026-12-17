@@ -192,6 +192,12 @@ class GlesWorldRenderer(
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val multiHudState: MultiHudState = MultiHudState(
+        minScale = HUD_SCALE_MIN,
+        maxScale = HUD_SCALE_MAX,
+        maxOffset = HUD_OFFSET_MAX,
+    ),
+    private val onHudStateMutated: (immediate: Boolean) -> Unit = {},
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -566,11 +572,6 @@ class GlesWorldRenderer(
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
 
-    private val multiHudState = MultiHudState(
-        minScale = HUD_SCALE_MIN,
-        maxScale = HUD_SCALE_MAX,
-        maxOffset = HUD_OFFSET_MAX,
-    )
     private val hudControls = SharedHudControlCoordinator(
         session = session,
         multiHudState = multiHudState,
@@ -587,6 +588,7 @@ class GlesWorldRenderer(
         },
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
+        onHudStateMutated = onHudStateMutated,
     )
 
     override val wornHuds: List<HudOption> get() = hudControls.wornHuds

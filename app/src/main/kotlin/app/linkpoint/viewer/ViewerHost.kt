@@ -285,6 +285,8 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.MultiHudPersistenceController
+import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -1749,6 +1751,21 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
+    val multiHudState = MultiHudState().apply {
+        val initial = hudOverlayLayoutSettings.value
+        val _ = setGlobalLayout(
+            globalScale = initial.globalScale,
+            paddingH = initial.horizontalPadding,
+            paddingTop = initial.topPadding,
+            paddingBottom = initial.bottomPadding,
+        )
+    }
+    private val multiHudPersistence = MultiHudPersistenceController(
+        multiHudState = multiHudState,
+        loadPersisted = { avatarId, gridScope -> prefs.loadMultiHudState(avatarId, gridScope) },
+        savePersisted = { avatarId, entries, gridScope -> prefs.saveMultiHudState(avatarId, entries, gridScope) },
+        scope = scope,
+    )
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
         session.setServerDmSyncEnabled(it.value)
@@ -2468,6 +2485,7 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            multiHudPersistence.flushPending()
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
@@ -3708,6 +3726,10 @@ class ViewerHost(
                     val selfId = session.selfId
                     appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
+                        multiHudPersistence.bindAndHydrate(
+                            avatarId = selfId,
+                            gridScope = prefs.activeGridCacheKey,
+                        )
                         val savedHover = prefs.avatarHoverHeight(selfId)
                         if (kotlin.math.abs(savedHover) > 0.005f) {
                             localHoverHeight.value = savedHover
@@ -5352,6 +5374,7 @@ class ViewerHost(
     }
 
     private fun clearAccountScopedState() {
+        multiHudPersistence.onSessionDisconnected(clearOverrides = true)
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
         batchTeleportJob?.cancel()
@@ -9618,6 +9641,10 @@ class ViewerHost(
         doubleTapLandAction.value = action
     }
 
+    fun onMultiHudStateMutated(immediate: Boolean) {
+        multiHudPersistence.onMutation(immediate)
+    }
+
     fun updateHudOverlayLayoutSettings(
         transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
     ) {
@@ -9625,6 +9652,12 @@ class ViewerHost(
         if (next == hudOverlayLayoutSettings.value) return
         prefs.hudOverlayLayoutSettings = next
         hudOverlayLayoutSettings.value = next
+        val _ = multiHudState.setGlobalLayout(
+            globalScale = next.globalScale,
+            paddingH = next.horizontalPadding,
+            paddingTop = next.topPadding,
+            paddingBottom = next.bottomPadding,
+        )
     }
 
     fun setGlobalHudScale(scale: Float) {
