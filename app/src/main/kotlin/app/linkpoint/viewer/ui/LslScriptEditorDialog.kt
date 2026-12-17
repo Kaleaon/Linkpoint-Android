@@ -827,6 +827,7 @@ private fun LslScriptEditorDialogContent(
                                 }
                             },
                             singleLine = true,
+                            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_find_placeholder),
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_find_placeholder),
@@ -962,6 +963,7 @@ private fun LslScriptEditorDialogContent(
                                 value = replaceQuery,
                                 onValueChange = { replaceQuery = it },
                                 singleLine = true,
+                                accessibilityLabel = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
@@ -1043,6 +1045,7 @@ private fun LslScriptEditorDialogContent(
                                 goToLineInput = raw.filter(Char::isDigit).take(7)
                             },
                             singleLine = true,
+                            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),

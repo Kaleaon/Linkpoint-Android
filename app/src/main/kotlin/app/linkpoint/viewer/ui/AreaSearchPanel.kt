@@ -2082,6 +2082,7 @@ private fun AreaSearchResultRow(
         if (item.isAvatar) R.string.world_area_search_action_resident_profile else R.string.world_area_search_action_owner_profile,
     )
     val payLabel = stringResource(R.string.world_area_search_action_pay)
+    val buyUnavailableLabel = stringResource(R.string.shell_reconnecting_action_unavailable)
 
     Surface(
         modifier = Modifier
@@ -2313,6 +2314,7 @@ private fun AreaSearchResultRow(
                         icon = Icons.Filled.ShoppingCart,
                         active = buyEnabled,
                         enabled = buyEnabled,
+                        stateDescription = if (buyEnabled) null else buyUnavailableLabel,
                         accent = cs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, item.name),
                         onClick = { if (buyEnabled) onBuy() },

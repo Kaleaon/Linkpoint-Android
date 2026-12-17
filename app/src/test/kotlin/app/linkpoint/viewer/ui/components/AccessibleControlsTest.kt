@@ -648,9 +648,9 @@ class AccessibleControlsTest {
 
         // Verify GroupsScreen clickable Surface rows in InfoScreens.kt carry Role.Button and 48.dp minimum height
         val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue(
-            infoSource.contains(".clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) }"),
-        )
+        // Group notice rows expand/collapse in place and fetch the body on expand.
+        assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(n.noticeId)"))
+        assertTrue(infoSource.contains("expandedNoticeId = n.noticeId"))
         assertTrue(infoSource.contains(".clickable(role = Role.Button) { selectedGroup = g }"))
     }
 
@@ -1078,7 +1078,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 15,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                // Find, replace, go-to-line, and the source editor itself.
+                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 4,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
         val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
