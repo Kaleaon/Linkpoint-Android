@@ -5611,14 +5611,22 @@ fun GroupsScreen(host: ViewerHost) {
                                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                         trailingIcon = {
                                             Box {
+                                                val activeRoleFilter = selectedRoleFilter
+                                                val roleFilterStateDescription = if (activeRoleFilter != null) {
+                                                    stringResource(R.string.group_filter_roles_state_active, activeRoleFilter)
+                                                } else {
+                                                    stringResource(R.string.group_filter_role_all)
+                                                }
                                                 ThemedIconButton(
                                                     onClick = { roleFilterExpanded = true },
+                                                    stateDescription = roleFilterStateDescription,
+                                                    activeContainer = activeRoleFilter != null,
                                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                                 ) {
                                                     Icon(
                                                         Icons.Filled.Tune,
                                                         contentDescription = stringResource(R.string.group_filter_roles_cd),
-                                                        tint = if (selectedRoleFilter != null) cs.primary else cs.onSurfaceVariant,
+                                                        tint = if (activeRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                                                     )
                                                 }
                                                 DropdownMenu(
@@ -7166,11 +7174,17 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
-            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
-            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
-            var showExactAlarmSettingsAction by remember(notice.id) { mutableStateOf(false) }
-            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val activeGridScope by host.activeGridCacheKey.collectAsState()
+            val reminders by remember(ctx, activeGridScope) {
+                EventReminderStore.observe(ctx, gridScope = activeGridScope)
+            }.collectAsState()
+            var noticeReminderDraft by remember(notice.id, activeGridScope) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id, activeGridScope) { mutableStateOf<String?>(null) }
+            var showExactAlarmSettingsAction by remember(notice.id, activeGridScope) { mutableStateOf(false) }
+            val expectedNoticeReminderId = EventCalendarIntents.groupNoticeReminderId(notice.id, activeGridScope)
+            val existingNoticeReminder = reminders.firstOrNull {
+                it.id == expectedNoticeReminderId || it.id == "notice_${notice.id}"
+            }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
             val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -7233,7 +7247,11 @@ internal fun GroupNoticeCard(
                 if (isEventLike) {
                     ThemedButton(
                         onClick = {
-                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            val draft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
+                            )
                             exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
                             }
@@ -7252,6 +7270,7 @@ internal fun GroupNoticeCard(
                             noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
+                                gridScope = activeGridScope,
                             )
                         },
                         modifier = Modifier

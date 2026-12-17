@@ -1220,6 +1220,7 @@ private fun Main(
                 )
             }
             ExternalTeleportConfirmDialog(host)
+            CrossGridReminderTeleportConfirmDialog(host)
             UriChatCommandConfirmDialog(host)
             UriGroupInspectorDialog(host)
             UriParcelInspectorDialog(host)
@@ -1587,6 +1588,52 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
+    val prompt by host.pendingCrossGridReminderTeleport.collectAsState()
+    val pending = prompt ?: return
+    val activeGrid by host.activeGrid.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    ThemedDialog(
+        title = stringResource(R.string.event_reminder_cross_grid_title),
+        accentColor = cs.error,
+        onDismissRequest = host::dismissCrossGridReminderTeleport,
+        modifier = Modifier.testTag("cross_grid_reminder_teleport_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = host::dismissCrossGridReminderTeleport,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cross_grid_reminder_teleport_cancel"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = host::confirmCrossGridReminderTeleport,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cross_grid_reminder_teleport_confirm"),
+            ) {
+                Text(stringResource(R.string.event_reminder_cross_grid_confirm))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(
+                R.string.event_reminder_cross_grid_body,
+                pending.reminderGridScope,
+                activeGrid.label,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+        )
     }
 }
 
