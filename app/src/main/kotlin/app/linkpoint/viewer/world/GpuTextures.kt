@@ -386,7 +386,8 @@ class GpuTextures(
         id: UUID,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
-    ): GpuTexture? = coordinator.peekResident(id, colorSpace, usage)
+        allowCompactRgb565: Boolean = true,
+    ): GpuTexture? = coordinator.peekResident(id, colorSpace, usage, allowCompactRgb565)
 
     /** Inspect any already-uploaded GPU texture variant (media, SRGB, LINEAR, or TANGENT_NORMAL) without triggering a fetch. */
     fun peekAnyResident(id: UUID): GpuTexture? = coordinator.peekAnyResident(id)
@@ -399,7 +400,8 @@ class GpuTextures(
         id: UUID,
         colorSpace: TextureColorSpace,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
-    ): Boolean = coordinator.isResidentFull(id, colorSpace, usage)
+        allowCompactRgb565: Boolean = true,
+    ): Boolean = coordinator.isResidentFull(id, colorSpace, usage, allowCompactRgb565)
 
     /** Test helper for concurrent [isResidentFull] verification on JVM without a native Filament Engine. */
     internal fun markResidentFullForTest(

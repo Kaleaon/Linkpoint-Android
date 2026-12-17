@@ -46,6 +46,7 @@ class SharedHudControlCoordinator(
     private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
     private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+    private val onHudStateMutated: (immediate: Boolean) -> Unit = {},
 ) {
     constructor(
         session: ViewerSession,
@@ -61,6 +62,7 @@ class SharedHudControlCoordinator(
         activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+        onHudStateMutated: (immediate: Boolean) -> Unit = {},
     ) : this(
         multiHudState = multiHudState,
         wornHudTracker = SharedWornHudTracker(session.scene, session::knownName),
@@ -99,6 +101,7 @@ class SharedHudControlCoordinator(
         mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
+        onHudStateMutated = onHudStateMutated,
     )
 
     @Volatile
@@ -123,7 +126,11 @@ class SharedHudControlCoordinator(
     fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
 
     fun selectHud(id: Long?) {
+        val beforeDurable = multiHudState.durableStateRevision
         multiHudState.selectHud(id)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(true)
+        }
         if (displayedHudId == null) {
             hudEditLayoutMode = false
             cancelActiveHudGrab()
@@ -132,7 +139,12 @@ class SharedHudControlCoordinator(
     }
 
     fun setHudVisible(id: Long, visible: Boolean) {
-        if (multiHudState.setVisible(id, visible)) {
+        val beforeDurable = multiHudState.durableStateRevision
+        val changed = multiHudState.setVisible(id, visible)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(true)
+        }
+        if (changed) {
             if (!visible && activeHudGrab?.hudRootId == id) cancelActiveHudGrab()
             if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
             invalidateVirtualNodes()
@@ -145,13 +157,23 @@ class SharedHudControlCoordinator(
     }
 
     fun showAllHuds() {
-        if (multiHudState.showAll(wornHuds.map { it.localId })) {
+        val beforeDurable = multiHudState.durableStateRevision
+        val changed = multiHudState.showAll(wornHuds.map { it.localId })
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(true)
+        }
+        if (changed) {
             invalidateVirtualNodes()
         }
     }
 
     fun hideAllHuds() {
-        if (multiHudState.hideAll()) {
+        val beforeDurable = multiHudState.durableStateRevision
+        val changed = multiHudState.hideAll()
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(true)
+        }
+        if (changed) {
             hudEditLayoutMode = false
             cancelActiveHudGrab()
             invalidateVirtualNodes()
@@ -176,13 +198,21 @@ class SharedHudControlCoordinator(
 
     fun startEditingHud(id: Long) {
         cancelActiveHudGrab()
+        val beforeDurable = multiHudState.durableStateRevision
         multiHudState.focusForEdit(id)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(true)
+        }
         hudEditLayoutMode = true
         invalidateVirtualNodes()
     }
 
     fun adjustHudScale(delta: Float) {
+        val beforeDurable = multiHudState.durableStateRevision
         val res = multiHudState.adjustScale(delta)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(false)
+        }
         if (res != null && res.second) {
             performHaptic(surfaceProvider(), HapticEffect.SLIDER_STEP)
         }
@@ -190,12 +220,20 @@ class SharedHudControlCoordinator(
     }
 
     fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
+        val beforeDurable = multiHudState.durableStateRevision
         multiHudState.nudgeOffset(deltaX, deltaY)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(false)
+        }
         invalidateVirtualNodes()
     }
 
     fun resetHudLayout() {
+        val beforeDurable = multiHudState.durableStateRevision
         multiHudState.resetActiveLayout()
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(true)
+        }
         performHaptic(surfaceProvider(), HapticEffect.CONFIRM)
         invalidateVirtualNodes()
     }
@@ -248,12 +286,16 @@ class SharedHudControlCoordinator(
     }
 
     fun updateWornHuds(ownLocalId: Long?) {
+        val beforeDurable = multiHudState.durableStateRevision
         wornHudTracker.updateMultiHud(
             ownLocalId = ownLocalId,
             multiHudState = multiHudState,
             onWornHudsChanged = { wornHuds = it },
             onVisibilityChanged = ::handleWornHudVisibilityChanged,
         )
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(false)
+        }
     }
 
     fun handleWornHudVisibilityChanged() {
@@ -342,12 +384,20 @@ class SharedHudControlCoordinator(
     fun isHudEditActive(): Boolean = displayedHudId != null && hudEditLayoutMode
 
     fun onHudPinch(ratio: Float) {
+        val beforeDurable = multiHudState.durableStateRevision
         multiHudState.multiplyScale(ratio)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(false)
+        }
     }
 
     fun onHudPan(panDx: Float, panDy: Float, viewHeight: Int) {
         val unit = viewHeight.coerceAtLeast(1) / 2f
+        val beforeDurable = multiHudState.durableStateRevision
         multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
+        if (multiHudState.durableStateRevision != beforeDurable) {
+            onHudStateMutated(false)
+        }
     }
 
     fun onHudGrabDown(view: View, x: Float, y: Float): Boolean = onHudGrabDown(view, view.width, view.height, x, y)

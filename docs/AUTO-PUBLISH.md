@@ -34,39 +34,60 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
 - **Automatic head-branch deletion** (`delete_branch_on_merge: true`) configured on the repository by `tools/ci/apply_main_ruleset.sh` so GitHub deletes merged pull request branches automatically without extra workflow tokens.
 
-Repository administrators can apply or verify both rulesets (`.github/rulesets/main-protection.json` and `.github/rulesets/shared-branches-protection.json`, including `merge_queue`) and `delete_branch_on_merge: true` idempotently with GitHub CLI, or via the administrator-gated manual sync workflow (`.github/workflows/ruleset-sync.yml`):
+Repository administrators can apply or verify all three declarative rulesets (`.github/rulesets/main-protection.json`, `.github/rulesets/shared-branches-protection.json`, and `.github/rulesets/sync-branches-protection.json`, including `merge_queue`) and `delete_branch_on_merge: true` idempotently with GitHub CLI, or via the administrator-gated manual sync workflow (`.github/workflows/ruleset-sync.yml`):
 
 ```sh
-./tools/ci/apply_main_ruleset.sh --dry-run          # validate payload locally (offline)
-./tools/ci/apply_main_ruleset.sh                    # create or update rulesets and enable delete_branch_on_merge (admin)
-./tools/ci/apply_main_ruleset.sh --verify           # confirm active rulesets, empty bypass_actors, merge_queue, and delete_branch_on_merge (admin)
-./tools/ci/apply_main_ruleset.sh --verify-effective # verify effective rules on main (read-only GITHUB_TOKEN)
+./tools/ci/apply_main_ruleset.sh --dry-run                                        # validate full (phase2) payload locally (offline)
+./tools/ci/apply_main_ruleset.sh --phase phase1 --dry-run                         # validate phase1 payload locally (offline)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1  # Phase 1: block direct pushes/deletion while CI stabilizes (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android                 # Phase 2 (default): apply full rulesets + delete_branch_on_merge (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify        # confirm active rulesets, empty bypass_actors, merge_queue, and delete_branch_on_merge (admin)
+./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify-effective # verify effective rules on main, import-build, and tests-only (read-only GITHUB_TOKEN)
 ```
 
 ### Automated live ruleset drift check (`.github/workflows/ruleset-drift-check.yml`)
 
-`.github/workflows/ruleset-drift-check.yml` is the single consolidated ruleset drift workflow and runs on a 6-hour `schedule` (`0 */6 * * *`), on `push` to `main` touching `.github/rulesets/**`, `tools/ci/apply_main_ruleset.sh`, or `.github/workflows/ruleset-drift-check.yml`, and on manual `workflow_dispatch` with `permissions: contents: read`. It validates declarative rulesets once via `./tools/ci/apply_main_ruleset.sh --dry-run` and runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/main`, emitting a workflow error annotation and step-summary remediation instructions if `refs/heads/main` has zero active rulesets or if `deletion`, `non_fast_forward`, `pull_request` (`required_approving_review_count`, `dismiss_stale_reviews_on_push`, `require_code_owner_review`, `require_last_push_approval`, and `required_review_thread_resolution`), `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`), or `merge_queue` (all seven merge-queue parameters) diverge from `.github/rulesets/main-protection.json`.
+`.github/workflows/ruleset-drift-check.yml` is the single consolidated ruleset drift workflow and runs on a 6-hour `schedule` (`0 */6 * * *`), on `push` to `main` touching `.github/rulesets/**`, `tools/ci/apply_main_ruleset.sh`, or `.github/workflows/ruleset-drift-check.yml`, and on manual `workflow_dispatch` with `permissions: contents: read`. It validates declarative rulesets once via `./tools/ci/apply_main_ruleset.sh --dry-run` and runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/{main,import-build,tests-only}`, emitting a workflow error annotation and step-summary remediation instructions if `refs/heads/main`, `import-build`, or `tests-only` has zero active rulesets or if `deletion`, `non_fast_forward`, `pull_request` (`required_approving_review_count`, `dismiss_stale_reviews_on_push`, `require_code_owner_review`, `require_last_push_approval`, and `required_review_thread_resolution`), `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`), or `merge_queue` (all seven merge-queue parameters) diverge from `.github/rulesets/main-protection.json` and `.github/rulesets/sync-branches-protection.json`.
 
-- **`--verify-effective` (read-only, always run in CI):** Queries `/repos/<owner>/<repo>/rules/branches/main` with `contents: read` (`GITHUB_TOKEN`). It validates `deletion`, `non_fast_forward`, all five `pull_request` review parameters, `required_status_checks`, and all seven `merge_queue` parameters automatically, but `/rules/branches/main` does not expose `bypass_actors`, shared branch rulesets, or `delete_branch_on_merge`.
-- **`--verify` via `RULESET_AUDIT_TOKEN` (full admin audit in CI or manual):** Provision a fine-grained personal access token scoped solely to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** and store it as the `RULESET_AUDIT_TOKEN` repository secret. When `secrets.RULESET_AUDIT_TOKEN` is configured, `.github/workflows/ruleset-drift-check.yml` runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify` using that token (never falling back to `github.token`) on every scheduled, push-to-`main`, and manual run to additionally verify non-zero active branch rulesets, `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, shared branch rulesets, all `merge_queue` parameters, and `delete_branch_on_merge: true`. When `RULESET_AUDIT_TOKEN` is absent, the workflow skips `--verify` cleanly and writes a notice to `GITHUB_STEP_SUMMARY` explaining that `bypass_actors` and `delete_branch_on_merge` were not checked; administrators can also run `./tools/ci/apply_main_ruleset.sh --verify` manually with repository administrator `gh` credentials.
+- **`--verify-effective` (read-only, always run in CI):** Queries `/repos/<owner>/<repo>/rules/branches/{main,import-build,tests-only}` with `contents: read` (`GITHUB_TOKEN`). It validates `deletion`, `non_fast_forward`, all five `pull_request` review parameters, `required_status_checks`, and all seven `merge_queue` parameters automatically, but `/rules/branches/*` does not expose `bypass_actors`, shared branch rulesets, or `delete_branch_on_merge`.
+- **`--verify` via `RULESET_AUDIT_TOKEN` (full admin audit in CI or manual):** Provision a fine-grained personal access token scoped solely to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** and store it as the `RULESET_AUDIT_TOKEN` repository secret. When `secrets.RULESET_AUDIT_TOKEN` is configured, `.github/workflows/ruleset-drift-check.yml` runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify` using that token (never falling back to `github.token`) on every scheduled, push-to-`main`, and manual run to additionally verify non-zero active branch rulesets, `enforcement: "active"`, `target: "branch"`, `bypass_actors: []`, shared and sync branch rulesets, all `merge_queue` parameters, and `delete_branch_on_merge: true`. When `RULESET_AUDIT_TOKEN` is absent, the workflow skips `--verify` cleanly and writes a notice to `GITHUB_STEP_SUMMARY` explaining that `bypass_actors` and `delete_branch_on_merge` were not checked; administrators can also run `./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify` manually with repository administrator `gh` credentials.
 
-### Gated manual ruleset sync (`.github/workflows/ruleset-sync.yml`)
+### Gated manual ruleset sync & two-phase rollout (`.github/workflows/ruleset-sync.yml`)
 
-Live ruleset updates are never applied automatically on `push` to `main`. Instead, `.github/workflows/ruleset-sync.yml` provides a manual `workflow_dispatch`-only workflow with top-level `permissions: contents: read`, restricted to `refs/heads/main`, and gated behind the protected `ruleset-admin` GitHub Environment:
+Live ruleset updates are never applied automatically on `push` to `main` or on a cron schedule. Instead, `.github/workflows/ruleset-sync.yml` provides a manual `workflow_dispatch`-only workflow with top-level `permissions: contents: read`, restricted to `refs/heads/main`, and gated behind the protected `ruleset-admin` GitHub Environment:
 
-1. **One-time `ruleset-admin` GitHub Environment setup:**
+1. **One-time `ruleset-admin` GitHub Environment and audit secret setup:**
    - Create the `ruleset-admin` environment in repository settings (**Settings → Environments → `ruleset-admin`**).
    - Restrict its **Deployment branches and tags** policy to **Selected branches** → `main` only.
    - Add `@Kaleaon` as a **Required reviewer** so every live apply requires explicit administrator approval before secrets are exposed.
    - Add an environment-scoped secret `RULESET_ADMIN_TOKEN` containing a fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read and write** (never expose this token to pull request workflows or automatic push triggers).
-2. **Initial admin bootstrap or post-merge sync procedure:**
-   - Pull requests modifying `.github/rulesets/*.json` require `@Kaleaon` approval via `.github/CODEOWNERS` and `verify / Sensitive Path Gate`.
-   - After merge (or during initial bootstrap), open **Actions → Ruleset Sync → Run workflow** on `main`:
-     - Leave `dry_run: true` (default) to run `./tools/ci/apply_main_ruleset.sh --dry-run` without touching live GitHub settings or requiring environment approval.
-     - Set `dry_run: false` to run dry-run validation followed by the `apply-rulesets` job inside the `ruleset-admin` environment.
-   - Approve the pending `ruleset-admin` deployment as `@Kaleaon`. The workflow runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}"` and `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify` using `RULESET_ADMIN_TOKEN` (with `GITHUB_TOKEN` unset).
-   - Confirm `.github/workflows/ruleset-drift-check.yml` passes both `--verify-effective` and `--verify` on `main`.
-   - Alternatively, a repository administrator can perform initial bootstrap or sync directly from a local shell with `./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android && ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify`.
+   - Add a repository secret `RULESET_AUDIT_TOKEN` containing a separate fine-grained personal access token scoped to `Kaleaon/Linkpoint-Android` with Repository permission **Administration: Read-only** so `.github/workflows/ruleset-drift-check.yml` executes full `--verify` checks instead of skipping admin verification.
+2. **Two-phase rollout procedure (safe enablement while CI stabilizes):**
+   - Pull requests modifying `.github/rulesets/*.json` require `@Kaleaon` approval via `.github/CODEOWNERS` and `verify / Sensitive Path Gate`. Never add entries to `bypass_actors` in any declarative ruleset file.
+   - **Phase 1 (`phase: phase1`) — immediate direct-push & deletion protection:**
+     - Open **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase1` to preview payloads without modifying live settings.
+     - Re-run with `dry_run: false` and `phase: phase1`, then approve the pending `ruleset-admin` deployment as `@Kaleaon`.
+     - This enforces `deletion`, `non_fast_forward`, and `pull_request` on `main`, `non_fast_forward` on shared branches, `deletion` on `import-build` and `tests-only`, and `delete_branch_on_merge=true`, while deferring `required_status_checks` and `merge_queue` so CI reliability fixes can still merge.
+   - **Phase 2 (`phase: phase2`, default) — full enforcement after `Verify Gate` is green:**
+     - **Guardrail:** Do not run `phase2` until `verify / Verify Gate` passes on `main`.
+     - Dispatch **Actions → Ruleset Sync → Run workflow** on `main` with `dry_run: true` and `phase: phase2` to preview the full payloads, then run with `dry_run: false` and `phase: phase2` and approve the `ruleset-admin` deployment.
+     - The workflow runs `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2` and `./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase phase2 --verify` using `RULESET_ADMIN_TOKEN` (with `GITHUB_TOKEN` unset) and prints `Ruleset Sync Applied & Verified` in the job summary.
+     - Confirm `.github/workflows/ruleset-drift-check.yml` passes both `--verify-effective` and full `--verify` on `main`, `import-build`, and `tests-only`.
+3. **Local administrator fallback commands:**
+   - If GitHub Actions dispatch is unavailable, a repository administrator authenticated with `gh auth login` can apply and verify locally:
+     ```sh
+     # Phase 1 (while CI stabilizes):
+     ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1
+     ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --phase phase1 --verify
+
+     # Phase 2 / full enforcement (once Verify Gate passes on main):
+     ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android
+     ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --verify
+     ```
+4. **Secret rotation schedule (`RULESET_ADMIN_TOKEN` and `RULESET_AUDIT_TOKEN`):**
+   - Set a **90-day expiration** when issuing both fine-grained personal access tokens and rotate them on a quarterly (every 90 days) schedule before expiry, or immediately upon maintainer offboarding or any suspected credential exposure.
+   - Keep `RULESET_ADMIN_TOKEN` (`Administration: Read and write`, scoped to the `ruleset-admin` environment) and `RULESET_AUDIT_TOKEN` (`Administration: Read-only`, repository secret) as separate tokens so scheduled drift checks never hold write privileges.
+   - After rotating `RULESET_AUDIT_TOKEN`, dispatch `.github/workflows/ruleset-drift-check.yml` manually to confirm `Full Admin Ruleset Verification Passed`. After rotating `RULESET_ADMIN_TOKEN`, verify with a manual `ruleset-sync.yml` run (`dry_run: false`, `phase: phase2` after approval) or local `--verify` check, then revoke the superseded token.
 
 `tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
 

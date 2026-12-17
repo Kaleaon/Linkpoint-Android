@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
@@ -96,6 +98,12 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
+import app.linkpoint.viewer.security.BiometricUnlockBannerRole
+import app.linkpoint.viewer.security.BiometricUnlockFeedback
+import app.linkpoint.viewer.security.BiometricUnlockFeedbackPolicy
+import app.linkpoint.viewer.security.BiometricUnlockOutcome
+import app.linkpoint.viewer.security.BiometricUnlockResetEvent
 import app.linkpoint.viewer.security.CredentialGetResult
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.security.LoginCredentialCodec
@@ -198,6 +206,8 @@ fun LoginScreen(host: ViewerHost) {
     val initialDraft = remember { host.currentLoginFormDraft(initialAccountKey) }
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by remember { mutableStateOf<String?>(null) }
+    var biometricUnlockFeedback by remember { mutableStateOf<BiometricUnlockFeedback?>(null) }
+    val passwordFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
         if (initialDraft != null) {
@@ -393,7 +403,33 @@ fun LoginScreen(host: ViewerHost) {
         tosAccepted = prefs.tosAccepted(gridKey)
     }
 
+    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, String?) -> Unit = { outcome, detail ->
+        val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
+        biometricUnlockFeedback = feedback
+        biometricUnlockError = when (outcome) {
+            BiometricUnlockOutcome.UNLOCKED -> null
+            BiometricUnlockOutcome.NOT_FOUND ->
+                context.getString(R.string.shell_login_biometric_not_found)
+            BiometricUnlockOutcome.CANCELLED ->
+                context.getString(R.string.shell_login_biometric_cancelled)
+            BiometricUnlockOutcome.UNAVAILABLE ->
+                context.getString(R.string.shell_login_biometric_unavailable)
+            BiometricUnlockOutcome.FAILED ->
+                context.getString(R.string.shell_login_biometric_failed, detail.orEmpty())
+        }
+        if (feedback?.shouldClearSavedPasswordAvailability == true) {
+            hasSavedPasswordForAccount = false
+        }
+        if (feedback?.shouldFocusPasswordField == true) {
+            runCatching { passwordFocusRequester.requestFocus() }
+        }
+    }
+
     val requestSavedAccountUnlock: (String, String) -> Unit = { targetGridKey, targetName ->
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            biometricUnlockFeedback,
+            BiometricUnlockResetEvent.UNLOCK_STARTED,
+        )
         biometricUnlockError = null
         val targetKey = "$targetGridKey|$targetName"
         val hasStored = prefs.hasSavedPassword(targetGridKey, targetName)
@@ -406,11 +442,13 @@ fun LoginScreen(host: ViewerHost) {
             GateDecision.AllowDirectly,
             is GateDecision.FallbackUnavailable,
             -> {
-                unlockedAccountKey = targetKey
                 val stored = prefs.savedPassword(targetGridKey, targetName)
                 if (stored.isNotEmpty()) {
+                    unlockedAccountKey = targetKey
                     password = stored
                     passwordEditedManually = false
+                } else if (hasStored) {
+                    applyBiometricUnlockFeedback(BiometricUnlockOutcome.NOT_FOUND, null)
                 }
             }
 
@@ -420,29 +458,22 @@ fun LoginScreen(host: ViewerHost) {
                     title = context.getString(R.string.shell_login_biometric_title),
                     subtitle = context.getString(R.string.shell_login_biometric_subtitle, targetName),
                 ) { authResult ->
-                    when (authResult) {
-                        BiometricAuthResult.Succeeded,
-                        is BiometricAuthResult.NotAvailable,
-                        -> {
-                            unlockedAccountKey = targetKey
-                            val stored = prefs.savedPassword(targetGridKey, targetName)
-                            if (stored.isNotEmpty()) {
-                                password = stored
-                                passwordEditedManually = false
-                            }
-                            biometricUnlockError = null
-                        }
-
-                        BiometricAuthResult.Cancelled -> {
-                            biometricUnlockError = context.getString(R.string.shell_login_biometric_cancelled)
-                        }
-
-                        is BiometricAuthResult.Failed -> {
-                            biometricUnlockError = context.getString(
-                                R.string.shell_login_biometric_failed,
-                                authResult.message,
-                            )
-                        }
+                    val stored = prefs.savedPassword(targetGridKey, targetName)
+                    val outcome = BiometricUnlockFeedbackPolicy.outcomeFor(
+                        authResult,
+                        storedPasswordFound = stored.isNotEmpty(),
+                    )
+                    if (outcome == BiometricUnlockOutcome.UNLOCKED) {
+                        unlockedAccountKey = targetKey
+                        password = stored
+                        passwordEditedManually = false
+                        biometricUnlockFeedback = null
+                        biometricUnlockError = null
+                    } else {
+                        applyBiometricUnlockFeedback(
+                            outcome,
+                            (authResult as? BiometricAuthResult.Failed)?.message,
+                        )
                     }
                 }
             }
@@ -505,6 +536,10 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
             }
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                biometricUnlockFeedback,
+                BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED,
+            )
             biometricUnlockError = null
             host.clearLoginPrompt()
         }
@@ -1638,6 +1673,10 @@ fun LoginScreen(host: ViewerHost) {
                                             name = account.residentName
                                             credentialManagerFilledAccountKey = null
                                             passwordEditedManually = false
+                                            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                                                biometricUnlockFeedback,
+                                                BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED,
+                                            )
                                             biometricUnlockError = null
                                             start = account.startLocation
                                             if (account.startLocation.startsWith("uri:", ignoreCase = true)) {
@@ -1677,8 +1716,12 @@ fun LoginScreen(host: ViewerHost) {
                                             if (chipGateDecision is GateDecision.RequirePrompt &&
                                                 unlockedAccountKey != accountKey
                                             ) {
+                                                // Explicit unlock only: selecting a saved
+                                                // profile never auto-prompts biometrics
+                                                // (BiometricUnlockFeedbackPolicy
+                                                // .autoUnlockOnProfileSelection); the
+                                                // unlock button below is the trigger.
                                                 password = ""
-                                                requestSavedAccountUnlock(account.gridKey, account.residentName)
                                             }
                                         }
                                     },
@@ -1846,6 +1889,11 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 val canSubmit = submitBlocker == null
                 val submitLogin = {
+                    biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                        biometricUnlockFeedback,
+                        BiometricUnlockResetEvent.LOGIN_OR_RECONNECT_SUBMITTED,
+                    )
+                    biometricUnlockError = null
                     host.login(
                         grid,
                         name,
@@ -1879,6 +1927,11 @@ fun LoginScreen(host: ViewerHost) {
                         password = it
                         passwordEditedManually = true
                         credentialManagerFilledAccountKey = null
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            biometricUnlockFeedback,
+                            BiometricUnlockResetEvent.MANUAL_PASSWORD_EDIT,
+                        )
+                        biometricUnlockError = null
                     },
                     label = {
                         Text(
@@ -1916,6 +1969,7 @@ fun LoginScreen(host: ViewerHost) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(passwordFocusRequester)
                         .linkpointAutofill(ContentType.Password)
                         .testTag("login_password_input"),
                 )
@@ -1965,12 +2019,23 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
                 biometricUnlockError?.let { errText ->
+                    val feedback = biometricUnlockFeedback
                     Text(
                         text = errText,
-                        color = cs.error,
+                        color = if (feedback?.bannerRole == BiometricUnlockBannerRole.STATUS) {
+                            cs.onSurfaceVariant
+                        } else {
+                            cs.error
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
-                            .linkpointPoliteStatus()
+                            .then(
+                                if (feedback?.announcement == BiometricUnlockAnnouncement.ASSERTIVE) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            )
                             .testTag("login_biometric_unlock_error"),
                     )
                 }

@@ -736,6 +736,8 @@ object RenderBackendProbe {
         detectedGlesMinor: Int? = null,
         detectedVulkanCapability: VulkanCapabilityInfo? = null,
         audioPcmTapProvider: VideoAudioPcmTapProvider? = null,
+        multiHudState: MultiHudState = MultiHudState(),
+        onHudStateMutated: (immediate: Boolean) -> Unit = {},
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = if (detectedGlesMajor != null && detectedGlesMinor != null) {
             detectedGlesMajor to detectedGlesMinor
@@ -767,6 +769,8 @@ object RenderBackendProbe {
                 legacyMaterialFetcher = legacyMaterialFetcher,
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
+                multiHudState = multiHudState,
+                onHudStateMutated = onHudStateMutated,
             )
             return gles to preFlight
         }
@@ -788,6 +792,8 @@ object RenderBackendProbe {
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
                 audioPcmTapProvider = audioPcmTapProvider,
+                multiHudState = multiHudState,
+                onHudStateMutated = onHudStateMutated,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")
@@ -824,6 +830,8 @@ object RenderBackendProbe {
                 legacyMaterialFetcher = legacyMaterialFetcher,
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
+                multiHudState = multiHudState,
+                onHudStateMutated = onHudStateMutated,
             )
             gles to fallbackStatus
         }
