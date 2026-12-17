@@ -23451,9 +23451,12 @@ class ViewerSession(
         if (mask == 0L) return
         circuit!!.send(Messages.objectPermissions(agentId, sessionId, listOf(localId), field, set, mask, override))
         scene.get(localId)?.fullId?.let { oid ->
-            _objectProperties.update { map ->
-                val cur = map[oid] ?: return@update map
-                val updated = when (field) {
+            val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
+                when (field) {
+                    ObjectPermissionsLogic.FIELD_OWNER -> cur.copy(
+                        ownerMask = if (set) (cur.ownerMask or mask) else (cur.ownerMask and mask.inv()),
+                    )
+
                     ObjectPermissionsLogic.FIELD_GROUP -> cur.copy(
                         groupMask = if (set) (cur.groupMask or mask) else (cur.groupMask and mask.inv()),
                     )
@@ -23468,9 +23471,84 @@ class ViewerSession(
 
                     else -> cur
                 }
-                map + (oid to updated)
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
             }
         }
+    }
+
+    /**
+     * Update an object's default click action (`ObjectClickAction`, Low 95) and optimistically
+     * update [SceneStore].
+     */
+    fun updateObjectClickAction(localId: Long, clickAction: Int) {
+        requireConnected()
+        val normalized = clickAction and 0xFF
+        circuit!!.send(Messages.objectClickAction(agentId, sessionId, listOf(localId), normalized))
+        scene.updateObjectLocal(localId) { it.copy(clickAction = normalized) }
+    }
+
+    /**
+     * Assign or clear an object's group (`ObjectGroup`, Low 101), optimistically update cached
+     * properties, and request refreshed `ObjectProperties` from the simulator.
+     */
+    fun setObjectGroup(localId: Long, groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.objectGroup(agentId, sessionId, groupId, listOf(localId)))
+        val fullId = scene.get(localId)?.fullId
+        val assignedGroup = groupId.takeIf { it != Messages.NULL_UUID }
+        if (fullId != null) {
+            val updated = objectPropertiesBacking.computeIfPresent(fullId) { _, cur ->
+                cur.copy(
+                    groupId = assignedGroup,
+                    groupMask = if (assignedGroup == null) 0L else cur.groupMask,
+                )
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
+            }
+        }
+        requestObjectProperties(localId, fullId)
+    }
+
+    /**
+     * Deed an object to [groupId] (`ObjectOwner`, Low 100 with `OwnerID = NULL_UUID` and
+     * `GroupID = groupId`), optimistically update ownership state, and request refreshed
+     * `ObjectProperties` from the simulator.
+     */
+    fun deedObjectToGroup(localId: Long, groupId: UUID) {
+        requireConnected()
+        require(groupId != Messages.NULL_UUID) { "Cannot deed object to a null group" }
+        circuit!!.send(
+            Messages.objectOwner(
+                agentId = agentId,
+                sessionId = sessionId,
+                ownerId = Messages.NULL_UUID,
+                groupId = groupId,
+                localIds = listOf(localId),
+                override = false,
+            ),
+        )
+        val fullId = scene.get(localId)?.fullId
+        if (fullId != null) {
+            val updated = objectPropertiesBacking.computeIfPresent(fullId) { _, cur ->
+                cur.copy(ownerId = null, groupId = groupId)
+            }
+            if (updated != null) {
+                objectPropertiesDirty.set(false)
+                _objectProperties.value = objectPropertiesBacking.toMap()
+            }
+            objectOwnersBacking[fullId] = groupId
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
+            groupOwnedObjectsBacking.add(fullId)
+            groupOwnedObjectsDirty.set(false)
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+        requestObjectProperties(localId, fullId)
     }
 
     /**
@@ -30057,18 +30135,23 @@ class ViewerSession(
                 if (existing == null) {
                     item
                 } else {
+                    val hasAuthoritativeMasks = item.baseMask != 0L || item.ownerMask != 0L
                     item.copy(
                         name = item.name.ifBlank { existing.name },
                         description = item.description.ifBlank { existing.description },
-                        ownerId = item.ownerId ?: existing.ownerId,
+                        ownerId = when {
+                            item.ownerId != null -> item.ownerId
+                            item.groupId != null -> null
+                            else -> existing.ownerId
+                        },
                         creatorId = item.creatorId ?: existing.creatorId,
-                        groupId = item.groupId ?: existing.groupId,
+                        groupId = if (item.groupId != null || hasAuthoritativeMasks) item.groupId else existing.groupId,
                         lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
-                        baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
-                        ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
-                        groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
-                        everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
-                        nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
+                        baseMask = if (hasAuthoritativeMasks) item.baseMask else existing.baseMask,
+                        ownerMask = if (hasAuthoritativeMasks) item.ownerMask else existing.ownerMask,
+                        groupMask = if (hasAuthoritativeMasks) item.groupMask else existing.groupMask,
+                        everyoneMask = if (hasAuthoritativeMasks) item.everyoneMask else existing.everyoneMask,
+                        nextOwnerMask = if (hasAuthoritativeMasks) item.nextOwnerMask else existing.nextOwnerMask,
                         saleType = item.saleType,
                         salePrice = item.salePrice,
                         touchName = item.touchName,
