@@ -482,4 +482,70 @@ class SavedOutfitContentsListRobolectricTest {
         assertTrue(blankFailure.isError)
         assertEquals(context.getString(R.string.outfits_action_failed), blankFailure.text)
     }
+
+    @Test
+    fun unloadedFolderShowsLoadingStateInsteadOfEmptyMessage() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val emptyMsg = context.getString(app.linkpoint.viewer.R.string.outfits_empty_contents)
+        val unloadedInv = sampleInventory().copy(
+            items = sampleInventory().items - outfitFolderId,
+            loaded = sampleInventory().loaded - outfitFolderId,
+        )
+
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                app.linkpoint.viewer.ui.components.LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SavedOutfitContentsList(
+                        folderId = outfitFolderId,
+                        inv = unloadedInv,
+                        wornWearables = emptyMap(),
+                        wornAttachmentIds = emptySet(),
+                        isLoadingContents = false,
+                        isConnected = true,
+                        isOutfitSwapBusy = false,
+                        onWearItem = { _, _ -> },
+                        onTakeOffOrDetachItem = {},
+                        onRemoveItemFromOutfit = {},
+                        testTagPrefix = "unloaded",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("unloaded_contents_loading_$outfitFolderId").assertIsDisplayed()
+        composeRule.onNode(androidx.compose.ui.test.hasText(emptyMsg)).assertDoesNotExist()
+    }
+
+    @Test
+    fun loadedEmptyFolderShowsEmptyMessageAndHidesLoadingState() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val emptyMsg = context.getString(app.linkpoint.viewer.R.string.outfits_empty_contents)
+        val loadedEmptyInv = sampleInventory().copy(
+            items = sampleInventory().items + (outfitFolderId to emptyList()),
+            loaded = sampleInventory().loaded + outfitFolderId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SavedOutfitContentsList(
+                    folderId = outfitFolderId,
+                    inv = loadedEmptyInv,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isLoadingContents = false,
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    onWearItem = { _, _ -> },
+                    onTakeOffOrDetachItem = {},
+                    onRemoveItemFromOutfit = {},
+                    testTagPrefix = "loaded_empty",
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("loaded_empty_contents_loading_$outfitFolderId").assertDoesNotExist()
+        val _ = composeRule.onNode(androidx.compose.ui.test.hasText(emptyMsg)).assertIsDisplayed()
+    }
 }

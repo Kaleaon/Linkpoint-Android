@@ -1012,7 +1012,6 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
@@ -1055,7 +1054,6 @@ fun TransactionsScreen(
         }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
-            shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {

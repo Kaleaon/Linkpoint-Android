@@ -604,7 +604,7 @@ object InventoryActionLogic {
         if (!isAttachableObject(state, item)) return false
         val targetId = state.linkTargetId(item)
         if (item.id in wornAttachmentIds || targetId in wornAttachmentIds) return true
-        val cofId = state.folders.values.firstOrNull { it.typeDefault == 46 }?.id ?: return false
+        val cofId = state.currentOutfitFolderId() ?: return false
         return state.items[cofId].orEmpty().any { cofItem ->
             cofItem.id == item.id ||
                 cofItem.id == targetId ||
@@ -1892,6 +1892,35 @@ object InventoryActionLogic {
                 }
             }
         }
+    }
+
+    /**
+     * Returns a user-facing explanation when [item] cannot be attached to a group notice from
+     * [state], or `null` when attaching is permitted.
+     *
+     * Second Life group notices require both owner Copy and owner Transfer permissions and do not
+     * support inventory links, Library items, Trash items, or Current Outfit items.
+     */
+    fun groupNoticeAttachmentValidationError(
+        state: InventoryState,
+        item: InventoryItem,
+    ): String? = when {
+        state.isLibraryItem(item) ->
+            "Library items cannot be attached to group notices. Copy the item to your inventory first."
+
+        state.isItemInCurrentOutfit(item) ->
+            "Items in Current Outfit cannot be attached to group notices."
+
+        state.isItemInTrash(item) ->
+            "Move this item out of Trash before attaching it to a group notice."
+
+        item.isLink ->
+            "Inventory links cannot be attached to group notices."
+
+        !item.canOwnerCopy || !item.canOwnerTransfer ->
+            "Group notice attachments require Copy and Transfer permissions."
+
+        else -> null
     }
 
     /**

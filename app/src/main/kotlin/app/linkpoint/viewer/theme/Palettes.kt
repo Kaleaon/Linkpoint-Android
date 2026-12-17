@@ -98,11 +98,10 @@ data class PaletteEffects(
 /**
  * Immutable colour palette definition.
  *
- * Canonical palettes are generated at build time in [CanonicalPalettes] from
- * `app/src/main/design-tokens/canonical-tokens.json` and carry explicit Material 3
- * tonal surface container tokens ([surfaceDim] through [surfaceBright]) and
- * [PaletteEffects] metadata.
- * Android-only palettes live in [AndroidExtensionPalettes] and omit explicit surface
+ * All 64 built-in palettes are generated at build time in [CanonicalPalettes] from
+ * `app/src/main/design-tokens/canonical-tokens.json` (schema v4) and carry explicit
+ * Material 3 tonal surface container tokens ([surfaceDim] through [surfaceBright])
+ * and [PaletteEffects] metadata. Custom user palettes may omit explicit surface
  * tokens so [buildLinkpointColorScheme] falls back to [ColorContrast.blend].
  */
 @Immutable
@@ -123,8 +122,8 @@ class PaletteDef(
 )
 
 object Palettes {
-    /** All 64 palettes: 45 canonical palettes from linkpoint-design + 19 Android extras. */
-    val ALL: List<PaletteDef> = CanonicalPalettes.ALL + AndroidExtensionPalettes.ALL
+    /** All 64 canonical palettes from linkpoint-design. */
+    val ALL: List<PaletteDef> = CanonicalPalettes.ALL
 
     private val byKeyMap: Map<String, PaletteDef> = ALL.associateBy { it.key }
 
