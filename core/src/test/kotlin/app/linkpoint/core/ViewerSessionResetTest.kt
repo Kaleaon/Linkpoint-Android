@@ -46,6 +46,7 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaVersion
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrimSettings
@@ -935,6 +936,72 @@ class ViewerSessionResetTest {
             }
             assertTrue(
                 "Expected no uncaught exceptions during cancelConnection race, but saw: $uncaught",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionDuringActiveObjectUpdatesCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRaceAvatarSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            repeat(5) { round ->
+                val agentId = UUID.randomUUID()
+                session.connect(loginResult(sim = sim, agentId = agentId), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED (round $round)") { it == ConnectionState.CONNECTED }
+
+                val avatarLocalId = 700L + round * 10L
+                val firstUpdateApplied = CompletableDeferred<Unit>()
+                val injector = launch(Dispatchers.Default) {
+                    var step = 0
+                    while (isActive) {
+                        val x = 120f + (step % 16) * 0.25f
+                        val avatarPacket = ObjectPackets.full(
+                            ObjectSpec(
+                                localId = avatarLocalId,
+                                fullId = agentId,
+                                pcode = PCode.AVATAR,
+                                position = Vec3(x, 128f, 25f),
+                            ),
+                        )
+                        sim.inject(Outgoing(Msg.ObjectUpdate, avatarPacket, false))
+                        if (session.scene.get(avatarLocalId) != null) {
+                            val _ = firstUpdateApplied.complete(Unit)
+                        }
+                        step++
+                        delay(1L)
+                    }
+                }
+
+                try {
+                    withTimeout(3_000L) { firstUpdateApplied.await() }
+                    session.cancelConnection()
+                    val _ = session.state.awaitState(what = "DISCONNECTED (round $round)") {
+                        it == ConnectionState.DISCONNECTED
+                    }
+                } finally {
+                    injector.cancelAndJoin()
+                }
+
+                assertNull(session.selfId)
+                assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
+                assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
+            }
+            assertTrue(
+                "Expected no uncaught coroutine exceptions during teardown, got: ${uncaught.joinToString { it.stackTraceToString() }}",
                 uncaught.isEmpty(),
             )
         } finally {

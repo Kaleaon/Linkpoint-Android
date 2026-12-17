@@ -506,6 +506,37 @@ object VoiceCallNotifications {
     }
 
     /**
+     * Builds a `NotificationCompat.CallStyle.forOngoingCall` style for an active voice call
+     * so ongoing notifications stay aligned with Jetpack `core-telecom` call presentation.
+     */
+    fun buildOngoingCallStyle(
+        callerName: CharSequence,
+        hangUpPending: PendingIntent,
+    ): NotificationCompat.CallStyle {
+        val resolvedName = callerName.toString().trim().ifEmpty { "Voice Call" }
+        val caller = Person.Builder()
+            .setName(resolvedName)
+            .setImportant(true)
+            .build()
+        return NotificationCompat.CallStyle.forOngoingCall(caller, hangUpPending)
+    }
+
+    /**
+     * Synchronizes incoming-call notification visibility with Telecom call state so answering,
+     * rejecting, or disconnecting via Bluetooth headset, Android Auto, or Wear OS dismisses any
+     * stale incoming call alert immediately.
+     */
+    fun syncWithTelecomState(
+        context: Context,
+        telecomCallActive: Boolean,
+        incomingCallPending: Boolean,
+    ) {
+        if (telecomCallActive || !incomingCallPending) {
+            dismissIncomingCall(context)
+        }
+    }
+
+    /**
      * Builds a standard high-priority incoming-call notification without `CallStyle` for use
      * when [ViewerService] is unavailable so Android 14+ does not reject the alert.
      */

@@ -139,12 +139,12 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = err.message,
+                    text = err.errorCode.formatLocalized(),
                     style = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.shell_error_recovery_tried_of_3_times, err.attempts),
+                    text = stringResource(R.string.core_recovery_attempts_progress, err.attempts, err.maxRetries),
                     style = MaterialTheme.typography.labelSmall.copy(color = cs.onSurfaceVariant),
                 )
             }
@@ -156,7 +156,13 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             variant = ThemedButtonVariant.TEXT,
         ) {
             Text(
-                text = if (showTelemetry) "Hide technical details" else "Show technical details",
+                text = stringResource(
+                    if (showTelemetry) {
+                        R.string.core_recovery_hide_technical_details
+                    } else {
+                        R.string.core_recovery_show_technical_details
+                    },
+                ),
                 color = cs.primary,
                 fontSize = 12.sp,
             )
@@ -241,7 +247,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                     val captured = host.bugReporter.captureEvent(
                         severity = app.linkpoint.core.diagnostics.BugReportSeverity.NETWORK_ERROR,
                         title = "[${err.code}] ${err.category}",
-                        message = err.message,
+                        message = err.debugMessage,
                         details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
                     )
                     scope.launch {

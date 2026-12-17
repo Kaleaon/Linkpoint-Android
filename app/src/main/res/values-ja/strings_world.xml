@@ -216,6 +216,7 @@
     <string name="world_action_section_render_override">アバター描画の上書き</string>
     <string name="world_action_sit_blocked_rlva">着席はRLVaによりブロックされています</string>
     <string name="world_action_sit_blocked_rlva_max">着席はRLVaによりブロックされています（最大 %1$.1f m）</string>
+    <string name="world_action_stand_blocked_rlva">立ち上がりはRLVaによりブロックされています</string>
     <string name="world_action_take_chip">取得</string>
     <string name="world_action_take_copy_chip">コピーを取得</string>
     <string name="world_action_unpack_chip">展開</string>
@@ -242,6 +243,7 @@
     <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
     <string name="world_area_search_action_beacon">ビーコン</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
+    <string name="world_area_search_action_deselect">選択解除</string>
     <string name="world_area_search_action_focus">フォーカス</string>
     <string name="world_area_search_action_inspect">オブジェクトを調査</string>
     <string name="world_area_search_action_more">その他の操作</string>
@@ -255,22 +257,91 @@
     <string name="world_area_search_avatars">アバター</string>
     <string name="world_area_search_back_to_nearby">近くに戻る</string>
     <string name="world_area_search_browse_nearby">近くを一覧表示</string>
+    <string name="world_area_search_build_studio_title">ビルドスタジオ</string>
+    <string name="world_area_search_bulk_action_blacklist">ブラックリスト</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="other">%1$d 件のオブジェクトをブラックリストに追加しました</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="other">%1$d 件のオブジェクトを削除しました</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="other">%1$d 件のオブジェクトをミュートしました</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="other">%1$d 件のオブジェクトを返却しました</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="other">%1$d 件のオブジェクトを取得しました</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">アクティブなビーコンを解除 (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="other">選択した %1$d 件のオブジェクトを完全にブラックリストへ登録して非表示にしますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="other">%1$d 件のオブジェクトをブラックリストに追加しますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="other">選択した %1$d 件のオブジェクトをリージョンから完全に削除しますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="other">%1$d 件のオブジェクトを削除しますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="other">選択した %1$d 件のオブジェクトをミュートしますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="other">%1$d 件のオブジェクトをミュートしますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="other">選択した %1$d 件のオブジェクトを所有者に返却しますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="other">%1$d 件のオブジェクトを返却しますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="other">選択した %1$d 件のオブジェクトをインベントリに取得しますか？</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="other">%1$d 件のオブジェクトを取得しますか？</item>
+    </plurals>
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
+    <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
+    <string name="world_area_search_filter_description_placeholder">説明テキストを含む…</string>
+    <string name="world_area_search_filter_group_placeholder">グループ名またはUUID…</string>
+    <string name="world_area_search_filter_my_objects">自分のオブジェクト</string>
+    <string name="world_area_search_filter_owner_placeholder">所有者名またはUUID…</string>
+    <string name="world_area_search_filter_permissions_header">権限</string>
+    <string name="world_area_search_filter_reset">フィルターをリセット</string>
+    <string name="world_area_search_filters_subtitle">メタデータ、権限、販売価格で絞り込み</string>
+    <string name="world_area_search_filters_title">エリア検索フィルター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
     <string name="world_area_search_hover_text">Hover テキスト</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="other">作成者メタデータを読み込み中（残り %1$d 件）…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">最も近いオブジェクトを確認</string>
+    <string name="world_area_search_inspector_subtitle_empty">近くの一覧からオブジェクトを選択して調査</string>
     <string name="world_area_search_lights">ライト</string>
     <string name="world_area_search_matches_in_region">リージョン内で %1$d 件一致</string>
     <string name="world_area_search_matches_within">%2$d m 以内で %1$d 件一致</string>
     <string name="world_area_search_no_matching_objects_or_residents">近隣の対象物や居住者をマッチングしない。</string>
+    <string name="world_area_search_object_inspector_title">オブジェクトインスペクター</string>
     <string name="world_area_search_objects">オブジェクト</string>
+    <string name="world_area_search_order_frozen">並び順を固定中</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">リージョン</string>
     <string name="world_area_search_scripted">スクリプト</string>
     <string name="world_area_search_search_name_hover_text_owner">名前、ホバーテキスト、所有者、UUIDを検索します…</string>
     <string name="world_area_search_search_nearby_objects_avatars">近くのオブジェクトとアバターを検索</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="other">%1$d 件を選択中</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">並び替え: 距離順</string>
+    <string name="world_area_search_sort_name">並び替え: 名前順 (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">ビーコン: %1$s</string>
+    <string name="world_area_search_tag_group">グループ: %1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">RLVa によりテレポートが制限されています</string>
     <string name="world_area_search_teleport_disconnected">テレポートする前にリージョンに接続してください</string>
     <string name="world_area_search_teleport_failed">この場所へテレポートできません</string>
@@ -1306,9 +1377,11 @@
     <string name="world_sound_explorer_blacklisted">ブロック済み</string>
     <string name="world_sound_explorer_category_avatar">アバター</string>
     <string name="world_sound_explorer_category_object">オブジェクト</string>
+    <string name="world_sound_explorer_collapse_details">詳細を折りたたむ</string>
     <string name="world_sound_explorer_copy_uuid">サウンドUUIDをコピー</string>
     <string name="world_sound_explorer_empty">このリージョンでは最近のサウンドは記録されていません。</string>
     <string name="world_sound_explorer_empty_filtered">現在のフィルターに一致するサウンドはありません。</string>
+    <string name="world_sound_explorer_expand_details">詳細を展開</string>
     <string name="world_sound_explorer_filter_all">すべて</string>
     <string name="world_sound_explorer_filter_avatars">アバター</string>
     <string name="world_sound_explorer_filter_objects">オブジェクト</string>

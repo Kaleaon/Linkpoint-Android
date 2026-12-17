@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -151,8 +152,8 @@ internal fun SpendGuardrailBanner(
                     text = stringResource(
                         R.string.commerce_guardrail_duplicate_detected,
                         dup.amount,
-                        dup.targetName.ifBlank { "—" },
-                        priorTime,
+                        LocaleFormatters.isolateBidi(dup.targetName.ifBlank { "—" }),
+                        LocaleFormatters.isolateLtr(priorTime),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor,
