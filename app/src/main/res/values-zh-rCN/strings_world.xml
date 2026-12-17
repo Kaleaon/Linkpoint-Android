@@ -1367,6 +1367,7 @@
     <string name="world_quick_prefs_gyro_unavailable">此设备不支持旋转传感器</string>
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">隐私护盾开启期间已隐藏（保留已保存的偏好设置）</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>

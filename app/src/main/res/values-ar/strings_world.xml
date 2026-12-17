@@ -1532,6 +1532,7 @@
     <string name="world_quick_prefs_gyro_unavailable">مستشعر الدوران غير متوفر على هذا الجهاز</string>
     <string name="world_quick_prefs_hover_text">النص العائم</string>
     <string name="world_quick_prefs_joystick_horizontal_section">عصا التحكم الأفقية</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">مخفي أثناء تفعيل درع الخصوصية (يُحتفظ بالإعداد المحفوظ)</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
     <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>

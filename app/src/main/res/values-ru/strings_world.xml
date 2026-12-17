@@ -1466,6 +1466,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Датчик вращения недоступен на этом устройстве</string>
     <string name="world_quick_prefs_hover_text">Парящий текст</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Горизонталь джойстика</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>

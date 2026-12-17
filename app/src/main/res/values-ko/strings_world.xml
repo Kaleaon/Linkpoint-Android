@@ -1367,6 +1367,7 @@
     <string name="world_quick_prefs_gyro_unavailable">이 기기에서는 회전 센서를 사용할 수 없습니다</string>
     <string name="world_quick_prefs_hover_text">호버 텍스트</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick 수평</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">개인정보 보호막이 활성화된 동안 숨겨짐(저장된 설정 유지)</string>
     <string name="world_quick_prefs_labels_section">라벨 및 이름표</string>
     <string name="world_quick_prefs_land_owners">토지 소유자</string>
     <string name="world_quick_prefs_parcel_section">토지 및 구획</string>

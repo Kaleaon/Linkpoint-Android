@@ -1438,6 +1438,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Rotation sensor unavailable on this device</string>
     <string name="world_quick_prefs_hover_text">Hover Text</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Hidden while Privacy Shield is active (saved preference kept)</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
     <string name="world_quick_prefs_land_owners">Land Owners</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
