@@ -2662,6 +2662,7 @@ class SharedHudCoordinatorTest {
         var virtualCalls = 0
         var mediaPicks = 0
         var clickActions = 0
+        var hudStateMutations = 0
         val touches = mutableListOf<String>()
 
         val controls = SharedHudControlCoordinator(
@@ -2708,6 +2709,7 @@ class SharedHudCoordinatorTest {
             onHudClickActionProvider = { { _, _ -> clickActions++ } },
             canShowHudProvider = rlva::canShowHud,
             canTouchHudProvider = rlva::canTouchHud,
+            onHudStateMutated = { hudStateMutations++ },
         )
 
         // Baseline: both HUDs visible and interactive; start a grab on hudBeta
@@ -2737,9 +2739,11 @@ class SharedHudCoordinatorTest {
         assertTrue(controls.activateFocusedHudPrim())
         assertEquals(1, virtualCalls)
 
-        // Enter HUD edit mode, then activate @showhud=n -> effectiveVisibleHudIds becomes empty, MultiHudState preserved
+        // Enter HUD edit mode, then activate @showhud=n -> effectiveVisibleHudIds becomes empty, MultiHudState & durable revision preserved
         controls.startEditingHud(810L)
         assertTrue(controls.hudEditLayoutMode)
+        val durableRevBeforeShowHud = multiHudState.durableStateRevision
+        val mutationsBeforeShowHud = hudStateMutations
         val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
         assertTrue(controls.effectiveVisibleHudIds.isEmpty())
         assertEquals(listOf(810L, 820L), controls.visibleHudIds)
@@ -2750,6 +2754,15 @@ class SharedHudCoordinatorTest {
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
         assertNull(controls.dispatchHudTap(null, 200f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertFalse(controls.activateFocusedHudPrim())
+        controls.setHudVisible(810L, false)
+        controls.toggleHudVisibility(820L)
+        controls.hideAllHuds()
+        controls.showAllHuds()
+        controls.startEditingHud(810L)
+        assertFalse(controls.hudEditLayoutMode)
+        assertEquals(listOf(810L, 820L), controls.visibleHudIds)
+        assertEquals(durableRevBeforeShowHud, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeShowHud, hudStateMutations)
         assertEquals(1, mediaPicks)
         assertEquals(0, clickActions)
         assertEquals(1, virtualCalls)
@@ -2757,6 +2770,8 @@ class SharedHudCoordinatorTest {
         // Lifting @showhud=y restores effectiveVisibleHudIds from preserved MultiHudState
         val _ = rlva.processCommand(controller, "Blindfold", "@showhud=y")
         assertEquals(listOf(810L, 820L), controls.effectiveVisibleHudIds)
+        assertEquals(durableRevBeforeShowHud, multiHudState.durableStateRevision)
+        assertEquals(mutationsBeforeShowHud, hudStateMutations)
     }
 
     @Test
