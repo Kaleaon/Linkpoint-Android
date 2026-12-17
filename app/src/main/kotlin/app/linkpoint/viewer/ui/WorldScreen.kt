@@ -929,7 +929,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, sitCamera) {
         val cfg = sitCamera
         if (cfg != null) {
-            renderer.cameraRig.applySitCamera(cfg.cameraEyeOffset, cfg.cameraAtOffset, cfg.forceMouselook)
+            renderer.cameraRig.applySitCamera(
+                eyeOffset = cfg.cameraEyeOffset,
+                atOffset = cfg.cameraAtOffset,
+                forceMouselook = cfg.forceMouselook,
+                targetId = cfg.targetId,
+            )
         } else {
             renderer.cameraRig.clearSitCamera()
         }
