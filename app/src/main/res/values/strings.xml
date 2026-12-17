@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Fetching group charter &amp; roster stats…</string>
     <string name="group_filter_role_all">All roles</string>
     <string name="group_filter_roles_cd">Filter members by role</string>
+    <string name="group_filter_roles_state_active">Filtered by %1$s</string>
     <string name="group_invite_candidates_empty">Select a friend, nearby avatar, or search by name.</string>
     <string name="group_invite_role_everyone">Everyone</string>
     <string name="group_invite_role_label">Assign Role</string>
