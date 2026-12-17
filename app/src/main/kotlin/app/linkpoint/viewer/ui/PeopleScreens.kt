@@ -106,7 +106,6 @@ import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
-import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -1797,8 +1796,30 @@ internal fun RadarScreenContent(
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmEstateBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var pendingParcelBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
+    pendingParcelBanTarget?.let { target ->
+        ParcelBanDurationDialog(
+            residentName = target.displayName,
+            onDismiss = { pendingParcelBanTarget = null },
+            onConfirm = { expiryEpochSeconds ->
+                pendingParcelBanTarget = null
+                val _ = runConnectedSessionAction(host.session) {
+                    val updated = upsertParcelBanEntry(
+                        existing = parcelBannedList,
+                        agentId = target.agentId,
+                        expiryEpochSeconds = expiryEpochSeconds,
+                        name = target.entryName,
+                    )
+                    val _ = host.session.updateParcelAccessList(
+                        isBanList = true,
+                        entries = updated,
+                    )
+                }
+            },
+        )
+    }
     confirmEstateBanTarget?.let { (targetId, targetName) ->
         ConfirmDestructiveDialog(
             title = stringResource(R.string.radar_estate_ban_confirm_title),
@@ -4044,14 +4065,11 @@ internal fun RadarScreenContent(
                                                         "resident",
                                                     ),
                                                     onClick = {
-                                                        val _ = runConnectedSessionAction(host.session) {
-                                                            val updated = (parcelBannedList.filterNot { it.agentId == a.id }) +
-                                                                ParcelAccessEntry(a.id, name = a.name.orEmpty())
-                                                            val _ = host.session.updateParcelAccessList(
-                                                                isBanList = true,
-                                                                entries = updated,
-                                                            )
-                                                        }
+                                                        pendingParcelBanTarget = PendingParcelBanTarget(
+                                                            agentId = a.id,
+                                                            displayName = residentDisplayName,
+                                                            entryName = a.name.orEmpty(),
+                                                        )
                                                     },
                                                     modifier = Modifier.testTag("radar_action_ban"),
                                                 )
