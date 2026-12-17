@@ -593,16 +593,16 @@ object InventoryActionLogic {
         return emptyList()
     }
 
-    private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
+    val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
         Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 
-    private val CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
+    val CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
         Comparator { a, b -> compareCaseInsensitive(a.name, b.name) }
 
-    private val REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
+    val REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
         Comparator { a, b -> compareCaseInsensitive(b.name, a.name) }
 
-    private fun compareCaseInsensitive(a: String, b: String): Int {
+    fun compareCaseInsensitive(a: String, b: String): Int {
         val n1 = a.length
         val n2 = b.length
         val min = if (n1 < n2) n1 else n2
@@ -808,7 +808,7 @@ object InventoryActionLogic {
         return result
     }
 
-    private fun firstAsciiLowerCode(name: String?): Int {
+    fun firstAsciiLowerCode(name: String?): Int {
         if (name.isNullOrEmpty()) return -1
         val c0 = name[0].code
         if (c0 >= 128) return -1
