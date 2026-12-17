@@ -3635,6 +3635,7 @@ private fun InventoryCreateMenuBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.inventory_create_menu_title, folderName),
         sheetState = sheetState,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
     ) {
