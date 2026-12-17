@@ -105,6 +105,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -150,6 +151,8 @@ fun SoundScreen(host: ViewerHost) {
     val notificationToneUris by host.notificationToneUris.collectAsState()
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
+
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
 
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
@@ -1150,6 +1153,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
     val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
+    val notifyEventReminders by host.notifyEventReminders.collectAsState()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsState()
@@ -1487,6 +1491,13 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_mcp_approvals_desc,
             enabled = notifyMcpApprovals,
             onEnabledChange = host::setNotifyMcpApprovals,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+            titleRes = R.string.notif_channel_event_reminders_name,
+            descRes = R.string.notif_channel_event_reminders_desc,
+            enabled = notifyEventReminders,
+            onEnabledChange = host::setNotifyEventReminders,
         ),
     )
 
@@ -1934,6 +1945,7 @@ internal fun SoundExplorerSection(
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val performUiAudio = rememberUiAudioPerformer()
 
     val displayedEntries = remember(entries, sourceFilter, deduplicateRepeated) {
         filterSoundHistory(
@@ -2116,6 +2128,7 @@ internal fun SoundExplorerSection(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable {
+                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
                                 }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -2209,6 +2222,7 @@ internal fun SoundExplorerSection(
                                                 "sound_explorer_play_local_${entry.id}"
                                             },
                                         ),
+                                    playInteractionSound = false,
                                 ) {
                                     Icon(
                                         imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,

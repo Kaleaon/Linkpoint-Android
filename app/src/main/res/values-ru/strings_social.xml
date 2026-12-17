@@ -86,7 +86,16 @@
     <string name="group_notices_sort_sender_asc">Отправитель (А–Я)</string>
     <string name="group_notices_sort_subject_asc">Тема (А–Я)</string>
     <string name="inventory_action_new_notecard">Новая заметка</string>
+    <string name="inventory_action_sheet_close_cd">Закрыть %1$s</string>
     <string name="inventory_action_upload_local_asset">Загрузить локальный ресурс</string>
+    <string name="inventory_create_menu">Создать</string>
+    <string name="inventory_create_menu_title">Создать в %1$s</string>
+    <string name="inventory_create_new_body_parts">Новые части тела</string>
+    <string name="inventory_create_new_clothes">Новая одежда</string>
+    <string name="inventory_create_new_notecard">Новая заметка</string>
+    <string name="inventory_create_new_script">Новый скрипт</string>
+    <string name="inventory_create_upload_local_asset">Загрузить локальный ресурс</string>
+    <string name="inventory_create_wearable_notice">Создано «%1$s».</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
@@ -116,6 +125,8 @@
     <string name="inventory_preview_status_system_policy_blocked">Заблокировано беззвучным режимом или режимом «Не беспокоить»</string>
     <string name="inventory_preview_status_voice_or_call_active">Недоступно во время активного голосового вызова</string>
     <string name="inventory_preview_stop">Остановить</string>
+    <string name="inventory_sheet_edit_script">Редактировать скрипт</string>
+    <string name="inventory_sheet_view_script">Просмотреть скрипт</string>
     <string name="mic_permission_recovery_cancel">Отмена</string>
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>

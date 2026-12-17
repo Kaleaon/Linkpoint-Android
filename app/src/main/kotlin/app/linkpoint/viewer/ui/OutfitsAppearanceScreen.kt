@@ -2146,6 +2146,31 @@ internal fun SavedOutfitLookbookCard(
 internal fun AppearanceEditorTab(
     host: ViewerHost,
     focusShapeSlotNonce: Int = 0,
+    canModifyWearableOverride: ((WearableType, UUID?) -> Boolean)? = null,
+    canSaveWearableInPlaceOverride: ((WearableType, UUID?) -> Boolean)? = null,
+    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray, UUID?) -> UUID = { type, wearable, visualParams, itemId ->
+        host.session.saveWearableInPlace(
+            wearableType = type,
+            wearable = wearable,
+            visualParams = visualParams,
+            itemId = itemId,
+        )
+    },
+    saveWearableAsCopyAction: suspend (
+        WearableType,
+        LLWearable,
+        String,
+        ByteArray,
+        UUID?,
+    ) -> app.linkpoint.core.model.WornWearable = { type, wearable, newName, visualParams, itemId ->
+        host.session.saveWearableAsCopy(
+            wearableType = type,
+            wearable = wearable,
+            newName = newName,
+            visualParams = visualParams,
+            itemId = itemId,
+        )
+    },
 ) {
     val selfId = host.session.selfId
     val ctx = LocalContext.current
@@ -2264,14 +2289,22 @@ internal fun AppearanceEditorTab(
     val isSlotDirty = editorState.isSlotDirty(selectedSlot, wornItemId)
     val canModify =
         wornEntry != null &&
-            host.session.canModifyWearable(selectedSlot, wornItemId) &&
+            (
+                canModifyWearableOverride?.invoke(selectedSlot, wornItemId)
+                    ?: host.session.canModifyWearable(selectedSlot, wornItemId)
+                ) &&
             (activeWearable?.permissions?.isModifiable != false)
     val canSaveInPlace =
         BodyShapeEditorLogic.canSaveWearableInPlace(
             loadState = slotLoadState,
             isSlotDirty = isSlotDirty,
             canModify = canModify,
-            hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot, wornItemId),
+            hasRequiredCap =
+            isConnected &&
+                (
+                    canSaveWearableInPlaceOverride?.invoke(selectedSlot, wornItemId)
+                        ?: host.session.canSaveWearableInPlace(selectedSlot, wornItemId)
+                    ),
             saving = savingWearable,
             syncActive = isSyncActive,
         )
@@ -2486,6 +2519,7 @@ internal fun AppearanceEditorTab(
                             }
                         ThemedClickableSurface(
                             onClick = { selectedSlot = slot },
+                            enabled = !savingWearable && !isSyncActive,
                             shape = LocalLinkpointLook.current.chipShape,
                             color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                             contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -2551,6 +2585,7 @@ internal fun AppearanceEditorTab(
                                 val chipLabel = "${index + 1}. $layerName"
                                 ThemedChip(
                                     selected = isLayerSelected,
+                                    enabled = !savingWearable && !isSyncActive,
                                     onClick = {
                                         selectedLayerIds = selectedLayerIds + (selectedSlot to layer.itemId)
                                     },
@@ -2842,6 +2877,10 @@ internal fun AppearanceEditorTab(
                                 enabled = canSaveInPlace,
                                 onClick = {
                                     val wearableToSave = activeWearable ?: return@ThemedButton
+                                    val slotToSave = selectedSlot
+                                    val itemIdToSave = wornItemId
+                                    val displayNameToSave = wearableDisplayName
+                                    val paramsToSave = params.copyOf()
                                     savingWearable = true
                                     errorMessage = null
                                     statusMessage = null
@@ -2855,20 +2894,20 @@ internal fun AppearanceEditorTab(
                                                     currentSyncState = { host.session.appearanceSyncState.value },
                                                 ) {
                                                     val _ =
-                                                        host.session.saveWearableInPlace(
-                                                            wearableType = selectedSlot,
-                                                            wearable = wearableToSave,
-                                                            visualParams = params,
-                                                            itemId = wornItemId,
+                                                        saveWearableInPlaceAction(
+                                                            slotToSave,
+                                                            wearableToSave,
+                                                            paramsToSave,
+                                                            itemIdToSave,
                                                         )
                                                 }
                                             if (outcome.saved) {
                                                 host.appearanceDraft.onWearableSaved(
-                                                    slot = selectedSlot,
+                                                    slot = slotToSave,
                                                     savedWearable = wearableToSave,
-                                                    itemId = wornItemId,
+                                                    itemId = itemIdToSave,
                                                 )
-                                                statusMessage = "Saved $wearableDisplayName"
+                                                statusMessage = "Saved $displayNameToSave"
                                             } else {
                                                 errorMessage = outcome.errorMessage ?: "Could not save wearable"
                                             }
@@ -3502,6 +3541,9 @@ internal fun AppearanceEditorTab(
                     enabled = !savingWearable && !isSyncActive && activeWearable != null,
                     onClick = {
                         val wearableToCopy = activeWearable ?: return@ThemedButton
+                        val slotToCopy = selectedSlot
+                        val itemIdToCopy = wornItemId
+                        val paramsToCopy = params.copyOf()
                         val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
                         showSaveCopyDialog = false
                         savingWearable = true
@@ -3510,12 +3552,12 @@ internal fun AppearanceEditorTab(
                         scope.launch {
                             try {
                                 val newWorn =
-                                    host.session.saveWearableAsCopy(
-                                        wearableType = selectedSlot,
-                                        wearable = wearableToCopy,
-                                        newName = chosenName,
-                                        visualParams = params,
-                                        itemId = wornItemId,
+                                    saveWearableAsCopyAction(
+                                        slotToCopy,
+                                        wearableToCopy,
+                                        chosenName,
+                                        paramsToCopy,
+                                        itemIdToCopy,
                                     )
                                 val latestSync = host.session.appearanceSyncState.value
                                 if (latestSync is AppearanceSyncState.Failed) {
@@ -3525,11 +3567,11 @@ internal fun AppearanceEditorTab(
                                         newName = newWorn.name,
                                         ownerId = selfId ?: WearablePermissions.NULL_UUID,
                                     )
-                                    selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
+                                    selectedLayerIds = selectedLayerIds + (slotToCopy to newWorn.itemId)
                                     host.appearanceDraft.onWearableSaved(
-                                        slot = selectedSlot,
+                                        slot = slotToCopy,
                                         savedWearable = savedCopy,
-                                        itemId = wornItemId,
+                                        itemId = itemIdToCopy,
                                         newItemId = newWorn.itemId,
                                     )
                                     statusMessage = "Saved and wearing \"${newWorn.name}\""

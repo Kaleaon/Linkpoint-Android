@@ -76,7 +76,16 @@
     <string name="group_notices_sort_sender_asc">Absender (A–Z)</string>
     <string name="group_notices_sort_subject_asc">Betreff (A–Z)</string>
     <string name="inventory_action_new_notecard">Neue Notizkarte</string>
+    <string name="inventory_action_sheet_close_cd">%1$s schließen</string>
     <string name="inventory_action_upload_local_asset">Lokale Datei hochladen</string>
+    <string name="inventory_create_menu">Erstellen</string>
+    <string name="inventory_create_menu_title">In %1$s erstellen</string>
+    <string name="inventory_create_new_body_parts">Neue Körperteile</string>
+    <string name="inventory_create_new_clothes">Neue Kleidung</string>
+    <string name="inventory_create_new_notecard">Neue Notizkarte</string>
+    <string name="inventory_create_new_script">Neues Skript</string>
+    <string name="inventory_create_upload_local_asset">Lokales Asset hochladen</string>
+    <string name="inventory_create_wearable_notice">„%1$s“ erstellt.</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
@@ -106,6 +115,8 @@
     <string name="inventory_preview_status_system_policy_blocked">Durch Lautlos- oder Nicht-stören-Modus blockiert</string>
     <string name="inventory_preview_status_voice_or_call_active">Während eines aktiven Sprachanrufs nicht verfügbar</string>
     <string name="inventory_preview_stop">Stopp</string>
+    <string name="inventory_sheet_edit_script">Skript bearbeiten</string>
+    <string name="inventory_sheet_view_script">Skript anzeigen</string>
     <string name="mic_permission_recovery_cancel">Abbrechen</string>
     <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
     <string name="mic_permission_recovery_dictation_title">Mikrofonzugriff zum Diktieren</string>

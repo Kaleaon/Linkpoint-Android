@@ -219,12 +219,12 @@ class InventoryRefreshUiTest {
             infoSrc.contains("else if (tabContext.canCreateInFolder)"),
         )
         assertTrue(
-            "New Notecard must target tabContext.actionFolderId",
-            infoSrc.contains("notecardEditorMode = NotecardEditMode.Create(actionFolderId)"),
+            "Unified create menu must target tabContext.actionFolderId",
+            infoSrc.contains("folderId = actionFolderId"),
         )
         assertTrue(
-            "New Folder must target tabContext.actionFolderId",
-            infoSrc.contains("createFolderParentId = actionFolderId"),
+            "New Folder must target the create menu folderId",
+            infoSrc.contains("createFolderParentId = folderId"),
         )
         assertTrue(
             "AssetUploadScreen must receive tab-scoped uploadFolderId",

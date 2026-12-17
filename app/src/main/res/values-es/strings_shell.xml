@@ -68,15 +68,8 @@
     <string name="dest_offline_grid_oar_runtime_status">Estado del simulador: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Diseño de caja de arena de una sola banda</string>
     <string name="dest_offline_grid_oar_title">Estado del mundo OAR</string>
-    <string name="dest_teleport_clear_history">Historia clara</string>
     <string name="dest_teleport_go">Teletransportarse</string>
-    <string name="dest_teleport_landmarks_empty">Todavía no hay hitos cargados en el inventario.</string>
-    <string name="dest_teleport_landmarks_heading">Hitos (%1$d)</string>
-    <string name="dest_teleport_recent_empty">Aún no se han registrado teletransportados recientes.</string>
-    <string name="dest_teleport_recent_heading">Historia reciente del telepuerto (%1$d)</string>
     <string name="dest_teleport_slurl_label">Región, SLurl, o Región/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, ubicaciones recientes y marcadores</string>
-    <string name="dest_teleport_title">Teletransporte</string>
     <string name="dest_transactions_subtitle">Saldo en vivo y registro de transferencias de la sesión</string>
     <string name="dest_transactions_title">Transacciones L$</string>
     <string name="dev_open_grid_console">Consola de telemetría abierta Grid</string>

@@ -71,7 +71,16 @@
     <string name="group_notices_sort_sender_asc">发送者（A–Z）</string>
     <string name="group_notices_sort_subject_asc">主题（A–Z）</string>
     <string name="inventory_action_new_notecard">新建记事卡</string>
+    <string name="inventory_action_sheet_close_cd">关闭 %1$s</string>
     <string name="inventory_action_upload_local_asset">上传本地资产</string>
+    <string name="inventory_create_menu">创建</string>
+    <string name="inventory_create_menu_title">在 %1$s 中创建</string>
+    <string name="inventory_create_new_body_parts">新建身体部位</string>
+    <string name="inventory_create_new_clothes">新建服装</string>
+    <string name="inventory_create_new_notecard">新建记事卡</string>
+    <string name="inventory_create_new_script">新建脚本</string>
+    <string name="inventory_create_upload_local_asset">上传本地资产</string>
+    <string name="inventory_create_wearable_notice">已创建“%1$s”。</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
@@ -101,6 +110,8 @@
     <string name="inventory_preview_status_system_policy_blocked">已被静音或勿扰模式阻止</string>
     <string name="inventory_preview_status_voice_or_call_active">语音通话期间不可用</string>
     <string name="inventory_preview_stop">停止</string>
+    <string name="inventory_sheet_edit_script">编辑脚本</string>
+    <string name="inventory_sheet_view_script">查看脚本</string>
     <string name="mic_permission_recovery_cancel">取消</string>
     <string name="mic_permission_recovery_dictation_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而进行聊天语音输入。</string>
     <string name="mic_permission_recovery_dictation_title">语音输入麦克风权限</string>

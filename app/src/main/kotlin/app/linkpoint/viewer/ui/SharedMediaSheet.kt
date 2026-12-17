@@ -876,8 +876,9 @@ fun SharedMediaSheet(
             stopAllPlayback()
             onDismiss()
         },
-        sheetState = sheetState,
         title = displayName,
+        paneTitleText = displayName,
+        sheetState = sheetState,
         subtitle = if (isHud) {
             stringResource(R.string.world_shared_media_hud_subtitle, ownerName, activeFaceIndex)
         } else {

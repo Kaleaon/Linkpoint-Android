@@ -96,7 +96,16 @@
     <string name="group_notices_sort_sender_asc">المرسل (أ–ي)</string>
     <string name="group_notices_sort_subject_asc">الموضوع (أ–ي)</string>
     <string name="inventory_action_new_notecard">بطاقة ملاحظة جديدة</string>
+    <string name="inventory_action_sheet_close_cd">إغلاق %1$s</string>
     <string name="inventory_action_upload_local_asset">رفع أصل محلي</string>
+    <string name="inventory_create_menu">إنشاء</string>
+    <string name="inventory_create_menu_title">إنشاء في %1$s</string>
+    <string name="inventory_create_new_body_parts">أجزاء جسم جديدة</string>
+    <string name="inventory_create_new_clothes">ملابس جديدة</string>
+    <string name="inventory_create_new_notecard">مذكرة جديدة</string>
+    <string name="inventory_create_new_script">نص برمجي جديد</string>
+    <string name="inventory_create_upload_local_asset">رفع أصل محلي</string>
+    <string name="inventory_create_wearable_notice">تم إنشاء \"%1$s\".</string>
     <string name="inventory_filter_more_types_helper">اختيار نوع إضافي يمسح مرشح الفئة.</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>
@@ -126,6 +135,8 @@
     <string name="inventory_preview_status_system_policy_blocked">محظور بواسطة الوضع الصامت أو عدم الإزعاج</string>
     <string name="inventory_preview_status_voice_or_call_active">غير متاح أثناء مكالمة صوتية نشطة</string>
     <string name="inventory_preview_stop">إيقاف</string>
+    <string name="inventory_sheet_edit_script">تعديل النص البرمجي</string>
+    <string name="inventory_sheet_view_script">عرض النص البرمجي</string>
     <string name="mic_permission_recovery_cancel">إلغاء</string>
     <string name="mic_permission_recovery_dictation_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من إملاء رسائل الدردشة.</string>
     <string name="mic_permission_recovery_dictation_title">إذن الميكروفون للإملاء</string>

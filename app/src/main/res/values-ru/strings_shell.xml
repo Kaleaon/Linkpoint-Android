@@ -72,15 +72,8 @@
     <string name="dest_offline_grid_oar_runtime_status">Статус симулятора: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Встроенный макет песочницы из одного региона</string>
     <string name="dest_offline_grid_oar_title">Состояние мира OAR</string>
-    <string name="dest_teleport_clear_history">Очистить историю</string>
     <string name="dest_teleport_go">Телепортироваться</string>
-    <string name="dest_teleport_landmarks_empty">В инвентаре пока не загружено ни одной закладки.</string>
-    <string name="dest_teleport_landmarks_heading">Закладки (%1$d)</string>
-    <string name="dest_teleport_recent_empty">Недавних телепортов пока нет.</string>
-    <string name="dest_teleport_recent_heading">Недавние телепорты (%1$d)</string>
     <string name="dest_teleport_slurl_label">Регион, SLurl или Регион/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, недавние места и закладки</string>
-    <string name="dest_teleport_title">Телепорт</string>
     <string name="dest_transactions_subtitle">Текущий баланс и журнал переводов сеанса</string>
     <string name="dest_transactions_title">Транзакции L$</string>
     <string name="dev_open_grid_console">Открыть консоль телеметрии грида</string>

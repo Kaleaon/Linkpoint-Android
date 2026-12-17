@@ -48,8 +48,10 @@ class TerrainMaterialTest {
         val pbrRequired = listOf(
             "{ type : sampler2dArray, name : uNormalArray }",
             "{ type : sampler2dArray, name : uMrArray }",
+            "{ type : float4, name : uOcclusionUse }",
             "{ type : float,  name : uUseTriplanar }",
             "material.normal = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));",
+            "textureGrad(materialParams_uMrArray, vec3(occuv, layer), occddx, occddy).a",
             "material.roughness = clamp(mrAo.x, 0.04, 1.0);",
             "material.metallic = clamp(mrAo.y, 0.0, 1.0);",
             "material.ambientOcclusion = clamp(mrAo.z, 0.0, 1.0);",
@@ -59,6 +61,8 @@ class TerrainMaterialTest {
             "{ type : float4, name : uNormalOffset23 }",
             "{ type : float4, name : uMrOffset01 }",
             "{ type : float4, name : uMrOffset23 }",
+            "{ type : float4, name : uOcclusionOffset01 }",
+            "{ type : float4, name : uOcclusionOffset23 }",
         )
         for (snippet in pbrRequired) {
             assertTrue("terrain.mat missing PBR snippet: $snippet", snippet in src)
@@ -67,9 +71,9 @@ class TerrainMaterialTest {
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uNormalRot", "uNormalRot" in src)
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uMrRot", "uMrRot" in src)
 
-        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget (<= 10 user samplers).
+        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (<= 9 user samplers).
         val samplerCount = Regex("""\{\s*type\s*:\s*sampler2d(?:Array)?\b""").findAll(src).count()
-        assertTrue("terrain.mat must stay within <= 10 user samplers for ES 3.0, found $samplerCount", samplerCount <= 10)
+        assertTrue("terrain.mat must stay within <= 9 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount <= 9)
     }
 
     @Test
@@ -276,6 +280,16 @@ class TerrainMaterialTest {
             }
         }
 
+        for (bundleName in listOf("prim_lit.filamat", "prim_lit_mask.filamat", "prim_lit_blend.filamat")) {
+            val litFilamat = File(assetDir, bundleName).readBytes().toString(Charsets.ISO_8859_1)
+            for (occUniform in listOf("uUseOcclusionMap", "uOcclusionMap", "uKhrOcclusionXform", "uKhrOcclusionRotation")) {
+                assertTrue(
+                    "$bundleName is stale or missing occlusion uniform '$occUniform'",
+                    litFilamat.contains(occUniform),
+                )
+            }
+        }
+
         val terrainFilamat = File(assetDir, "terrain.filamat").readBytes().toString(Charsets.ISO_8859_1)
         for (fogUniform in listOf("uWaterFogColor", "uWaterFogDensity", "uWaterFogKS", "uWaterHeight")) {
             assertTrue(
@@ -289,6 +303,7 @@ class TerrainMaterialTest {
             "uMrArray",
             "uNormalUse",
             "uMrUse",
+            "uOcclusionUse",
             "uRoughnessFactors",
             "uMetallicFactors",
             "uNormalScales",
@@ -298,6 +313,9 @@ class TerrainMaterialTest {
             "uBaseOffset23",
             "uNormalOffset01",
             "uMrOffset01",
+            "uOcclusionXform0",
+            "uOcclusionOffset01",
+            "uOcclusionOffset23",
             "uUseTriplanar",
         )
         ) {

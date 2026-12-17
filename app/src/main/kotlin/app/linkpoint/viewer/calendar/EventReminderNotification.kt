@@ -6,8 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
@@ -17,6 +19,15 @@ import app.linkpoint.viewer.notifications.EventReminderReceiver
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
 import java.util.Locale
+
+/** Outcome of evaluating audio & delivery policy for a firing [ScheduledEventReminder]. */
+enum class EventReminderDeliveryResult {
+    SUPPRESSED_DISABLED,
+    SUPPRESSED_BUSY,
+    FOREGROUND_CHIME,
+    BACKGROUND_NOTIFICATION,
+    PERMISSION_DENIED,
+}
 
 /**
  * Builds and posts local event teleport reminder notifications on
@@ -53,12 +64,21 @@ object EventReminderNotification {
 
     /**
      * Ensures the versioned [BackgroundNotificationChannel.EVENT_REMINDERS] channel is registered
-     * with [NotificationManager], including during cold-start alarm delivery.
+     * with [NotificationManager], including during cold-start alarm delivery, applying the user's
+     * stored tri-state tone preference (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,
+     * or custom URI) via [AndroidBackgroundNotificationPoster.applyChannelSound].
      */
-    fun ensureChannel(context: Context): String {
+    fun ensureChannel(
+        context: Context,
+        resolveSound: (String?) -> Uri? = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
+    ): String {
+        val prefs = runCatching { Prefs(context) }.getOrNull()
         val revision = runCatching {
-            Prefs(context).notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId)
-        }.getOrDefault(1)
+            prefs?.notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId)
+        }.getOrNull() ?: 1
+        val storedToneUri = runCatching {
+            prefs?.notificationToneUri(BackgroundNotificationChannel.EVENT_REMINDERS.channelId)
+        }.getOrNull()
         val channelId = BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(revision)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return channelId
         val localized = LocalizedContextProvider.wrap(context)
@@ -69,6 +89,12 @@ object EventReminderNotification {
         ).apply {
             description = localized.getString(BackgroundNotificationChannel.EVENT_REMINDERS.descriptionRes)
             setShowBadge(BackgroundNotificationChannel.EVENT_REMINDERS.showBadge)
+            AndroidBackgroundNotificationPoster.applyChannelSound(
+                toneUri = storedToneUri,
+                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                resolveSound = resolveSound,
+                audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+            )
         }
         nm.createNotificationChannel(channel)
         return channelId
@@ -130,6 +156,7 @@ object EventReminderNotification {
         context: Context,
         reminder: ScheduledEventReminder,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        silent: Boolean = false,
     ): Notification {
         val channelId = ensureChannel(context)
         val localized = LocalizedContextProvider.wrap(context)
@@ -156,6 +183,7 @@ object EventReminderNotification {
             .setContentTitle(reminder.title)
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setSilent(silent)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(teleportPi)
@@ -177,15 +205,47 @@ object EventReminderNotification {
         context: Context,
         reminder: ScheduledEventReminder,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        silent: Boolean = false,
     ): Boolean {
         if (!EventReminderScheduler.hasNotificationPermission(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val notification = buildNotification(context, reminder, zoneId)
+        val notification = buildNotification(context, reminder, zoneId, silent = silent)
         return try {
             nm.notify(notificationIdFor(reminder), notification)
             true
         } catch (_: SecurityException) {
             false
+        }
+    }
+
+    /**
+     * Evaluates the unified reminder audio & delivery policy for a firing [reminder]:
+     * - Suppresses delivery when [isEnabled] is `false` or [isBusy] (Busy / Do Not Disturb) is `true`.
+     * - When [isInForeground] is `true`, plays the foreground UI chime via [playForegroundChime]
+     *   and posts a silent notification (no duplicate OS heads-up chime) if permitted.
+     * - When backgrounded or cold-started, posts an audible notification on the versioned
+     *   `event_reminders_v<rev>` channel with Teleport Now and Snooze actions intact.
+     */
+    fun deliver(
+        context: Context,
+        reminder: ScheduledEventReminder,
+        isEnabled: Boolean,
+        isBusy: Boolean,
+        isInForeground: Boolean,
+        playForegroundChime: () -> Unit = {},
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): EventReminderDeliveryResult {
+        if (!isEnabled) return EventReminderDeliveryResult.SUPPRESSED_DISABLED
+        if (isBusy) return EventReminderDeliveryResult.SUPPRESSED_BUSY
+        if (isInForeground) {
+            playForegroundChime()
+            val _ = post(context, reminder, zoneId, silent = true)
+            return EventReminderDeliveryResult.FOREGROUND_CHIME
+        }
+        return if (post(context, reminder, zoneId, silent = false)) {
+            EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+        } else {
+            EventReminderDeliveryResult.PERMISSION_DENIED
         }
     }
 

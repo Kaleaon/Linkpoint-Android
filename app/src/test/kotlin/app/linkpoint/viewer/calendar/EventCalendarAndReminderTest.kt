@@ -9,11 +9,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
@@ -30,6 +34,7 @@ import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
@@ -481,6 +486,150 @@ class EventCalendarAndReminderTest {
         assertTrue(router.route(slurl))
         assertEquals("Music Island", disconnectedDest?.region)
         assertEquals(140, disconnectedDest?.y)
+    }
+
+    @Test
+    fun ensureChannelAppliesSilentDefaultAndCustomToneUrisOnColdStart() {
+        val prefs = Prefs(app)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val baseId = BackgroundNotificationChannel.EVENT_REMINDERS.channelId
+
+        // 1. Silent tone sentinel -> setSound(null, null)
+        prefs.setNotificationChannelRevision(baseId, 11)
+        prefs.setNotificationToneUri(baseId, Prefs.NOTIFICATION_TONE_SILENT)
+        val silentChannelId = EventReminderNotification.ensureChannel(app)
+        assertEquals("event_reminders_v11", silentChannelId)
+        val silentChannel = nm.getNotificationChannel(silentChannelId)
+        assertNotNull(silentChannel)
+        assertNull(silentChannel?.sound)
+
+        // 2. Default (null) -> system default notification URI + USAGE_NOTIFICATION attributes
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: "content://settings/system/notification_sound".toUri()
+        prefs.setNotificationChannelRevision(baseId, 12)
+        prefs.setNotificationToneUri(baseId, null)
+        val defaultChannelId = EventReminderNotification.ensureChannel(
+            context = app,
+            resolveSound = { uri -> uri?.toUri() ?: defaultUri },
+        )
+        assertEquals("event_reminders_v12", defaultChannelId)
+        val defaultChannel = nm.getNotificationChannel(defaultChannelId)
+        assertNotNull(defaultChannel)
+        assertEquals(defaultUri, defaultChannel?.sound)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION, defaultChannel?.audioAttributes?.usage)
+
+        // 3. Custom tone URI -> resolved custom URI + USAGE_NOTIFICATION attributes
+        val customTone = "content://media/internal/audio/media/42"
+        prefs.setNotificationChannelRevision(baseId, 13)
+        prefs.setNotificationToneUri(baseId, customTone)
+        val customChannelId = EventReminderNotification.ensureChannel(
+            context = app,
+            resolveSound = { uri -> uri?.toUri() ?: defaultUri },
+        )
+        assertEquals("event_reminders_v13", customChannelId)
+        val customChannel = nm.getNotificationChannel(customChannelId)
+        assertNotNull(customChannel)
+        assertEquals(customTone.toUri(), customChannel?.sound)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION, customChannel?.audioAttributes?.usage)
+    }
+
+    @Test
+    fun firingRemindersSuppressedWhenDisabledOrBusyAndRoutedByForegroundState() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = shadowOf(nm)
+
+        val nowMs = System.currentTimeMillis()
+        val reminder = ScheduledEventReminder(
+            id = "event_policy_1",
+            title = "Jazz Night",
+            regionName = "Blue Note",
+            localX = 64,
+            localY = 64,
+            localZ = 25,
+            slurl = "secondlife://Blue%20Note/64/64/25",
+            startTimeUtcMs = nowMs + 15L * 60_000L,
+            endTimeUtcMs = nowMs + 75L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+        )
+        val _ = EventReminderStore.upsert(app, reminder)
+
+        // 1. Disabled via notifyEventReminders = false -> suppressed (no chime, no notification)
+        var chimeCount = 0
+        val disabledResult = EventReminderNotification.deliver(
+            context = app,
+            reminder = reminder,
+            isEnabled = false,
+            isBusy = false,
+            isInForeground = false,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(EventReminderDeliveryResult.SUPPRESSED_DISABLED, disabledResult)
+        assertEquals(0, chimeCount)
+        assertTrue(shadowNm.allNotifications.isEmpty())
+
+        // Also verify via BroadcastReceiver with Prefs(app).notifyEventReminders = false
+        app.host.setNotifyEventReminders(false)
+        val fireIntent = Intent(app, EventReminderReceiver::class.java).apply {
+            action = EventReminderReceiver.ACTION_FIRE_REMINDER
+            putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, reminder.id)
+        }
+        EventReminderReceiver().onReceive(app, fireIntent)
+        assertTrue(shadowNm.allNotifications.isEmpty())
+
+        // 2. Active Busy mode (doNotDisturb = true) -> suppressed (no chime, no notification)
+        app.host.setNotifyEventReminders(true)
+        val busyResult = EventReminderNotification.deliver(
+            context = app,
+            reminder = reminder,
+            isEnabled = true,
+            isBusy = true,
+            isInForeground = true,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(EventReminderDeliveryResult.SUPPRESSED_BUSY, busyResult)
+        assertEquals(0, chimeCount)
+        assertTrue(shadowNm.allNotifications.isEmpty())
+
+        // 3. Foreground + enabled + not Busy -> triggers foreground chime and silent notification (no audible heads-up)
+        val fgResult = EventReminderNotification.deliver(
+            context = app,
+            reminder = reminder,
+            isEnabled = true,
+            isBusy = false,
+            isInForeground = true,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(EventReminderDeliveryResult.FOREGROUND_CHIME, fgResult)
+        assertEquals(1, chimeCount)
+        assertEquals(1, shadowNm.allNotifications.size)
+        val fgNotif = shadowNm.allNotifications.first()
+        assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(fgNotif))
+        assertEquals(2, fgNotif.actions.size)
+
+        // 4. Background + enabled + not Busy -> posts audible notification on versioned channel without foreground chime
+        nm.cancelAll()
+        val bgResult = EventReminderNotification.deliver(
+            context = app,
+            reminder = reminder,
+            isEnabled = true,
+            isBusy = false,
+            isInForeground = false,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(EventReminderDeliveryResult.BACKGROUND_NOTIFICATION, bgResult)
+        assertEquals(1, chimeCount)
+        assertEquals(1, shadowNm.allNotifications.size)
+        val bgNotif = shadowNm.allNotifications.first()
+        assertEquals(NotificationCompat.GROUP_ALERT_ALL, NotificationCompat.getGroupAlertBehavior(bgNotif))
+        assertEquals(
+            BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(
+                Prefs(app).notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId),
+            ),
+            bgNotif.channelId,
+        )
+        assertEquals(2, bgNotif.actions.size)
     }
 
     @Test

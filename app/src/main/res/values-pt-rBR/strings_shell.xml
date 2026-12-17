@@ -68,15 +68,8 @@
     <string name="dest_offline_grid_oar_runtime_status">Situação do simulador: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Laybox de uma única região</string>
     <string name="dest_offline_grid_oar_title">Estado do mundo OAR</string>
-    <string name="dest_teleport_clear_history">Limpar a história</string>
     <string name="dest_teleport_go">Teletransporte</string>
-    <string name="dest_teleport_landmarks_empty">Nenhum marco carregado no inventário ainda.</string>
-    <string name="dest_teleport_landmarks_heading">Marcas de terra (%1$d)</string>
-    <string name="dest_teleport_recent_empty">Nenhum teletransporte recente registrado ainda.</string>
-    <string name="dest_teleport_recent_heading">História do Teleporto Recentes (%1$d)</string>
     <string name="dest_teleport_slurl_label">Região, SLurl, ou Região/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, locais recentes e marcos</string>
-    <string name="dest_teleport_title">Teletransporte</string>
     <string name="dest_transactions_subtitle">Equilíbrio ao vivo e registro de transferência de sessão</string>
     <string name="dest_transactions_title">Transações L$</string>
     <string name="dev_open_grid_console">Controle de Telemetria de Grade Aberto.</string>

@@ -151,7 +151,9 @@ class ModalTransitionAudioScopeComposeTest {
                     if (sheetOpen) {
                         ThemedBottomSheet(
                             onDismissRequest = { sheetOpen = false },
+                            paneTitleText = "Untitled Sheet Panel",
                             modifier = Modifier.testTag("test_untitled_sheet"),
+                            delegateHeaderFocus = true,
                         ) {
                             ThemedToolPanel(
                                 title = "Untitled Sheet Panel",
@@ -596,6 +598,7 @@ class ModalTransitionAudioScopeComposeTest {
                     if (sheetOpen) {
                         ThemedBottomSheet(
                             onDismissRequest = { sheetOpen = false },
+                            paneTitleText = "Guarded Sheet",
                             canDismiss = canDismiss,
                             onDismissBlocked = if (withBlockedHandler) {
                                 { blockedCount++ }

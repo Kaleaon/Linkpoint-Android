@@ -71,7 +71,16 @@
     <string name="group_notices_sort_sender_asc">送信者順</string>
     <string name="group_notices_sort_subject_asc">件名順</string>
     <string name="inventory_action_new_notecard">新しいノートカード</string>
+    <string name="inventory_action_sheet_close_cd">%1$sを閉じる</string>
     <string name="inventory_action_upload_local_asset">ローカルアセットをアップロード</string>
+    <string name="inventory_create_menu">作成</string>
+    <string name="inventory_create_menu_title">%1$sに作成</string>
+    <string name="inventory_create_new_body_parts">新しいボディパーツ</string>
+    <string name="inventory_create_new_clothes">新しい服装</string>
+    <string name="inventory_create_new_notecard">新しいノートカード</string>
+    <string name="inventory_create_new_script">新しいスクリプト</string>
+    <string name="inventory_create_upload_local_asset">ローカルアセットをアップロード</string>
+    <string name="inventory_create_wearable_notice">「%1$s」を作成しました。</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
@@ -101,6 +110,8 @@
     <string name="inventory_preview_status_system_policy_blocked">マナーモードまたはサイレントモードによりブロックされています</string>
     <string name="inventory_preview_status_voice_or_call_active">通話中は利用できません</string>
     <string name="inventory_preview_stop">停止</string>
+    <string name="inventory_sheet_edit_script">スクリプトを編集</string>
+    <string name="inventory_sheet_view_script">スクリプトを表示</string>
     <string name="mic_permission_recovery_cancel">キャンセル</string>
     <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>

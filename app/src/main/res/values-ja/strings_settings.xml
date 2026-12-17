@@ -828,9 +828,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">選択項目を返却</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">選択した住人またはグループ（選択数: %1$d）がこの区画に所有するすべてのオブジェクトをインベントリへ返却します。この操作は取り消せません。</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">選択した所有者のオブジェクトを返却しますか？</string>
+    <string name="settings_parcel_admin_conflict_notice">未保存の編集がある間にシミュレーターがこの区画を更新しました。</string>
     <string name="settings_parcel_admin_description">説明:</string>
     <string name="settings_parcel_admin_details_section_title">区画の詳細</string>
+    <string name="settings_parcel_admin_discard_and_load_new">破棄して新しい区画を読み込む</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
+    <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
+    <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>
     <string name="settings_parcel_admin_landing_anywhere">どこでも可</string>
     <string name="settings_parcel_admin_landing_apply">着陸設定を適用</string>
     <string name="settings_parcel_admin_landing_blocked">ブロック</string>
@@ -853,6 +857,7 @@
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">未保存の編集があるまま別の区画（%1$s）に移動しました。</string>
     <string name="settings_parcel_admin_pass_apply">パス設定を適用</string>
     <string name="settings_parcel_admin_pass_confirmed">区画パス設定を更新しました（シミュレーターで確認済み）。</string>
     <string name="settings_parcel_admin_pass_hours_invalid">正の時間数を入力してください（例: 1 または 2.5）。</string>
@@ -865,6 +870,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">適用される小包の許可(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_readonly_notice">読み取り専用: 小包所有者または認定グループ役員のみが小包の設定を変更したり、オブジェクトを返すことができます。</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>
+    <string name="settings_parcel_admin_reload_server_values">サーバー値を再読み込み</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">残留UUID(高度)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">住民名を検索するか、UUIDを貼り付ける</string>
     <string name="settings_parcel_admin_return_group">帰国グループ</string>

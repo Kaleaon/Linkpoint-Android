@@ -408,30 +408,30 @@ fun ThemedDockedSheetSurface(
 }
 
 /**
- * Shared layout-pack-native modal bottom sheet replacing raw Material 3 `ModalBottomSheet` across
- * Linkpoint.
+ * Shared layout-pack-native modal bottom sheet with [ThemedToolPanel] chrome replacing raw
+ * Material 3 `ModalBottomSheet` across Linkpoint.
  *
  * Wraps [ModalBottomSheet] with a transparent outer container (`containerColor = Color.Transparent`,
  * `dragHandle = null`), renders a pack-matched top shape, contrast-verified border, pack-native
- * [ThemedSheetDragHandle], and optional [ThemedToolPanel] chrome (when [title] is provided), while
- * preserving `safeBottomBarPadding()` and `imePadding()`.
+ * [ThemedSheetDragHandle], and [ThemedToolPanel] chrome while preserving `safeBottomBarPadding()`,
+ * `imePadding()`, and non-blank TalkBack `paneTitle` semantics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemedBottomSheet(
     onDismissRequest: () -> Unit,
+    title: String,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    title: String? = null,
     subtitle: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
-    onClose: (() -> Unit)? = if (title != null) onDismissRequest else null,
+    onClose: (() -> Unit)? = onDismissRequest,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = false,
     showDragHandle: Boolean = true,
-    paneTitleText: String? = title,
+    paneTitleText: String = title,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
@@ -439,6 +439,111 @@ fun ThemedBottomSheet(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ThemedBottomSheetImpl(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        title = title,
+        subtitle = subtitle,
+        accentColor = accentColor,
+        onClose = onClose,
+        closeTestTag = closeTestTag,
+        closeContentDescription = closeContentDescription,
+        headerActions = headerActions,
+        scrollableBody = scrollableBody,
+        showDragHandle = showDragHandle,
+        paneTitleText = paneTitleText,
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+        onDismissBlocked = onDismissBlocked,
+        delegateHeaderFocus = true,
+        headerFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = focusKey,
+        archetype = archetype,
+        content = content,
+    )
+}
+
+/**
+ * Shared layout-pack-native modal bottom sheet for custom or inner-[ThemedToolPanel] layouts.
+ *
+ * Requires a non-null [paneTitleText] so TalkBack always announces the modal sheet pane on open.
+ * Set [delegateHeaderFocus] to `true` when the sheet body binds [LocalPanelHeaderFocusRequester]
+ * (for example via an inner [ThemedToolPanel] or [linkpointFocusableHeader]) so initial focus lands
+ * directly on the visible heading instead of the unlabeled outer wrapper `Column`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemedBottomSheet(
+    onDismissRequest: () -> Unit,
+    paneTitleText: String,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    showDragHandle: Boolean = true,
+    playTransitionSound: Boolean = true,
+    canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
+    delegateHeaderFocus: Boolean = false,
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ThemedBottomSheetImpl(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        title = null,
+        subtitle = null,
+        accentColor = accentColor,
+        onClose = null,
+        closeTestTag = null,
+        closeContentDescription = null,
+        headerActions = null,
+        scrollableBody = false,
+        showDragHandle = showDragHandle,
+        paneTitleText = paneTitleText,
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+        onDismissBlocked = onDismissBlocked,
+        delegateHeaderFocus = delegateHeaderFocus,
+        headerFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = focusKey,
+        archetype = archetype,
+        content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemedBottomSheetImpl(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier,
+    sheetState: SheetState,
+    title: String?,
+    subtitle: String?,
+    accentColor: Color,
+    onClose: (() -> Unit)?,
+    closeTestTag: String?,
+    closeContentDescription: String?,
+    headerActions: (@Composable () -> Unit)?,
+    scrollableBody: Boolean,
+    showDragHandle: Boolean,
+    paneTitleText: String,
+    playTransitionSound: Boolean,
+    canDismiss: Boolean,
+    onDismissBlocked: (() -> Unit)?,
+    delegateHeaderFocus: Boolean,
+    headerFocusRequester: FocusRequester,
+    restoreFocusRequester: FocusRequester?,
+    focusKey: Any?,
+    archetype: AdaptiveSheetArchetype,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -506,7 +611,7 @@ fun ThemedBottomSheet(
                         false
                     }
                 },
-                contentModifier = if (title == null) {
+                contentModifier = if (title == null && !delegateHeaderFocus) {
                     Modifier
                         .focusRequester(headerFocusRequester)
                         .linkpointFocusable()

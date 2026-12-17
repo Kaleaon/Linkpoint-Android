@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -1865,7 +1864,7 @@ fun ThemedOverflowActionMenu(
                 tint = iconTint,
             )
         }
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
@@ -2103,7 +2102,7 @@ fun ThemedDropdownSelector(
                 )
             }
         }
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
             content = menuContent,

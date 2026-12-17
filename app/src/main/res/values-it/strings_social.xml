@@ -81,7 +81,16 @@
     <string name="group_notices_sort_sender_asc">Mittente (A–Z)</string>
     <string name="group_notices_sort_subject_asc">Oggetto (A–Z)</string>
     <string name="inventory_action_new_notecard">Nuova nota</string>
+    <string name="inventory_action_sheet_close_cd">Chiudi %1$s</string>
     <string name="inventory_action_upload_local_asset">Carica risorsa locale</string>
+    <string name="inventory_create_menu">Crea</string>
+    <string name="inventory_create_menu_title">Crea in %1$s</string>
+    <string name="inventory_create_new_body_parts">Nuove parti del corpo</string>
+    <string name="inventory_create_new_clothes">Nuovi vestiti</string>
+    <string name="inventory_create_new_notecard">Nuova nota</string>
+    <string name="inventory_create_new_script">Nuovo script</string>
+    <string name="inventory_create_upload_local_asset">Carica risorsa locale</string>
+    <string name="inventory_create_wearable_notice">Creato \"%1$s\".</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>
@@ -111,6 +120,8 @@
     <string name="inventory_preview_status_system_policy_blocked">Bloccato dalla modalità Silenzioso o Non disturbare</string>
     <string name="inventory_preview_status_voice_or_call_active">Non disponibile durante una chiamata vocale attiva</string>
     <string name="inventory_preview_stop">Ferma</string>
+    <string name="inventory_sheet_edit_script">Modifica script</string>
+    <string name="inventory_sheet_view_script">Visualizza script</string>
     <string name="mic_permission_recovery_cancel">Annulla</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
     <string name="mic_permission_recovery_dictation_title">Accesso al microfono per la dettatura</string>

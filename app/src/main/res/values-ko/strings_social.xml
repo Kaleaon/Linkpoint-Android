@@ -71,7 +71,16 @@
     <string name="group_notices_sort_sender_asc">보낸 사람순</string>
     <string name="group_notices_sort_subject_asc">제목순</string>
     <string name="inventory_action_new_notecard">새 노트카드</string>
+    <string name="inventory_action_sheet_close_cd">%1$s 닫기</string>
     <string name="inventory_action_upload_local_asset">로컬 에셋 업로드</string>
+    <string name="inventory_create_menu">만들기</string>
+    <string name="inventory_create_menu_title">%1$s에 만들기</string>
+    <string name="inventory_create_new_body_parts">새 신체 부위</string>
+    <string name="inventory_create_new_clothes">새 의상</string>
+    <string name="inventory_create_new_notecard">새 노트카드</string>
+    <string name="inventory_create_new_script">새 스크립트</string>
+    <string name="inventory_create_upload_local_asset">로컬 에셋 업로드</string>
+    <string name="inventory_create_wearable_notice">\"%1$s\"을(를) 만들었습니다.</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>
@@ -101,6 +110,8 @@
     <string name="inventory_preview_status_system_policy_blocked">무음 또는 방해 금지 모드로 인해 차단됨</string>
     <string name="inventory_preview_status_voice_or_call_active">음성 통화 중에는 사용할 수 없습니다</string>
     <string name="inventory_preview_stop">정지</string>
+    <string name="inventory_sheet_edit_script">스크립트 편집</string>
+    <string name="inventory_sheet_view_script">스크립트 보기</string>
     <string name="mic_permission_recovery_cancel">취소</string>
     <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_dictation_title">받아쓰기용 마이크 접근</string>

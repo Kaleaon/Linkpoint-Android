@@ -596,7 +596,6 @@ class ScreenSubViewRegistry(
             SCREEN_TRANSACTIONS,
             SCREEN_MUTE_LIST,
             SCREEN_SEARCH,
-            SCREEN_TELEPORT,
             SCREEN_SETTINGS,
             SCREEN_CACHE,
             SCREEN_DIAGNOSTICS,
@@ -1386,6 +1385,16 @@ class ViewerHost(
         }
     }
 
+    /** Plays the foreground chime for a firing scheduled event reminder via [LocalUiSounds]. */
+    fun playEventReminderForegroundChime() {
+        playUiSound(
+            effect = UiSoundEffect.ALERT,
+            respectDoNotDisturb = true,
+            channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+            cooldownBucket = UiSoundCooldownBucket.EVENT_REMINDER,
+        )
+    }
+
     /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
     val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
@@ -1935,6 +1944,7 @@ class ViewerHost(
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
     val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
+    val notifyEventReminders = MutableStateFlow(prefs.notifyEventReminders)
     val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
     val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
     val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
@@ -3615,7 +3625,9 @@ class ViewerHost(
                         mcpApprovalNotifications.cancelForSessionReset()
                     }
                     if (!willAutoReconnect) {
-                        chatTranslationController.resetSessionState()
+                        if (seenNonDisconnectedState) {
+                            chatTranslationController.resetSessionState()
+                        }
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
                         } else {
@@ -3628,7 +3640,9 @@ class ViewerHost(
                     silencedIncomingCallId.value = null
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
-                    subViews.reset()
+                    if (seenNonDisconnectedState) {
+                        subViews.reset()
+                    }
                     boxUnpackCoordinator.reset()
                     miniMapState.update {
                         it.copy(
@@ -7254,6 +7268,10 @@ class ViewerHost(
     fun setNotifyMcpApprovals(on: Boolean) {
         prefs.notifyMcpApprovals = on
         notifyMcpApprovals.value = on
+    }
+    fun setNotifyEventReminders(on: Boolean) {
+        prefs.notifyEventReminders = on
+        notifyEventReminders.value = on
     }
     fun setRadarAlertChatRange(on: Boolean) {
         prefs.radarAlertChatRange = on

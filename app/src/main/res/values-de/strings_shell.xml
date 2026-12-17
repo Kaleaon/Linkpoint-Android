@@ -64,15 +64,8 @@
     <string name="dest_offline_grid_oar_runtime_status">Simulatorstatus: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Integriertes Einzelregion-Sandbox-Layout</string>
     <string name="dest_offline_grid_oar_title">OAR-Weltzustand</string>
-    <string name="dest_teleport_clear_history">Klare Geschichte</string>
     <string name="dest_teleport_go">Teleport</string>
-    <string name="dest_teleport_landmarks_empty">Noch keine Landmarken im Inventar geladen.</string>
-    <string name="dest_teleport_landmarks_heading">Sehenswürdigkeiten (%1$d)</string>
-    <string name="dest_teleport_recent_empty">Es wurden noch keine Teleports registriert.</string>
-    <string name="dest_teleport_recent_heading">Aktuelle Teleport-Geschichte (%1$d)</string>
     <string name="dest_teleport_slurl_label">Region, SLurl oder Region/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, aktuelle Standorte und Sehenswürdigkeiten</string>
-    <string name="dest_teleport_title">Teleport</string>
     <string name="dest_transactions_subtitle">Live-Balance und Session Transfer Log</string>
     <string name="dest_transactions_title">L$-Transaktionen</string>
     <string name="dev_open_grid_console">Open Grid Telemetriekonsole</string>

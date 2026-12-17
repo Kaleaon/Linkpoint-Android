@@ -75,7 +75,16 @@
     <string name="group_notices_sort_sender_asc">Sender (A–Z)</string>
     <string name="group_notices_sort_subject_asc">Subject (A–Z)</string>
     <string name="inventory_action_new_notecard">New Notecard</string>
+    <string name="inventory_action_sheet_close_cd">Close %1$s</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>
+    <string name="inventory_create_menu">Create</string>
+    <string name="inventory_create_menu_title">Create in %1$s</string>
+    <string name="inventory_create_new_body_parts">New Body Parts</string>
+    <string name="inventory_create_new_clothes">New Clothes</string>
+    <string name="inventory_create_new_notecard">New Notecard</string>
+    <string name="inventory_create_new_script">New Script</string>
+    <string name="inventory_create_upload_local_asset">Upload Local Asset</string>
+    <string name="inventory_create_wearable_notice">Created \"%1$s\".</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
@@ -105,6 +114,8 @@
     <string name="inventory_preview_status_system_policy_blocked">Blocked by Silent or Do Not Disturb mode</string>
     <string name="inventory_preview_status_voice_or_call_active">Unavailable during an active voice call</string>
     <string name="inventory_preview_stop">Stop</string>
+    <string name="inventory_sheet_edit_script">Edit Script</string>
+    <string name="inventory_sheet_view_script">View Script</string>
     <string name="mic_permission_recovery_cancel">Cancel</string>
     <string name="mic_permission_recovery_dictation_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.</string>
     <string name="mic_permission_recovery_dictation_title">Microphone access for dictation</string>

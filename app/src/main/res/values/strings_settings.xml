@@ -851,9 +851,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Return Selected</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Returns all objects on this parcel owned by the selected residents or groups (selected: %1$d) back to their inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Return Selected Owners\' Objects?</string>
+    <string name="settings_parcel_admin_conflict_notice">The simulator updated this parcel while you have unsaved edits.</string>
     <string name="settings_parcel_admin_description">Description</string>
     <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Discard and load new parcel</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_keep_editing">Keep editing</string>
+    <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_landing_anywhere">Anywhere</string>
     <string name="settings_parcel_admin_landing_apply">Apply Landing</string>
     <string name="settings_parcel_admin_landing_blocked">Blocked</string>
@@ -876,6 +880,7 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel Media URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel Music Stream URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">You moved to another parcel (%1$s) while holding unsaved edits.</string>
     <string name="settings_parcel_admin_pass_apply">Apply Pass Settings</string>
     <string name="settings_parcel_admin_pass_confirmed">Updated parcel pass settings (confirmed by simulator).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Enter a positive duration in hours (e.g. 1 or 2.5).</string>
@@ -888,6 +893,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Applied parcel permissions (confirmed by simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: only the parcel owner or authorized group officers can modify parcel settings or return objects.</string>
     <string name="settings_parcel_admin_refresh_owners">Refresh</string>
+    <string name="settings_parcel_admin_reload_server_values">Reload server values</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (advanced)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Search resident name or paste UUID</string>
     <string name="settings_parcel_admin_return_group">Return Group</string>

@@ -3,11 +3,14 @@ package app.linkpoint.viewer.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.calendar.EventReminderDeliveryResult
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.data.Prefs
 
 /**
  * Non-exported broadcast receiver that delivers scheduled event teleport reminder alerts
@@ -25,8 +28,21 @@ class EventReminderReceiver : BroadcastReceiver() {
                 val persisted = all.firstOrNull { it.id == reminderId }
                 val reminder = persisted ?: buildFallbackReminder(intent, reminderId)
                 if (reminder != null) {
-                    val posted = EventReminderNotification.post(context, reminder)
-                    if (posted && persisted != null) {
+                    val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
+                    val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull
+                    val isBusy = appHost?.session?.doNotDisturb?.value == true
+                    val isInForeground = appHost?.appInForeground?.value == true
+                    val result = EventReminderNotification.deliver(
+                        context = context,
+                        reminder = reminder,
+                        isEnabled = isEnabled,
+                        isBusy = isBusy,
+                        isInForeground = isInForeground,
+                        playForegroundChime = { appHost?.playEventReminderForegroundChime() },
+                    )
+                    val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
+                        result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+                    if (delivered && persisted != null) {
                         val _ = EventReminderStore.markDelivered(context, reminderId)
                     }
                 }
