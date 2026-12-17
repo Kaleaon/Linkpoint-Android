@@ -7,6 +7,7 @@
 material {
     name : prim_lit_mask,
     shadingModel : lit,
+    reflections : screenspace,
     blending : masked,
     maskThreshold : 0.5,
     doubleSided : false,

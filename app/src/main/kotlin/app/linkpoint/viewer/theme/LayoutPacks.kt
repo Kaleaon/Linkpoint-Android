@@ -160,11 +160,34 @@ enum class DensityProfile(val label: String) {
 }
 
 /**
- * Motion curve profile from linkpoint-design `layout-schema.v3.json`.
+ * Motion curve profile from linkpoint-design `android-canonical-tokens.schema.v4.json`.
  */
 enum class MotionProfile(val label: String) {
+    REDUCED("Reduced"),
     STANDARD("Standard"),
     EXPRESSIVE("Expressive"),
+}
+
+/**
+ * Explicit four-corner navigation indicator radius contract from linkpoint-design schema v4
+ * (`navIndicatorRadiusDp`), preserving asymmetric indicators such as LCARS (`0, 999, 999, 0`).
+ */
+@Immutable
+data class NavIndicatorRadius(
+    val topStart: Dp,
+    val topEnd: Dp,
+    val bottomEnd: Dp,
+    val bottomStart: Dp,
+) {
+    constructor(all: Dp) : this(
+        topStart = all,
+        topEnd = all,
+        bottomEnd = all,
+        bottomStart = all,
+    )
+
+    val isZero: Boolean
+        get() = topStart == 0.dp && topEnd == 0.dp && bottomEnd == 0.dp && bottomStart == 0.dp
 }
 
 /**
@@ -189,7 +212,7 @@ data class LayoutPack(
     val cornerSmall: Dp,
     val cornerMedium: Dp,
     val cornerLarge: Dp,
-    val navr: Dp = cornerSmall,
+    val navIndicatorRadius: NavIndicatorRadius = NavIndicatorRadius(cornerSmall),
     val borderWidth: Dp,
     val useVoidBackground: Boolean,
     val uppercaseHeaders: Boolean,
@@ -240,16 +263,14 @@ data class LayoutPack(
 }
 
 object LayoutPacks {
-    // Hand-maintained Android-only layout packs (7)
-    val POLISHED: LayoutPack = AndroidExtensionLayoutPacks.POLISHED
-    val ORBITAL: LayoutPack = AndroidExtensionLayoutPacks.ORBITAL
-    val COMPACT: LayoutPack = AndroidExtensionLayoutPacks.COMPACT
-    val STARGATE: LayoutPack = AndroidExtensionLayoutPacks.STARGATE
-    val WINAMP: LayoutPack = AndroidExtensionLayoutPacks.WINAMP
-    val PSP_XMB: LayoutPack = AndroidExtensionLayoutPacks.PSP_XMB
-    val MAC_AQUA: LayoutPack = AndroidExtensionLayoutPacks.MAC_AQUA
-
-    // Build-time generated canonical layout packs from linkpoint-design (14)
+    // Build-time generated canonical layout packs from linkpoint-design (21)
+    val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED
+    val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL
+    val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT
+    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE
+    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP
+    val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB
+    val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
     val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
     val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY
     val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
@@ -266,13 +287,8 @@ object LayoutPacks {
     val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
 
-    /** All 21 layout packs: 14 canonical packs from linkpoint-design + 7 Android extras. */
-    val ALL: List<LayoutPack> = listOf(
-        POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT,
-        PIP_BOY, STARGATE, LIQUID_GLASS, M3_EXPRESSIVE,
-        WINAMP, WIN95, FRUTIGER_AERO, PSP_XMB, MAC_AQUA,
-        SWISS, BRUTALIST, SKEUOMORPH, CYBERPUNK,
-    )
+    /** All 21 canonical layout packs from linkpoint-design. */
+    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
     val DEFAULT: LayoutPack = POLISHED
 
     /** Canonical layout keys sourced from linkpoint-design. */
@@ -450,9 +466,7 @@ data class FeaturedDesignCombo(
 
 /**
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
- * repo's explicit FAMILIES table (palettes.js) for all 45 canonical palettes
- * plus Android's 19 extension palettes (TERMINAL 21 / CONSOLE 15 / METAL 13 / DAYLIGHT 15 = 64).
+ * repo's explicit FAMILIES table (palettes.js) for all 64 canonical palettes.
  */
 fun PaletteDef.family(): PaletteFamily = CanonicalPalettes.FAMILIES[key]
-    ?: AndroidExtensionPalettes.FAMILIES[key]
     ?: if (light) PaletteFamily.DAYLIGHT else PaletteFamily.METAL_JEWEL
