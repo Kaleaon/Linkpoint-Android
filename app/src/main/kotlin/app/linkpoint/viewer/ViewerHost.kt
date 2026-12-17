@@ -5691,6 +5691,7 @@ class ViewerHost(
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
             lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
             cachedFavoritesRevision.value += 1L
+            refreshOutfitLookbookState()
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
             val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -5721,6 +5722,7 @@ class ViewerHost(
                     recentTeleportLocations.value = emptyList()
                     lastSyncedMaturityRating.value = ""
                     cachedFavoritesRevision.value += 1L
+                    refreshOutfitLookbookState()
                     "Cleared all grid caches."
                 } finally {
                     val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -5765,6 +5767,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            refreshOutfitLookbookState()
         } finally {
             val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
             val _ = runCatching { cacheOverview.value = caches.overview() }
