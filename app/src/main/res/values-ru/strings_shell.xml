@@ -232,9 +232,9 @@
     <string name="more_places_subtitle">Избранное, закладки, история, SLurl и направления</string>
     <string name="more_report_abuse_label">Пожаловаться на нарушение</string>
     <string name="more_report_abuse_subtitle">Сообщить о домогательствах, грифинге и нарушении правил</string>
-    <string name="more_section_avatar_creation">Аватар и творчество</string>
-    <string name="more_section_viewer_system">Вьювер и система</string>
-    <string name="more_section_world_social">Мир и общение</string>
+    <string name="more_section_social_and_grid">Общение и грид</string>
+    <string name="more_section_system_and_account">Система и аккаунт</string>
+    <string name="more_section_world_and_assets">Мир и ресурсы</string>
     <string name="more_settings_label">Настройки и оформление</string>
     <string name="more_settings_subtitle">Темы, пакеты макетов и графика</string>
     <string name="more_sound_label">Звук, голос и медиа</string>
@@ -251,19 +251,37 @@
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
     <string name="offline_hub_accounts_label">Аккаунт</string>
     <string name="offline_hub_chat_all_channel">Все (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">Все каналы</string>
     <string name="offline_hub_chat_clear_search_cd">Очистить поиск по чату</string>
     <string name="offline_hub_chat_empty">Нет сохранённых журналов чата для этого аккаунта.</string>
     <string name="offline_hub_chat_empty_search">Нет строк чата, соответствующих фильтру.</string>
     <string name="offline_hub_chat_export_failed">Ошибка экспорта: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">Не удалось открыть файл назначения.</string>
     <string name="offline_hub_chat_export_save_cd">Сохранить журналы как текстовый файл</string>
-    <string name="offline_hub_chat_export_saved">Сохранено строк журнала: %1$d.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">Сохранена %1$d строка журнала.</item>
+        <item quantity="few">Сохранены %1$d строки журнала.</item>
+        <item quantity="many">Сохранено %1$d строк журнала.</item>
+        <item quantity="other">Сохранено %1$d строки журнала.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Поделиться журналами чата</string>
-    <string name="offline_hub_chat_load_more">Загрузить ещё (осталось %1$d)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Загрузить ещё (осталась %1$d)</item>
+        <item quantity="few">Загрузить ещё (осталось %1$d)</item>
+        <item quantity="many">Загрузить ещё (осталось %1$d)</item>
+        <item quantity="other">Загрузить ещё (осталось %1$d)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Поиск по журналам</string>
     <string name="offline_hub_chat_search_placeholder">Фильтр по резиденту, каналу или сообщению</string>
     <string name="offline_hub_chat_share_failed">Ошибка при отправке: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Журнал чата Linkpoint — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Функция «Поделиться» недоступна на этом устройстве.</string>
-    <string name="offline_hub_chat_stored_summary">Сохранено строк: %1$d</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">Сохранена %1$d строка</item>
+        <item quantity="few">Сохранены %1$d строки</item>
+        <item quantity="many">Сохранено %1$d строк</item>
+        <item quantity="other">Сохранено %1$d строки</item>
+    </plurals>
     <string name="offline_hub_chat_you">Вы</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>
     <string name="offline_hub_landmarks_connect_teleport">Войти и телепортироваться</string>
@@ -595,6 +613,7 @@
     <string name="shell_login_tab_sign_in">Вход</string>
     <string name="shell_login_tab_splash_destinations">Заставка и места</string>
     <string name="shell_login_unlock_saved_password">Разблокировать сохранённый пароль</string>
+    <string name="shell_login_use_saved_login">Использовать сохранённый вход</string>
     <string name="shell_login_verify_and_log_in">Подтвердить и войти</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // ДЕКА LINKPOINT</string>
     <string name="shell_login_world_display_name">Отображаемое имя</string>

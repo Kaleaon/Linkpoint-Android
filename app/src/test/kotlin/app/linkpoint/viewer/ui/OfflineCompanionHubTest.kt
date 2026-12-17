@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.LoginUi
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
@@ -313,6 +314,43 @@ class OfflineCompanionHubTest {
         }
         val _ = composeRule.onNodeWithTag("login_submit_button").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Alice Lounge").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineHubChatPluralsAndExportStringsResolveSingularAndPluralForms() {
+        assertEquals(
+            "Saved 1 log line.",
+            app.resources.getQuantityString(R.plurals.offline_hub_chat_export_saved, 1, 1),
+        )
+        assertEquals(
+            "Saved 5 log lines.",
+            app.resources.getQuantityString(R.plurals.offline_hub_chat_export_saved, 5, 5),
+        )
+        assertEquals(
+            "1 stored line",
+            app.resources.getQuantityString(R.plurals.offline_hub_chat_stored_summary, 1, 1),
+        )
+        assertEquals(
+            "12 stored lines",
+            app.resources.getQuantityString(R.plurals.offline_hub_chat_stored_summary, 12, 12),
+        )
+        assertEquals(
+            "Load more (1 remaining)",
+            app.resources.getQuantityString(R.plurals.offline_hub_chat_load_more, 1, 1),
+        )
+        assertEquals(
+            "Load more (42 remaining)",
+            app.resources.getQuantityString(R.plurals.offline_hub_chat_load_more, 42, 42),
+        )
+        assertEquals("All Channels", app.getString(R.string.offline_hub_chat_all_channels_label))
+        assertEquals(
+            "Unable to open destination file.",
+            app.getString(R.string.offline_hub_chat_export_open_failed),
+        )
+        assertEquals(
+            "Linkpoint Chat Log — Alice Resident",
+            app.getString(R.string.offline_hub_chat_share_subject, "Alice Resident"),
+        )
     }
 
     private fun awaitComposeCondition(predicate: () -> Boolean) {

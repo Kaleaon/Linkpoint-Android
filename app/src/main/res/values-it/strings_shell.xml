@@ -227,9 +227,9 @@
     <string name="more_places_subtitle">Preferiti, segnaposto, cronologia, SLurl e destinazioni</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
-    <string name="more_section_avatar_creation">Avatar e creazione</string>
-    <string name="more_section_viewer_system">Viewer e sistema</string>
-    <string name="more_section_world_social">Mondo e social</string>
+    <string name="more_section_social_and_grid">Social e Grid</string>
+    <string name="more_section_system_and_account">Sistema e account</string>
+    <string name="more_section_world_and_assets">Mondo e risorse</string>
     <string name="more_settings_label">Impostazioni e aspetto</string>
     <string name="more_settings_subtitle">Temi, pacchetti layout e grafica</string>
     <string name="more_sound_label">Audio, voce e media</string>
@@ -246,19 +246,34 @@
     <string name="notif_channel_mcp_approvals_name">Approvazioni MCP</string>
     <string name="offline_hub_accounts_label">Profilo</string>
     <string name="offline_hub_chat_all_channel">Tutti (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">Tutti i canali</string>
     <string name="offline_hub_chat_clear_search_cd">Cancella ricerca chat</string>
     <string name="offline_hub_chat_empty">Nessun log chat salvato per questo account.</string>
     <string name="offline_hub_chat_empty_search">Nessuna riga chat corrisponde al filtro.</string>
     <string name="offline_hub_chat_export_failed">Esportazione non riuscita: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">Impossibile aprire il file di destinazione.</string>
     <string name="offline_hub_chat_export_save_cd">Salva i log come file di testo</string>
-    <string name="offline_hub_chat_export_saved">Salvate %1$d righe di log.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">Salvata %1$d riga di log.</item>
+        <item quantity="many">Salvate %1$d righe di log.</item>
+        <item quantity="other">Salvate %1$d righe di log.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Condividi log chat</string>
-    <string name="offline_hub_chat_load_more">Carica altro (%1$d rimanenti)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Carica altro (%1$d rimanente)</item>
+        <item quantity="many">Carica altro (%1$d rimanenti)</item>
+        <item quantity="other">Carica altro (%1$d rimanenti)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Cerca trascrizioni</string>
     <string name="offline_hub_chat_search_placeholder">Filtra per residente, canale o messaggio</string>
     <string name="offline_hub_chat_share_failed">Condivisione non riuscita: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Registro chat di Linkpoint — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Condivisione non disponibile su questo dispositivo.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d righe salvate</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">%1$d riga salvata</item>
+        <item quantity="many">%1$d righe salvate</item>
+        <item quantity="other">%1$d righe salvate</item>
+    </plurals>
     <string name="offline_hub_chat_you">Tu</string>
     <string name="offline_hub_landmarks_clear_search_cd">Cancella ricerca segnaposto</string>
     <string name="offline_hub_landmarks_connect_teleport">Connetti e teletrasporta</string>
@@ -587,6 +602,7 @@
     <string name="shell_login_tab_sign_in">Accedi</string>
     <string name="shell_login_tab_splash_destinations">Splash e destinazioni</string>
     <string name="shell_login_unlock_saved_password">Sblocca password salvata</string>
+    <string name="shell_login_use_saved_login">Usa accesso salvato</string>
     <string name="shell_login_verify_and_log_in">Verifica e accedi</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // DECK LINKPOINT</string>
     <string name="shell_login_world_display_name">Nome visualizzato</string>

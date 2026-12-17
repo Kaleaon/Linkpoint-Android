@@ -105,7 +105,8 @@ class SceneStore(
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val attachItemToLocalId = ConcurrentHashMap<AttachItemKey, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
-    private val lightIds = ConcurrentHashMap.newKeySet<Long>()
+
+    @PublishedApi internal val lightIds = ConcurrentHashMap.newKeySet<Long>()
 
     @PublishedApi internal val reflectionProbeIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
@@ -193,8 +194,19 @@ class SceneStore(
     /** Live avatars in the current region ($O(\text{avatars})$). */
     fun avatars(): List<SimObject> = collectBucket(avatarIds)
 
+    /** True when the current region has at least one punctual light emitter. */
+    val hasLights: Boolean get() = lightIds.isNotEmpty()
+
     /** Live punctual light emitters in the current region ($O(\text{lights})$). */
     fun lightObjects(): List<SimObject> = collectBucket(lightIds)
+
+    /** Iterates live punctual light emitters without allocating a snapshot list. */
+    inline fun forEachLightObject(action: (SimObject) -> Unit) {
+        for (id in lightIds) {
+            val obj = get(id) ?: continue
+            if (obj.light != null) action(obj)
+        }
+    }
 
     /** True when the current region has at least one decoded reflection probe. */
     val hasReflectionProbes: Boolean get() = reflectionProbeIds.isNotEmpty()
@@ -535,13 +547,14 @@ class SceneStore(
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
         var applied = false
         avatarStates.compute(avatarId) { _, prev ->
-            if (enforceMonotonicCofVersion && prev != null && cofVersion < prev.cofVersion) {
+            if (enforceMonotonicCofVersion && prev != null && prev.authoritativeAppearanceReceived && cofVersion < prev.cofVersion) {
                 applied = false
                 return@compute prev
             }
             applied = true
             val nextRev = (prev?.revision ?: 0L) + 1L
             val prevAuthoritativeTextures = prev?.authoritativeTexturesReceived == true
+            val prevAuthoritativeAppearance = prev?.authoritativeAppearanceReceived == true
             val keepPrevAuthoritative = !authoritative && prevAuthoritativeTextures
             val mergedTe = if (keepPrevAuthoritative) {
                 prev.textures
@@ -554,17 +567,20 @@ class SceneStore(
             }
             val hasServerParams = (prev?.serverVisualParamsReceived == true) || (authoritative && visualParams.isNotEmpty())
             val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
+            val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
+            val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
                 textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
                 appearanceVersion = appearanceVersion,
-                cofVersion = cofVersion,
+                cofVersion = nextCofVersion,
                 hoverHeight = hoverHeight,
                 attachments = attachments?.toList() ?: (prev?.attachments ?: emptyList()),
                 revision = nextRev,
                 serverVisualParamsReceived = hasServerParams,
                 authoritativeTexturesReceived = hasAuthTextures,
+                authoritativeAppearanceReceived = hasAuthAppearance,
             )
         }
         if (applied) {
