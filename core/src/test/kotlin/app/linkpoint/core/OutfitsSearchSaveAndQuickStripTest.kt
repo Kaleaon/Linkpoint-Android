@@ -9,6 +9,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.computeOutfitLinkDiff
 import app.linkpoint.core.net.EndpointPolicy
@@ -841,6 +842,113 @@ class OutfitsSearchSaveAndQuickStripTest {
                     sim.packets.none { it.first == Msg.RemoveInventoryItem },
                 )
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceAbortsWithoutDeletingLinksWhenCofFetchFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val calls = CopyOnWriteArrayList<RecordedCall>()
+            val shapeTarget = UUID.randomUUID()
+            val attachmentTarget = UUID.randomUUID()
+            val hudTarget = UUID.randomUUID()
+            val gestureTarget = UUID.randomUUID()
+
+            val existingShapeLink = testItem(
+                parentId = activeOutfitId,
+                name = "Shape",
+                assetType = 24,
+                invType = 18,
+                assetId = shapeTarget,
+            )
+            val existingAttachmentLink = testItem(
+                parentId = activeOutfitId,
+                name = "Mesh Hair",
+                assetType = 24,
+                invType = 6,
+                assetId = attachmentTarget,
+            )
+            val existingHudLink = testItem(
+                parentId = activeOutfitId,
+                name = "AO HUD",
+                assetType = 24,
+                invType = 6,
+                assetId = hudTarget,
+            )
+            val existingGestureLink = testItem(
+                parentId = activeOutfitId,
+                name = "Wave Gesture",
+                assetType = 24,
+                invType = 21,
+                assetId = gestureTarget,
+            )
+
+            val http = testHttp(
+                calls = calls,
+                folderItems = mapOf(
+                    activeOutfitId to listOf(
+                        existingShapeLink,
+                        existingAttachmentLink,
+                        existingHudLink,
+                        existingGestureLink,
+                    ),
+                ),
+                failFetchFolder = { fid, _ -> fid == cofId },
+            )
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                val sessionId = UUID.randomUUID()
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = listOf(Triple(shapeTarget, UUID.randomUUID(), WearableType.SHAPE.code)),
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn SHAPE") { WearableType.SHAPE in it }
+                session.fetchInventoryFolders(listOf(activeOutfitId))
+                assertTrue(activeOutfitId in session.inventory.value.loaded)
+                assertFalse(cofId in session.inventory.value.loaded)
+
+                val notices = session.notices.recordIn(scope)
+                calls.clear()
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected OutfitActionResult.Failed on COF 503, got $res", res is OutfitActionResult.Failed)
+                val _ = notices.awaitState(what = "ViewerNotice.Error on COF 503") { list ->
+                    list.any { it is ViewerNotice.Error }
+                }
+                assertTrue(
+                    "Must NOT send any DELETE requests when COF fails to load",
+                    calls.none { it.method == "DELETE" },
+                )
+                assertTrue(
+                    "Must NOT send any AIS mutations when COF fails to load",
+                    calls.none { it.url.contains("/ais/") },
+                )
+                assertTrue(
+                    "Must NOT delete links via UDP when COF fails to load",
+                    sim.packets.none { it.first == Msg.RemoveInventoryItem },
+                )
+                assertEquals(
+                    "Existing outfit folder links must remain untouched",
+                    setOf(existingShapeLink.id, existingAttachmentLink.id, existingHudLink.id, existingGestureLink.id),
+                    session.inventory.value.items[activeOutfitId].orEmpty().map { it.id }.toSet(),
+                )
+            } finally {
+                session.logout()
                 scope.cancel()
             }
         }
