@@ -51,6 +51,8 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 /**
@@ -71,6 +73,7 @@ internal fun InventoryAssetPickerSheet(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val inv by session.inventory.collectAsState()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var useLibrary by remember(assetType) { mutableStateOf(false) }
@@ -101,12 +104,48 @@ internal fun InventoryAssetPickerSheet(
     }
 
     val activeFolderId = currentFolderId ?: activeRootId
-    val visible = remember(inv, activeFolderId, assetType, searchQuery) {
-        if (activeFolderId == null) {
+    val isBlankQuery = searchQuery.isBlank()
+    val browseVisible = remember(inv, activeFolderId, assetType, isBlankQuery) {
+        if (!isBlankQuery || activeFolderId == null) {
             InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
         } else {
-            BuildStudioTextureLogic.filterPickerEntries(inv, activeFolderId, assetType, searchQuery)
+            BuildStudioTextureLogic.filterPickerEntries(inv, activeFolderId, assetType, "")
         }
+    }
+    var asyncVisible by remember(assetType) { mutableStateOf<InventoryVisibleEntries?>(null) }
+    var lastAsyncQuery by remember(assetType) { mutableStateOf(searchQuery) }
+    LaunchedEffect(inv, activeFolderId, assetType, searchQuery) {
+        if (searchQuery.isBlank() || activeFolderId == null) {
+            asyncVisible = null
+            lastAsyncQuery = searchQuery
+            return@LaunchedEffect
+        }
+        val queryChanged = searchQuery != lastAsyncQuery
+        lastAsyncQuery = searchQuery
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = asyncVisible != null,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        asyncVisible = BuildStudioTextureLogic.filterPickerEntriesOffMainThread(
+            state = inv,
+            currentFolderId = activeFolderId,
+            assetType = assetType,
+            query = searchQuery,
+            dispatcher = Dispatchers.Default,
+        )
+    }
+    val visible = if (isBlankQuery) {
+        browseVisible
+    } else {
+        asyncVisible ?: InventoryVisibleEntries(
+            isGlobalSearch = true,
+            folders = emptyList(),
+            items = emptyList(),
+        )
     }
     val breadcrumbs = remember(inv, activeFolderId) {
         if (activeFolderId == null) emptyList() else BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)

@@ -78,7 +78,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import java.util.UUID
 
 /** Validation result for a candidate inventory item or folder inside [InventorySharePickerSheet]. */
@@ -86,7 +85,7 @@ internal data class InventoryShareCandidateEvaluation(
     val canShare: Boolean,
     val requiresNoCopyConfirm: Boolean,
     val hasUnloadedSubtree: Boolean,
-    val blockedReason: String?,
+    val blockedReason: InventoryShareBlockedReason?,
 )
 
 /** Validation result for a candidate inventory item inside [GroupNoticeAttachmentPickerSheet]. */
@@ -138,7 +137,7 @@ internal object InventorySharePickerLogic {
         isGlobalSearch = false,
         folders = state.children(currentFolderId),
         items = state.items[currentFolderId].orEmpty()
-            .sortedBy { it.name.lowercase(Locale.ROOT) },
+            .sortedWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR),
     )
 
     /**
@@ -168,34 +167,55 @@ internal object InventorySharePickerLogic {
         return if (trimmed.isEmpty()) {
             browseFolderEntries(state, currentFolderId)
         } else {
-            val needle = trimmed.lowercase(Locale.ROOT)
             val trashId = state.trashFolderId()
-            val matchingFolders = state.folders.values
-                .asSequence()
-                .filter { folder ->
-                    folder.id != state.rootId &&
-                        !state.isLibraryFolder(folder.id) &&
-                        folder.id != trashId &&
-                        !state.isFolderInTrash(folder.id) &&
-                        !state.isCurrentOutfitFolder(folder.id) &&
-                        folder.name.lowercase(Locale.ROOT).contains(needle)
+            val matchingFolders = ArrayList<InventoryFolder>()
+            for (folder in state.folders.values) {
+                if (folder.id == state.rootId ||
+                    state.isLibraryFolder(folder.id) ||
+                    folder.id == trashId ||
+                    state.isFolderInTrash(folder.id) ||
+                    state.isCurrentOutfitFolder(folder.id)
+                ) {
+                    continue
                 }
-                .sortedBy { it.name.lowercase(Locale.ROOT) }
-                .toList()
-            val matchingItems = state.items.values
-                .asSequence()
-                .flatten()
-                .filter { item ->
-                    !state.isLibraryItem(item) &&
-                        !state.isItemInTrash(item) &&
-                        !state.isItemInCurrentOutfit(item) &&
-                        (
-                            item.name.lowercase(Locale.ROOT).contains(needle) ||
-                                item.description.lowercase(Locale.ROOT).contains(needle)
-                            )
+                if (folder.name.contains(trimmed, ignoreCase = true)) {
+                    val _ = matchingFolders.add(folder)
                 }
-                .sortedBy { it.name.lowercase(Locale.ROOT) }
-                .toList()
+            }
+            if (matchingFolders.size > 1) {
+                matchingFolders.sortWith(InventoryActionLogic.CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+            }
+
+            val matchingItems = ArrayList<InventoryItem>()
+            for ((folderId, list) in state.items.entries) {
+                if (folderId == trashId ||
+                    state.isFolderInTrash(folderId) ||
+                    state.isLibraryFolder(folderId) ||
+                    state.isCurrentOutfitFolder(folderId)
+                ) {
+                    continue
+                }
+                val isKnownPersonalFolder = folderId in state.folders
+                for (i in 0 until list.size) {
+                    val item = list[i]
+                    if (!isKnownPersonalFolder || item.parentId != folderId) {
+                        if (state.isLibraryItem(item) ||
+                            state.isItemInTrash(item) ||
+                            state.isItemInCurrentOutfit(item)
+                        ) {
+                            continue
+                        }
+                    }
+                    if (item.name.contains(trimmed, ignoreCase = true) ||
+                        item.description.contains(trimmed, ignoreCase = true)
+                    ) {
+                        val _ = matchingItems.add(item)
+                    }
+                }
+            }
+            if (matchingItems.size > 1) {
+                matchingItems.sortWith(InventoryActionLogic.CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+            }
             InventoryVisibleEntries(
                 isGlobalSearch = true,
                 folders = matchingFolders,
@@ -242,12 +262,12 @@ internal object InventorySharePickerLogic {
         val blockedReason = validationError
             ?: if (!canGive) {
                 if (item.isLink) {
-                    "Inventory links cannot be shared directly."
+                    InventoryShareBlockedReason.LINK_ITEM
                 } else {
-                    "This item is not transferable."
+                    InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM
                 }
             } else if (!caps.canShare) {
-                "This item cannot be shared."
+                InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED
             } else {
                 null
             }
@@ -270,7 +290,7 @@ internal object InventorySharePickerLogic {
         val validationError = InventoryActionLogic.shareValidationError(state, target)
         val blockedReason = validationError
             ?: if (!caps.canShare) {
-                "This folder cannot be shared."
+                InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED
             } else {
                 null
             }
@@ -478,7 +498,9 @@ internal fun InventorySharePickerSheetContent(
         }
         val eval = InventorySharePickerLogic.evaluateItem(inv, item)
         if (!eval.canShare) {
-            inlineFeedback = AsyncActionFeedback.Error(eval.blockedReason ?: shareFailedMsg)
+            inlineFeedback = AsyncActionFeedback.Error(
+                eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
+            )
             return
         }
         sending = true
@@ -505,7 +527,9 @@ internal fun InventorySharePickerSheetContent(
         }
         val eval = InventorySharePickerLogic.evaluateFolder(inv, folder)
         if (!eval.canShare) {
-            inlineFeedback = AsyncActionFeedback.Error(eval.blockedReason ?: shareFailedMsg)
+            inlineFeedback = AsyncActionFeedback.Error(
+                eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
+            )
             return
         }
         scope.launch {
@@ -539,7 +563,7 @@ internal fun InventorySharePickerSheetContent(
                 val eval = remember(inv, target.item) {
                     InventorySharePickerLogic.evaluateItem(inv, target.item)
                 }
-                val blocked = guardMessage ?: eval.blockedReason
+                val blocked = guardMessage ?: eval.blockedReason?.let { stringResource(it.messageResId) }
                 val showNoCopyWarning = blocked == null && eval.requiresNoCopyConfirm
                 ThemedDialog(
                     title = stringResource(
@@ -550,6 +574,7 @@ internal fun InventorySharePickerSheetContent(
                         },
                     ),
                     onDismissRequest = { if (!sending) pendingTarget = null },
+                    canDismiss = !sending,
                     confirmButton = {
                         ThemedButton(
                             enabled = blocked == null && !sending && recipientEligible,
@@ -653,7 +678,7 @@ internal fun InventorySharePickerSheetContent(
                 val blocked = when {
                     guardMessage != null -> guardMessage
                     subtreeLoadError != null -> subtreeLoadError
-                    !eval.canShare -> eval.blockedReason ?: shareFailedMsg
+                    !eval.canShare -> eval.blockedReason?.let { stringResource(it.messageResId) } ?: shareFailedMsg
                     else -> null
                 }
                 val showNoCopyWarning = !isVerifying && blocked == null && eval.requiresNoCopyConfirm
@@ -667,6 +692,7 @@ internal fun InventorySharePickerSheetContent(
                         },
                     ),
                     onDismissRequest = { if (!sending) pendingTarget = null },
+                    canDismiss = !sending,
                     confirmButton = {
                         ThemedButton(
                             enabled = !isVerifying && blocked == null && !sending && recipientEligible,
@@ -766,14 +792,16 @@ internal fun InventorySharePickerSheetContent(
             val eval = InventorySharePickerLogic.evaluateItem(inv, item)
             InventoryPickerItemPresentation(
                 isEligible = eval.canShare,
-                blockedReason = eval.blockedReason,
+                blockedReason = eval.blockedReason?.let { context.getString(it.messageResId) },
             )
         },
         onItemClick = { item ->
             if (!sending) {
                 val itemEval = InventorySharePickerLogic.evaluateItem(inv, item)
                 inlineFeedback = AsyncActionFeedback.Error(
-                    guardMessage ?: itemEval.blockedReason ?: shareFailedMsg,
+                    guardMessage
+                        ?: itemEval.blockedReason?.let { context.getString(it.messageResId) }
+                        ?: shareFailedMsg,
                 )
             }
         },
@@ -794,7 +822,8 @@ internal fun InventorySharePickerSheetContent(
                         pendingTarget = InventoryTarget.Item(item)
                     } else {
                         inlineFeedback = AsyncActionFeedback.Error(
-                            itemEval.blockedReason ?: shareFailedMsg,
+                            itemEval.blockedReason?.let { context.getString(it.messageResId) }
+                                ?: shareFailedMsg,
                         )
                     }
                 },
@@ -805,7 +834,11 @@ internal fun InventorySharePickerSheetContent(
             InventoryPickerFolderAction(
                 canTrigger = folderEval.canShare && recipientEligible,
                 enabled = !sending && recipientEligible,
-                blockedReason = if (!folderEval.canShare) folderEval.blockedReason else null,
+                blockedReason = if (!folderEval.canShare) {
+                    folderEval.blockedReason?.let { context.getString(it.messageResId) }
+                } else {
+                    null
+                },
                 contentDescription = context.getString(
                     R.string.inventory_share_picker_folder_share_cd,
                     folder.name,
@@ -816,7 +849,8 @@ internal fun InventorySharePickerSheetContent(
                         pendingTarget = InventoryTarget.Folder(folder)
                     } else {
                         inlineFeedback = AsyncActionFeedback.Error(
-                            folderEval.blockedReason ?: shareFailedMsg,
+                            folderEval.blockedReason?.let { context.getString(it.messageResId) }
+                                ?: shareFailedMsg,
                         )
                     }
                 },
@@ -1043,7 +1077,8 @@ private fun InventoryPickerBrowserContent(
                         )
                     }
                 }
-                val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { "Folder" } }
+                val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+                val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { folderFallback } }
                     .ifBlank { stringResource(R.string.world_build_studio_picker_root) }
                 Text(
                     text = pathText,

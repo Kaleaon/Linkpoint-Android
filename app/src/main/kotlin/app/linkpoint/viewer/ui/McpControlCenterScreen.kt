@@ -73,6 +73,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -88,7 +89,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
-import kotlinx.coroutines.delay
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -138,18 +138,23 @@ fun McpControlCenterScreen(
     LaunchedEffect(relayUrlStored) {
         if (relayUrlInput != relayUrlStored) relayUrlInput = relayUrlStored
     }
-    LaunchedEffect(copiedNotice) {
-        if (copiedNotice != null) {
-            delay(4_000L)
-            copiedNotice = null
-        }
-    }
-    LaunchedEffect(presetNotice) {
-        if (presetNotice != null) {
-            delay(4_000L)
-            presetNotice = null
-        }
-    }
+    // Text-only status confirmations without a manual close button: when Android accessibility
+    // returns Long.MAX_VALUE (WCAG 2.2 G198), AccessibleAutoDismissEffect skips auto-dismiss and
+    // the notice clears on the next user action or when leaving McpControlCenterScreen.
+    AccessibleAutoDismissEffect(
+        key = copiedNotice,
+        baseTimeoutMs = 4_000L,
+        containsText = true,
+        containsControls = false,
+        onDismiss = { copiedNotice = null },
+    )
+    AccessibleAutoDismissEffect(
+        key = presetNotice,
+        baseTimeoutMs = 4_000L,
+        containsText = true,
+        containsControls = false,
+        onDismiss = { presetNotice = null },
+    )
 
     val isRunning = status is McpRuntimeStatus.Running || status is McpRuntimeStatus.Starting
     val running = status as? McpRuntimeStatus.Running
