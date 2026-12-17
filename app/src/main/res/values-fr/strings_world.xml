@@ -1009,6 +1009,8 @@
     <string name="world_hud_quick_chip">Rapide</string>
     <string name="world_hud_reattach_unavailable">Réattachement indisponible (absent de l\'inventaire)</string>
     <string name="world_hud_recenter_xr_chip">Recentrer XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restriction RLVa active : les HUD portés sont masqués (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restriction RLVa active : l\'interaction avec les HUD est verrouillée (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Réduire l\'échelle du HUD</string>
     <string name="world_hud_scale_increase_cd">Agrandir l\'échelle du HUD</string>
     <string name="world_hud_scale_reset_cd">Réinitialiser l\'échelle et la position du HUD</string>
@@ -1295,6 +1297,10 @@
     <string name="world_phototools_shadows">Ombres</string>
     <string name="world_phototools_sky_aurora">Ciel Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Éditions Sky &amp; Environment verrouillées par RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Température de couleur de la lumière de studio</string>
+    <string name="world_phototools_studio_light_intensity">Intensité de la lumière de studio</string>
+    <string name="world_phototools_studio_light_summary">Lumière de portrait locale uniquement — jamais envoyée à la grille</string>
+    <string name="world_phototools_studio_light_title">Lumière de studio</string>
     <string name="world_phototools_studio_portrait_backdrop">Portrait et fond de studio</string>
     <string name="world_phototools_sun_azimuth">Soleil Azimuth</string>
     <string name="world_phototools_sun_elevation">Élévation du soleil</string>

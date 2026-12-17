@@ -278,6 +278,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun toggleHudVisibility(id: Long)
     fun showAllHuds()
     fun hideAllHuds()
+    fun onRlvaRestrictionsChanged() = Unit
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)
@@ -307,6 +308,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
     fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = null
+    fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = null
     fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? = null
     fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean = false
     fun pickDiagnosticCenter(): Boolean

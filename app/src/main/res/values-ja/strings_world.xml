@@ -949,6 +949,8 @@
     <string name="world_hud_quick_chip">クイック</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">HUD スケールを縮小</string>
     <string name="world_hud_scale_increase_cd">HUD スケールを拡大</string>
     <string name="world_hud_scale_reset_cd">HUD のスケールと位置をリセット</string>
@@ -1229,6 +1231,10 @@
     <string name="world_phototools_shadows">シャドウ</string>
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
+    <string name="world_phototools_studio_light_color_temperature">スタジオライトの色温度</string>
+    <string name="world_phototools_studio_light_intensity">スタジオライトの強さ</string>
+    <string name="world_phototools_studio_light_summary">クライアントのみのポートレートライト — グリッドには送信されません</string>
+    <string name="world_phototools_studio_light_title">スタジオライト</string>
     <string name="world_phototools_studio_portrait_backdrop">スタジオポートレートと背景</string>
     <string name="world_phototools_sun_azimuth">サン・アツィムス</string>
     <string name="world_phototools_sun_elevation">太陽の上昇</string>

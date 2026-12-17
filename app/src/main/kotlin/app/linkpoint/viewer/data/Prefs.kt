@@ -616,6 +616,8 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
+        const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
         const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
@@ -1470,9 +1472,9 @@ class Prefs(
 
     /**
      * Purges ephemeral per-grid session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `recent_teleports_*`) for [gridCacheKey] only
-     * (covering both canonical and legacy key variants) while preserving shared app preferences,
-     * credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`) for
+     * [gridCacheKey] only (covering both canonical and legacy key variants) while preserving
+     * shared app preferences, credentials, ToS flags, and user-authored settings.
      */
     fun clearGridSessionCaches(gridCacheKey: String) {
         val customGrids = loadCustomGrids()
@@ -1500,6 +1502,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
@@ -1542,8 +1545,9 @@ class Prefs(
 
     /**
      * Purges ephemeral session caches (`mute_raw_*`, `mute_crc_*`, `last_mute_crc`,
-     * `notifications_*`, `cached_favorites_*`, `recent_teleports_*`) across ALL grids while
-     * preserving shared app preferences, credentials, ToS flags, and user-authored settings.
+     * `notifications_*`, `cached_favorites_*`, `outfit_metadata_v1_*`, `recent_teleports_*`)
+     * across ALL grids while preserving shared app preferences, credentials, ToS flags, and
+     * user-authored settings.
      */
     fun clearAllGridSessionCaches() {
         val keysToRemove = sp.all.keys.filter { storedKey ->
@@ -1554,6 +1558,7 @@ class Prefs(
                 storedKey.startsWith("mute_crc_") ||
                 storedKey.startsWith("notifications_") ||
                 storedKey.startsWith("cached_favorites_") ||
+                storedKey.startsWith(KEY_OUTFIT_METADATA_PREFIX) ||
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
@@ -1954,6 +1959,19 @@ class Prefs(
     var keepWifiOn: Boolean
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
+
+    /** Android 17 Handoff (Continue On) support for transferring session navigation to nearby devices. */
+    var androidHandoffEnabled: Boolean
+        get() = sp.getBoolean(KEY_ANDROID_HANDOFF_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_ANDROID_HANDOFF_ENABLED, v) }
+
+    /**
+     * Opt-in local-network session release over NsdManager/mDNS during Android 17 Handoff.
+     * Defaults to false until the user explicitly opts in.
+     */
+    var localHandoffReleaseEnabled: Boolean
+        get() = sp.getBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, v) }
 
     /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
     var worldMapShowPeople: Boolean

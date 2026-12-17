@@ -949,6 +949,8 @@
     <string name="world_hud_quick_chip">快捷</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa 限制已启用：已穿戴的 HUD 已被隐藏（@showhud=n）。</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa 限制已启用：HUD 交互已被锁定（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">缩小 HUD 比例</string>
     <string name="world_hud_scale_increase_cd">放大 HUD 比例</string>
     <string name="world_hud_scale_reset_cd">重置 HUD 比例与位置</string>
@@ -1229,6 +1231,10 @@
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">影棚灯色温</string>
+    <string name="world_phototools_studio_light_intensity">影棚灯强度</string>
+    <string name="world_phototools_studio_light_summary">仅本地的人像灯光——绝不发送到网格</string>
+    <string name="world_phototools_studio_light_title">影棚灯</string>
     <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
     <string name="world_phototools_sun_elevation">太阳升华</string>

@@ -592,11 +592,11 @@ class GlesWorldRenderer(
         isDiagnosticPickMode = { diagnosticPickMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
-        pickAt = { x, y, w, h -> hudPass?.pickAt(visibleHudIds, ::hudTransformFor, x, y, w, h) },
+        pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
         pickHud = { hudRootId, x, y, w, h -> hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h) },
-        onTap = { x, y, w, h -> hudPass?.onTap(visibleHudIds, ::hudTransformFor, x, y, w, h) == true },
+        onTap = { x, y, w, h -> hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) == true },
         activateVirtualPrim = { localId, centerX, centerY, w, h ->
-            hudPass?.activateVirtualPrim(visibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
+            hudPass?.activateVirtualPrim(effectiveVisibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
         },
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
@@ -605,6 +605,11 @@ class GlesWorldRenderer(
 
     override val wornHuds: List<HudOption> get() = hudControls.wornHuds
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
+    private val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
+
+    override fun onRlvaRestrictionsChanged() {
+        val _ = hudControls.syncRlvaHudRestrictions()
+    }
     override val displayedHudId: Long? get() = hudControls.displayedHudId
     override var hudEditLayoutMode: Boolean
         get() = hudControls.hudEditLayoutMode
@@ -933,11 +938,13 @@ class GlesWorldRenderer(
 
     override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
 
+    override fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = viewportPicker.pickTerrainAtScreen(xPx, yPx, viewportWidth, viewportHeight)
+
     override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
         val w = viewportWidth
         val h = viewportHeight
         if (w <= 0 || h <= 0) return null
-        val hudHit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, xPx, yPx, w, h) ?: return null
+        val hudHit = hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, xPx, yPx, w, h) ?: return null
         val obj = session.scene.get(hudHit.pick.localId)
         val props = session.objectPropertiesFor(hudHit.pick.localId, obj?.fullId)
         return props?.name?.takeIf { it.isNotBlank() }
@@ -1546,6 +1553,7 @@ class GlesWorldRenderer(
         cameraRig.applyDistanceLimits(
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
+            allowCameraUnlock = session.rlva.canUnlockCamera(),
         )
         val seatTransform = selfAv?.takeIf { it.parentId != 0L }
             ?.let { session.scene.get(it.parentId) }
@@ -1742,7 +1750,7 @@ class GlesWorldRenderer(
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             hudHoverLabelsProvider = {
-                hudPass?.projectedHoverLabels(visibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
+                hudPass?.projectedHoverLabels(effectiveVisibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
             },
             avatarPoseProvider = { avatarTracker.poseFor(it) },
             hideSelfAttachments = cameraRig.mode == CameraMode.MOUSELOOK && renderDebugFilter.hideSelfInMouselook,
@@ -3594,9 +3602,10 @@ class GlesWorldRenderer(
                 )
             }
             if (!pictureInPictureMode &&
+                session.rlva.canShowHud() &&
                 hudPass?.syncAndDraw(
                     program = lib[GlesShaderProgramId.HUD],
-                    visibleHudIds = visibleHudIds,
+                    visibleHudIds = effectiveVisibleHudIds,
                     transformFor = ::hudTransformFor,
                     elapsedSeconds = elapsedSeconds,
                     structuralVersion = session.scene.structuralVersion,
@@ -4861,7 +4870,7 @@ class GlesWorldRenderer(
         val hudNodes = if (isStereo) {
             emptyList()
         } else {
-            hudPass?.virtualNodes(visibleHudIds, ::hudTransformFor, width, height).orEmpty()
+            hudPass?.virtualNodes(effectiveVisibleHudIds, ::hudTransformFor, width, height).orEmpty()
         }
         val stereoEyes = if (isStereo) {
             lastStereoEyes ?: cameraRig.resolveStereoEyes(
@@ -4901,7 +4910,7 @@ class GlesWorldRenderer(
         val sv = attachedSurface ?: return false
         return if (node.isHudPrim) {
             hudPass?.activateVirtualPrim(
-                visibleHudIds,
+                effectiveVisibleHudIds,
                 ::hudTransformFor,
                 node.localId,
                 node.centerXPx,

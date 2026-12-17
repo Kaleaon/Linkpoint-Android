@@ -1009,6 +1009,8 @@
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_reattach_unavailable">No se puede volver a adjuntar (no está en el inventario)</string>
     <string name="world_hud_recenter_xr_chip">Recentrar XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restricción RLVa activa: los HUD puestos están ocultos (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restricción RLVa activa: la interacción con los HUD está bloqueada (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Reducir escala del HUD</string>
     <string name="world_hud_scale_increase_cd">Aumentar escala del HUD</string>
     <string name="world_hud_scale_reset_cd">Restablecer escala y posición del HUD</string>
@@ -1295,6 +1297,10 @@
     <string name="world_phototools_shadows">Sombras</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Temperatura de color de la luz de estudio</string>
+    <string name="world_phototools_studio_light_intensity">Intensidad de la luz de estudio</string>
+    <string name="world_phototools_studio_light_summary">Luz de retrato solo local: nunca se envía a la red</string>
+    <string name="world_phototools_studio_light_title">Luz de estudio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato y fondo de estudio</string>
     <string name="world_phototools_sun_azimuth">Acimut solar</string>
     <string name="world_phototools_sun_elevation">Elevación del Sol</string>

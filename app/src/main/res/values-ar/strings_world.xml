@@ -1099,6 +1099,8 @@
     <string name="world_hud_quick_chip">سريع</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
+    <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">تصغير مقياس HUD</string>
     <string name="world_hud_scale_increase_cd">تكبير مقياس HUD</string>
     <string name="world_hud_scale_reset_cd">إعادة ضبط مقياس وموضع HUD</string>
@@ -1394,6 +1396,10 @@
     <string name="world_phototools_shadows">الظلال</string>
     <string name="world_phototools_sky_aurora">شفق السماء</string>
     <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">درجة حرارة لون ضوء الاستوديو</string>
+    <string name="world_phototools_studio_light_intensity">شدة ضوء الاستوديو</string>
+    <string name="world_phototools_studio_light_summary">ضوء بورتريه محلي فقط — لا يُرسل أبدًا إلى الشبكة</string>
+    <string name="world_phototools_studio_light_title">ضوء الاستوديو</string>
     <string name="world_phototools_studio_portrait_backdrop">بورتريه الاستوديو والخلفية</string>
     <string name="world_phototools_sun_azimuth">سمت الشمس</string>
     <string name="world_phototools_sun_elevation">ارتفاع الشمس</string>

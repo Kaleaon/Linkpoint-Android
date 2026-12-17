@@ -39,6 +39,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.flow.StateFlow
@@ -121,6 +122,8 @@ sealed interface WorldDropAction {
     data class RezObject(
         val item: InventoryItem,
         override val label: String,
+        val targetPosition: Vec3? = null,
+        val rayTargetId: UUID? = null,
     ) : WorldDropAction
 
     data class ApplyTexture(
@@ -214,6 +217,7 @@ internal object CockpitDropRouter {
         rlvaAllowsEdit: Boolean = true,
         rlvaAllowsAddOutfit: Boolean = true,
         rlvaAllowsAddAttach: Boolean = true,
+        terrainPoint: Vec3? = null,
     ): WorldDropAction {
         if (!isConnected) {
             return WorldDropAction.Rejected("Reconnect to interact with the 3D world.")
@@ -257,9 +261,17 @@ internal object CockpitDropRouter {
                 } else if (rlvaEnabled && !rlvaAllowsRez) {
                     WorldDropAction.Rejected("Rezzing objects is restricted by RLVa.")
                 } else {
+                    val targetPosition = hit?.worldPoint ?: terrainPoint
+                    val rayTargetId = if (hit != null && !hit.isAvatar) {
+                        (hit.fullId ?: hit.obj.fullId)?.takeUnless { it == UUID(0L, 0L) }
+                    } else {
+                        null
+                    }
                     WorldDropAction.RezObject(
                         item = item,
                         label = "Rez ${item.name}",
+                        targetPosition = targetPosition,
+                        rayTargetId = rayTargetId,
                     )
                 }
             }

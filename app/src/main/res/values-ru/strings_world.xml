@@ -1039,6 +1039,8 @@
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
+    <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Уменьшить масштаб HUD</string>
     <string name="world_hud_scale_increase_cd">Увеличить масштаб HUD</string>
     <string name="world_hud_scale_reset_cd">Сбросить масштаб и положение HUD</string>
@@ -1328,6 +1330,10 @@
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Цветовая температура студийного света</string>
+    <string name="world_phototools_studio_light_intensity">Интенсивность студийного света</string>
+    <string name="world_phototools_studio_light_summary">Портретный свет только на клиенте — никогда не отправляется в грид</string>
+    <string name="world_phototools_studio_light_title">Студийный свет</string>
     <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
     <string name="world_phototools_sun_elevation">Высота солнца</string>

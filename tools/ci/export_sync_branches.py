@@ -67,6 +67,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/testFixtures/",
     "core/src/liveTest/",
     "core/src/benchmarkTest/",
+    "core/src/settingsTest/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",

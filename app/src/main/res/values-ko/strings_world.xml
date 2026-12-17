@@ -949,6 +949,8 @@
     <string name="world_hud_quick_chip">빠른 설정</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD 크기 축소</string>
     <string name="world_hud_scale_increase_cd">HUD 크기 확대</string>
     <string name="world_hud_scale_reset_cd">HUD 크기 및 위치 초기화</string>
@@ -1229,6 +1231,10 @@
     <string name="world_phototools_shadows">어두운 영역</string>
     <string name="world_phototools_sky_aurora">스카이 오로라(Sky Aurora)</string>
     <string name="world_phototools_sky_env_locked_rlva">스카이 &amp; 환경은 RLVa (@setenv=n)에 의해 잠긴 편집</string>
+    <string name="world_phototools_studio_light_color_temperature">스튜디오 조명 색온도</string>
+    <string name="world_phototools_studio_light_intensity">스튜디오 조명 강도</string>
+    <string name="world_phototools_studio_light_summary">클라이언트 전용 인물 조명 — 그리드에 전송되지 않음</string>
+    <string name="world_phototools_studio_light_title">스튜디오 조명</string>
     <string name="world_phototools_studio_portrait_backdrop">스튜디오 인물 및 배경</string>
     <string name="world_phototools_sun_azimuth">썬 아지무스</string>
     <string name="world_phototools_sun_elevation">썬 엘리먼트</string>
