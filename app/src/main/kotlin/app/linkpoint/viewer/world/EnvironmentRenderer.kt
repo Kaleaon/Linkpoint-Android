@@ -829,7 +829,7 @@ class EnvironmentRenderer(
             curFetched
         }
         val cur = if (s.skyNext.bloomId != s.sky.bloomId) {
-            gpuTextures.peekResident(s.sky.bloomId, colorSpace = TextureColorSpace.SRGB)
+            gpuTextures.peekResident(s.sky.bloomId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
         } else {
             nxt
         }
@@ -901,8 +901,8 @@ class EnvironmentRenderer(
             sunCurFetched
         }
         val moonCurTex = gpuTextures.get(s.sky.moonId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
-        val sunCurTex = s.sky.sunId?.let { gpuTextures.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
-        val sunNxtTex = s.skyNext.sunId?.let { gpuTextures.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
+        val sunCurTex = s.sky.sunId?.let { gpuTextures.peekResident(it, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false) }
+        val sunNxtTex = s.skyNext.sunId?.let { gpuTextures.peekResident(it, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false) }
         val bind = resolveSunMoonBind(
             s.sky.sunId, s.skyNext.sunId, sunCurTex != null, sunNxtTex != null, s.state.sunUp, s.skyBlend,
             s.sky.moonId, moonCurTex != null, s.state.moonUp,
@@ -994,7 +994,7 @@ class EnvironmentRenderer(
     private fun bindRainbowHaloTextures(s: EnvSample) {
         val _ = gpuTextures.get(s.sky.rainbowId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
         val haloTex = gpuTextures.get(s.sky.haloId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
-        val rainbowTex = gpuTextures.peekResident(s.sky.rainbowId, colorSpace = TextureColorSpace.SRGB)
+        val rainbowTex = gpuTextures.peekResident(s.sky.rainbowId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
         val bind = resolveHaloRainbowBind(
             s.sky.rainbowId, rainbowTex != null, s.sky.moistureLevel, s.sky.dropletRadius,
             s.sky.haloId, haloTex != null, s.sky.iceLevel,
