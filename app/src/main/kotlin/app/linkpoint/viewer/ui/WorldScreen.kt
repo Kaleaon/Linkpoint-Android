@@ -2821,6 +2821,7 @@ fun WorldScreen(
                                     .testTag("world_tools_menu_chip"),
                             )
                             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
+                                val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
                                 ThemedHudChip(
                                     label = stringResource(R.string.world_theater_mode_chip),
                                     icon = Icons.Filled.Cast,
@@ -2833,6 +2834,7 @@ fun WorldScreen(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = theaterModeCd }
                                         .testTag("world_theater_mode_chip"),
                                 )
                             }
