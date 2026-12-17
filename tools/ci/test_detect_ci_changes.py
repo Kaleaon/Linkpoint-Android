@@ -1664,6 +1664,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIsInstance(jobs, dict)
 
         gradle_steps: list[tuple[str, str, str]] = []
+        gradle_no_daemon_by_job: dict[str, int] = {}
         junit_steps: list[tuple[str, str, str]] = []
         release_lint_step: dict[str, object] | None = None
 
@@ -1679,19 +1680,42 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         step_if,
                         f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
                     )
+                    if "--no-daemon" in step_run:
+                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + step_run.count("./gradlew")
                 if "report_junit.py" in step_run:
                     junit_steps.append((job_id, step_name, step_if))
-                if job_id == "app-test-and-lint" and step_name == "Run Android Release Lint":
+                if job_id == "app-lint-release" and step_name == "Run Android Release Lint":
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-test-and-lint")
+        for job_id, count in gradle_no_daemon_by_job.items():
+            self.assertEqual(
+                count,
+                1,
+                f"Job {job_id!r} must not invoke ./gradlew with --no-daemon more than once (found {count})",
+            )
+
+        app_test_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-test-and-lint"].get("steps", []))
+        self.assertIn(":app:testDebugUnitTest", app_test_runs)
+        self.assertIn(":app:lintDebug", app_test_runs)
+        self.assertNotIn(":app:lintRelease", app_test_runs)
+
+        core_runs = "\n".join(str(step.get("run") or "") for step in jobs["core-and-mockgrid"].get("steps", []))
+        self.assertIn("spotlessCheck", core_runs)
+        self.assertIn(":core:test", core_runs)
+        self.assertIn(":mockgrid:test", core_runs)
+        self.assertNotIn("--no-configuration-cache", core_runs)
+
+        self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
+        self.assertEqual(jobs["app-lint-release"].get("if"), "needs.preflight.outputs.app == 'true'")
+        self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
         self.assertIn(":app:lintRelease", str(release_lint_step.get("run") or ""))
-        release_lint_if = str(release_lint_step.get("if") or "")
-        self.assertIn("!cancelled()", release_lint_if)
-        self.assertNotIn("always()", release_lint_if)
-        self.assertIn("steps.app-tests.outcome != 'skipped'", release_lint_if)
+
+        verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
+        self.assertIn("app-lint-release", verify_gate_needs)
+        verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
+        self.assertIn('check_job "app-lint-release"', verify_gate_runs)
 
         self.assertEqual(len(junit_steps), 3, f"Expected 3 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         for job_id, step_name, step_if in junit_steps:
