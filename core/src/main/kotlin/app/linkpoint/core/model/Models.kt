@@ -637,6 +637,9 @@ data class InventoryItem(
         creationDate = creationDate,
     )
 
+    /** Return a copy of this item with [crc32] refreshed from its current fields. */
+    fun withRecomputedCrc32(): InventoryItem = copy(crc32 = computeCrc32())
+
     companion object {
         /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
         const val PERM_TRANSFER = 0x00002000L

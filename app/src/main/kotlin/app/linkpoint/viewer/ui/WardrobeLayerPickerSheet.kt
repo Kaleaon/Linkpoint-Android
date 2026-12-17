@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -98,7 +100,18 @@ fun WardrobeLayerPickerSheet(
         BomLayerManagerLogic.unloadedWardrobeFolderIds(inv)
     }
 
-    val candidates = remember(inv, wornWearableIds, attachedIds, selectedSlot, selectedCategory, searchQuery) {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val candidates = remember(
+        inv,
+        wornWearableIds,
+        attachedIds,
+        selectedSlot,
+        selectedCategory,
+        searchQuery,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
         BomLayerManagerLogic.collectWardrobeCandidates(
             inv = inv,
             wornWearableIds = wornWearableIds,
@@ -106,6 +119,7 @@ fun WardrobeLayerPickerSheet(
             filterSlot = selectedSlot,
             category = selectedCategory,
             query = searchQuery,
+            locale = defaultLocale,
         )
     }
 

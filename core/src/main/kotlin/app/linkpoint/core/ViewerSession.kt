@@ -1051,6 +1051,9 @@ class ViewerSession(
     private val knownInventoryIds = LinkedHashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val pendingDeclinedOfferObjectIds = LinkedHashMap<UUID, PendingDeclinedOffer>()
+    private val activeOfflineDeclinedOfferLookups = HashSet<UUID>()
+    private val offlineDeclinedOfferResolveJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
+    private val offlineDeclinedOfferResolveSemaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
     private val localInventoryTransactions = LinkedHashSet<UUID>()
 
     private fun touchFolderAccessLocked(folderId: UUID) {
@@ -1276,21 +1279,27 @@ class ViewerSession(
         folderParentIndex.clear()
         for (folder in folders.values) {
             val parentId = folder.parentId ?: continue
+            if (parentId == folder.id) continue
             folderParentIndex[folder.id] = parentId
             folderChildrenIndex.getOrPut(parentId) { LinkedHashSet() }.add(folder.id)
         }
         folderIndexDirty = false
     }
 
-    private fun collectSubtreeFolderIdsLocked(rootId: UUID, out: MutableSet<UUID>) {
+    private fun collectSubtreeFolderIdsLocked(
+        rootId: UUID,
+        out: MutableSet<UUID>,
+        protectedIds: Set<UUID> = emptySet(),
+    ) {
+        if (rootId in protectedIds) return
         val queue = ArrayDeque<UUID>()
         queue.addLast(rootId)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            if (!out.add(current)) continue
+            if (current in protectedIds || !out.add(current)) continue
             val children = folderChildrenIndex[current] ?: continue
             for (childId in children) {
-                if (childId !in out) {
+                if (childId !in protectedIds && childId !in out) {
                     queue.addLast(childId)
                 }
             }
@@ -9574,7 +9583,7 @@ class ViewerSession(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -9705,7 +9714,7 @@ class ViewerSession(
             )
         recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)
-        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset) else finalItem
+        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset).withRecomputedCrc32() else finalItem
         if (activate) {
             activateGesture(savedItem)
             val normalizedAsset = GestureEngine.parseAsset(GestureEngine.serializeAsset(asset)) ?: asset
@@ -11322,7 +11331,7 @@ class ViewerSession(
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
         )
-        val updatedItem = candidate.copy(crc32 = candidate.computeCrc32())
+        val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
         updateInventoryState { st, _ ->
             val updatedItems = st.items.mapValues { (_, list) ->
@@ -11535,7 +11544,7 @@ class ViewerSession(
             val stripped = st.items.mapValues { (_, list) ->
                 val hit = list.firstOrNull { it.id == itemId }
                 if (hit != null) {
-                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name })
+                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name }).withRecomputedCrc32()
                     list.filterNot { it.id == itemId }
                 } else {
                     list
@@ -11610,7 +11619,7 @@ class ViewerSession(
                 parentId = targetFolderId,
                 name = expectedName,
                 ownerId = if (isLibrarySource) agentId else source.ownerId,
-            )
+            ).withRecomputedCrc32()
             updateInventoryState { st, index ->
                 val currentDest = st.items[targetFolderId].orEmpty()
                 val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
@@ -12529,7 +12538,7 @@ class ViewerSession(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -12643,7 +12652,7 @@ class ViewerSession(
                 preserveExistingEmbeddedItems = false,
             )
             if (newAsset != null) {
-                return finalItem.copy(assetId = newAsset)
+                return finalItem.copy(assetId = newAsset).withRecomputedCrc32()
             }
         }
         return finalItem
@@ -14138,16 +14147,30 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val rawObj = scene.get(localId)
+        val rootObj = rawObj?.let { scene.linksetRoot(it) }
+        val targetLocalId = rootObj?.localId ?: localId
+        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
+            rootObj.fullId ?: objectId
+        } else {
+            objectId ?: rawObj?.fullId
+        }
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
         val baseFolder = receivedItemsOrObjectsFolderId()
-        val destFolderId = if (saleType == 3 && baseFolder != UUID(0, 0)) {
-            runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
-        } else {
-            _inventory.value.personalSystemFolderId(6) ?: baseFolder
+        val destFolderId = when (saleType) {
+            3 -> if (baseFolder != UUID(0, 0)) {
+                runCatching { createInventoryFolderAsync(baseFolder, resolvedName) }.getOrElse { baseFolder }
+            } else {
+                baseFolder
+            }
+
+            2 -> baseFolder
+
+            else -> _inventory.value.personalSystemFolderId(6) ?: baseFolder
         }
+        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -14171,7 +14194,17 @@ class ViewerSession(
         } else {
             null
         }
-        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = destFolderId))
+        circuit!!.send(
+            Messages.objectBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = targetLocalId,
+                saleType = saleType,
+                salePrice = salePrice,
+                categoryId = destFolderId,
+                groupId = activeGroup,
+            ),
+        )
         markInventoryFolderStale(destFolderId)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
@@ -14192,19 +14225,31 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
+        val rawObj = scene.get(localId)
+        val rootObj = rawObj?.let { scene.linksetRoot(it) }
+        val targetLocalId = rootObj?.localId ?: localId
+        val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
+            rootObj.fullId ?: objectId
+        } else {
+            objectId ?: rawObj?.fullId
+        }
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             markInventoryFolderStale(baseFolder)
             scope.launch {
-                val _ = runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
+                val _ = runCatching { buyObjectAsync(targetLocalId, saleType, salePrice, objectName, resolvedObjectId) }
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
         val resolvedName = objectName.ifBlank {
             resolvedObjectId?.let { objectPropertiesBacking[it]?.name?.takeIf { n -> n.isNotBlank() } ?: names[it] } ?: "Object"
         }
-        val objFolder = _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
+        val objFolder = if (saleType == 2) {
+            receivedItemsOrObjectsFolderId()
+        } else {
+            _inventory.value.personalSystemFolderId(6) ?: receivedItemsOrObjectsFolderId()
+        }
+        val activeGroup = _activeGroupId.value ?: Messages.NULL_UUID
         val notice = if (salePrice > 0) {
             PaymentNotice(
                 id = nextId(),
@@ -14227,7 +14272,17 @@ class ViewerSession(
         } else {
             null
         }
-        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
+        circuit!!.send(
+            Messages.objectBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = targetLocalId,
+                saleType = saleType,
+                salePrice = salePrice,
+                categoryId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
         markInventoryFolderStale(objFolder)
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
         system("Purchase request sent for $resolvedName (L$$salePrice)")
@@ -18117,12 +18172,12 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val (newAssetId, _) = uploadWearableAsset(item, payload)
         cacheWearableAssetBytes(wearableType, newAssetId, payload, expectedDirGeneration = expectedDirGen)
-        val savedItem = item.copy(assetId = newAssetId)
+        val savedItem = item.copy(assetId = newAssetId).withRecomputedCrc32()
         updateInventoryState { st, _ ->
             st.copy(
                 items = st.items.mapValues { (_, list) ->
                     list.map { cur ->
-                        if (cur.id == savedItem.id) cur.copy(assetId = newAssetId) else cur
+                        if (cur.id == savedItem.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                     }
                 },
             )
@@ -18172,7 +18227,7 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)
         cacheWearableAssetBytes(wearableType, confirmedAssetId, payload, expectedDirGeneration = expectedDirGen)
-        val savedItem = itemToBind.copy(assetId = confirmedAssetId)
+        val savedItem = itemToBind.copy(assetId = confirmedAssetId).withRecomputedCrc32()
         updateInventoryState { st, index ->
             val parentId = savedItem.parentId
             val existing = st.items[parentId].orEmpty().filterNot { it.id == savedItem.id }
@@ -18573,7 +18628,7 @@ class ViewerSession(
             payload = payload,
             secureSessionId = secureSessionId,
         )
-        val updatedItem = item.copy(assetId = uploaded.assetId)
+        val updatedItem = item.copy(assetId = uploaded.assetId).withRecomputedCrc32()
         val callbackId = nextInventoryCallbackId()
         val replyDeferred = CompletableDeferred<InventoryItem>()
         val pending = PendingInventoryUpdate(
@@ -20569,7 +20624,6 @@ class ViewerSession(
                 saleType = resolved.saleType,
                 salePrice = resolved.salePrice,
                 creationDate = resolved.creationDate,
-                crc32 = resolved.effectiveCrc32,
             ),
         )
         if (!resolved.canOwnerCopy) {
@@ -24650,7 +24704,7 @@ class ViewerSession(
             }
             updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
-                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId) else item }
+                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId).withRecomputedCrc32() else item }
                 }
                 state.copy(items = updatedItems)
             }
@@ -27897,6 +27951,15 @@ class ViewerSession(
                     updatedFolders = updatedFolders,
                 )
             }
+            val fetchedIds = fetched.asSequence()
+                .map { it.id }
+                .filter { it != Messages.NULL_UUID }
+                .distinct()
+                .toList()
+            if (fetchedIds.isNotEmpty()) {
+                recordKnownInventoryIds(fetchedIds)
+                trashPendingDeclinedOffers(fetchedIds, fromFetchedInventory = true)
+            }
         }
         return fetched
     }
@@ -28814,14 +28877,46 @@ class ViewerSession(
                         version = effectiveVersion,
                         descendents = effectiveDescendents,
                     )
-                    fetched.parentId?.let { parentId ->
-                        returnedChildren.getOrPut(parentId) { HashSet() }.add(fetched.id)
-                    }
                     allFolderUpdateIds.add(fetched.id)
                 }
             }
 
-            // Resolve removed direct children and their subtrees using the session-owned
+            // Apply parent-child updates from the final post-merge mergedFolders map before
+            // pruning missing children so reparented folders are already detached from their
+            // old parents and each folder maps to one authoritative post-merge parent.
+            var skeletonChanged = false
+            for ((fid, updatedFolder) in mergedFolders) {
+                val prior = st.folders[fid]
+                val oldParent = folderParentIndex[fid]
+                val newParent = updatedFolder.parentId?.takeIf { it != fid }
+                if (newParent != null) {
+                    returnedChildren.getOrPut(newParent) { HashSet() }.add(fid)
+                }
+                if (oldParent != newParent) {
+                    if (oldParent != null) {
+                        folderChildrenIndex[oldParent]?.remove(fid)
+                    }
+                    if (newParent != null) {
+                        folderParentIndex[fid] = newParent
+                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
+                    } else {
+                        folderParentIndex.remove(fid)
+                    }
+                }
+                if (prior == null) {
+                    addedFolders.add(updatedFolder)
+                    skeletonChanged = true
+                } else if (
+                    prior.parentId != updatedFolder.parentId ||
+                    prior.name != updatedFolder.name ||
+                    prior.typeDefault != updatedFolder.typeDefault
+                ) {
+                    skeletonChanged = true
+                    skeletonStructureChanged = true
+                }
+            }
+
+            // Resolve removed direct children and their subtrees using the updated session-owned
             // folderChildrenIndex instead of triggering InventoryState.childrenByParent rebuilds.
             for (batch in batches) {
                 if (batch.skippedRecords > 0) continue
@@ -28832,8 +28927,9 @@ class ViewerSession(
                     val existingChildren = folderChildrenIndex[parentId] ?: continue
                     val returnedSet = returnedChildren[parentId]
                     for (childId in existingChildren) {
+                        if (childId in allRefreshedParents) continue
                         if (returnedSet == null || childId !in returnedSet) {
-                            collectSubtreeFolderIdsLocked(childId, removedFolders)
+                            collectSubtreeFolderIdsLocked(childId, removedFolders, allRefreshedParents)
                         }
                     }
                 }
@@ -28862,36 +28958,9 @@ class ViewerSession(
                 }
             }
 
-            var skeletonChanged = removedFolders.isNotEmpty()
             if (removedFolders.isNotEmpty()) {
+                skeletonChanged = true
                 skeletonStructureChanged = true
-            }
-            for ((fid, updatedFolder) in mergedFolders) {
-                val prior = st.folders[fid]
-                val oldParent = folderParentIndex[fid]
-                val newParent = updatedFolder.parentId
-                if (oldParent != newParent) {
-                    if (oldParent != null) {
-                        folderChildrenIndex[oldParent]?.remove(fid)
-                    }
-                    if (newParent != null) {
-                        folderParentIndex[fid] = newParent
-                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
-                    } else {
-                        folderParentIndex.remove(fid)
-                    }
-                }
-                if (prior == null) {
-                    addedFolders.add(updatedFolder)
-                    skeletonChanged = true
-                } else if (
-                    prior.parentId != updatedFolder.parentId ||
-                    prior.name != updatedFolder.name ||
-                    prior.typeDefault != updatedFolder.typeDefault
-                ) {
-                    skeletonChanged = true
-                    skeletonStructureChanged = true
-                }
             }
             if (skeletonChanged) {
                 folderSkeletonVersion++
@@ -29022,11 +29091,18 @@ class ViewerSession(
     }
 
     private fun clearOfferProvenance() {
-        synchronized(offerProvenanceLock) {
+        val jobsToCancel = synchronized(offerProvenanceLock) {
             knownInventoryIds.clear()
             incomingOfferObjectIds.clear()
             pendingDeclinedOfferObjectIds.clear()
+            activeOfflineDeclinedOfferLookups.clear()
             localInventoryTransactions.clear()
+            val snapshot = offlineDeclinedOfferResolveJobs.values.toList()
+            offlineDeclinedOfferResolveJobs.clear()
+            snapshot
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
     }
 
@@ -29135,7 +29211,8 @@ class ViewerSession(
     private fun pruneExpiredPendingDeclinedOffersLocked(nowMs: Long) {
         val iter = pendingDeclinedOfferObjectIds.entries.iterator()
         while (iter.hasNext()) {
-            if (iter.next().value.expiresAtMs <= nowMs) {
+            val (id, pending) = iter.next()
+            if (pending.expiresAtMs <= nowMs && id !in activeOfflineDeclinedOfferLookups) {
                 iter.remove()
             }
         }
@@ -29151,8 +29228,9 @@ class ViewerSession(
         pruneExpiredPendingDeclinedOffersLocked(nowMs)
         val _ = pendingDeclinedOfferObjectIds.remove(id)
         while (pendingDeclinedOfferObjectIds.size >= MAX_PENDING_DECLINED_OFFER_IDS) {
-            val oldestKey = pendingDeclinedOfferObjectIds.keys.iterator().next()
-            val _ = pendingDeclinedOfferObjectIds.remove(oldestKey)
+            val evictKey = pendingDeclinedOfferObjectIds.keys.firstOrNull { it !in activeOfflineDeclinedOfferLookups }
+                ?: pendingDeclinedOfferObjectIds.keys.iterator().next()
+            val _ = pendingDeclinedOfferObjectIds.remove(evictKey)
         }
         pendingDeclinedOfferObjectIds[id] = PendingDeclinedOffer(
             assetType = assetType,
@@ -29828,6 +29906,7 @@ class ViewerSession(
         if (existingItem != null && (inv.isLibraryItem(existingItem) || inv.isItemInCurrentOutfit(existingItem))) return
         val isPresentInPersonalInventory = inv.folders.containsKey(oid) || existingItem != null
         val nowMs = clock()
+        var shouldScheduleOfflineLookup = false
         val shouldTrashNow = synchronized(offerProvenanceLock) {
             if (incomingOfferObjectIds.remove(oid)) {
                 val _ = pendingDeclinedOfferObjectIds.remove(oid)
@@ -29847,11 +29926,91 @@ class ViewerSession(
                         nowMs = nowMs,
                     )
                 }
+                if (isOffline && activeOfflineDeclinedOfferLookups.add(oid)) {
+                    shouldScheduleOfflineLookup = true
+                }
                 false
             }
         }
         if (shouldTrashNow) {
             trashVerifiedDeclinedAvatarOffer(assetType, oid)
+        } else if (shouldScheduleOfflineLookup) {
+            scheduleOfflineDeclinedOfferResolution(oid, assetType)
+        }
+    }
+
+    private fun isPendingDeclinedOffer(oid: UUID): Boolean = synchronized(offerProvenanceLock) {
+        oid in pendingDeclinedOfferObjectIds
+    }
+
+    private fun scheduleOfflineDeclinedOfferResolution(oid: UUID, assetType: Int) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            offlineDeclinedOfferResolveSemaphore.withPermit {
+                resolveOfflineDeclinedOffer(oid, assetType)
+            }
+        }
+        val shouldStart = synchronized(offerProvenanceLock) {
+            if (oid in activeOfflineDeclinedOfferLookups) {
+                offlineDeclinedOfferResolveJobs[oid] = job
+                true
+            } else {
+                false
+            }
+        }
+        if (!shouldStart) {
+            job.cancel()
+            return
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(offerProvenanceLock) {
+                if (offlineDeclinedOfferResolveJobs.remove(oid, job)) {
+                    val _ = activeOfflineDeclinedOfferLookups.remove(oid)
+                }
+            }
+        }
+        val _ = job.start()
+    }
+
+    private suspend fun resolveOfflineDeclinedOffer(oid: UUID, assetType: Int) {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+        if (!isPendingDeclinedOffer(oid)) return
+
+        if (assetType != 8) {
+            if (!hasItemFetchCapability()) {
+                awaitCapabilitiesIfPending()
+            }
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+            if (!isPendingDeclinedOffer(oid)) return
+            if (hasItemFetchCapability()) {
+                try {
+                    val _ = fetchInventoryItems(listOf(oid))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort direct item lookup; fall back to destination folders below.
+                }
+            }
+            if (!isPendingDeclinedOffer(oid)) return
+            if (_inventory.value.findItem(oid) != null) {
+                trashPendingDeclinedOffers(listOf(oid), fromFetchedInventory = true)
+                return
+            }
+        }
+
+        val candidateFolders = listOf(
+            defaultFolderForAssetType(assetType),
+            receivedItemsOrObjectsFolderId(),
+        ).filter { it != Messages.NULL_UUID }.distinct()
+        for (folderId in candidateFolders) {
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) return
+            if (!isPendingDeclinedOffer(oid)) return
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort background fallback; try next candidate folder without surfacing an error dialog.
+            }
         }
     }
 
