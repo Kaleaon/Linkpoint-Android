@@ -17,6 +17,8 @@ if str(TOOLS_CI_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_CI_DIR))
 
 import check_import_build_budget as budget  # noqa: E402
+import export_sync_branches  # noqa: E402
+import import_build_manifest as manifest  # noqa: E402
 
 
 class CheckImportBuildBudgetUnitTest(unittest.TestCase):
@@ -112,6 +114,8 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "gradle/libs.versions.toml",
             "app/src/debug/res/xml/network_security_config.xml",
             "settings.gradle.kts",
+            "LICENSE",
+            ".gitattributes",
             "app/src/main/AndroidManifest.xml",
         ]
         report = budget.compute_budget_report(files)
@@ -121,14 +125,15 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertEqual(sum(count for _, count in report.breakdown), len(files))
         self.assertEqual(
             report.breakdown[0],
-            (budget.BUCKET_APP_KOTLIN, 3),
+            (budget.BUCKET_ROOT_AND_DEBUG, 4),
         )
         # Verify descending count, then alphabetical tie-breaking.
         keys = [(-count, name) for name, count in report.breakdown]
         self.assertEqual(keys, sorted(keys))
         breakdown_map = dict(report.breakdown)
+        self.assertEqual(breakdown_map[budget.BUCKET_APP_KOTLIN], 3)
         self.assertEqual(breakdown_map[budget.BUCKET_CORE_KOTLIN], 2)
-        self.assertEqual(breakdown_map[budget.BUCKET_ROOT_AND_DEBUG], 2)
+        self.assertEqual(breakdown_map[budget.BUCKET_ROOT_AND_DEBUG], 4)
         self.assertEqual(breakdown_map[budget.BUCKET_APP_RES], 1)
         self.assertEqual(breakdown_map[budget.BUCKET_OPENJPEG], 1)
         self.assertEqual(breakdown_map[budget.BUCKET_APP_CPP_FIRST_PARTY], 1)
@@ -269,6 +274,24 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertIn("app/src/main/res: 89", stdout)
         self.assertIn("app/src/main/cpp/third_party/openjpeg: 54", stdout)
         self.assertEqual(stderr, "")
+
+    def test_parity_with_export_sync_branches_on_repository(self) -> None:
+        budget_files = budget.enumerate_import_build_files(REPO_ROOT)
+        manifest_files = manifest.enumerate_import_build_files(REPO_ROOT)
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "parity-staging"
+        export_result = export_sync_branches.export_sync_trees(
+            source_dir=REPO_ROOT,
+            output_dir=out_dir,
+            max_import_files=999,
+        )
+
+        self.assertEqual(budget_files, manifest_files)
+        self.assertEqual(budget_files, list(export_result.import_build_files))
+        self.assertEqual(len(budget_files), export_result.import_build_count)
+        self.assertIn(".gitattributes", budget_files)
+        self.assertIn("LICENSE", budget_files)
+        self.assertNotIn("mockgrid/build.gradle.kts", budget_files)
+        self.assertNotIn(".editorconfig", budget_files)
 
     def test_invalid_threshold_arguments_return_exit_2(self) -> None:
         fixture = Path(self.enterContext(tempfile.TemporaryDirectory()))

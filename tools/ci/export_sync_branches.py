@@ -23,9 +23,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-_TOOLS_CI_DIR = Path(__file__).resolve().parent
-if str(_TOOLS_CI_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOLS_CI_DIR))
+_CI_DIR = str(Path(__file__).resolve().parent)
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
 
 from import_build_manifest import (  # noqa: E402
     IMPORT_BUILD_EXACT_FILES,
@@ -200,12 +200,11 @@ def export_sync_trees(
         raise ExportError("--output-dir must be distinct from --source-dir.")
 
     sha = resolve_source_sha(resolved_source, explicit_sha=source_sha)
-    all_files = list_source_files(resolved_source)
-
     try:
         import_files = enumerate_import_build_files(resolved_source)
     except RuntimeError as exc:
         raise ExportError(str(exc)) from exc
+    all_files = list_source_files(resolved_source)
     tests_files = sorted(f for f in all_files if is_tests_only_path(f))
 
     if len(import_files) > max_import_files:

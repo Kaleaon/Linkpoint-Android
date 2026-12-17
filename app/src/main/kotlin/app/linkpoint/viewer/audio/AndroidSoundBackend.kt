@@ -27,6 +27,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.max
@@ -124,6 +125,19 @@ class AndroidSoundBackend private constructor(
         fun start()
         fun recenter()
         fun stop()
+    }
+
+    /**
+     * Non-blocking listener invoked on the `THREAD_PRIORITY_URGENT_AUDIO` binaural render loop
+     * with each freshly mixed 256-frame 44.1 kHz 16-bit stereo PCM block before `sink.write`.
+     * Implementations MUST NOT allocate or block.
+     */
+    fun interface PcmTapSink {
+        fun onPcmBlock(
+            pcm16Interleaved: ShortArray,
+            offset: Int,
+            sampleCount: Int,
+        )
     }
 
     /** Production constructor: binaural HRTF mixer over a single stereo AudioTrack with optional API 33+ HeadTracker. */
@@ -256,6 +270,7 @@ class AndroidSoundBackend private constructor(
     private val renderStopped = AtomicBoolean(false)
     private val renderSuspended = AtomicBoolean(false)
     private val renderSinkPaused = AtomicBoolean(false)
+    private val pcmTapSink = AtomicReference<PcmTapSink?>(null)
     internal val renderThreadParked = AtomicBoolean(false)
     internal val renderLoopIterations = AtomicInteger(0)
 
@@ -528,6 +543,7 @@ class AndroidSoundBackend private constructor(
                 }
 
                 val _ = activeMixer.renderBlock(pcm16Scratch, BinauralHrtfMixer.BLOCK_FRAMES)
+                pcmTapSink.get()?.onPcmBlock(pcm16Scratch, 0, pcm16Scratch.size)
                 val written = runCatching {
                     sink.write(pcm16Scratch, 0, pcm16Scratch.size)
                 }.getOrDefault(-1)
@@ -538,6 +554,18 @@ class AndroidSoundBackend private constructor(
         } finally {
             renderThreadParked.set(false)
             val _ = runCatching { sink.stopAndRelease() }
+        }
+    }
+
+    /**
+     * Attach a non-blocking PCM tap sink receiving each mixed 44.1 kHz stereo block from
+     * [runBinauralRenderLoop]. Closing the returned handle detaches this sink without affecting
+     * any newer tap that may have replaced it.
+     */
+    fun attachPcmTap(sink: PcmTapSink): AutoCloseable {
+        pcmTapSink.set(sink)
+        return AutoCloseable {
+            val _ = pcmTapSink.compareAndSet(sink, null)
         }
     }
 

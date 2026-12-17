@@ -1,5 +1,6 @@
 package app.linkpoint.core.appearance
 
+import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AppearanceSyncState
@@ -762,6 +763,9 @@ class AppearanceBakeCoordinator(
                 refreshCof()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InventoryFetchException) {
+                onBakeEvent(formatCofRefreshError("resolveInitialCofVersion", e))
+                null
             } catch (_: Throwable) {
                 null
             }
@@ -783,6 +787,9 @@ class AppearanceBakeCoordinator(
                 refreshCof()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InventoryFetchException) {
+                onBakeEvent(formatCofRefreshError("refreshCofAndReconcile", e))
+                null
             } catch (_: Throwable) {
                 null
             }
@@ -806,6 +813,12 @@ class AppearanceBakeCoordinator(
                 cofVersionProvider() ?: previousVersion
             }
         }
+    }
+
+    private fun formatCofRefreshError(phase: String, e: InventoryFetchException): String {
+        val statusPart = e.statusCode?.let { "HTTP $it" } ?: "network/cap error"
+        val detail = e.message?.takeIf { it.isNotBlank() } ?: e.cause?.message ?: "unknown error"
+        return "COF refresh failed during $phase ($statusPart, retryable=${e.retryable}): $detail"
     }
 
     private suspend fun delayBackoff(attempt: Int) {

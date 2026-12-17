@@ -22,9 +22,9 @@ from dataclasses import dataclass
 from pathlib import Path
 import sys
 
-_TOOLS_CI_DIR = Path(__file__).resolve().parent
-if str(_TOOLS_CI_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOLS_CI_DIR))
+_CI_DIR = str(Path(__file__).resolve().parent)
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
 
 from import_build_manifest import (  # noqa: E402
     IMPORT_BUILD_EXACT_FILES,

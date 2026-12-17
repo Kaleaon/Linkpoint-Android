@@ -641,6 +641,7 @@ fun WorldAoDrawer(
                     showNotecardPicker = false
                 }
             },
+            canDismiss = !importingNotecard,
             modifier = Modifier.testTag("ao_notecard_picker_dialog"),
             scrollableBody = false,
             confirmButton = {

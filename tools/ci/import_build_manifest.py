@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Canonical allowlist and file enumeration for the minimal `import-build` tree.
+"""Canonical allowlist and file-selection manifest for the minimal `import-build` tree.
 
-This module is the single source of truth shared by:
-  - tools/ci/check_import_build_budget.py
-  - tools/ci/export_sync_branches.py
-  - scripts/export-import-build.sh
+Shared single source of truth used by:
+  - `tools/ci/check_import_build_budget.py`
+  - `tools/ci/export_sync_branches.py`
+  - `scripts/export-import-build.sh`
+so the file-budget guardrail and the `import-build` exporters cannot drift.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import os
 from pathlib import Path
 import subprocess
@@ -24,30 +26,35 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
 
 IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
     {
-        "settings.gradle.kts",
+        ".gitattributes",
+        ".gitignore",
+        "LICENSE",
+        "app/build.gradle.kts",
         "build.gradle.kts",
+        "core/build.gradle.kts",
         "gradle.properties",
         "gradlew",
         "gradlew.bat",
-        "app/build.gradle.kts",
-        "core/build.gradle.kts",
-        "LICENSE",
-        ".gitignore",
-        ".gitattributes",
+        "settings.gradle.kts",
     }
 )
+
+_IGNORED_FS_DIRS: frozenset[str] = frozenset({".git", ".gradle", "__pycache__", "build"})
 
 
 def normalize_rel_path(path: str) -> str:
     """Normalize a repository-relative path to POSIX separators without leading ./ or /."""
     normalized = path.replace("\\", "/")
-    while normalized.startswith("./"):
-        normalized = normalized[2:]
-    return normalized.lstrip("/")
+    while normalized.startswith("./") or normalized.startswith("/"):
+        if normalized.startswith("./"):
+            normalized = normalized[2:]
+        else:
+            normalized = normalized[1:]
+    return normalized
 
 
 def is_import_build_path(rel_path: str) -> bool:
-    """Return True if rel_path belongs to the minimal import-build file set."""
+    """Return True if rel_path belongs to the canonical minimal import-build file set."""
     normalized = normalize_rel_path(rel_path)
     if normalized in IMPORT_BUILD_EXACT_FILES:
         return True
@@ -121,7 +128,7 @@ def _enumerate_filesystem_paths(repo_root: Path) -> list[str]:
     paths: set[str] = set()
     for rel_file in IMPORT_BUILD_EXACT_FILES:
         candidate = repo_root / rel_file
-        if candidate.is_file():
+        if candidate.is_file() or (candidate.is_symlink() and not candidate.is_dir()):
             paths.add(rel_file)
 
     for prefix in IMPORT_BUILD_PREFIXES:
@@ -140,13 +147,11 @@ def _enumerate_filesystem_paths(repo_root: Path) -> list[str]:
                 dirnames[:] = []
                 continue
             visited_dirs.add(dir_key)
-            dirnames[:] = sorted(
-                d for d in dirnames if d not in {".git", ".gradle", "__pycache__", "build"}
-            )
+            dirnames[:] = sorted(d for d in dirnames if d not in _IGNORED_FS_DIRS)
             dir_path = Path(dirpath)
             for filename in sorted(filenames):
                 file_path = dir_path / filename
-                if file_path.is_file():
+                if file_path.is_file() or (file_path.is_symlink() and not file_path.is_dir()):
                     rel = file_path.relative_to(repo_root).as_posix()
                     paths.add(normalize_rel_path(rel))
 
@@ -158,7 +163,7 @@ def enumerate_import_build_files(
     *,
     git_ref: str | None = None,
 ) -> list[str]:
-    """Enumerate all minimal import-build files in repo_root (or at git_ref)."""
+    """Enumerate all canonical minimal import-build files in repo_root (or at git_ref)."""
     resolved_root = repo_root.resolve()
     if git_ref is not None:
         all_paths = _enumerate_git_ref_paths(resolved_root, git_ref)
@@ -169,9 +174,10 @@ def enumerate_import_build_files(
     return sorted(p for p in all_paths if is_import_build_path(p))
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Emit canonical allowlisted import-build relative paths."
+        prog="import_build_manifest",
+        description="Emit canonical sorted repo-relative paths belonging to the import-build tree.",
     )
     parser.add_argument(
         "--repo-root",
@@ -187,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--print0",
         action="store_true",
-        help="Separate emitted paths with NUL bytes instead of newlines.",
+        help="Delimit output paths with NUL bytes instead of newlines.",
     )
     args = parser.parse_args(argv)
 
@@ -197,14 +203,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"import_build_manifest error: {exc}", file=sys.stderr)
         return 1
 
-    if args.print0:
-        out = sys.stdout.buffer
-        for rel in files:
-            out.write(rel.encode("utf-8", errors="surrogateescape") + b"\0")
-        out.flush()
-    else:
-        for rel in files:
-            print(rel)
+    terminator = "\0" if args.print0 else "\n"
+    for rel_path in files:
+        sys.stdout.write(f"{rel_path}{terminator}")
     return 0
 
 
