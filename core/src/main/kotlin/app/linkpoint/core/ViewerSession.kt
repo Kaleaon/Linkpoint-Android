@@ -7696,7 +7696,7 @@ class ViewerSession(
         serverDmPageJobs[residentId] = job
     }
 
-    private fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
+    internal fun applyServerDmHistoryPage(me: UUID, page: ServerDmHistoryPage) {
         applyServerDmHistoryPages(me, listOf(page))
     }
 
@@ -7742,19 +7742,24 @@ class ViewerSession(
             updated
         }
 
-        // Also update in-memory historical chat directly so pure :core sessions (and sessions with
-        // local chat logs disabled) immediately see merged server DM history without duplicates.
+        // Incrementally merge only the affected peer(s)' incoming page rows into `_chat` so
+        // unrelated IM sessions and local chat never enter pairwise deduplication scans, and
+        // empty/terminal pages do not emit redundant `_chat` updates.
         val friendsSnapshot = _friends.value
-        val incomingEntries = buildList {
-            for ((peerId, peerMerged) in mergedByPeer) {
-                if (peerMerged.isEmpty()) continue
-                val imSession = Messages.imSessionId(me, peerId)
-                val peerName = names[peerId]?.takeIf { it.isNotBlank() }
-                    ?: friendsSnapshot.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
-                    ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
-                for (msg in peerMerged) {
-                    val outgoing = msg.fromId == me
-                    this += ChatEntry(
+        val incomingBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(filteredByPeer.size)
+        for ((peerId, filteredRows) in filteredByPeer) {
+            if (filteredRows.isEmpty()) continue
+            val imSession = Messages.imSessionId(me, peerId)
+            if (imSession == Messages.NULL_UUID) continue
+            val peerMerged = mergedByPeer[peerId].orEmpty()
+            val peerName = names[peerId]?.takeIf { it.isNotBlank() }
+                ?: friendsSnapshot.firstOrNull { it.id == peerId }?.name?.takeIf { it.isNotBlank() }
+                ?: peerMerged.lastOrNull { it.fromId != me }?.fromName?.takeIf { it.isNotBlank() }
+            val sessionEntries = incomingBySession.getOrPut(imSession) { ArrayList(filteredRows.size) }
+            for (msg in filteredRows) {
+                val outgoing = msg.fromId == me
+                val _ = sessionEntries.add(
+                    ChatEntry(
                         id = serverDmDeterministicId(msg.msgId),
                         kind = ChatKind.IM,
                         fromId = peerId,
@@ -7767,23 +7772,46 @@ class ViewerSession(
                         peerName = peerName,
                         isHistorical = true,
                         serverMessageId = msg.msgId,
-                    )
-                }
+                    ),
+                )
             }
         }
-        if (incomingEntries.isNotEmpty()) {
+        if (incomingBySession.isNotEmpty()) {
             _chat.update { current ->
-                val existingHistorical = current.filter { it.isHistorical }
-                val live = current.filterNot { it.isHistorical }
-                val mergedHistorical = ChatHistoryDeduplicator.mergeImSources(
-                    primary = incomingEntries,
-                    secondary = existingHistorical,
-                )
-                val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
-                    historical = mergedHistorical,
-                    live = live,
-                )
-                (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
+                val affectedHistoricalBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>(incomingBySession.size)
+                val otherHistorical = ArrayList<ChatEntry>(current.size)
+                val live = ArrayList<ChatEntry>()
+                val affectedLiveBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
+                for (entry in current) {
+                    val sid = entry.sessionId
+                    if (entry.isHistorical) {
+                        if (entry.kind == ChatKind.IM && sid != null && sid in incomingBySession) {
+                            val _ = affectedHistoricalBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                        } else {
+                            val _ = otherHistorical.add(entry)
+                        }
+                    } else {
+                        val _ = live.add(entry)
+                        if (entry.kind == ChatKind.IM && sid != null && sid in incomingBySession) {
+                            val _ = affectedLiveBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                        }
+                    }
+                }
+                val allHistorical = ArrayList<ChatEntry>(current.size + incomingBySession.values.sumOf { it.size })
+                val _ = allHistorical.addAll(otherHistorical)
+                for ((imSession, incomingEntries) in incomingBySession) {
+                    val mergedPeerHistorical = ChatHistoryDeduplicator.mergeImSources(
+                        primary = incomingEntries,
+                        secondary = affectedHistoricalBySession[imSession].orEmpty(),
+                    )
+                    val dedupedPeerHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
+                        historical = mergedPeerHistorical,
+                        live = affectedLiveBySession[imSession].orEmpty(),
+                    )
+                    val _ = allHistorical.addAll(dedupedPeerHistorical)
+                }
+                allHistorical.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+                (allHistorical + live).takeLast(effectiveMaxChatEntries)
             }
         }
     }
@@ -11030,6 +11058,101 @@ class ViewerSession(
         return newAssetId
     }
 
+    internal suspend fun createInventoryItemViaUdp(
+        circuit: Circuit,
+        folderId: UUID,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int = 0,
+        name: String,
+        description: String,
+        nextOwnerMask: Long = 0x0008E000L,
+        recordSyntheticItemId: Boolean,
+        rejectNullItemId: Boolean,
+    ): InventoryItem? {
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        if (recordSyntheticItemId) {
+            recordLocalInventoryIds(txId)
+        }
+        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
+        var created: InventoryItem? = null
+        try {
+            circuit.send(
+                Messages.createInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = folderId,
+                    transactionId = txId,
+                    callbackId = callbackId,
+                    nextOwnerMask = nextOwnerMask,
+                    assetType = assetType,
+                    invType = invType,
+                    wearableType = wearableType,
+                    name = name,
+                    description = description,
+                ),
+            )
+            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
+            if (created == null) {
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == assetType && it.id !in beforeIds && (!rejectNullItemId || it.id != Messages.NULL_UUID) }
+                    created = candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            val _ = pendingCreations.remove(pending)
+        }
+        val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
+        if (finalItem != null) {
+            recordLocalInventoryIds(finalItem.id)
+        }
+        return finalItem
+    }
+
     /**
      * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
      * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText]
@@ -11049,84 +11172,19 @@ class ViewerSession(
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        val finalItem = createInventoryItemViaUdp(
+            circuit = circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = 7,
+            invType = 7,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        recordLocalInventoryIds(txId)
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = 7,
-                invType = 7,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
-            // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
-            if (created == null) {
-                for (attempt in 0 until 4) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) 450L else 600L)
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == 7 && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
         if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
             val newAsset = saveNotecardText(
                 item = finalItem,
@@ -11167,83 +11225,19 @@ class ViewerSession(
         requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
         val cleanName = name.trim().ifBlank { "New Script" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        return createInventoryItemViaUdp(
+            circuit = circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = 10,
+            invType = 10,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        recordLocalInventoryIds(txId)
-        circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = 10,
-                invType = 10,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == 10 && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
-        return finalItem
     }
 
     /**
@@ -11306,7 +11300,7 @@ class ViewerSession(
                 is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
                 is RlvaEffect.ForceSit -> {
-                    requestSitInternal(eff.targetId, Vec3.ZERO)
+                    requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
                 }
 
                 RlvaEffect.ForceUnsit -> {
@@ -11928,6 +11922,7 @@ class ViewerSession(
         val deadlineMs: Long,
         val response: Incoming.AvatarSitResponse? = null,
         val awaitingAutoPilotArrival: Boolean = false,
+        val rlvaForced: Boolean = false,
     )
 
     private fun cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
@@ -11938,7 +11933,7 @@ class ViewerSession(
         }
     }
 
-    private fun requestSitInternal(targetId: UUID, offset: Vec3) {
+    private fun requestSitInternal(targetId: UUID, offset: Vec3, rlvaForced: Boolean = false) {
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
@@ -11950,6 +11945,7 @@ class ViewerSession(
             offset = offset,
             requestedAtMs = now,
             deadlineMs = now + SIT_REQUEST_TIMEOUT_MS,
+            rlvaForced = rlvaForced,
         )
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
     }
@@ -11971,9 +11967,11 @@ class ViewerSession(
                 ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
             if (targetPos != null) {
                 val now = monotonicClock()
-                val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
+                val priorRequest = pendingSitRequest
+                val priorOffset = priorRequest?.offset ?: Vec3.ZERO
+                val isRlvaForced = priorRequest?.rlvaForced == true
                 if (_isSeated.value) {
-                    if (!rlva.canUnsit()) {
+                    if (!isRlvaForced && !rlva.canUnsit()) {
                         pendingSitRequest = null
                         _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
                         return
@@ -11987,6 +11985,7 @@ class ViewerSession(
                     deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
                     response = m,
                     awaitingAutoPilotArrival = true,
+                    rlvaForced = isRlvaForced,
                 )
                 val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
                     ?: names[m.targetId]?.takeIf { it.isNotBlank() }
@@ -15368,6 +15367,170 @@ class ViewerSession(
         return null
     }
 
+    private data class MaterializedLibraryOutfit(
+        val wearableEntries: List<Pair<WearableType, InventoryItem>>,
+        val wearableItems: List<InventoryItem>,
+        val attachmentItems: List<InventoryItem>,
+        val gestureItems: List<InventoryItem>,
+        val failureMessage: String? = null,
+    )
+
+    private fun containsLibraryItems(
+        inv: InventoryState,
+        wearableEntries: List<Pair<WearableType, InventoryItem>>,
+        attachmentItems: List<InventoryItem>,
+        gestureItems: List<InventoryItem> = emptyList(),
+    ): Boolean = wearableEntries.any { (_, item) -> inv.isLibraryItem(inv.resolveItem(item)) } ||
+        attachmentItems.any { item -> inv.isLibraryItem(inv.resolveItem(item)) } ||
+        gestureItems.any { item -> inv.isLibraryItem(inv.resolveItem(item)) }
+
+    private fun hasResolvedLibraryOutfitItems(folderId: UUID, inv: InventoryState): Boolean {
+        val rawItems = inv.items[folderId].orEmpty()
+        for (rawItem in rawItems) {
+            if (inv.isItemInTrash(rawItem)) continue
+            val resolved = inv.resolveItem(rawItem)
+            if (inv.isItemInTrash(resolved)) continue
+            if (!inv.isLibraryItem(resolved)) continue
+            val slot = resolveWearableSlot(rawItem, inv)
+            val effType = inv.effectiveAssetTypeForResolved(resolved)
+            if (slot != null || effType == 5 || effType == 13 || effType == 6 || effType == 49) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private suspend fun materializeLibraryOutfitItems(
+        sourceName: String,
+        fixedDestinationFolderId: UUID?,
+        wearableEntries: List<Pair<WearableType, InventoryItem>>,
+        attachmentItems: List<InventoryItem>,
+        gestureItems: List<InventoryItem> = emptyList(),
+        updatedWearables: MutableMap<WearableType, MutableList<WornWearable>>,
+        removedWearableIds: MutableSet<UUID>,
+        replace: Boolean,
+        lockedWearableSlots: Set<WearableType> = emptySet(),
+        keepNonLibraryItem: (InventoryItem) -> InventoryItem = { it },
+    ): MaterializedLibraryOutfit {
+        val copiedBySourceId = HashMap<UUID, InventoryItem>()
+        val failedSourceIds = HashSet<UUID>()
+        var firstCopyError: Throwable? = null
+
+        suspend fun copyLibrarySourceItem(rawItem: InventoryItem): InventoryItem? {
+            val currentInv = _inventory.value
+            val resolved = currentInv.resolveItem(rawItem)
+            if (!currentInv.isLibraryItem(resolved)) return keepNonLibraryItem(rawItem)
+            copiedBySourceId[resolved.id]?.let { return it }
+            if (resolved.id in failedSourceIds) return null
+            if (resolved.isLink) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) {
+                    firstCopyError = IllegalArgumentException("Cannot copy inventory link \"${resolved.name}\".")
+                }
+                return null
+            }
+            if (!resolved.canOwnerCopy) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) {
+                    firstCopyError = IllegalArgumentException("Cannot copy \"${resolved.name}\" because you do not have copy permission.")
+                }
+                return null
+            }
+            val targetFolderId = fixedDestinationFolderId ?: defaultFolderForAssetType(resolved.assetType)
+            if (targetFolderId == Messages.NULL_UUID || currentInv.isLibraryFolder(targetFolderId)) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) {
+                    firstCopyError = IllegalStateException("Personal inventory is not ready yet; try again in a moment.")
+                }
+                return null
+            }
+            return try {
+                val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
+                val latestInv = _inventory.value
+                val copiedItem = latestInv.findItem(copiedId)
+                if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                    val _ = failedSourceIds.add(resolved.id)
+                    if (firstCopyError == null) {
+                        firstCopyError = java.io.IOException("Could not copy \"${resolved.name}\" to My Inventory.")
+                    }
+                    null
+                } else {
+                    copiedBySourceId[resolved.id] = copiedItem
+                    copiedItem
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val _ = failedSourceIds.add(resolved.id)
+                if (firstCopyError == null) firstCopyError = e
+                null
+            }
+        }
+
+        val materializedWearableEntries = mutableListOf<Pair<WearableType, InventoryItem>>()
+        val materializedWearables = mutableListOf<InventoryItem>()
+        for ((slot, rawItem) in wearableEntries) {
+            val sourceTargetId = _inventory.value.linkTargetId(rawItem)
+            val materialized = copyLibrarySourceItem(rawItem)
+            if (materialized != null) {
+                materializedWearableEntries += slot to materialized
+                materializedWearables += materialized
+                val materializedTargetId = _inventory.value.linkTargetId(materialized)
+                if (materializedTargetId != sourceTargetId) {
+                    updatedWearables[slot]?.let { bucket ->
+                        for (i in bucket.indices) {
+                            if (bucket[i].itemId == sourceTargetId) {
+                                bucket[i] = bucket[i].copy(
+                                    itemId = materializedTargetId,
+                                    name = materialized.name.ifBlank { slot.label },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val _ = updatedWearables[slot]?.removeAll { it.itemId == sourceTargetId }
+                if (updatedWearables[slot].isNullOrEmpty()) {
+                    val prior = _wornWearables.value[slot].orEmpty()
+                    if (prior.isNotEmpty() && (!replace || slot.isBodyPart || slot in lockedWearableSlots)) {
+                        updatedWearables[slot] = prior.toMutableList()
+                        for (p in prior) {
+                            val _ = removedWearableIds.remove(p.itemId)
+                        }
+                    }
+                }
+            }
+        }
+        val materializedAttachments = attachmentItems.mapNotNull { copyLibrarySourceItem(it) }
+        val materializedGestures = gestureItems.mapNotNull { copyLibrarySourceItem(it) }
+
+        if (materializedWearables.isEmpty() && materializedAttachments.isEmpty() && materializedGestures.isEmpty()) {
+            val msg = firstCopyError?.message?.takeIf { it.isNotBlank() }
+                ?: "Could not copy \"$sourceName\" to My Inventory."
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            return MaterializedLibraryOutfit(
+                wearableEntries = emptyList(),
+                wearableItems = emptyList(),
+                attachmentItems = emptyList(),
+                gestureItems = emptyList(),
+                failureMessage = msg,
+            )
+        }
+        if (failedSourceIds.isNotEmpty()) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceName\".",
+                ),
+            )
+        }
+        return MaterializedLibraryOutfit(
+            wearableEntries = materializedWearableEntries,
+            wearableItems = materializedWearables,
+            attachmentItems = materializedAttachments,
+            gestureItems = materializedGestures,
+        )
+    }
+
     private suspend fun wearOutfitFolderResultInternal(
         folderId: UUID,
         replace: Boolean,
@@ -15629,107 +15792,58 @@ class ViewerSession(
         var effectiveGestureItems: List<InventoryItem> = validatedGestureItems
         var effectiveBaseFolderId = folderId
 
-        if (isLibrarySourceFolder) {
-            val personalParentId = activeInv.personalSystemFolderId(48)
-                ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
-            if (personalParentId == null) {
-                val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.Failed(msg)
-            }
-            val sourceFolderName = activeInv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() } ?: "Library Outfit"
-            val personalFolderId = try {
-                createInventoryFolderAsync(personalParentId, sourceFolderName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val msg = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Could not create personal folder for \"$sourceFolderName\"."
-                _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.Failed(msg)
-            }
-
-            val copiedBySourceId = HashMap<UUID, InventoryItem>()
-            val failedSourceIds = HashSet<UUID>()
-            var firstCopyError: Throwable? = null
-            suspend fun copyLibrarySourceItem(rawItem: InventoryItem): InventoryItem? {
-                val resolved = activeInv.resolveItem(rawItem)
-                if (!activeInv.isLibraryItem(resolved)) return resolved
-                copiedBySourceId[resolved.id]?.let { return it }
-                if (resolved.id in failedSourceIds) return null
-                return try {
-                    val copiedId = copyInventoryItemAsync(resolved.id, personalFolderId)
-                    val latestInv = _inventory.value
-                    val copiedItem = latestInv.findItem(copiedId)
-                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                        val _ = failedSourceIds.add(resolved.id)
-                        if (firstCopyError == null) {
-                            firstCopyError = java.io.IOException("Could not copy \"${resolved.name}\" to My Inventory.")
-                        }
-                        null
-                    } else {
-                        copiedBySourceId[resolved.id] = copiedItem
-                        copiedItem
-                    }
+        val needsLibraryMaterialization = isLibrarySourceFolder || containsLibraryItems(
+            inv = activeInv,
+            wearableEntries = appliedWearableEntries,
+            attachmentItems = validatedAttachmentItems,
+            gestureItems = validatedGestureItems,
+        )
+        if (needsLibraryMaterialization) {
+            val sourceFolderName = activeInv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() }
+                ?: if (isLibrarySourceFolder) "Library Outfit" else "Outfit"
+            val fixedDestinationFolderId = if (isLibrarySourceFolder) {
+                val personalParentId = activeInv.personalSystemFolderId(48)
+                    ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
+                if (personalParentId == null) {
+                    val msg = "Personal inventory is not ready yet; try again in a moment."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
+                }
+                try {
+                    createInventoryFolderAsync(personalParentId, sourceFolderName)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val _ = failedSourceIds.add(resolved.id)
-                    if (firstCopyError == null) firstCopyError = e
-                    null
+                    val msg = e.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not create personal folder for \"$sourceFolderName\"."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
                 }
+            } else {
+                null
             }
 
-            val copiedWearables = mutableListOf<InventoryItem>()
-            for ((slot, rawItem) in appliedWearableEntries) {
-                val sourceTargetId = activeInv.linkTargetId(rawItem)
-                val copied = copyLibrarySourceItem(rawItem)
-                if (copied != null) {
-                    copiedWearables += copied
-                    updatedWearables[slot]?.let { bucket ->
-                        for (i in bucket.indices) {
-                            if (bucket[i].itemId == sourceTargetId) {
-                                bucket[i] = bucket[i].copy(
-                                    itemId = copied.id,
-                                    name = copied.name.ifBlank { slot.label },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    updatedWearables[slot]?.removeAll { it.itemId == sourceTargetId }
-                    if (updatedWearables[slot].isNullOrEmpty()) {
-                        val prior = _wornWearables.value[slot].orEmpty()
-                        if (prior.isNotEmpty() && (!replace || slot.isBodyPart || slot in lockedWearableSlots)) {
-                            updatedWearables[slot] = prior.toMutableList()
-                            for (p in prior) {
-                                val _ = removedWearableIds.remove(p.itemId)
-                            }
-                        }
-                    }
-                }
-            }
-            val copiedAttachments = validatedAttachmentItems.mapNotNull { copyLibrarySourceItem(it) }
-            val copiedGestures = validatedGestureItems.mapNotNull { copyLibrarySourceItem(it) }
-
-            if (copiedWearables.isEmpty() && copiedAttachments.isEmpty() && copiedGestures.isEmpty()) {
-                val msg = firstCopyError?.message?.takeIf { it.isNotBlank() }
-                    ?: "Could not copy \"$sourceFolderName\" to My Inventory."
-                _notices.tryEmit(ViewerNotice.Error(msg))
-                return OutfitActionResult.Failed(msg)
-            }
-            if (failedSourceIds.isNotEmpty()) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceFolderName\".",
-                    ),
-                )
+            val materialized = materializeLibraryOutfitItems(
+                sourceName = sourceFolderName,
+                fixedDestinationFolderId = fixedDestinationFolderId,
+                wearableEntries = appliedWearableEntries,
+                attachmentItems = validatedAttachmentItems,
+                gestureItems = validatedGestureItems,
+                updatedWearables = updatedWearables,
+                removedWearableIds = removedWearableIds,
+                replace = replace,
+                lockedWearableSlots = lockedWearableSlots,
+            )
+            if (materialized.failureMessage != null) {
+                return OutfitActionResult.Failed(materialized.failureMessage)
             }
 
-            effectiveWearableItems = copiedWearables
-            effectiveAttachmentItems = copiedAttachments
-            effectiveGestureItems = copiedGestures
-            effectiveBaseFolderId = personalFolderId
+            effectiveWearableItems = materialized.wearableItems
+            effectiveAttachmentItems = materialized.attachmentItems
+            effectiveGestureItems = materialized.gestureItems
+            if (fixedDestinationFolderId != null) {
+                effectiveBaseFolderId = fixedDestinationFolderId
+            }
             activeInv = _inventory.value
         }
 
@@ -16665,83 +16779,20 @@ class ViewerSession(
         val assetType = if (isBodyPart) 13 else 5
         val cleanName = name.trim().take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
-        val callbackId = nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = Messages.NULL_UUID,
+        return createInventoryItemViaUdp(
+            circuit = c,
             folderId = targetFolder,
-            deferred = replyDeferred,
+            assetType = assetType,
+            invType = 18,
+            wearableType = wearableTypeCode,
+            name = cleanName,
+            description = cleanDesc,
+            nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+            recordSyntheticItemId = false,
+            rejectNullItemId = true,
+        ) ?: throw java.io.IOException(
+            "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
         )
-        registerPendingCreation(pending)
-        recordLocalInventoryTransaction(txId)
-        c.send(
-            Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = targetFolder,
-                transactionId = txId,
-                callbackId = callbackId,
-                nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
-                assetType = assetType,
-                invType = 18,
-                wearableType = wearableTypeCode,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        fetchInventoryFolder(targetFolder, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = _inventory.value.items[targetFolder].orEmpty()
-                        .filter { it.assetType == assetType && it.id !in beforeIds && it.id != Messages.NULL_UUID }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            pendingCreations.remove(pending)
-        }
-        val finalItem = created?.takeUnless { it.id == Messages.NULL_UUID }
-            ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
-            )
-        recordLocalInventoryIds(finalItem.id)
-        return finalItem
     }
 
     private suspend fun cacheWearableAssetBytes(
@@ -19260,14 +19311,46 @@ class ViewerSession(
         applyTransitionReconcileOutcome(transitionOutcome)
     }
 
-    private fun sendRezObjectPacket(resolved: InventoryItem): Vec3 {
+    private fun sendRezObjectPacket(
+        resolved: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): Vec3 {
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
         val oz = p?.z ?: 30f
-        val dx = kotlin.math.cos(bodyYaw) * 2.0f
-        val dy = kotlin.math.sin(bodyYaw) * 2.0f
-        val rayEnd = Vec3(ox + dx, oy + dy, oz)
+        val defaultRayStart = Vec3(ox, oy, oz + 0.5f)
+        val hasValidTarget = targetPosition != null &&
+            targetPosition.x.isFinite() &&
+            targetPosition.y.isFinite() &&
+            targetPosition.z.isFinite()
+        val resolvedRayStart = if (
+            hasValidTarget &&
+            rayStart != null &&
+            rayStart.x.isFinite() &&
+            rayStart.y.isFinite() &&
+            rayStart.z.isFinite()
+        ) {
+            rayStart
+        } else {
+            defaultRayStart
+        }
+        val rayEnd = if (hasValidTarget) {
+            targetPosition
+        } else {
+            val dx = kotlin.math.cos(bodyYaw) * 2.0f
+            val dy = kotlin.math.sin(bodyYaw) * 2.0f
+            Vec3(ox + dx, oy + dy, oz)
+        }
+        val resolvedRayTargetId = if (hasValidTarget) {
+            rayTargetId ?: Messages.NULL_UUID
+        } else {
+            Messages.NULL_UUID
+        }
+        val resolvedRayEndIsIntersection = if (hasValidTarget) rayEndIsIntersection else false
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.rezObject(
@@ -19278,7 +19361,7 @@ class ViewerSession(
                 assetId = resolved.assetId ?: UUID(0, 0),
                 invType = resolved.invType,
                 assetType = resolved.assetType,
-                rayStart = Vec3(ox, oy, oz + 0.5f),
+                rayStart = resolvedRayStart,
                 rayEnd = rayEnd,
                 name = resolved.name,
                 description = resolved.description,
@@ -19297,6 +19380,8 @@ class ViewerSession(
                 saleType = resolved.saleType,
                 salePrice = resolved.salePrice,
                 creationDate = resolved.creationDate,
+                rayTargetId = resolvedRayTargetId,
+                rayEndIsIntersection = resolvedRayEndIsIntersection,
             ),
         )
         if (!resolved.canOwnerCopy) {
@@ -19355,8 +19440,17 @@ class ViewerSession(
         return RezItemValidation.Valid(resolved)
     }
 
-    /** Rez an inventory object/mesh 2 meters in front of our avatar, returning a typed [OutfitActionResult]. */
-    fun rezInventoryItemResult(item: InventoryItem): OutfitActionResult {
+    /**
+     * Rez an inventory object/mesh at [targetPosition] (or 2 meters in front of our avatar when
+     * [targetPosition] is null or non-finite), returning a typed [OutfitActionResult].
+     */
+    fun rezInventoryItemResult(
+        item: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
@@ -19371,12 +19465,36 @@ class ViewerSession(
                 return validation.result
             }
         }
-        val _ = sendRezObjectPacket(resolved)
-        return OutfitActionResult.Success(itemCount = 1, detail = "Rezzed ${resolved.name} in front of avatar")
+        val hasValidTarget = targetPosition != null &&
+            targetPosition.x.isFinite() &&
+            targetPosition.y.isFinite() &&
+            targetPosition.z.isFinite()
+        val _ = sendRezObjectPacket(
+            resolved = resolved,
+            targetPosition = targetPosition,
+            rayStart = rayStart,
+            rayTargetId = rayTargetId,
+            rayEndIsIntersection = rayEndIsIntersection,
+        )
+        val detail = if (hasValidTarget) {
+            "Rezzed ${resolved.name} in world"
+        } else {
+            "Rezzed ${resolved.name} in front of avatar"
+        }
+        return OutfitActionResult.Success(itemCount = 1, detail = detail)
     }
 
-    /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
-    fun rezInventoryItem(item: InventoryItem): Vec3 {
+    /**
+     * Rez an inventory object at [targetPosition] (or 2 meters in front of our avatar when
+     * [targetPosition] is null or non-finite) with authentic metadata and CRC32, returning the target rez position.
+     */
+    fun rezInventoryItem(
+        item: InventoryItem,
+        targetPosition: Vec3? = null,
+        rayStart: Vec3? = null,
+        rayTargetId: UUID? = null,
+        rayEndIsIntersection: Boolean = false,
+    ): Vec3 {
         requireConnected()
         val resolved = when (val validation = resolveAndValidateRezItem(item)) {
             is RezItemValidation.Valid -> validation.resolved
@@ -19386,7 +19504,13 @@ class ViewerSession(
                 throw IllegalArgumentException(validation.errorMessage)
             }
         }
-        return sendRezObjectPacket(resolved)
+        return sendRezObjectPacket(
+            resolved = resolved,
+            targetPosition = targetPosition,
+            rayStart = rayStart,
+            rayTargetId = rayTargetId,
+            rayEndIsIntersection = rayEndIsIntersection,
+        )
     }
 
     /**
@@ -19395,6 +19519,18 @@ class ViewerSession(
      * and `AgentIsNowWearing` + COF link sync; objects/meshes use `RezSingleAttachmentFromInv`.
      * Returns the number of items dispatched.
      */
+    private data class PreparedFolderOutfitItems(
+        val inv: InventoryState,
+        val updatedWearables: LinkedHashMap<WearableType, MutableList<WornWearable>>,
+        val appliedWearableEntries: List<Pair<WearableType, InventoryItem>>,
+        val appliedWearables: List<InventoryItem>,
+        val modifiedStackableSlots: LinkedHashSet<WearableType>,
+        val replacedIds: HashSet<UUID>,
+        val attachmentRawItems: List<InventoryItem>,
+        val attachments: List<InventoryItem>,
+        val rlvaBlocked: Boolean,
+    )
+
     fun wearFolderOutfitItems(folderId: UUID): Int {
         requireConnected()
         val inv = _inventory.value
@@ -19411,31 +19547,83 @@ class ViewerSession(
                 null
             }
         }
+        val estimatedCount = rawItems.count { item ->
+            if (inv.isItemInTrash(item)) return@count false
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(resolved)) return@count false
+            val eff = inv.effectiveAssetType(item)
+            resolveWearableSlot(item, inv) != null || eff == 5 || eff == 13 || eff == 6 || eff == 49
+        }
+        fun estimateAttachmentCount(): Int = rawItems.count { item ->
+            if (inv.isItemInTrash(item)) return@count false
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(resolved)) return@count false
+            val eff = inv.effectiveAssetTypeForResolved(resolved)
+            resolveWearableSlot(item, inv) == null && (eff == 6 || eff == 49)
+        }
         if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
             if (!wearablesSyncedFromServer) {
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-                _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+                val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+                val hasUnresolvedAttachmentLinks = unresolvedLinks.any {
+                    it.invType == 6 || it.invType == 17 || it.invType == 22
+                }
+                if (hasUnresolvedAttachmentLinks || hasResolvedLibraryOutfitItems(folderId, inv)) {
+                    scope.launch {
+                        if (hasUnresolvedAttachmentLinks) {
+                            ensureLinkTargetsLoaded(unresolvedLinks)
+                            if (!isConnectedForOutfitAction()) return@launch
+                        }
+                        if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
+                            withOutfitMutationLock(folderId = folderId) {
+                                if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                                val _ = applyFolderOutfitItemsAsync(
+                                    folderId = folderId,
+                                    notifyUnsyncedWearables = false,
+                                )
+                            }
+                        } else {
+                            val _ = applyFolderOutfitItems(
+                                folderId = folderId,
+                                notifyUnsyncedWearables = false,
+                            )
+                        }
+                    }
+                    return estimateAttachmentCount()
+                }
                 return applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
-            }
-            val estimatedCount = rawItems.count { item ->
-                val eff = inv.effectiveAssetType(item)
-                resolveWearableSlot(item, inv) != null || eff == 5 || eff == 13 || eff == 6 || eff == 49
             }
             scope.launch {
                 ensureLinkTargetsLoaded(unresolvedLinks)
-                if (_state.value != ConnectionState.CONNECTED || circuit == null) return@launch
-                applyFolderOutfitItems(folderId)
+                if (!isConnectedForOutfitAction()) return@launch
+                if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
+                    withOutfitMutationLock(folderId = folderId) {
+                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                        val _ = applyFolderOutfitItemsAsync(folderId)
+                    }
+                } else {
+                    val _ = applyFolderOutfitItems(folderId)
+                }
             }
             return estimatedCount
+        }
+        if (hasResolvedLibraryOutfitItems(folderId, inv)) {
+            scope.launch {
+                withOutfitMutationLock(folderId = folderId) {
+                    if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                    val _ = applyFolderOutfitItemsAsync(folderId)
+                }
+            }
+            return if (wearablesSyncedFromServer) estimatedCount else estimateAttachmentCount()
         }
         return applyFolderOutfitItems(folderId)
     }
 
-    private fun applyFolderOutfitItems(
+    private fun prepareFolderOutfitItems(
         folderId: UUID,
         notifyUnsyncedWearables: Boolean = true,
-    ): Int {
+    ): PreparedFolderOutfitItems {
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
         val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -19444,9 +19632,11 @@ class ViewerSession(
                 updatedWearables[slot] = existingList.toMutableList()
             }
         }
+        val appliedWearableEntries = mutableListOf<Pair<WearableType, InventoryItem>>()
         val appliedWearables = mutableListOf<InventoryItem>()
         val modifiedStackableSlots = LinkedHashSet<WearableType>()
         val replacedIds = HashSet<UUID>()
+        val attachmentRawItems = mutableListOf<InventoryItem>()
         val attachments = mutableListOf<InventoryItem>()
         var unresolvedWearables = 0
         var unresolvedAttachments = 0
@@ -19507,13 +19697,14 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
                         limitNotified = true
                     }
                     continue
                 }
                 replacedIds += replacedInSlot
                 updatedWearables[slot] = mutableListOf(newWorn)
+                appliedWearableEntries += slot to rawItem
                 appliedWearables += item
             } else {
                 if (!rlva.canAddOutfit(layerName)) {
@@ -19523,7 +19714,7 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
                         limitNotified = true
                     }
                     continue
@@ -19535,8 +19726,9 @@ class ViewerSession(
                 } else {
                     bucket.add(newWorn)
                 }
-                replacedIds.remove(item.id)
-                modifiedStackableSlots += slot
+                val _ = replacedIds.remove(item.id)
+                val _ = modifiedStackableSlots.add(slot)
+                appliedWearableEntries += slot to rawItem
                 appliedWearables += item
             }
         }
@@ -19567,6 +19759,7 @@ class ViewerSession(
                             add = true,
                         ).isAllowed
                     ) {
+                        attachmentRawItems += rawItem
                         attachments += item
                     } else {
                         rlvaBlocked = true
@@ -19579,11 +19772,11 @@ class ViewerSession(
         if (unsyncedWearablesSkipped && notifyUnsyncedWearables) {
             wearablesRequestSent.set(true)
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-            _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+            val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
         }
         val totalUnresolved = unresolvedWearables + unresolvedAttachments
         if (totalUnresolved > 0) {
-            _notices.tryEmit(
+            val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
                 ),
@@ -19592,6 +19785,28 @@ class ViewerSession(
                 requestAgentWearables()
             }
         }
+        return PreparedFolderOutfitItems(
+            inv = inv,
+            updatedWearables = updatedWearables,
+            appliedWearableEntries = appliedWearableEntries,
+            appliedWearables = appliedWearables,
+            modifiedStackableSlots = modifiedStackableSlots,
+            replacedIds = replacedIds,
+            attachmentRawItems = attachmentRawItems,
+            attachments = attachments,
+            rlvaBlocked = rlvaBlocked,
+        )
+    }
+
+    private fun commitFolderOutfitItems(
+        folderId: UUID,
+        updatedWearables: Map<WearableType, List<WornWearable>>,
+        appliedWearables: List<InventoryItem>,
+        attachments: List<InventoryItem>,
+        replacedIds: Set<UUID>,
+        modifiedStackableSlots: Set<WearableType>,
+        rlvaBlocked: Boolean,
+    ): Int {
         val wearableSnapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
         val layerPlan = WearableLayerOrderPlanner.plan(wearableSnapshot)
         val stackableOrderBySlot = buildStackableOrderBySlot(wearableSnapshot, modifiedStackableSlots)
@@ -19631,7 +19846,7 @@ class ViewerSession(
                     }
                 }
                 if (count == 0 && rlvaBlocked) {
-                    _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+                    val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
                 }
             },
             shouldEnqueueCofSync = { count > 0 },
@@ -19648,6 +19863,67 @@ class ViewerSession(
             system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
         }
         return count
+    }
+
+    private fun applyFolderOutfitItems(
+        folderId: UUID,
+        notifyUnsyncedWearables: Boolean = true,
+    ): Int {
+        val prepared = prepareFolderOutfitItems(
+            folderId = folderId,
+            notifyUnsyncedWearables = notifyUnsyncedWearables,
+        )
+        return commitFolderOutfitItems(
+            folderId = folderId,
+            updatedWearables = prepared.updatedWearables,
+            appliedWearables = prepared.appliedWearables,
+            attachments = prepared.attachments,
+            replacedIds = prepared.replacedIds,
+            modifiedStackableSlots = prepared.modifiedStackableSlots,
+            rlvaBlocked = prepared.rlvaBlocked,
+        )
+    }
+
+    private suspend fun applyFolderOutfitItemsAsync(
+        folderId: UUID,
+        notifyUnsyncedWearables: Boolean = true,
+    ): Int {
+        val prepared = prepareFolderOutfitItems(
+            folderId = folderId,
+            notifyUnsyncedWearables = notifyUnsyncedWearables,
+        )
+        var effectiveWearables = prepared.appliedWearables
+        var effectiveAttachments = prepared.attachments
+        var effectiveModifiedStackableSlots: Set<WearableType> = prepared.modifiedStackableSlots
+        if (containsLibraryItems(prepared.inv, prepared.appliedWearableEntries, prepared.attachmentRawItems)) {
+            val sourceFolderName = prepared.inv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() } ?: "folder"
+            val materialized = materializeLibraryOutfitItems(
+                sourceName = sourceFolderName,
+                fixedDestinationFolderId = null,
+                wearableEntries = prepared.appliedWearableEntries,
+                attachmentItems = prepared.attachmentRawItems,
+                updatedWearables = prepared.updatedWearables,
+                removedWearableIds = prepared.replacedIds,
+                replace = false,
+                keepNonLibraryItem = { raw -> resolveLinkedItem(raw, _inventory.value) },
+            )
+            if (materialized.failureMessage != null || !isConnectedForOutfitAction()) {
+                return 0
+            }
+            effectiveWearables = materialized.wearableItems
+            effectiveAttachments = materialized.attachmentItems
+            effectiveModifiedStackableSlots = materialized.wearableEntries
+                .mapNotNullTo(LinkedHashSet()) { (slot, _) -> slot.takeIf { it.allowsMultipleLayers } }
+        }
+        return commitFolderOutfitItems(
+            folderId = folderId,
+            updatedWearables = prepared.updatedWearables,
+            appliedWearables = effectiveWearables,
+            attachments = effectiveAttachments,
+            replacedIds = prepared.replacedIds,
+            modifiedStackableSlots = effectiveModifiedStackableSlots,
+            rlvaBlocked = prepared.rlvaBlocked,
+        )
     }
 
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
@@ -22896,13 +23172,13 @@ class ViewerSession(
     }
 
     private fun requireCanModifyTaskObject(
-        localId: Long,
+        localId: Long? = null,
         objectId: UUID? = null,
         message: String = "You do not have modify permission for this object.",
     ) {
-        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val resolvedObjectId = objectId ?: localId?.let { scene.get(it)?.fullId }
         val properties = resolvedObjectId?.let { objectPropertiesBacking[it] ?: _objectProperties.value[it] }
-        if (!ObjectPermissionsLogic.canModifyObject(properties, selfId, _activeGroupId.value)) {
+        if (!ObjectPermissionsLogic.canControlTaskScripts(properties, selfId, _activeGroupId.value)) {
             _notices.tryEmit(ViewerNotice.Error(message))
             throw IllegalArgumentException(message)
         }
@@ -22986,16 +23262,24 @@ class ViewerSession(
 
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
         requireConnected()
+        requireCanModifyTaskObject(objectId = objectId)
         circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
         _scriptRunningStates.update { map ->
             val cur = map[objectId to itemId]
             val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
             map + ((objectId to itemId) to next)
         }
+        scope.launch {
+            delay(150L)
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+            }
+        }
     }
 
     fun resetScript(objectId: UUID, itemId: UUID) {
         requireConnected()
+        requireCanModifyTaskObject(objectId = objectId)
         circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
         system("Reset script")
     }
@@ -23237,6 +23521,17 @@ class ViewerSession(
         running: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
+        requireCanModifyTaskObject(objectId = taskId)
+        val loadedItem = (taskInventoriesBacking[taskId] ?: _taskInventories.value[taskId])
+            ?.firstOrNull { it.itemId == itemId }
+        if (loadedItem != null) {
+            val properties = objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId]
+            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, loadedItem, selfId, _activeGroupId.value)) {
+                val message = "You do not have modify permission for this script."
+                _notices.tryEmit(ViewerNotice.Error(message))
+                throw IllegalArgumentException(message)
+            }
+        }
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -28170,7 +28465,8 @@ class ViewerSession(
             ?: names[targetId]
             ?: coarseAv?.name
             ?: "Resident"
-        synchronized(autoPilotLock) {
+        val wasActive = synchronized(autoPilotLock) {
+            val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
             val dist = computeDistanceToAvatar(targetId) ?: 0f
             _autoPilot.value = AutoPilotState.Following(
@@ -28178,8 +28474,10 @@ class ViewerSession(
                 targetName = resolvedName,
                 distanceMeters = dist,
             )
+            previouslyActive
         }
         stepAutoPilot()
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         system("Following $resolvedName")
         return true
     }
@@ -28206,7 +28504,8 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        synchronized(autoPilotLock) {
+        val wasActive = synchronized(autoPilotLock) {
+            val previouslyActive = hasActiveAgentUpdateInput()
             autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
             _autoPilot.value = AutoPilotState.WalkingTo(
                 label = destLabel,
@@ -28215,8 +28514,10 @@ class ViewerSession(
                 targetZ = tz,
                 distanceMeters = dist,
             )
+            previouslyActive
         }
         stepAutoPilot()
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
         if (announce && _autoPilot.value !is AutoPilotState.Idle) {
             system("Auto-Pilot walking to $destLabel")
         }
@@ -29207,6 +29508,7 @@ class ViewerSession(
             }
             return
         }
+        val wasActive = hasActiveAgentUpdateInput()
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
             recordUserActivity()
         }
@@ -29328,6 +29630,7 @@ class ViewerSession(
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
+            wakeAgentUpdateOnIdleToActive(wasActive = wasActive, isActive = hasActiveControlFlags(f))
         }
     }
 
@@ -29947,12 +30250,27 @@ class ViewerSession(
         }
     }
 
+    private fun hasActiveControlFlags(flags: Long = controlFlags): Boolean = (flags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L
+
+    private fun hasActiveAgentUpdateInput(
+        flags: Long = controlFlags,
+        autoPilotState: AutoPilotState = _autoPilot.value,
+    ): Boolean = hasActiveControlFlags(flags) || autoPilotState !is AutoPilotState.Idle
+
+    private fun wakeAgentUpdateOnIdleToActive(
+        wasActive: Boolean,
+        isActive: Boolean = hasActiveAgentUpdateInput(),
+    ) {
+        if (!wasActive && isActive && _state.value == ConnectionState.CONNECTED && !_agentPaused.value) {
+            val _ = agentUpdateWake.trySend(Unit)
+        }
+    }
+
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
         val standUpUntil = standUpLatchUntilMs
         val sitOnGroundUntil = sitOnGroundLatchUntilMs
-        val hasActiveInput = (controlFlags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle
+        val hasActiveInput = hasActiveAgentUpdateInput()
         return if (
             (!_agentPaused.value && hasActiveInput) ||
             (standUpUntil != 0L && now < standUpUntil) ||
@@ -30202,15 +30520,73 @@ class ViewerSession(
     /**
      * Prepends hydrated historical local/IM entries before any live session entries without
      * advancing live IDs, incrementing unread counts, or emitting live notifications.
-     * Repeated calls replace previously hydrated entries idempotently and deduplicate historical
-     * IMs against any live or `ReadOfflineMsgs` entries already present.
+     * Repeated calls replace previously hydrated local entries idempotently, atomically preserve
+     * any historical server DM entries (`serverMessageId != null`) that arrived concurrently,
+     * and deduplicate historical IMs against any live or `ReadOfflineMsgs` entries already present.
      */
     fun hydrateChatHistory(entries: List<ChatEntry>) {
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
-            val live = current.filterNot { it.isHistorical }
+            val live = ArrayList<ChatEntry>()
+            val existingServerDms = ArrayList<ChatEntry>()
+            for (entry in current) {
+                if (!entry.isHistorical) {
+                    live.add(entry)
+                } else if (entry.serverMessageId != null) {
+                    existingServerDms.add(entry)
+                }
+            }
+            val mergedHistorical = if (existingServerDms.isEmpty()) {
+                historical
+            } else {
+                val nonImHistorical = ArrayList<ChatEntry>()
+                val incomingImsBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
+                for (entry in historical) {
+                    val sid = entry.sessionId
+                    if (entry.kind == ChatKind.IM && sid != null) {
+                        incomingImsBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                    } else {
+                        nonImHistorical.add(entry)
+                    }
+                }
+                val serverDmsBySession = LinkedHashMap<UUID, MutableList<ChatEntry>>()
+                for (entry in existingServerDms) {
+                    val sid = entry.sessionId
+                    if (entry.kind == ChatKind.IM && sid != null) {
+                        serverDmsBySession.getOrPut(sid) { ArrayList() }.add(entry)
+                    } else {
+                        nonImHistorical.add(entry)
+                    }
+                }
+                val allSessionIds = LinkedHashSet<UUID>(serverDmsBySession.size + incomingImsBySession.size)
+                allSessionIds.addAll(serverDmsBySession.keys)
+                allSessionIds.addAll(incomingImsBySession.keys)
+
+                val combined = ArrayList<ChatEntry>(nonImHistorical.size + existingServerDms.size + historical.size)
+                combined.addAll(nonImHistorical)
+                for (sid in allSessionIds) {
+                    val serverList = serverDmsBySession[sid]
+                    val incomingList = incomingImsBySession[sid]
+                    when {
+                        serverList.isNullOrEmpty() && !incomingList.isNullOrEmpty() -> combined.addAll(incomingList)
+
+                        !serverList.isNullOrEmpty() && incomingList.isNullOrEmpty() -> combined.addAll(serverList)
+
+                        !serverList.isNullOrEmpty() && !incomingList.isNullOrEmpty() -> {
+                            combined.addAll(
+                                ChatHistoryDeduplicator.mergeImSources(
+                                    primary = serverList,
+                                    secondary = incomingList,
+                                ),
+                            )
+                        }
+                    }
+                }
+                combined.sortWith(compareBy<ChatEntry> { it.timestampMs }.thenBy { it.id })
+                combined
+            }
             val dedupedHistorical = ChatHistoryDeduplicator.filterHistoricalDuplicatesAgainstLive(
-                historical = historical,
+                historical = mergedHistorical,
                 live = live,
             )
             (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)

@@ -122,6 +122,11 @@ class AndroidWebRtcVoiceEngine(
         audioLeaseManager.controller.setTelecomRouteSelector(selector)
     }
 
+    /** Registers the Telecom call-resume delegate used while Telecom owns call audio. */
+    fun setTelecomResumeRequester(requester: (() -> Boolean)?) {
+        audioLeaseManager.controller.setTelecomResumeRequester(requester)
+    }
+
     /** Projects Telecom endpoint state into [audioRoutingState] while Telecom owns call routing. */
     fun updateTelecomRoutingState(
         availableRoutes: List<VoiceAudioRoute>,
