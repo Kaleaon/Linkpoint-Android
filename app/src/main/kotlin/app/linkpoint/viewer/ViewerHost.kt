@@ -80,6 +80,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -100,6 +101,7 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.AutoReconnectController
@@ -124,16 +126,22 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
+import app.linkpoint.core.scene.BodyLandmark3D
+import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
+import app.linkpoint.core.scene.PoseRetargetOptions
+import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
@@ -1699,6 +1707,8 @@ class ViewerHost(
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
     private var loginJob: kotlinx.coroutines.Job? = null
+
+    @Volatile
     private var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
@@ -3187,6 +3197,9 @@ class ViewerHost(
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Inbound `linkpoint://pair/local-region?...` invite (e.g. via NFC tap) awaiting confirmation. */
+    val pendingLocalRegionPairing = MutableStateFlow<app.linkpoint.core.tools.PairingPayload.LocalRegion?>(null)
+
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
@@ -3416,6 +3429,9 @@ class ViewerHost(
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
+        }
+        voiceEngine.setTelecomResumeRequester {
+            voiceTelecomCoordinator.requestResumeCall()
         }
         val _ = voiceTelecomCoordinator.registerAppOnStartup()
         session.voice.setPttEnabled(prefs.voicePttEnabled)
@@ -6213,16 +6229,25 @@ class ViewerHost(
     suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
         if (session.state.value == ConnectionState.DISCONNECTED) return true
         bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        logout()
-        val job = logoutJob
-        val completed = if (job != null) {
-            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-                job.join()
-                true
-            } ?: false
-        } else {
-            session.state.value == ConnectionState.DISCONNECTED
+        val existingJob = logoutJob
+        val job = when {
+            existingJob?.isActive == true -> existingJob
+
+            session.state.value == ConnectionState.LOGGING_OUT -> null
+
+            else -> {
+                logout()
+                logoutJob
+            }
         }
+        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            if (job != null) {
+                job.join()
+            } else {
+                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
+            }
+            true
+        } ?: false
         return completed && session.state.value == ConnectionState.DISCONNECTED
     }
 
@@ -6530,6 +6555,10 @@ class ViewerHost(
                 openWebLinkCaution(record)
             }
 
+            override fun onLocalRegionPairing(payload: app.linkpoint.core.tools.PairingPayload.LocalRegion) {
+                pendingLocalRegionPairing.value = payload
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -6541,6 +6570,16 @@ class ViewerHost(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /**
+     * Handles an incoming `ACTION_NDEF_DISCOVERED` NFC intent containing a `PairingPayloadCodec`
+     * URI record (`linkpoint://pair/...` or SLURL) via [ViewerUriRouter].
+     */
+    fun handleNdefIntent(intent: Intent): Boolean = uriRouter.routeNdefIntent(intent, sourceLabel = null)
+
+    fun dismissLocalRegionPairing() {
+        pendingLocalRegionPairing.value = null
+    }
 
     /**
      * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
@@ -8460,6 +8499,44 @@ class ViewerHost(
     fun saveCurrentPosePreset(name: String) = avatarPoserController.saveCurrentPosePreset(name)
 
     fun deleteCustomPosePreset(id: String) = avatarPoserController.deleteCustomPosePreset(id)
+
+    fun compileCurrentPoseAnim(
+        options: PoseAnimExportOptions = PoseAnimExportOptions(),
+    ): CompiledPoseAnim = avatarPoserController.compileCurrentPoseAnim(options)
+
+    fun applyCapturedPoseLandmarks(
+        landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
+        options: PoseRetargetOptions = PoseRetargetOptions(),
+    ): PoseRetargetResult = avatarPoserController.applyCapturedPoseLandmarks(landmarks, options)
+
+    suspend fun requestPoseAnimationUploadQuote(
+        name: String,
+        description: String = "Created in Linkpoint Poser Studio",
+    ): AssetUploadQuote = session.requestAnimationUploadQuote(
+        name = name,
+        description = description,
+    )
+
+    suspend fun uploadPoseAnimationAsset(
+        name: String,
+        animBytes: ByteArray,
+        description: String = "Created in Linkpoint Poser Studio",
+        quote: AssetUploadQuote,
+    ): UploadedAssetResult = session.uploadAnimationAsset(
+        name = name,
+        animBytes = animBytes,
+        description = description,
+        quote = quote,
+    )
+
+    fun finishPublishedPoseUpload(
+        assetId: UUID,
+        playInWorld: Boolean,
+    ) = avatarPoserController.completePublishedPoseUpload(
+        assetId = assetId,
+        playInWorld = playInWorld,
+        onPlayAnimation = { id -> session.sendAnimations(listOf(id to true)) },
+    )
 
     // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
     fun setMiniMapVisible(visible: Boolean) {
