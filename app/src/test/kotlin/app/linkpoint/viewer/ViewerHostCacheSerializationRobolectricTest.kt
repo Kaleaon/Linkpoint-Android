@@ -11,16 +11,20 @@ import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.WebViewProfileBackend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1147,6 +1151,276 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.setCacheLocationExternal(false)
             awaitCacheOperationNotRunning(host)
             host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCachePreservesMeteredAudioAndUntilRelogOnlyOnSameGridAutoReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val untilRelogGroup = UUID.randomUUID()
+        val indefiniteGroup = UUID.randomUUID()
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            host.parcelAudio.allowPlaybackOnMeteredNetwork()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { it.meteredOverrideActive }
+                }
+            }
+            host.silenceGroup(untilRelogGroup, GroupSilenceDuration.UNTIL_RELOG)
+            host.silenceGroup(indefiniteGroup, GroupSilenceDuration.INDEFINITE)
+            assertTrue(untilRelogGroup in host.groupChatSilence.value.untilRelog)
+            assertTrue(indefiniteGroup in host.groupChatSilence.value.persisted)
+
+            // Same-grid auto-reconnect cache switch must preserve both metered audio override and until-relog snooze.
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.switchActiveGridCache(Grid.AGNI, clearUntilRelogGroupSnoozes = false)
+                }
+            }
+            assertTrue(
+                "Same-grid auto-reconnect must preserve meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "Same-grid auto-reconnect must preserve untilRelog group snooze",
+                untilRelogGroup in host.groupChatSilence.value.untilRelog,
+            )
+            assertTrue(
+                "Same-grid auto-reconnect must preserve persisted indefinite group mute",
+                indefiniteGroup in host.groupChatSilence.value.persisted,
+            )
+
+            // Default same-grid cache switch (manual relog) clears untilRelog snoozes while preserving persisted mutes.
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertFalse(
+                "Default same-grid switchActiveGridCache must clear untilRelog group snoozes",
+                untilRelogGroup in host.groupChatSilence.value.untilRelog,
+            )
+            assertTrue(
+                "Default same-grid switchActiveGridCache must keep persisted indefinite mute",
+                indefiniteGroup in host.groupChatSilence.value.persisted,
+            )
+
+            // Re-enable both states and verify that an actual grid switch clears both even when
+            // clearUntilRelogGroupSnoozes = false is passed.
+            host.parcelAudio.allowPlaybackOnMeteredNetwork()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { it.meteredOverrideActive }
+                }
+            }
+            host.silenceGroup(untilRelogGroup, GroupSilenceDuration.UNTIL_RELOG)
+            assertTrue(untilRelogGroup in host.groupChatSilence.value.untilRelog)
+
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.switchActiveGridCache(Grid.OSGRID, clearUntilRelogGroupSnoozes = false)
+                }
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { !it.meteredOverrideActive }
+                }
+            }
+            assertFalse(
+                "Actual grid switch must clear meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "Actual grid switch must clear untilRelog group snoozes even when clearUntilRelogGroupSnoozes = false",
+                host.groupChatSilence.value.untilRelog.isEmpty(),
+            )
+        } finally {
+            host.unmuteGroup(untilRelogGroup)
+            host.unmuteGroup(indefiniteGroup)
+            host.parcelAudio.resetMeteredAudioOverride()
+            switchOnIoBlocking(host, Grid.AGNI)
+            host.unmuteGroup(untilRelogGroup)
+            host.unmuteGroup(indefiniteGroup)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun logoutAndCancelLoginWhileDisconnectedClearMeteredAudioOverrideAndUntilRelogSnoozes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groupId = UUID.randomUUID()
+
+        try {
+            assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)
+
+            // 1. Explicit logout() while already DISCONNECTED (e.g. during auto-reconnect backoff).
+            host.parcelAudio.allowPlaybackOnMeteredNetwork()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { it.meteredOverrideActive }
+                }
+            }
+            host.silenceGroup(groupId, GroupSilenceDuration.UNTIL_RELOG)
+            assertTrue(groupId in host.groupChatSilence.value.untilRelog)
+
+            host.logout()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { !it.meteredOverrideActive }
+                }
+            }
+            assertFalse(
+                "logout() while DISCONNECTED must reset meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "logout() while DISCONNECTED must clear untilRelog group snoozes",
+                host.groupChatSilence.value.untilRelog.isEmpty(),
+            )
+
+            // 2. cancelLogin() while DISCONNECTED (e.g. user cancels an in-progress auto-reconnect).
+            host.parcelAudio.allowPlaybackOnMeteredNetwork()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { it.meteredOverrideActive }
+                }
+            }
+            host.silenceGroup(groupId, GroupSilenceDuration.UNTIL_RELOG)
+            assertTrue(groupId in host.groupChatSilence.value.untilRelog)
+
+            host.cancelLogin()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { !it.meteredOverrideActive }
+                }
+            }
+            assertFalse(
+                "cancelLogin() while DISCONNECTED must reset meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "cancelLogin() while DISCONNECTED must clear untilRelog group snoozes",
+                host.groupChatSilence.value.untilRelog.isEmpty(),
+            )
+        } finally {
+            host.unmuteGroup(groupId)
+            host.parcelAudio.resetMeteredAudioOverride()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun disconnectHandlerPreservesMeteredAudioAndUntilRelogOnAutoReconnectAndClearsOnTerminalDisconnectAndKick() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groupId = UUID.randomUUID()
+
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val noticesField = host.session.javaClass.getDeclaredField("_notices").apply { isAccessible = true }
+        val noticesFlow = noticesField.get(host.session) as MutableSharedFlow<ViewerNotice>
+
+        val retainedGridField = ViewerHost::class.java.getDeclaredField("retainedGrid").apply { isAccessible = true }
+        val retainedNameField = ViewerHost::class.java.getDeclaredField("retainedName").apply { isAccessible = true }
+        val retainedSecretField = ViewerHost::class.java.getDeclaredField("retainedSecret").apply { isAccessible = true }
+        val userWantsConnectedField = ViewerHost::class.java.getDeclaredField("_userWantsConnected").apply { isAccessible = true }
+        val userWantsConnectedFlow = userWantsConnectedField.get(host) as MutableStateFlow<Boolean>
+
+        val originalAutoReconnect = host.autoReconnect.value
+        try {
+            // 1. Transient disconnect when auto-reconnect is eligible (willAutoReconnect = true) must preserve both states.
+            host.setAutoReconnect(true)
+            retainedGridField.set(host, Grid.AGNI)
+            retainedNameField.set(host, "Test Resident")
+            retainedSecretField.set(host, "secret-pass")
+            userWantsConnectedFlow.value = true
+
+            sessionStateFlow.value = ConnectionState.CONNECTED
+            host.parcelAudio.allowPlaybackOnMeteredNetwork()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { it.meteredOverrideActive }
+                }
+            }
+            host.silenceGroup(groupId, GroupSilenceDuration.UNTIL_RELOG)
+            assertTrue(groupId in host.groupChatSilence.value.untilRelog)
+
+            sessionStateFlow.value = ConnectionState.DISCONNECTED
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.autoReconnectState.first { it !is AutoReconnectState.Idle }
+                }
+            }
+            assertTrue(
+                "Transient disconnect with willAutoReconnect = true must preserve meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "Transient disconnect with willAutoReconnect = true must preserve untilRelog group snooze",
+                groupId in host.groupChatSilence.value.untilRelog,
+            )
+
+            // 2. Kick notice arriving even after DISCONNECTED must clear both states.
+            val _ = noticesFlow.tryEmit(ViewerNotice.Disconnected("Kicked by estate manager", kicked = true))
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { !it.meteredOverrideActive }
+                }
+                val _ = withTimeout(5_000L) {
+                    host.groupChatSilence.first { it.untilRelog.isEmpty() }
+                }
+            }
+            assertFalse(
+                "Kick disconnect must reset meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "Kick disconnect must clear untilRelog group snoozes",
+                host.groupChatSilence.value.untilRelog.isEmpty(),
+            )
+
+            // 3. Real disconnect when auto-reconnect is disabled (willAutoReconnect = false) must clear both states.
+            host.setAutoReconnect(false)
+            sessionStateFlow.value = ConnectionState.CONNECTED
+            host.parcelAudio.allowPlaybackOnMeteredNetwork()
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { it.meteredOverrideActive }
+                }
+            }
+            host.silenceGroup(groupId, GroupSilenceDuration.UNTIL_RELOG)
+            assertTrue(groupId in host.groupChatSilence.value.untilRelog)
+
+            sessionStateFlow.value = ConnectionState.DISCONNECTED
+            runBlocking {
+                val _ = withTimeout(5_000L) {
+                    host.parcelAudio.state.first { !it.meteredOverrideActive }
+                }
+                val _ = withTimeout(5_000L) {
+                    host.groupChatSilence.first { it.untilRelog.isEmpty() }
+                }
+            }
+            assertFalse(
+                "Non-reconnecting disconnect must reset meteredAudioOverride",
+                host.parcelAudio.state.value.meteredOverrideActive,
+            )
+            assertTrue(
+                "Non-reconnecting disconnect must clear untilRelog group snoozes",
+                host.groupChatSilence.value.untilRelog.isEmpty(),
+            )
+        } finally {
+            host.cancelLogin()
+            sessionStateFlow.value = ConnectionState.DISCONNECTED
+            retainedGridField.set(host, null)
+            retainedNameField.set(host, "")
+            retainedSecretField.set(host, "")
+            host.setAutoReconnect(originalAutoReconnect)
+            host.unmuteGroup(groupId)
+            host.parcelAudio.resetMeteredAudioOverride()
         }
     }
 }
