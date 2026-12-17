@@ -11306,7 +11306,7 @@ class ViewerSession(
                 is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
                 is RlvaEffect.ForceSit -> {
-                    requestSitInternal(eff.targetId, Vec3.ZERO)
+                    requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
                 }
 
                 RlvaEffect.ForceUnsit -> {
@@ -11928,6 +11928,7 @@ class ViewerSession(
         val deadlineMs: Long,
         val response: Incoming.AvatarSitResponse? = null,
         val awaitingAutoPilotArrival: Boolean = false,
+        val rlvaForced: Boolean = false,
     )
 
     private fun cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
@@ -11938,7 +11939,7 @@ class ViewerSession(
         }
     }
 
-    private fun requestSitInternal(targetId: UUID, offset: Vec3) {
+    private fun requestSitInternal(targetId: UUID, offset: Vec3, rlvaForced: Boolean = false) {
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
@@ -11950,6 +11951,7 @@ class ViewerSession(
             offset = offset,
             requestedAtMs = now,
             deadlineMs = now + SIT_REQUEST_TIMEOUT_MS,
+            rlvaForced = rlvaForced,
         )
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
     }
@@ -11971,9 +11973,11 @@ class ViewerSession(
                 ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(m.sitPosition) }
             if (targetPos != null) {
                 val now = monotonicClock()
-                val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
+                val priorRequest = pendingSitRequest
+                val priorOffset = priorRequest?.offset ?: Vec3.ZERO
+                val isRlvaForced = priorRequest?.rlvaForced == true
                 if (_isSeated.value) {
-                    if (!rlva.canUnsit()) {
+                    if (!isRlvaForced && !rlva.canUnsit()) {
                         pendingSitRequest = null
                         _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
                         return
@@ -11987,6 +11991,7 @@ class ViewerSession(
                     deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
                     response = m,
                     awaitingAutoPilotArrival = true,
+                    rlvaForced = isRlvaForced,
                 )
                 val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
                     ?: names[m.targetId]?.takeIf { it.isNotBlank() }
