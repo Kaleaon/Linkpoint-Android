@@ -732,8 +732,10 @@ object WorldRenderOptimization {
 
     /**
      * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
-     * [preset], Battery Saver toggle, and thermal headroom/throttling state:
-     * - Battery Saver or thermal throttling drops anisotropy to `0f`.
+     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
+     * [conserveMode], and [gpuOverloaded] load policy:
+     * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
+     *   [gpuOverloaded] drops anisotropy to `0f`.
      * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
      * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
      */
@@ -742,8 +744,18 @@ object WorldRenderOptimization {
         batterySaverEnabled: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
     ): Float {
-        if (batterySaverEnabled || thermalThrottling || thermalTier == ThermalHeadroomTier.THROTTLED) {
+        if (
+            batterySaverEnabled ||
+            thermalThrottling ||
+            thermalTier == ThermalHeadroomTier.THROTTLED ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            conserveMode ||
+            gpuOverloaded
+        ) {
             return MIN_ANISOTROPY_LEVEL
         }
         val base = clampAnisotropyLevel(preset.anisotropyLevel)
