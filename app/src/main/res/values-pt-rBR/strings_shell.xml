@@ -98,6 +98,9 @@
     <string name="event_reminder_countdown_in_progress">Em andamento</string>
     <string name="event_reminder_countdown_minutes">Em %1$d min</string>
     <string name="event_reminder_countdown_starting_soon">Começa em breve</string>
+    <string name="event_reminder_cross_grid_body">Este lembrete foi agendado para a grade %1$s, mas você está atualmente em %2$s. Continuar o teletransporte mesmo assim?</string>
+    <string name="event_reminder_cross_grid_confirm">Continuar mesmo assim</string>
+    <string name="event_reminder_cross_grid_title">Lembrete de outra grade</string>
     <string name="event_reminder_exact_alarm_denied_notice">Os alarmes exatos estão desativados nas configurações do Android. Os lembretes podem atrasar quando o dispositivo estiver ocioso.</string>
     <string name="event_reminder_exact_alarm_settings_action">Permitir alarmes exatos</string>
     <string name="event_reminder_existing_lead_time">Lembrete atual: %1$d min antes</string>
