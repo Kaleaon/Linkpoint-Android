@@ -622,6 +622,9 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -663,17 +666,45 @@ jobs:
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}"
 
-      - name: Verify exported import-build Gradle configuration and Kotlin compilation
+      - name: Verify exported import-build Gradle configuration, Kotlin, and Filament materials
         run: |
           set -euo pipefail
           cd "${RUNNER_TEMP}/import-build-verify/import-build"
           ./gradlew \
             :core:compileKotlin \
             :app:compileDebugKotlin \
+            :app:compileFilamentMaterials \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
             --stacktrace
+
+      - name: Verify exported import-build compiled all Filament materials
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/import-build-verify/import-build"
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+
+          mat_sources = sorted(Path("materials").glob("*.mat"))
+          if not mat_sources:
+              sys.exit("ERROR: No .mat shader sources found under materials/")
+
+          out_dir = Path("app/build/generated/assets/materials")
+          missing = []
+          for mat in mat_sources:
+              bundle = out_dir / f"{mat.stem}.filamat"
+              if not bundle.is_file() or bundle.stat().st_size == 0:
+                  missing.append(str(bundle))
+
+          if missing:
+              sys.exit(
+                  f"ERROR: Missing or empty compiled Filament material bundle(s) "
+                  f"({len(missing)}/{len(mat_sources)}): {', '.join(missing)}"
+              )
+          print(f"OK: {out_dir} contains all {len(mat_sources)} compiled *.filamat bundles.")
+          PY
 
   verify-gate:
     name: Verify Gate

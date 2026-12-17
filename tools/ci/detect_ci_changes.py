@@ -173,10 +173,16 @@ IMPORT_BUILD_RE = re.compile(
     r"|gradle\.properties$"
     r"|core/build\.gradle"
     r"|app/build\.gradle"
+    r"|materials/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/import_build_manifest\.py$"
+    r"|tools/ci/check_import_build_budget\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
     r"|\.github/actions/setup-android-sdk/"
+    r"|\.github/actions/setup-filament-matc/"
     r"|\.github/workflows/(ci|reusable-verify)\.yml$"
     r"|tools/ci/detect_ci_changes\.py$"
     r")"
@@ -532,11 +538,13 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, exporter, Gradle build, or Android SDK tooling changes detected; "
-                "skipping slim import-build compile check."
+                "No import-build manifest, budget, exporter, shader source, material tooling, Gradle build, "
+                "or Android SDK tooling changes detected; skipping slim import-build compile check."
             )
         else:
-            lines.append("Exporting slim import-build tree and running Kotlin compile verification.")
+            lines.append(
+                "Exporting slim import-build tree and running Kotlin and Filament material compilation verification."
+            )
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
