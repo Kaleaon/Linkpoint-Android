@@ -10869,13 +10869,35 @@ class ViewerHost(
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
+        prefs.clearMfaHash(profile.gridKey, profile.residentName)
         val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+        val cleanGrid = profile.gridKey.trim()
+        val cleanName = profile.residentName.trim()
+        val legacyAccountKey = if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+            "${cleanGrid}_$cleanName"
+        } else {
+            null
+        }
         val _ = outfitLookbookStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
+        val _ = scope.launch(Dispatchers.IO) {
+            chatLogStore.clear(removedScope, legacyAccountKey)
+        }
         refreshOutfitLookbookState()
+        if (removedScope == activeAccountKey()) {
+            contactSetState.value = ContactSetState.EMPTY
+            aoProfile.value = AoProfile()
+            aoController.reset()
+            aoRuntime.value = AoRuntimeState()
+            assetBlacklistStore.loadPermanent(
+                entries = emptyList(),
+                clearTemporary = false,
+                selfAvatarId = session.selfId,
+            )
+        }
     }
 
     /**
