@@ -348,14 +348,14 @@ fun buildLinkpointExtraColors(
     val onWarn = ColorContrast.bestOnColor(warn, palette.optionalColor("onwarn") ?: bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onInfo = ColorContrast.bestOnColor(info, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val overlayScrim = if (effectiveLight) {
-        ColorContrast.blend(surf, Color.White, 0.35f)
+        ColorContrast.blend(ink, Color.Black, 0.65f)
     } else {
         ColorContrast.blend(bg, Color.Black, 0.55f)
     }
     val onOverlayScrim = ColorContrast.bestOnColor(
         overlayScrim,
+        Color.White,
         ink,
-        if (effectiveLight) Color.Black else Color.White,
         ColorContrast.WCAG_AA_TEXT,
     )
     val specularHighlight = if (effectiveLight) {

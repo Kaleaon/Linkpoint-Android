@@ -260,6 +260,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -366,6 +367,12 @@ internal fun WorldZenToggleButton(
     val look = LocalLinkpointLook.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
+    val borderColor = resolveHudFloatingButtonBorderColor(
+        active = zenMode,
+        accent = cs.primary,
+        navChrome = look.navChrome,
+        colorScheme = cs,
+    )
     ThemedFilledTonalIconButton(
         onClick = {
             val nextZen = !zenMode
@@ -375,12 +382,12 @@ internal fun WorldZenToggleButton(
         },
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.78f),
+            containerColor = cs.surface.copy(alpha = 0.94f),
             contentColor = cs.onSurface,
         ),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+            .border(1.5.dp, borderColor, look.buttonShape),
         playInteractionSound = false,
     ) {
         Icon(
@@ -1126,6 +1133,7 @@ fun WorldScreen(
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
+    val bottomHudHeightPxState = remember { mutableIntStateOf(0) }
     var topEndHudWidthPx by remember { mutableIntStateOf(0) }
     var topBannerHeightPx by remember { mutableIntStateOf(0) }
     var movementPadHeightPx by remember { mutableIntStateOf(0) }
@@ -3127,7 +3135,11 @@ fun WorldScreen(
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
                 )
                 val chatBarVisible = !zenMode && pick == null
-                val hudBottomClearance = (if (chatBarVisible) 70.dp else 16.dp) + extraHudPadBottom
+                val hudBottomClearance = computeHudBottomClearance(
+                    measuredBottomHudHeight = with(density) { bottomHudHeightPxState.intValue.toDp() },
+                    bottomColumnVisible = chatBarVisible || bottomHudHeightPxState.intValue > 0,
+                    extraBottomPadding = extraHudPadBottom,
+                )
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
@@ -5771,11 +5783,15 @@ fun WorldScreen(
                 val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
                     showLiveCaptionsOverlay
                 if (showBottomChatColumn) {
+                    DisposableEffect(Unit) {
+                        onDispose { bottomHudHeightPxState.intValue = 0 }
+                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onSizeChanged { bottomHudHeightPxState.intValue = it.height }
                             .padding(
                                 start = 8.dp + extraHudPadH,
                                 end = 8.dp + extraHudPadH,

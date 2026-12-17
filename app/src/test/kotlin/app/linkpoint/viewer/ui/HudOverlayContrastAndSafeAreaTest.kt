@@ -1,0 +1,267 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Behavioral contrast and layout unit tests covering HUD scrim contrast, dual-ring halos,
+ * avatar nameplate worst-case backdrop contrast, Zen toggle edge separation, dynamic bottom
+ * clearance, and safe-area radial menu anchor clamping across all 64 palettes.
+ */
+class HudOverlayContrastAndSafeAreaTest {
+
+    private fun compositeOver(fg: Color, bg: Color): Color {
+        val a = fg.alpha.coerceIn(0f, 1f)
+        val inv = 1f - a
+        return Color(
+            red = fg.red * a + bg.red * inv,
+            green = fg.green * a + bg.green * inv,
+            blue = fg.blue * a + bg.blue * inv,
+            alpha = 1f,
+        )
+    }
+
+    private fun assertDualLayerSceneContrast(
+        label: String,
+        fg: Color,
+        halo: Color,
+        minRatio: Double = ColorContrast.WCAG_AA_CHROME,
+    ) {
+        val fgOpaque = fg.copy(alpha = 1f)
+        val haloOpaque = halo.copy(alpha = 1f)
+        val fgVsHalo = ColorContrast.contrastRatio(fgOpaque, haloOpaque)
+        assertTrue(
+            "$label: fg vs halo contrast $fgVsHalo < $minRatio",
+            fgVsHalo >= minRatio,
+        )
+        val bestOverBlack = maxOf(
+            ColorContrast.contrastRatio(fgOpaque, Color.Black),
+            ColorContrast.contrastRatio(haloOpaque, Color.Black),
+        )
+        val bestOverWhite = maxOf(
+            ColorContrast.contrastRatio(fgOpaque, Color.White),
+            ColorContrast.contrastRatio(haloOpaque, Color.White),
+        )
+        assertTrue(
+            "$label: best contrast over black $bestOverBlack < $minRatio",
+            bestOverBlack >= minRatio,
+        )
+        assertTrue(
+            "$label: best contrast over white $bestOverWhite < $minRatio",
+            bestOverWhite >= minRatio,
+        )
+    }
+
+    @Test
+    fun lightThemesUseDarkNeutralOverlayScrimWithAccessibleOnOverlayScrim() {
+        for (palette in Palettes.ALL) {
+            val extra = buildLinkpointExtraColors(palette)
+            val lum = ColorContrast.relativeLuminance(extra.overlayScrim)
+            assertTrue(
+                "${palette.key}: overlayScrim luminance $lum must be dark (< 0.12) to avoid washing out 3D scenes/map tiles",
+                lum < 0.12,
+            )
+            val textContrast = ColorContrast.contrastRatio(extra.onOverlayScrim, extra.overlayScrim)
+            assertTrue(
+                "${palette.key}: onOverlayScrim vs overlayScrim contrast $textContrast < 4.5",
+                textContrast >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun joystickRingsAndTicksMaintainChromeContrastOverBlackAndWhiteBackdrops() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette)
+            val extra = buildLinkpointExtraColors(palette)
+            for ((pressed, runDetent) in listOf(false to false, true to false, true to true)) {
+                val style = resolveJoystickContrastColors(cs, extra, isPressed = pressed, isRunDetent = runDetent)
+                assertTrue(
+                    "${palette.key}: baseFill alpha ${style.baseFill.alpha} should be >= 0.80f",
+                    style.baseFill.alpha >= JOYSTICK_BASE_FILL_IDLE_ALPHA - 0.005f,
+                )
+                assertTrue(
+                    "${palette.key}: runGuideRing alpha ${style.runGuideRing.alpha} should be >= 0.72f",
+                    style.runGuideRing.alpha >= JOYSTICK_RUN_GUIDE_IDLE_ALPHA - 0.005f,
+                )
+                assertTrue(
+                    "${palette.key}: directionTick alpha ${style.directionTick.alpha} should be >= 0.88f",
+                    style.directionTick.alpha >= JOYSTICK_DIRECTION_TICK_ALPHA - 0.005f,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick outer (pressed=$pressed, run=$runDetent)",
+                    style.outerBorder,
+                    style.outerHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick runGuide (pressed=$pressed, run=$runDetent)",
+                    style.runGuideRing,
+                    style.guideHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick ticks (pressed=$pressed, run=$runDetent)",
+                    style.directionTick,
+                    style.tickHalo,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun stylusReticleHaloMaintainsChromeContrastOverBlackAndWhiteBackdrops() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette)
+            val extra = buildLinkpointExtraColors(palette)
+            val worldHalo = resolveStylusReticleHaloColor(cs.primary, extra, cs)
+            assertDualLayerSceneContrast("${palette.key} stylus world reticle", cs.primary, worldHalo)
+
+            val hudHalo = resolveStylusReticleHaloColor(cs.tertiary, extra, cs)
+            assertDualLayerSceneContrast("${palette.key} stylus HUD reticle", cs.tertiary, hudHalo)
+        }
+    }
+
+    @Test
+    fun avatarNameplateColorsMeetWcagAaAgainstWorstCaseBlackAndWhiteBleedThrough() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette)
+            val pillFill = cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA)
+            val bgOverBlack = compositeOver(pillFill, Color.Black)
+            val bgOverWhite = compositeOver(pillFill, Color.White)
+
+            val titleColor = resolveNameplateTextColor(cs.onSurface, pillFill)
+            val distanceColor = resolveNameplateTextColor(cs.onSurfaceVariant, pillFill)
+
+            assertTrue(
+                "${palette.key}: nameplate title over black backdrop < 4.5",
+                ColorContrast.contrastRatio(titleColor, bgOverBlack) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "${palette.key}: nameplate title over white backdrop < 4.5",
+                ColorContrast.contrastRatio(titleColor, bgOverWhite) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "${palette.key}: nameplate distance over black backdrop < 4.5",
+                ColorContrast.contrastRatio(distanceColor, bgOverBlack) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "${palette.key}: nameplate distance over white backdrop < 4.5",
+                ColorContrast.contrastRatio(distanceColor, bgOverWhite) >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun zenToggleButtonMaintainsEdgeSeparationOverBlackAndWhiteBackdrops() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette)
+            val containerOverBlack = compositeOver(cs.surface.copy(alpha = 0.94f), Color.Black)
+            val containerOverWhite = compositeOver(cs.surface.copy(alpha = 0.94f), Color.White)
+            for (chrome in NavChrome.entries) {
+                for (active in listOf(false, true)) {
+                    val border = resolveHudFloatingButtonBorderColor(
+                        active = active,
+                        accent = cs.primary,
+                        navChrome = chrome,
+                        colorScheme = cs,
+                    )
+                    val bestOverBlack = maxOf(
+                        ColorContrast.contrastRatio(containerOverBlack, Color.Black),
+                        ColorContrast.contrastRatio(border, Color.Black),
+                    )
+                    val bestOverWhite = maxOf(
+                        ColorContrast.contrastRatio(containerOverWhite, Color.White),
+                        ColorContrast.contrastRatio(border, Color.White),
+                    )
+                    assertTrue(
+                        "${palette.key}/$chrome (active=$active): Zen toggle contrast over black $bestOverBlack < 3.0",
+                        bestOverBlack >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "${palette.key}/$chrome (active=$active): Zen toggle contrast over white $bestOverWhite < 3.0",
+                        bestOverWhite >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun computeHudBottomClearanceRespondsDynamicallyToCaptionsAndFontScale() {
+        // Fallback before first onSizeChanged matches legacy 70.dp clearance
+        assertEquals(
+            70.dp,
+            computeHudBottomClearance(measuredBottomHudHeight = 0.dp, bottomColumnVisible = true),
+        )
+        // Hidden column falls back to 16.dp + extraBottomPadding
+        assertEquals(
+            16.dp,
+            computeHudBottomClearance(measuredBottomHudHeight = 140.dp, bottomColumnVisible = false),
+        )
+        assertEquals(
+            28.dp,
+            computeHudBottomClearance(
+                measuredBottomHudHeight = 140.dp,
+                bottomColumnVisible = false,
+                extraBottomPadding = 12.dp,
+            ),
+        )
+        // Live captions stacked above chat bar expands clearance dynamically with 8.dp gutter
+        assertEquals(
+            144.dp,
+            computeHudBottomClearance(measuredBottomHudHeight = 136.dp, bottomColumnVisible = true),
+        )
+        // Large font scale expands clearance further without overlap
+        assertEquals(
+            180.dp,
+            computeHudBottomClearance(measuredBottomHudHeight = 172.dp, bottomColumnVisible = true),
+        )
+    }
+
+    @Test
+    fun computeRadialMenuAnchorClampsInsideSafeDrawingInsets() {
+        val margin = RADIAL_PIE_VIEWPORT_MARGIN_DP
+        val width = 412f
+        val height = 915f
+        val safeLeft = 40f
+        val safeTop = 64f
+        val safeRight = 24f
+        val safeBottom = 48f
+
+        val (topLeftX, topLeftY) = computeRadialMenuAnchor(
+            tapXPx = 5f,
+            tapYPx = 5f,
+            viewportWidthPx = width,
+            viewportHeightPx = height,
+            marginPx = margin,
+            safeLeftPx = safeLeft,
+            safeTopPx = safeTop,
+            safeRightPx = safeRight,
+            safeBottomPx = safeBottom,
+        )
+        assertEquals(safeLeft + margin, topLeftX, 0.01f)
+        assertEquals(safeTop + margin, topLeftY, 0.01f)
+
+        val (botRightX, botRightY) = computeRadialMenuAnchor(
+            tapXPx = width,
+            tapYPx = height,
+            viewportWidthPx = width,
+            viewportHeightPx = height,
+            marginPx = margin,
+            safeLeftPx = safeLeft,
+            safeTopPx = safeTop,
+            safeRightPx = safeRight,
+            safeBottomPx = safeBottom,
+        )
+        assertEquals(width - safeRight - margin, botRightX, 0.01f)
+        assertEquals(height - safeBottom - margin, botRightY, 0.01f)
+    }
+}
