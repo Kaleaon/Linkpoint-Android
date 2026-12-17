@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="commerce_area_search_bulk_status_purchased">%1$s を %2$s で購入しました</string>
+    <string name="commerce_area_search_buy_price">%1$s で購入</string>
+    <string name="commerce_area_search_confirm_buy_message">「%1$s」(%2$s) を %3$s で購入しますか？</string>
+    <string name="commerce_area_search_confirm_buy_title">%1$s を購入しますか？</string>
+    <string name="commerce_area_search_filter_max_price">最高 L$</string>
+    <string name="commerce_area_search_filter_min_price">最低 L$</string>
+    <string name="commerce_area_search_filter_sale_header">販売</string>
+    <string name="commerce_area_search_sale_badge">販売中 · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">変換 .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Collada XMLの幾何学、ノーマル、UV、材料をバイナリglTF 2.0(.glb)に変換する…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">メッシュ対応(%1$sトライ)</string>

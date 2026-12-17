@@ -220,6 +220,7 @@
     <string name="world_action_section_render_override">Remplacement du rendu d\'avatar</string>
     <string name="world_action_sit_blocked_rlva">S’asseoir bloqué par RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">S’asseoir bloqué par RLVa (max %1$.1f m)</string>
+    <string name="world_action_stand_blocked_rlva">Se lever bloqué par RLVa</string>
     <string name="world_action_take_chip">Prendre</string>
     <string name="world_action_take_copy_chip">Prendre une copie</string>
     <string name="world_action_unpack_chip">Déballer</string>
@@ -246,6 +247,7 @@
     <string name="world_ao_yield_hud_title">Céder à l\'AO du HUD porté</string>
     <string name="world_area_search_action_beacon">Balise</string>
     <string name="world_area_search_action_clear_beacon">Effacer la balise</string>
+    <string name="world_area_search_action_deselect">Désélectionner</string>
     <string name="world_area_search_action_focus">Centrer</string>
     <string name="world_area_search_action_inspect">Inspecter l\'objet</string>
     <string name="world_area_search_action_more">Plus d\'actions</string>
@@ -259,22 +261,125 @@
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_back_to_nearby">Retour à À proximité</string>
     <string name="world_area_search_browse_nearby">Parcourir à proximité</string>
+    <string name="world_area_search_build_studio_title">Studio de construction</string>
+    <string name="world_area_search_bulk_action_blacklist">Liste noire</string>
+    <plurals name="world_area_search_bulk_status_blacklisted">
+        <item quantity="one">%1$d objet ajouté à la liste noire</item>
+        <item quantity="many">%1$d d\'objets ajoutés à la liste noire</item>
+        <item quantity="other">%1$d objets ajoutés à la liste noire</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_deleted">
+        <item quantity="one">%1$d objet supprimé</item>
+        <item quantity="many">%1$d d\'objets supprimés</item>
+        <item quantity="other">%1$d objets supprimés</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_muted">
+        <item quantity="one">%1$d objet mis en sourdine</item>
+        <item quantity="many">%1$d d\'objets mis en sourdine</item>
+        <item quantity="other">%1$d objets mis en sourdine</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_returned">
+        <item quantity="one">%1$d objet renvoyé</item>
+        <item quantity="many">%1$d d\'objets renvoyés</item>
+        <item quantity="other">%1$d objets renvoyés</item>
+    </plurals>
+    <plurals name="world_area_search_bulk_status_took">
+        <item quantity="one">%1$d objet pris</item>
+        <item quantity="many">%1$d d\'objets pris</item>
+        <item quantity="other">%1$d objets pris</item>
+    </plurals>
     <string name="world_area_search_clear_active_beacon">Effacer la balise active (%1$s)</string>
+    <plurals name="world_area_search_confirm_blacklist_message">
+        <item quantity="one">Mettre définitivement en liste noire et masquer %1$d objet sélectionné ?</item>
+        <item quantity="many">Mettre définitivement en liste noire et masquer %1$d d\'objets sélectionnés ?</item>
+        <item quantity="other">Mettre définitivement en liste noire et masquer %1$d objets sélectionnés ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_blacklist_title">
+        <item quantity="one">Mettre %1$d objet en liste noire ?</item>
+        <item quantity="many">Mettre %1$d d\'objets en liste noire ?</item>
+        <item quantity="other">Mettre %1$d objets en liste noire ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_message">
+        <item quantity="one">Supprimer définitivement %1$d objet sélectionné de la région ?</item>
+        <item quantity="many">Supprimer définitivement %1$d d\'objets sélectionnés de la région ?</item>
+        <item quantity="other">Supprimer définitivement %1$d objets sélectionnés de la région ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_delete_title">
+        <item quantity="one">Supprimer %1$d objet ?</item>
+        <item quantity="many">Supprimer %1$d d\'objets ?</item>
+        <item quantity="other">Supprimer %1$d objets ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_message">
+        <item quantity="one">Mettre en sourdine %1$d objet sélectionné ?</item>
+        <item quantity="many">Mettre en sourdine %1$d d\'objets sélectionnés ?</item>
+        <item quantity="other">Mettre en sourdine %1$d objets sélectionnés ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_mute_title">
+        <item quantity="one">Mettre %1$d objet en sourdine ?</item>
+        <item quantity="many">Mettre %1$d d\'objets en sourdine ?</item>
+        <item quantity="other">Mettre %1$d objets en sourdine ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_message">
+        <item quantity="one">Renvoyer %1$d objet sélectionné à son propriétaire ?</item>
+        <item quantity="many">Renvoyer %1$d d\'objets sélectionnés à leur propriétaire ?</item>
+        <item quantity="other">Renvoyer %1$d objets sélectionnés à leur propriétaire ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_return_title">
+        <item quantity="one">Renvoyer %1$d objet ?</item>
+        <item quantity="many">Renvoyer %1$d d\'objets ?</item>
+        <item quantity="other">Renvoyer %1$d objets ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_message">
+        <item quantity="one">Prendre %1$d objet sélectionné dans votre inventaire ?</item>
+        <item quantity="many">Prendre %1$d d\'objets sélectionnés dans votre inventaire ?</item>
+        <item quantity="other">Prendre %1$d objets sélectionnés dans votre inventaire ?</item>
+    </plurals>
+    <plurals name="world_area_search_confirm_take_title">
+        <item quantity="one">Prendre %1$d objet ?</item>
+        <item quantity="many">Prendre %1$d d\'objets ?</item>
+        <item quantity="other">Prendre %1$d objets ?</item>
+    </plurals>
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
+    <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
+    <string name="world_area_search_filter_description_placeholder">Contient le texte de description…</string>
+    <string name="world_area_search_filter_group_placeholder">Nom du groupe ou UUID…</string>
+    <string name="world_area_search_filter_my_objects">Mes objets</string>
+    <string name="world_area_search_filter_owner_placeholder">Nom du propriétaire ou UUID…</string>
+    <string name="world_area_search_filter_permissions_header">Autorisations</string>
+    <string name="world_area_search_filter_reset">Réinitialiser les filtres</string>
+    <string name="world_area_search_filters_subtitle">Filtrer par métadonnées, autorisations et prix de vente</string>
+    <string name="world_area_search_filters_title">Filtres de recherche de zone</string>
     <string name="world_area_search_freeze_order">Ordre de blocage</string>
     <string name="world_area_search_hover_text">Texte de survol</string>
+    <plurals name="world_area_search_hydrating_creator">
+        <item quantity="one">Chargement des métadonnées du créateur (%1$d restant)…</item>
+        <item quantity="many">Chargement des métadonnées du créateur (%1$d restants)…</item>
+        <item quantity="other">Chargement des métadonnées du créateur (%1$d restants)…</item>
+    </plurals>
     <string name="world_area_search_inspect_nearest">Inspecter le plus proche</string>
+    <string name="world_area_search_inspector_subtitle_empty">Sélectionnez un objet à proximité pour l\'inspecter</string>
     <string name="world_area_search_lights">Lumières</string>
     <string name="world_area_search_matches_in_region">%1$d résultats dans la région</string>
     <string name="world_area_search_matches_within">%1$d résultats dans un rayon de %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">Pas d\'objets assortis ou de résidents à proximité.</string>
+    <string name="world_area_search_object_inspector_title">Inspecteur d\'objets</string>
     <string name="world_area_search_objects">Objets</string>
+    <string name="world_area_search_order_frozen">Ordre figé</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Région</string>
     <string name="world_area_search_scripted">Scénario</string>
     <string name="world_area_search_search_name_hover_text_owner">Nom de la recherche, texte de survol, propriétaire, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Rechercher les objets et avatars à proximité</string>
+    <plurals name="world_area_search_selected_count">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="many">%1$d sélectionnés</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <string name="world_area_search_sort_distance">Tri : Distance</string>
+    <string name="world_area_search_sort_name">Tri : Nom (A–Z)</string>
+    <string name="world_area_search_subtitle_beacon">Balise : %1$s</string>
+    <string name="world_area_search_tag_group">Groupe : %1$s</string>
     <string name="world_area_search_teleport_blocked_rlva">Téléportation bloquée par RLVa</string>
     <string name="world_area_search_teleport_disconnected">Connectez-vous à une région avant de vous téléporter</string>
     <string name="world_area_search_teleport_failed">Impossible de se téléporter vers cet emplacement</string>
