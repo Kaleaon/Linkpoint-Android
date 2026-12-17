@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -901,6 +902,37 @@ class PrefsPerGridCacheTest {
         assertEquals(localScope, prefs.activeGridCacheKey)
         assertEquals(777L, prefs.loadCachedMuteList(sharedAgentId, localScope)?.crc)
         assertEquals(listOf(Grid.LOCAL.key), prefs.loadSavedAccounts().map { it.gridKey })
+
+        // Adding and removing a custom-* grid whose login URI matches a built-in preset must share
+        // the preset cache namespace and leave the built-in preset's caches intact on removal.
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val osgridAgentId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val osgridTpEntry = TeleportHistoryEntry("OSgridPlaza", 99L, 128f, 128f, 25f, 1_700_000_020_000L)
+        prefs.gridKey = Grid.OSGRID.key
+        prefs.activeGridCacheKey = osgridScope
+        prefs.muteCacheStore.save(osgridAgentId, "1 $osgridAgentId OSgridMuted|0\n", 888L)
+        prefs.saveAvatarOverrides(mapOf(osgridAgentId to AvatarRenderOverride.ALWAYS_RENDER), osgridScope)
+        prefs.saveRecentTeleportLocations(Grid.OSGRID.key, listOf(osgridTpEntry))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.OSGRID.key, Grid.OSGRID.label, "OSgrid Resident"))
+
+        val aliasingCustomGrid = Grid(
+            key = LoginClient.customGridKey(Grid.OSGRID.loginUrl, "osgrid-alias"),
+            label = "My OSgrid Alias",
+            loginUrl = "HTTPS://LOGIN.OSGRID.ORG:443/",
+        )
+        assertEquals(osgridScope, GridCacheKey.fromGrid(aliasingCustomGrid))
+        val _ = prefs.addCustomGrid(aliasingCustomGrid)
+        assertTrue(prefs.loadCustomGrids().any { it.key == aliasingCustomGrid.key })
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(aliasingCustomGrid.key, aliasingCustomGrid.label, "Alias Resident"))
+
+        val remainingCustom = prefs.removeCustomGrid(aliasingCustomGrid.key)
+        assertTrue(remainingCustom.none { it.key == aliasingCustomGrid.key })
+        assertEquals(osgridScope, prefs.activeGridCacheKey)
+        assertEquals(888L, prefs.loadCachedMuteList(osgridAgentId, osgridScope)?.crc)
+        assertEquals(mapOf(osgridAgentId to AvatarRenderOverride.ALWAYS_RENDER), prefs.loadAvatarOverrides(osgridScope))
+        assertEquals(listOf(osgridTpEntry), prefs.loadRecentTeleportLocations(Grid.OSGRID.key))
+        assertTrue(prefs.loadSavedAccounts().any { it.gridKey == Grid.OSGRID.key })
+        assertTrue(prefs.loadSavedAccounts().none { it.gridKey == aliasingCustomGrid.key })
     }
 
     private fun PerGridTestSharedPreferences.keysContaining(fragment: String): Boolean = data.keys.any { it.contains(fragment) && it != "custom_grids" && it != "saved_account_profiles" }
