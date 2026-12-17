@@ -20,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -987,6 +988,98 @@ class AndroidSoundBackendLockOrderTest {
     }
 
     @Test
+    fun `clearStagedSounds interrupted while clear task is already running keeps pendingClearGeneration set until task finishes`() {
+        val inFlightEntered = CountDownLatch(1)
+        val inFlightGate = CountDownLatch(1)
+        val pauseNextSubmit = AtomicBoolean(false)
+        val delegate =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "TestInFlightIoThread").apply { isDaemon = true }
+            }
+        val gatedIoExecutor =
+            object : ExecutorService by delegate {
+                override fun submit(task: Runnable): Future<*> {
+                    if (!pauseNextSubmit.compareAndSet(true, false)) {
+                        return delegate.submit(task)
+                    }
+                    val started = AtomicBoolean(false)
+                    val inner: Future<Any?> =
+                        delegate.submit(
+                            Runnable {
+                                started.set(true)
+                                inFlightEntered.countDown()
+                                val _ = inFlightGate.await(5, TimeUnit.SECONDS)
+                                task.run()
+                            },
+                            null,
+                        )
+                    return object : Future<Any?> by inner {
+                        override fun cancel(mayInterruptIfRunning: Boolean): Boolean = if (started.get()) false else inner.cancel(mayInterruptIfRunning)
+
+                        override fun isCancelled(): Boolean = if (started.get()) false else inner.isCancelled
+                    }
+                }
+            }
+        val harness = TestHarness(ioExecutor = gatedIoExecutor)
+        try {
+            fun longOggBytes(fill: Byte): ByteArray {
+                val base = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 44_100L * 10L)
+                return ByteArray(180) { idx -> if (idx < base.size) base[idx] else fill }
+            }
+
+            val s1 = UUID.randomUUID()
+            val s2 = UUID.randomUUID()
+            harness.seedSound(s1, longOggBytes(1))
+            harness.seedSound(s2, longOggBytes(2))
+
+            harness.backend.play(channel = 1, soundId = s1, left = 0.8f, right = 0.8f, loop = false)
+            harness.drainAll()
+            harness.backend.stop(channel = 1)
+            harness.drainAll()
+
+            val file1 = File(harness.dir, "$s1.ogg")
+            assertTrue(file1.isFile)
+
+            pauseNextSubmit.set(true)
+            val interruptRestored = AtomicBoolean(false)
+            val callerFinished = CountDownLatch(1)
+            val callerThread = Thread {
+                harness.backend.clearStagedSounds()
+                interruptRestored.set(Thread.currentThread().isInterrupted)
+                callerFinished.countDown()
+            }
+            callerThread.start()
+
+            assertTrue("Clear task must start executing on ioExecutor", inFlightEntered.await(5, TimeUnit.SECONDS))
+            Thread.sleep(50L)
+            callerThread.interrupt()
+            assertTrue("Interrupted clearStagedSounds() must return promptly", callerFinished.await(5, TimeUnit.SECONDS))
+            callerThread.join(5_000L)
+            assertTrue("clearStagedSounds() must restore thread interrupt flag", interruptRestored.get())
+
+            // Task is still running (future.cancel(false) returned false), so pendingClearGeneration must stay set.
+            assertEquals(PurgeResult(0, 0L), harness.backend.reclaimStagedBytes(180L))
+
+            inFlightGate.countDown()
+            harness.drainAll()
+            assertFalse("In-flight clear task must finish deleting pre-clear file", file1.exists())
+
+            // After the in-flight clear finishes, its finally block clears pendingClearGeneration so reclaim works again.
+            harness.backend.play(channel = 2, soundId = s2, left = 0.8f, right = 0.8f, loop = false)
+            harness.drainAll()
+            harness.backend.stop(channel = 2)
+            harness.drainAll()
+            val file2 = File(harness.dir, "$s2.ogg")
+            assertTrue(file2.isFile)
+            assertEquals(PurgeResult(filesRemoved = 1, bytesFreed = 180L), harness.backend.reclaimStagedBytes(180L))
+            assertFalse(file2.exists())
+        } finally {
+            inFlightGate.countDown()
+            harness.close()
+        }
+    }
+
+    @Test
     fun `reclaimStagedBytes evicts oldest inactive sounds protects active channels and tracks delete failures`() {
         val harness = TestHarness(maxStagedBytes = 4096L)
         val coldGridDir = Files.createTempDirectory("android-sound-backend-cold-reclaim").toFile()
@@ -1086,6 +1179,10 @@ class AndroidSoundBackendLockOrderTest {
 
     private class TestHarness(
         maxStagedBytes: Long = AndroidSoundBackend.DEFAULT_MAX_STAGED_BYTES,
+        val ioExecutor: ExecutorService =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "TestIoThread").apply { isDaemon = true }
+            },
     ) {
         val dir: File = Files.createTempDirectory("android-sound-backend-test").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -1121,10 +1218,6 @@ class AndroidSoundBackendLockOrderTest {
         val pool = FakePoolHandle()
         val players = CopyOnWriteArrayList<FakePlayerHandle>()
         val scheduler = SingleThreadCallbackScheduler()
-        val ioExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "TestIoThread").apply { isDaemon = true }
-            }
         val finishedChannels = CopyOnWriteArrayList<Int>()
         val backend =
             AndroidSoundBackend(

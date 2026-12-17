@@ -1081,10 +1081,13 @@ class AndroidSoundBackend private constructor(
             if (awaitClear && isCurrentThreadIoExecutor()) {
                 clearTask()
             } else {
+                val clearStarted = AtomicBoolean(false)
                 val callerThread = Thread.currentThread()
                 val future = try {
                     ioExecutor.submit {
-                        runOnIoWorker(callerThread, clearTask)
+                        if (clearStarted.compareAndSet(false, true)) {
+                            runOnIoWorker(callerThread, clearTask)
+                        }
                     }
                 } catch (_: RejectedExecutionException) {
                     clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
@@ -1095,10 +1098,13 @@ class AndroidSoundBackend private constructor(
                         val _ = future.get()
                     } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
-                        val _ = future.cancel(false)
-                        clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                        if ((future.cancel(false) || future.isCancelled) && clearStarted.compareAndSet(false, true)) {
+                            clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                        }
                     } catch (_: CancellationException) {
-                        clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                        if (clearStarted.compareAndSet(false, true)) {
+                            clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                        }
                     } catch (_: ExecutionException) {
                         clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
                     }
