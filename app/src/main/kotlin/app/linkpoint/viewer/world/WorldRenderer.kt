@@ -1069,6 +1069,7 @@ class WorldRenderer(
         val meshLod: String? = null,
         val geometryKind: String = "Prim",
         val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+        var cullingLocalHalfExtents: Vec3 = localHalfExtents,
         val isolatedMaterialKey: Long = 0L,
         var mirrorLocalId: Long = 0L,
     ) {
@@ -1077,6 +1078,7 @@ class WorldRenderer(
         var worldCenterRot: Quat = Quat.IDENTITY
         var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
         var worldHalfExtents: Vec3 = localHalfExtents
+        var cullingWorldHalfExtents: Vec3 = cullingLocalHalfExtents
         var appliedPoseRevision: Long = -1L
         var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         var appliedJellyDoll: Boolean = false
@@ -2515,6 +2517,11 @@ class WorldRenderer(
             maxOf(0.04f, abs(sx) * d.localHalfExtents.x),
             maxOf(0.04f, abs(sy) * d.localHalfExtents.y),
             maxOf(0.04f, abs(sz) * d.localHalfExtents.z),
+        )
+        d.cullingWorldHalfExtents = Vec3(
+            maxOf(0.04f, abs(sx) * d.cullingLocalHalfExtents.x),
+            maxOf(0.04f, abs(sy) * d.cullingLocalHalfExtents.y),
+            maxOf(0.04f, abs(sz) * d.cullingLocalHalfExtents.z),
         )
         WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
             tm.setTransform(tm.getInstance(ent), d.tx)
@@ -5747,6 +5754,12 @@ class WorldRenderer(
                     }
                     val box = buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ)
                     d.localBoundingBox = box
+                    d.cullingLocalHalfExtents = cullingLocalHalfExtentsFromBox(d.localHalfExtents, box)
+                    d.cullingWorldHalfExtents = Vec3(
+                        maxOf(0.04f, abs(d.appliedScale.x) * d.cullingLocalHalfExtents.x),
+                        maxOf(0.04f, abs(d.appliedScale.y) * d.cullingLocalHalfExtents.y),
+                        maxOf(0.04f, abs(d.appliedScale.z) * d.cullingLocalHalfExtents.z),
+                    )
                     if (d.blendEntity != 0) {
                         val blendRi = rm.getInstance(d.blendEntity)
                         if (blendRi != 0) rm.setAxisAlignedBoundingBox(blendRi, box)
@@ -5767,7 +5780,8 @@ class WorldRenderer(
                 faceIndexOf = { d, faceSlot -> d.faces[faceSlot].faceIndex },
                 appearanceOf = { d, faceSlot -> d.apps.getOrNull(faceSlot) },
                 worldCenterPosOf = { it.worldCenterPos },
-                worldHalfExtentsOf = { it.worldHalfExtents },
+                worldCenterRotOf = { it.worldCenterRot },
+                worldHalfExtentsOf = { it.cullingWorldHalfExtents },
                 ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
                 applyFaceUv = { d, faceSlot, repeatU, repeatV, offsetU, offsetV, rotation ->
                     val mi = materialInstanceForFace(d, faceSlot)
@@ -8147,6 +8161,7 @@ class WorldRenderer(
             maxZ = maxOf(maxZ, 2.5f)
         }
         val localBoundingBox = Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2)
+        val cullingLocalHalfExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, localBoundingBox)
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
         val isMirror = !hud && o.reflectionProbe?.isMirror == true
@@ -8228,6 +8243,7 @@ class WorldRenderer(
             meshLod = meshLod,
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
+            cullingLocalHalfExtents = cullingLocalHalfExtents,
             isolatedMaterialKey = if (o.textureAnim?.isEnabled == true) o.localId else 0L,
             mirrorLocalId = if (isMirror) o.localId else 0L,
         ).also { d ->
@@ -11441,6 +11457,19 @@ internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Bool
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
 
+internal fun cullingLocalHalfExtentsFromBox(
+    rawLocalHalfExtents: Vec3,
+    localBoundingBox: Box,
+): Vec3 {
+    val ctr = localBoundingBox.center
+    val he = localBoundingBox.halfExtent
+    return Vec3(
+        maxOf(abs(rawLocalHalfExtents.x), abs(ctr[0]) + abs(he[0])),
+        maxOf(abs(rawLocalHalfExtents.y), abs(ctr[1]) + abs(he[1])),
+        maxOf(abs(rawLocalHalfExtents.z), abs(ctr[2]) + abs(he[2])),
+    )
+}
+
 internal object FilamentTextureAnimStepper {
     fun createAppliedUvCache(faceCount: Int): FloatArray = FloatArray(faceCount.coerceAtLeast(0) * TextureAnimParams.UV_SCRATCH_SIZE) { Float.NaN }
 
@@ -11455,6 +11484,79 @@ internal object FilamentTextureAnimStepper {
         cache[base + TextureAnimParams.UV_ROTATION] = Float.NaN
     }
 
+    /**
+     * Allocation-free lookup using a pre-boxed [Long] key to avoid `Long.valueOf` boxing
+     * on realistic Second Life `localId`s outside the JVM `-128..127` cache.
+     */
+    @Suppress("UNCHECKED_CAST")
+    @PublishedApi
+    internal fun <D> getByBoxedKey(map: Map<Long, D>, boxedKey: Any): D? = (map as Map<Any, D>)[boxedKey]
+
+    /**
+     * Tests an oriented bounding box `(center, rotation, halfExtents)` against [frustumCuller]
+     * by computing its exact world-space AABB half-extents `|R| * h` (falling back to a
+     * rotation-invariant sphere half-extent `sqrt(hx^2 + hy^2 + hz^2)` if [rotation] is degenerate).
+     */
+    fun intersectsOrientedBounds(
+        frustumCuller: FrustumCuller,
+        center: Vec3,
+        rotation: Quat,
+        halfExtents: Vec3,
+    ): Boolean {
+        val hx = kotlin.math.abs(halfExtents.x)
+        val hy = kotlin.math.abs(halfExtents.y)
+        val hz = kotlin.math.abs(halfExtents.z)
+        val qx = rotation.x
+        val qy = rotation.y
+        val qz = rotation.z
+        val qw = rotation.w
+        val normSq = qx * qx + qy * qy + qz * qz + qw * qw
+        val wx: Float
+        val wy: Float
+        val wz: Float
+        if (normSq > 1e-6f && normSq.isFinite()) {
+            val s = 2f / normSq
+            val xx = qx * qx * s
+            val yy = qy * qy * s
+            val zz = qz * qz * s
+            val xy = qx * qy * s
+            val xz = qx * qz * s
+            val yz = qy * qz * s
+            val wxq = qw * qx * s
+            val wyq = qw * qy * s
+            val wzq = qw * qz * s
+
+            val r00 = kotlin.math.abs(1f - (yy + zz))
+            val r01 = kotlin.math.abs(xy - wzq)
+            val r02 = kotlin.math.abs(xz + wyq)
+
+            val r10 = kotlin.math.abs(xy + wzq)
+            val r11 = kotlin.math.abs(1f - (xx + zz))
+            val r12 = kotlin.math.abs(yz - wxq)
+
+            val r20 = kotlin.math.abs(xz - wyq)
+            val r21 = kotlin.math.abs(yz + wxq)
+            val r22 = kotlin.math.abs(1f - (xx + yy))
+
+            wx = r00 * hx + r01 * hy + r02 * hz
+            wy = r10 * hx + r11 * hy + r12 * hz
+            wz = r20 * hx + r21 * hy + r22 * hz
+        } else {
+            val r = kotlin.math.sqrt(hx * hx + hy * hy + hz * hz)
+            wx = r
+            wy = r
+            wz = r
+        }
+        return frustumCuller.intersectsAabb(
+            center.x - wx,
+            center.y - wy,
+            center.z - wz,
+            center.x + wx,
+            center.y + wy,
+            center.z + wz,
+        )
+    }
+
     inline fun <D> step(
         texAnimDrawnIds: Collection<Long>,
         drawn: Map<Long, D>,
@@ -11467,6 +11569,7 @@ internal object FilamentTextureAnimStepper {
         faceIndexOf: (D, Int) -> Int,
         appearanceOf: (D, Int) -> FaceAppearance?,
         worldCenterPosOf: (D) -> Vec3,
+        worldCenterRotOf: (D) -> Quat = { Quat.IDENTITY },
         worldHalfExtentsOf: (D) -> Vec3,
         ensureAppliedUvCacheOf: (D) -> FloatArray,
         applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
@@ -11476,11 +11579,12 @@ internal object FilamentTextureAnimStepper {
         }
         if (texAnimDrawnIds.isEmpty()) return 0
         var updatedFaces = 0
-        if (texAnimDrawnIds is List<Long>) {
+        if (texAnimDrawnIds is List<*>) {
             val count = texAnimDrawnIds.size
             for (idx in 0 until count) {
+                val boxedId = texAnimDrawnIds[idx] ?: continue
                 updatedFaces += stepObject(
-                    localId = texAnimDrawnIds[idx],
+                    boxedLocalId = boxedId,
                     drawn = drawn,
                     scene = scene,
                     elapsedSeconds = elapsedSeconds,
@@ -11491,15 +11595,18 @@ internal object FilamentTextureAnimStepper {
                     faceIndexOf = faceIndexOf,
                     appearanceOf = appearanceOf,
                     worldCenterPosOf = worldCenterPosOf,
+                    worldCenterRotOf = worldCenterRotOf,
                     worldHalfExtentsOf = worldHalfExtentsOf,
                     ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
                     applyFaceUv = applyFaceUv,
                 )
             }
         } else {
-            for (localId in texAnimDrawnIds) {
+            val rawIter = (texAnimDrawnIds as Iterable<*>).iterator()
+            while (rawIter.hasNext()) {
+                val boxedId = rawIter.next() ?: continue
                 updatedFaces += stepObject(
-                    localId = localId,
+                    boxedLocalId = boxedId,
                     drawn = drawn,
                     scene = scene,
                     elapsedSeconds = elapsedSeconds,
@@ -11510,6 +11617,7 @@ internal object FilamentTextureAnimStepper {
                     faceIndexOf = faceIndexOf,
                     appearanceOf = appearanceOf,
                     worldCenterPosOf = worldCenterPosOf,
+                    worldCenterRotOf = worldCenterRotOf,
                     worldHalfExtentsOf = worldHalfExtentsOf,
                     ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
                     applyFaceUv = applyFaceUv,
@@ -11520,7 +11628,7 @@ internal object FilamentTextureAnimStepper {
     }
 
     inline fun <D> stepObject(
-        localId: Long,
+        boxedLocalId: Any,
         drawn: Map<Long, D>,
         scene: SceneStore,
         elapsedSeconds: Float,
@@ -11531,21 +11639,23 @@ internal object FilamentTextureAnimStepper {
         faceIndexOf: (D, Int) -> Int,
         appearanceOf: (D, Int) -> FaceAppearance?,
         worldCenterPosOf: (D) -> Vec3,
+        worldCenterRotOf: (D) -> Quat = { Quat.IDENTITY },
         worldHalfExtentsOf: (D) -> Vec3,
         ensureAppliedUvCacheOf: (D) -> FloatArray,
         applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
     ): Int {
-        val d = drawn[localId] ?: return 0
-        val o = scene.get(localId) ?: return 0
+        val d = getByBoxedKey(drawn, boxedLocalId) ?: return 0
+        val o = scene.getByBoxedKey(boxedLocalId) ?: return 0
         val anim = o.textureAnim ?: return 0
         if (!anim.isEnabled) return 0
         if (frustumCuller != null) {
-            val c = worldCenterPosOf(d)
-            val h = worldHalfExtentsOf(d)
-            val hx = kotlin.math.abs(h.x)
-            val hy = kotlin.math.abs(h.y)
-            val hz = kotlin.math.abs(h.z)
-            if (!frustumCuller.intersectsAabb(c.x - hx, c.y - hy, c.z - hz, c.x + hx, c.y + hy, c.z + hz)) {
+            if (!intersectsOrientedBounds(
+                    frustumCuller = frustumCuller,
+                    center = worldCenterPosOf(d),
+                    rotation = worldCenterRotOf(d),
+                    halfExtents = worldHalfExtentsOf(d),
+                )
+            ) {
                 return 0
             }
         }
