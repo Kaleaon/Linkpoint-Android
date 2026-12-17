@@ -1115,6 +1115,7 @@ internal class GlesEnvironmentPasses(
         cameraPos: FloatArray,
         waterPrims: Collection<GlesWaterPrimRenderer.GlesPrimWater>,
         linearOutput: Boolean = false,
+        frustumCuller: FrustumCuller? = null,
     ) {
         if (program == null) return
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -1181,7 +1182,12 @@ internal class GlesEnvironmentPasses(
 
         // 2. Marked water prims (Killer Frost / studio water prims)
         if (waterPrims.isNotEmpty()) {
+            var drewAnyPrim = false
             for (prim in waterPrims) {
+                if (frustumCuller != null && !GlesWaterPrimRenderer.isSurfaceVisible(prim, frustumCuller)) {
+                    continue
+                }
+                drewAnyPrim = true
                 Matrix.setIdentityM(waterModelMatrix, 0)
                 waterModelMatrix[14] = prim.waterLevel
                 GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
@@ -1195,12 +1201,14 @@ internal class GlesEnvironmentPasses(
             }
 
             // Restore region water uniforms after per-prim overrides.
-            GLES20.glUniform1f(uTimeLoc, timeSeconds)
-            GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
-            GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
-            GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
-            GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
-            GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
+            if (drewAnyPrim) {
+                GLES20.glUniform1f(uTimeLoc, timeSeconds)
+                GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
+                GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
+                GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
+                GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
+                GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
+            }
         }
 
         GLES20.glDepthMask(true)

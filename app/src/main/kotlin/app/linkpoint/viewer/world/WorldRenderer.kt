@@ -3946,7 +3946,6 @@ class WorldRenderer(
             eepWater = sample.water,
             eye = eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
-            frustumCuller = frustumCuller,
             lodFactor = lodFactor,
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,

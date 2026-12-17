@@ -3046,7 +3046,6 @@ class GlesWorldRenderer(
             eepWater = sample.water,
             eye = lastCameraPose.eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
-            frustumCuller = frustumCuller,
             lodFactor = lodFactor,
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
@@ -3543,6 +3542,7 @@ class GlesWorldRenderer(
 
         // 4. Water surface & marked water prims
         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
+            val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
             env.drawWater(
                 lib[GlesShaderProgramId.WATER],
                 viewProjMat,
@@ -3552,8 +3552,14 @@ class GlesWorldRenderer(
                 viewCamPos,
                 waterPrimRenderer.activePrims,
                 linearOutput = linearSceneOutput,
+                frustumCuller = activeWaterCuller,
             )
-            waterPrimRenderer.collectWallDrawItems(tex.whiteTextureId, viewCamPos, scratchWaterWallItems)
+            waterPrimRenderer.collectWallDrawItems(
+                tex.whiteTextureId,
+                viewCamPos,
+                scratchWaterWallItems,
+                frustumCuller = activeWaterCuller,
+            )
             if (scratchWaterWallItems.isNotEmpty()) {
                 GLES20.glEnable(GLES20.GL_BLEND)
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
