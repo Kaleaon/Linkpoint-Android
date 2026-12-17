@@ -317,13 +317,15 @@ internal fun GraphicsSettingsPanel(
     val xrIpdMm by host.xrIpdMm.collectAsState()
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
+    val deviceTier by host.deviceTierState.collectAsState()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
-    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry) {
+    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry, deviceTier) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,
             displayRefreshHz = displayTelemetry.refreshRateHz,
             power = displayTelemetry.powerState,
             userFrameRateCap = frameRateCap,
+            deviceTier = deviceTier,
         )
     }
 
@@ -331,7 +333,6 @@ internal fun GraphicsSettingsPanel(
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
 
-    val deviceTier by host.deviceTierState.collectAsState()
     val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
     val controlCap = remember(renderBackendStatus, deviceTier, batterySaver) {
         resolveGraphicsControlCapabilities(
