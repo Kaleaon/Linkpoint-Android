@@ -574,7 +574,7 @@ internal fun FrutigerAeroShell(
                                             base = cs.primaryContainer.copy(alpha = 0.88f),
                                             accent = cs.primary,
                                             highlight = lp.specularHighlight,
-                                            cornerRadius = layout.navr,
+                                            cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )
                                     } else {
@@ -693,7 +693,7 @@ internal fun FrutigerAeroShell(
                                             base = cs.primaryContainer.copy(alpha = 0.86f),
                                             accent = cs.primary,
                                             highlight = lp.specularHighlight,
-                                            cornerRadius = layout.navr,
+                                            cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )
                                     } else {
