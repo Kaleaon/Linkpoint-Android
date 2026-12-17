@@ -303,7 +303,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
                 ) {
                     ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                     ) {
                         for (action in DoubleTapLandAction.entries) {
                             ThemedChip(
