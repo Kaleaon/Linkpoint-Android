@@ -1,7 +1,9 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -11,14 +13,22 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.Closeable
@@ -29,6 +39,7 @@ import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class BuildStudioScriptActionsProtocolTest {
 
@@ -36,8 +47,8 @@ class BuildStudioScriptActionsProtocolTest {
         private val taskId: UUID,
         private val taskInventoryText: String,
         private val scriptRunningByItem: Map<UUID, Pair<Boolean, Boolean>> = emptyMap(),
+        val agentId: UUID = UUID.randomUUID(),
     ) : Closeable {
-        val agentId: UUID = UUID.randomUUID()
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
         val getScriptRunningCalls = CopyOnWriteArrayList<Pair<UUID, UUID>>()
         val setScriptRunningCalls = CopyOnWriteArrayList<Triple<UUID, UUID, Boolean>>()
@@ -388,6 +399,231 @@ class BuildStudioScriptActionsProtocolTest {
                 assertNotNull(statusB)
                 assertTrue(statusA!!.running)
                 assertFalse(statusB!!.running)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    private fun buildObjectPropertiesBody(
+        objectId: UUID,
+        ownerId: UUID,
+        ownerMask: Long,
+        groupId: UUID = Messages.NULL_UUID,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        name: String = "Test Prim",
+    ): ByteArray = WireWriter()
+        .u8(1)
+        .uuid(objectId)
+        .uuid(ownerId) // creator
+        .uuid(ownerId) // owner
+        .uuid(groupId) // group
+        .u64(0L) // creation date
+        .u32(ownerMask) // baseMask
+        .u32(ownerMask) // ownerMask
+        .u32(groupMask) // groupMask
+        .u32(everyoneMask) // everyoneMask
+        .u32(0L) // nextOwnerMask
+        .s32(0) // ownershipCost
+        .u8(0) // saleType
+        .s32(0) // salePrice
+        .u8(0)
+        .u8(0)
+        .u8(0)
+        .u32(0L) // category
+        .s16(0) // inventorySerial
+        .uuid(Messages.NULL_UUID)
+        .uuid(Messages.NULL_UUID)
+        .uuid(Messages.NULL_UUID)
+        .uuid(Messages.NULL_UUID) // lastOwnerId
+        .str1(name)
+        .str1("")
+        .str1("")
+        .str1("")
+        .bin1(ByteArray(0))
+        .toByteArray()
+
+    @Test
+    fun nonModifiablePrimRejectsScriptControlAndSaveWithoutPacketsOrStateMutation() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val scriptId = UUID.randomUUID()
+        val otherOwnerId = UUID.randomUUID()
+        val raw = buildTaskInventoryText(
+            taskId = taskId,
+            ownerId = otherOwnerId,
+            entries = listOf(Triple(scriptId, "Foreign Script", true)),
+        )
+        val httpCalls = AtomicInteger(0)
+        ScriptTaskFakeSim(taskId, raw).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = FakeHttp { _, _ ->
+                httpCalls.incrementAndGet()
+                HttpResponse(200, ByteArray(0))
+            }
+            val session = createTestViewerSession(http, sc)
+            val errorNoticesDeferred = sc.async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().take(3).toList()
+            }
+            try {
+                session.connect(loginResult(sim))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = otherOwnerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            name = "Foreign Prim",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.objectProperties.awaitStateValue(what = "foreign object properties") { map ->
+                    map[taskId]?.takeIf { it.ownerId == otherOwnerId }
+                }
+
+                val _ = assertThrows(IllegalArgumentException::class.java) {
+                    session.setScriptRunning(taskId, scriptId, running = true)
+                }
+                val _ = assertThrows(IllegalArgumentException::class.java) {
+                    session.resetScript(taskId, scriptId)
+                }
+                val saveErr = runCatching {
+                    session.saveTaskScript(taskId, scriptId, "default { state_entry() {} }")
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException from saveTaskScript", saveErr is IllegalArgumentException)
+
+                assertEquals(0, sim.setScriptRunningCalls.size)
+                assertEquals(0, sim.resetScriptCalls.size)
+                assertEquals(0, httpCalls.get())
+                assertTrue(
+                    "Unauthorized setScriptRunning must not mutate scriptRunningStates",
+                    session.scriptRunningStates.value.isEmpty(),
+                )
+                val errorNotices = withTimeout(2_000L) { errorNoticesDeferred.await() }
+                assertEquals(
+                    "Expected ViewerNotice.Error emissions for all 3 rejected script actions",
+                    3,
+                    errorNotices.size,
+                )
+            } finally {
+                errorNoticesDeferred.cancel()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun ownedModifiablePrimWithNoModifyScriptAllowsControlButRejectsSaveTaskScript() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val scriptId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val httpCalls = AtomicInteger(0)
+        val raw = buildString {
+            appendLine("inv_object\t0")
+            appendLine("{")
+            appendLine("\tobj_id\t$taskId")
+            appendLine("}")
+            appendLine("inv_item\t0")
+            appendLine("{")
+            appendLine("\titem_id\t$scriptId")
+            appendLine("\tparent_id\t$taskId")
+            appendLine("\tpermissions 0")
+            appendLine("\t{")
+            appendLine("\t\tbase_mask\t00008000")
+            appendLine("\t\towner_mask\t00008000")
+            appendLine("\t\towner_id\t$ownerId")
+            appendLine("\t}")
+            appendLine("\tasset_id\t${UUID.randomUUID()}")
+            appendLine("\ttype\tlsltext")
+            appendLine("\tinv_type\tlsl")
+            appendLine("\tname\tCommercial NoMod Script|")
+            appendLine("}")
+        }
+        ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { ownedSim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = FakeHttp { _, _ ->
+                httpCalls.incrementAndGet()
+                HttpResponse(200, ByteArray(0))
+            }
+            val session = createTestViewerSession(http, sc)
+            val errorNoticeDeferred = sc.async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().first()
+            }
+            try {
+                session.connect(loginResult(ownedSim))
+                ownedSim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            name = "Owned Prim",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.objectProperties.awaitStateValue(what = "owned prim properties") { map ->
+                    map[taskId]?.takeIf { it.ownerId == ownerId }
+                }
+                session.requestTaskInventory(localId = 91L)
+                val _ = session.taskInventoryStates.awaitStateValue(what = "loaded no-mod script") { states ->
+                    states[taskId] as? TaskInventoryLoadState.Loaded
+                }
+
+                // Execution controls succeed because the prim is modifiable.
+                session.setScriptRunning(taskId, scriptId, running = false)
+                session.resetScript(taskId, scriptId)
+                val _ = ownedSim.activityVersion.awaitStateValue(what = "control packets sent") {
+                    if (ownedSim.setScriptRunningCalls.isNotEmpty() && ownedSim.resetScriptCalls.isNotEmpty()) true else null
+                }
+
+                // Saving source is rejected because the script item itself lacks PERM_MODIFY.
+                val saveErr = runCatching {
+                    session.saveTaskScript(taskId, scriptId, "default { state_entry() {} }")
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException from saveTaskScript", saveErr is IllegalArgumentException)
+                assertEquals(0, httpCalls.get())
+                val errorNotice = withTimeout(2_000L) { errorNoticeDeferred.await() }
+                assertTrue(errorNotice.text.isNotBlank())
+            } finally {
+                errorNoticeDeferred.cancel()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setScriptRunningReconcilesAuthoritativeStateViaFollowUpQuery() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val scriptId = UUID.randomUUID()
+        val raw = buildTaskInventoryText(
+            taskId = taskId,
+            ownerId = UUID.randomUUID(),
+            entries = listOf(Triple(scriptId, "Authoritative Script", true)),
+        )
+        // Simulator authoritatively reports running = false even after client asks for running = true.
+        val replies = mapOf(scriptId to (false to true))
+        ScriptTaskFakeSim(taskId, raw, replies).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim))
+                session.setScriptRunning(taskId, scriptId, running = true)
+
+                val _ = sim.activityVersion.awaitStateValue(what = "follow-up GetScriptRunning query") {
+                    sim.getScriptRunningCalls.firstOrNull { it == (taskId to scriptId) }
+                }
+                val reconciled = session.scriptRunningStates.awaitStateValue(what = "reconciled running=false state") { map ->
+                    map[taskId to scriptId]?.takeIf { !it.running }
+                }
+                assertFalse(reconciled.running)
             } finally {
                 session.logout()
                 sc.cancel()
