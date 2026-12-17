@@ -443,6 +443,46 @@ internal object CockpitDropRouter {
         viewportOriginX: Float,
         viewportOriginY: Float,
     ): Pair<Float, Float> = (rootX - viewportOriginX) to (rootY - viewportOriginY)
+
+    /**
+     * Resolves terrain occlusion between a picked scene object ([picked]) and a heightmap hit
+     * ([terrainPoint]) along the same drop ray from [eyePosition].
+     *
+     * Matching `SharedViewportPickCoordinator.dispatchViewportDoubleTap`, ties favor the object
+     * hit (`objectDist <= terrainDist`); when [terrainPoint] is strictly closer to [eyePosition]
+     * than [picked], [picked] is discarded in favor of [terrainPoint].
+     */
+    fun resolveOccludedWorldDropTarget(
+        picked: PickHit?,
+        terrainPoint: Vec3?,
+        eyePosition: Vec3,
+    ): Pair<PickHit?, Vec3?> {
+        if (picked == null || terrainPoint == null) {
+            return picked to terrainPoint
+        }
+        val objPoint = picked.worldPoint
+        if (!eyePosition.x.isFinite() || !eyePosition.y.isFinite() || !eyePosition.z.isFinite() ||
+            !terrainPoint.x.isFinite() || !terrainPoint.y.isFinite() || !terrainPoint.z.isFinite() ||
+            !objPoint.x.isFinite() || !objPoint.y.isFinite() || !objPoint.z.isFinite()
+        ) {
+            return picked to terrainPoint
+        }
+        val objDx = (objPoint.x - eyePosition.x).toDouble()
+        val objDy = (objPoint.y - eyePosition.y).toDouble()
+        val objDz = (objPoint.z - eyePosition.z).toDouble()
+        val objDistSq = objDx * objDx + objDy * objDy + objDz * objDz
+
+        val terDx = (terrainPoint.x - eyePosition.x).toDouble()
+        val terDy = (terrainPoint.y - eyePosition.y).toDouble()
+        val terDz = (terrainPoint.z - eyePosition.z).toDouble()
+        val terDistSq = terDx * terDx + terDy * terDy + terDz * terDz
+
+        return if (terDistSq < objDistSq) {
+            null to terrainPoint
+        } else {
+            picked to terrainPoint
+        }
+    }
 }
 
 /**

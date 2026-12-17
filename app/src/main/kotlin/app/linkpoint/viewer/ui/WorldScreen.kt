@@ -7482,9 +7482,14 @@ private class WorldDragAndStylusState {
             )
             scope.launch {
                 val (hit, terrainPoint) = withContext(Dispatchers.Default) {
+                    val eye = renderer.currentEyePosition()
                     val picked = renderer.pickAtScreen(dropX, dropY)
-                    val terrain = if (picked == null) renderer.pickTerrainAtScreen(dropX, dropY) else null
-                    picked to terrain
+                    val terrain = renderer.pickTerrainAtScreen(dropX, dropY)
+                    CockpitDropRouter.resolveOccludedWorldDropTarget(
+                        picked = picked,
+                        terrainPoint = terrain,
+                        eyePosition = eye,
+                    )
                 }
                 val inv = host.session.inventory.value
                 val droppedItem = inv.findItem(payload.itemId)
