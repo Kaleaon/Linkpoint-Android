@@ -5066,9 +5066,11 @@ class WorldRenderer(
                 stepDivisor = effectsBudget.flexiStepDivisor,
                 scratch = flexiScratch,
                 maxDistanceMeters = effectsBudget.maxFlexiDistanceMeters,
+                windDir = SharedFlexiblePrimPolicy.resolveWorldWindDir(latestWeatherFrame),
                 baseFlexMeshOf = { it.baseFlexMesh },
                 facesOf = { it.faces },
                 worldCenterPosOf = { it.worldCenterPos },
+                worldCenterRotOf = { it.worldCenterRot },
                 worldHalfExtentsOf = { it.worldHalfExtents },
                 scaleOf = { it.appliedScale },
                 updateFaceVertices = { gpuFace, vertexCount, positions, normals, uvs, indices, boundsMinMax ->
@@ -10135,9 +10137,11 @@ internal object FilamentFlexiStepper {
         stepDivisor: Int,
         scratch: FlexiScratchBuffers,
         maxDistanceMeters: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+        windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
         baseFlexMeshOf: (D) -> List<MeshFace>?,
         facesOf: (D) -> List<F>,
         worldCenterPosOf: (D) -> Vec3,
+        worldCenterRotOf: (D) -> Quat = { Quat.IDENTITY },
         worldHalfExtentsOf: (D) -> Vec3,
         scaleOf: (D) -> Vec3,
         updateFaceVertices: (F, Int, FloatArray, FloatArray, FloatArray, IntArray, FloatArray) -> Boolean,
@@ -10183,12 +10187,20 @@ internal object FilamentFlexiStepper {
             var maxY = -Float.MAX_VALUE
             var maxZ = -Float.MAX_VALUE
             var any = false
+            val worldRot = worldCenterRotOf(d)
             for (i in baseFlex.indices) {
                 val baseFace = baseFlex[i]
                 val n = baseFace.vertexCount
                 if (n <= 0) continue
                 scratch.ensureCapacity(n)
-                val written = flex.deformFaceInto(baseFace, elapsedSeconds, scratch.positions, scratch.normals)
+                val written = flex.deformFaceInto(
+                    face = baseFace,
+                    timeSeconds = elapsedSeconds,
+                    outPositions = scratch.positions,
+                    outNormals = scratch.normals,
+                    windDir = windDir,
+                    worldRot = worldRot,
+                )
                 if (!updateFaceVertices(faces[i], written, scratch.positions, scratch.normals, baseFace.uvs, baseFace.indices, bounds)) {
                     continue
                 }
