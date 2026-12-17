@@ -1888,6 +1888,9 @@ class ViewerHost(
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
 
+    /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
+    val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
+
     /** Interior bounce-light level 0..2 (Afterlight study; preset-driven). */
     val bounceLightLevel = MutableStateFlow(prefs.bounceLightLevel)
 
@@ -7213,6 +7216,11 @@ class ViewerHost(
     fun setSsrEnabled(enabled: Boolean) {
         prefs.ssrEnabled = enabled
         ssrEnabled.value = enabled
+    }
+
+    fun setPbrMaterialsEnabled(enabled: Boolean) {
+        prefs.pbrMaterialsEnabled = enabled
+        pbrMaterialsEnabled.value = enabled
     }
 
     fun setRlvaEnabled(on: Boolean) {

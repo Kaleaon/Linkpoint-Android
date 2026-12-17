@@ -645,6 +645,11 @@ fun WorldScreen(
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsState()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
+    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
+    LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
+        renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
+    }
     val bounceLightLevel by host.bounceLightLevel.collectAsState()
     LaunchedEffect(renderer, bounceLightLevel) { renderer.bounceLightLevel = bounceLightLevel }
     val adaptiveExposure by host.adaptiveExposure.collectAsState()

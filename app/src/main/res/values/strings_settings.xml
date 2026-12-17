@@ -440,6 +440,7 @@
     <string name="settings_graphics_badge_battery_saver">Battery Saver</string>
     <string name="settings_graphics_badge_constrained_tier">Constrained tier</string>
     <string name="settings_graphics_badge_filament_only">Filament only</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Paused while Battery Saver is active</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Disabled on constrained devices while bloom is capped off</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Enable Glow / Bloom above to apply bloom strength</string>
@@ -469,6 +470,10 @@
     <string name="settings_graphics_keep_world_bg">Keep 3D World Ready in Background</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
     <string name="settings_graphics_panel_title">Graphics &amp; Quality</string>
+    <string name="settings_graphics_pbr_materials_summary_off">Off — uses standard legacy diffuse materials and terrain</string>
+    <string name="settings_graphics_pbr_materials_summary_on">Active — renders glTF 2.0 PBR materials and PBR terrain layers</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Auto-disabled on %1$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain</string>
+    <string name="settings_graphics_pbr_materials_title">PBR Materials &amp; Terrain</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Battery Saver active — God Rays, Sky Aurora, and Bloom controls are paused until Battery Saver is turned off.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
