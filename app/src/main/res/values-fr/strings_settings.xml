@@ -155,6 +155,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — détient un verrouillage Wi-Fi à faible latence lors de la connexion pour réduire les chutes de fond</string>
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
     <string name="settings_brand_header_title">Paramètres de Linkpoint</string>
+    <string name="settings_cache_bucket_usage_cd">Utilisation du cache %1$s</string>
     <string name="settings_cache_cached_grids_active_badge">Actif</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Ceci supprime les fichiers en cache stockés sur le disque pour %1$s (%2$s). Votre grille active et les autres grilles en cache restent intactes.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -168,6 +169,7 @@
     <string name="settings_cache_confirm_switch_root_action">Commutateur &amp; essuyage</string>
     <string name="settings_cache_confirm_switch_root_message">Déplacement des caches vers %1$s efface les tampons de streaming actifs et supprime le répertoire racine du cache précédent.</string>
     <string name="settings_cache_confirm_switch_root_title">Changer de position du cache &amp; essuyer la vieille racine?</string>
+    <string name="settings_cache_grid_share_cd">Part du cache %1$s</string>
     <string name="settings_cache_limit_error_gb">Inscrivez 0,25 à 100 Go</string>
     <string name="settings_cache_limit_error_mb">Entrez 256 à 102400 Mo</string>
     <string name="settings_cache_settings_apply">Appliquer</string>
@@ -765,9 +767,13 @@
     <string name="settings_parcel_admin_confirm_return_selected_action">Renvoyer la sélection</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Renvoie tous les objets sur cette parcelle appartenant aux résidents ou groupes sélectionnés (sélectionnés : %1$d) dans leurs inventaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Renvoyer les objets des propriétaires sélectionnés ?</string>
+    <string name="settings_parcel_admin_conflict_notice">Le simulateur a mis à jour cette parcelle pendant que vous avez des modifications non enregistrées.</string>
     <string name="settings_parcel_admin_description">Désignation des marchandises</string>
     <string name="settings_parcel_admin_details_section_title">Détails de la parcelle</string>
+    <string name="settings_parcel_admin_discard_and_load_new">Ignorer et charger la nouvelle parcelle</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Cacher l\'entrée UUID avancée</string>
+    <string name="settings_parcel_admin_keep_editing">Continuer l\'édition</string>
+    <string name="settings_parcel_admin_keep_local_edits">Conserver les modifications locales</string>
     <string name="settings_parcel_admin_landing_anywhere">N\'importe où</string>
     <string name="settings_parcel_admin_landing_apply">Appliquer l\'arrivée</string>
     <string name="settings_parcel_admin_landing_blocked">Bloqué</string>
@@ -790,6 +796,7 @@
     <string name="settings_parcel_admin_parcel_media_url">URL des médias de parcelle</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL du flux de musique de parcelle</string>
     <string name="settings_parcel_admin_parcel_name">Nom de la parcelle</string>
+    <string name="settings_parcel_admin_parcel_switched_notice">Vous êtes passé sur une autre parcelle (%1$s) avec des modifications non enregistrées.</string>
     <string name="settings_parcel_admin_pass_apply">Appliquer les paramètres de laissez-passer</string>
     <string name="settings_parcel_admin_pass_confirmed">Paramètres des laissez-passer de la parcelle mis à jour (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Saisissez une durée positive en heures (ex. 1 ou 2.5).</string>
@@ -802,6 +809,7 @@
     <string name="settings_parcel_admin_permissions_confirmed">Autorisations de colis appliquées (confirmées par simulateur).</string>
     <string name="settings_parcel_admin_readonly_notice">En lecture seule : seul le propriétaire du colis ou les agents de groupe autorisés peuvent modifier les paramètres du colis ou les objets de retour.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualiser</string>
+    <string name="settings_parcel_admin_reload_server_values">Recharger les valeurs du serveur</string>
     <string name="settings_parcel_admin_resident_uuid_advanced">Résident UUID (provancé)</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Rechercher le nom du résident ou coller UUID</string>
     <string name="settings_parcel_admin_return_group">Groupe de retour</string>

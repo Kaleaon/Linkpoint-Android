@@ -207,6 +207,7 @@
     <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
     <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
     <string name="teleport_maturity_settings">إعدادات النضج</string>
+    <string name="teleport_progress_cd">تقدم النقل الفوري</string>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
     <string name="world_action_buy_linden">شراء L$%1$d</string>
@@ -326,7 +327,15 @@
     <string name="world_build_axis_decrease_cd">تقليل %1$s بمقدار %2$s</string>
     <string name="world_build_axis_increase_cd">زيادة %1$s بمقدار %2$s</string>
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
+    <string name="world_build_edit_kind_features">الميزات</string>
+    <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
+    <string name="world_build_edit_kind_object_sale">إعدادات البيع</string>
+    <string name="world_build_edit_kind_shape">الشكل</string>
+    <string name="world_build_edit_kind_texture">النسيج</string>
+    <string name="world_build_edit_kind_transform">التحويل</string>
     <string name="world_build_redo_applied">تمت إعادة تعديل الكائن</string>
+    <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
+    <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_studio_add_item">البند</string>
     <string name="world_build_studio_add_item_empty">لا يوجد تطابق مع أصناف المخزون المحملة، فتح الملفات في المخزون لتحميل المواد.</string>
     <string name="world_build_studio_add_item_search">أصناف المخزون المحملة</string>
@@ -536,8 +545,12 @@
     <string name="world_build_studio_script_reset_status">تمت إعادة تعيين %1$s</string>
     <string name="world_build_studio_script_run">تشغيل السكربت</string>
     <string name="world_build_studio_script_started_status">تم تشغيل %1$s</string>
+    <string name="world_build_studio_script_status_checking">جارٍ التحقق من الحالة…</string>
+    <string name="world_build_studio_script_status_checking_cd">جارٍ التحقق من حالة السكربت</string>
     <string name="world_build_studio_script_status_running">قيد التشغيل</string>
     <string name="world_build_studio_script_status_stopped">متوقف</string>
+    <string name="world_build_studio_script_status_unknown">الحالة غير معروفة</string>
+    <string name="world_build_studio_script_status_unknown_cd">حالة السكربت غير معروفة</string>
     <string name="world_build_studio_script_stop">إيقاف السكربت</string>
     <string name="world_build_studio_script_stopped_status">تم إيقاف %1$s</string>
     <string name="world_build_studio_scripts_reset_all">إعادة تعيين الكل</string>
@@ -616,6 +629,8 @@
     <string name="world_build_studio_texture_uuid">النص UUID</string>
     <string name="world_build_studio_update_name_description">الاسم المستكمل</string>
     <string name="world_build_undo_applied">تم التراجع عن آخر تعديل للكائن</string>
+    <string name="world_build_undo_kind_applied">تم التراجع عن تعديل %1$s</string>
+    <string name="world_build_undo_kind_cd">تراجع عن %1$s</string>
     <string name="world_cam_pitch_down_cd">كاميرا الخياطة</string>
     <string name="world_cam_pitch_up_cd">آلة تصوير</string>
     <string name="world_cam_reset_pill_cd">%1$s، إعادة الكاميرا خلف الأفاتار</string>
@@ -1101,6 +1116,7 @@
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
     <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
+    <string name="world_quick_prefs_presence_auto_response">الرد التلقائي</string>
     <string name="world_quick_prefs_privacy_section">الخصوصية</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">نشط تلقائياً أثناء تسجيل الشاشة</string>
     <string name="world_quick_prefs_privacy_shield_summary">إخفاء رصيد L$ واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>

@@ -199,6 +199,7 @@
     <string name="teleport_maturity_raise_and_retry">Einstufung erhöhen &amp; erneut versuchen</string>
     <string name="teleport_maturity_raising">Einstufung wird aktualisiert…</string>
     <string name="teleport_maturity_settings">Altersfreigabe-Einstellungen</string>
+    <string name="teleport_progress_cd">Teleport-Fortschritt</string>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
@@ -306,7 +307,15 @@
     <string name="world_build_axis_decrease_cd">%1$s um %2$s verringern</string>
     <string name="world_build_axis_increase_cd">%1$s um %2$s erhöhen</string>
     <string name="world_build_axis_step_group_cd">Schrittweite</string>
+    <string name="world_build_edit_kind_features">Funktionen</string>
+    <string name="world_build_edit_kind_object_flags">Objekt-Flags</string>
+    <string name="world_build_edit_kind_object_sale">Verkaufseinstellungen</string>
+    <string name="world_build_edit_kind_shape">Form</string>
+    <string name="world_build_edit_kind_texture">Textur</string>
+    <string name="world_build_edit_kind_transform">Transformation</string>
     <string name="world_build_redo_applied">Objektbearbeitung wiederholt</string>
+    <string name="world_build_redo_kind_applied">Bearbeitung (%1$s) wiederhergestellt</string>
+    <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
     <string name="world_build_studio_add_item">Artikel hinzufügen</string>
     <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
@@ -516,8 +525,12 @@
     <string name="world_build_studio_script_reset_status">%1$s zurückgesetzt</string>
     <string name="world_build_studio_script_run">Skript ausführen</string>
     <string name="world_build_studio_script_started_status">%1$s gestartet</string>
+    <string name="world_build_studio_script_status_checking">Status wird geprüft…</string>
+    <string name="world_build_studio_script_status_checking_cd">Skriptstatus wird geprüft</string>
     <string name="world_build_studio_script_status_running">Aktiv</string>
     <string name="world_build_studio_script_status_stopped">Gestoppt</string>
+    <string name="world_build_studio_script_status_unknown">Status unbekannt</string>
+    <string name="world_build_studio_script_status_unknown_cd">Skriptstatus unbekannt</string>
     <string name="world_build_studio_script_stop">Skript stoppen</string>
     <string name="world_build_studio_script_stopped_status">%1$s gestoppt</string>
     <string name="world_build_studio_scripts_reset_all">Alle zurücksetzen</string>
@@ -572,6 +585,8 @@
     <string name="world_build_studio_texture_uuid">Textur UUID</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Beschreibung</string>
     <string name="world_build_undo_applied">Letzte Objektbearbeitung rückgängig gemacht</string>
+    <string name="world_build_undo_kind_applied">Bearbeitung (%1$s) rückgängig gemacht</string>
+    <string name="world_build_undo_kind_cd">Rückgängig: %1$s</string>
     <string name="world_cam_pitch_down_cd">Tonhöhenkamera nach unten</string>
     <string name="world_cam_pitch_up_cd">Pitch-Kamera nach oben</string>
     <string name="world_cam_reset_pill_cd">%1$s, Kamera hinter Avatar zurücksetzen</string>
@@ -1041,6 +1056,7 @@
     <string name="world_quick_prefs_labels_section">Beschriftungen &amp; Namensschilder</string>
     <string name="world_quick_prefs_land_owners">Landeigentümer</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>
+    <string name="world_quick_prefs_presence_auto_response">Automatische Antwort</string>
     <string name="world_quick_prefs_privacy_section">Datenschutz</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Während der Bildschirmaufnahme automatisch aktiv</string>
     <string name="world_quick_prefs_privacy_shield_summary">L$-Guthaben, Regionsnamen, Namensschilder, Schwebetext und Benachrichtigungsvorschauen ausblenden</string>

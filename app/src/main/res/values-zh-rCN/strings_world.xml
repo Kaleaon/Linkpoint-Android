@@ -197,6 +197,7 @@
     <string name="teleport_maturity_raise_and_retry">提高分级并重试</string>
     <string name="teleport_maturity_raising">正在更新分级…</string>
     <string name="teleport_maturity_settings">分级设置</string>
+    <string name="teleport_progress_cd">传送进度</string>
     <string name="world_action_accordion_collapsed">已折叠</string>
     <string name="world_action_accordion_expanded">已展开</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
@@ -301,7 +302,15 @@
     <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
+    <string name="world_build_edit_kind_features">特性</string>
+    <string name="world_build_edit_kind_object_flags">物体标志</string>
+    <string name="world_build_edit_kind_object_sale">出售设置</string>
+    <string name="world_build_edit_kind_shape">形状</string>
+    <string name="world_build_edit_kind_texture">贴图</string>
+    <string name="world_build_edit_kind_transform">变换</string>
     <string name="world_build_redo_applied">已重做物体编辑</string>
+    <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
+    <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_studio_add_item">添加项目</string>
     <string name="world_build_studio_add_item_empty">无法匹配已装入的库存项目。 在库存中打开文件夹来装入项目 。</string>
     <string name="world_build_studio_add_item_search">过滤已装入的库存项目</string>
@@ -511,8 +520,12 @@
     <string name="world_build_studio_script_reset_status">已重置 %1$s</string>
     <string name="world_build_studio_script_run">运行脚本</string>
     <string name="world_build_studio_script_started_status">已启动 %1$s</string>
+    <string name="world_build_studio_script_status_checking">正在检查状态…</string>
+    <string name="world_build_studio_script_status_checking_cd">正在检查脚本状态</string>
     <string name="world_build_studio_script_status_running">运行中</string>
     <string name="world_build_studio_script_status_stopped">已停止</string>
+    <string name="world_build_studio_script_status_unknown">状态未知</string>
+    <string name="world_build_studio_script_status_unknown_cd">脚本状态未知</string>
     <string name="world_build_studio_script_stop">停止脚本</string>
     <string name="world_build_studio_script_stopped_status">已停止 %1$s</string>
     <string name="world_build_studio_scripts_reset_all">全部重置</string>
@@ -561,6 +574,8 @@
     <string name="world_build_studio_texture_uuid">纹理 UUID</string>
     <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
     <string name="world_build_undo_applied">已撤销上一次物体编辑</string>
+    <string name="world_build_undo_kind_applied">已撤销%1$s编辑</string>
+    <string name="world_build_undo_kind_cd">撤销%1$s</string>
     <string name="world_cam_pitch_down_cd">把相机放下来</string>
     <string name="world_cam_pitch_up_cd">把相机打开</string>
     <string name="world_cam_reset_pill_cd">%1$s，将镜头恢复至化身背后</string>
@@ -1026,6 +1041,7 @@
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
+    <string name="world_quick_prefs_presence_auto_response">自动回复</string>
     <string name="world_quick_prefs_privacy_section">隐私</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
     <string name="world_quick_prefs_privacy_shield_summary">隐藏 L$ 余额、区域名称、名牌、悬浮文本和通知预览</string>

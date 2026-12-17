@@ -237,6 +237,7 @@ internal fun BuildStudioFeaturesTab(
     disconnectedMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit = { _, _ -> },
     assetDisplayNames: Map<UUID, String> = emptyMap(),
 ) {
     val session = host.session
@@ -270,6 +271,28 @@ internal fun BuildStudioFeaturesTab(
 
     // ---- Point Light state ----
     val initialLight = selectedObject.light
+    var committedLight by remember(selectedObject.localId, initialLight) {
+        mutableStateOf(initialLight)
+    }
+    val initialProjector = selectedObject.lightImage
+    var committedProjector by remember(selectedObject.localId, initialProjector) {
+        mutableStateOf(initialProjector)
+    }
+    val initialFlexible = selectedObject.flexible
+    var committedFlexible by remember(selectedObject.localId, initialFlexible) {
+        mutableStateOf(initialFlexible)
+    }
+    var fetchedPhysics by remember(selectedObject.localId, selectedObject.physicsData) {
+        mutableStateOf(selectedObject.physicsData)
+    }
+
+    fun currentFeaturesSnapshot(): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
+        light = committedLight,
+        lightImage = committedProjector,
+        flexible = committedFlexible,
+        physicsData = fetchedPhysics ?: ObjectPhysicsData(),
+    )
+
     var lightEnabled by remember(selectedObject.localId, initialLight != null) {
         mutableStateOf(initialLight != null)
     }
@@ -309,6 +332,7 @@ internal fun BuildStudioFeaturesTab(
         } else {
             null
         }
+        val before = currentFeaturesSnapshot()
         if (runConnectedSessionAction(
                 session = session,
                 disconnectedMessage = disconnectedMsg,
@@ -318,12 +342,13 @@ internal fun BuildStudioFeaturesTab(
             }
         ) {
             lightEnabled = enabled
+            committedLight = nextParams
+            onRecordFeatureEdit(before, before.copy(light = nextParams))
             reportFeedback(if (enabled) lightUpdatedMsg else lightDisabledMsg)
         }
     }
 
     // ---- Light Projector state ----
-    val initialProjector = selectedObject.lightImage
     var projectorUuid by remember(selectedObject.localId, initialProjector) {
         mutableStateOf(
             initialProjector?.takeIf { it.isSpotlight }?.texture?.toString().orEmpty(),
@@ -355,6 +380,7 @@ internal fun BuildStudioFeaturesTab(
             return
         }
         projectorUuidError = null
+        val before = currentFeaturesSnapshot()
         if (runConnectedSessionAction(
                 session = session,
                 disconnectedMessage = disconnectedMsg,
@@ -363,12 +389,13 @@ internal fun BuildStudioFeaturesTab(
                 session.updateObjectLightImage(selectedObject.localId, params)
             }
         ) {
+            committedProjector = params
+            onRecordFeatureEdit(before, before.copy(lightImage = params))
             reportFeedback(projectorUpdatedMsg)
         }
     }
 
     // ---- Flexible Path state ----
-    val initialFlexible = selectedObject.flexible
     var flexibleEnabled by remember(selectedObject.localId, selectedObject.hasFlexible) {
         mutableStateOf(selectedObject.hasFlexible || initialFlexible != null)
     }
@@ -399,6 +426,7 @@ internal fun BuildStudioFeaturesTab(
     var flexForceError by remember(selectedObject.localId, initialFlexible) { mutableStateOf(false) }
 
     fun commitFlexible(enabled: Boolean) {
+        val before = currentFeaturesSnapshot()
         if (!enabled) {
             if (runConnectedSessionAction(
                     session = session,
@@ -410,6 +438,8 @@ internal fun BuildStudioFeaturesTab(
             ) {
                 flexibleEnabled = false
                 flexForceError = false
+                committedFlexible = null
+                onRecordFeatureEdit(before, before.copy(flexible = null))
                 reportFeedback(flexibleDisabledMsg)
             }
             return
@@ -439,15 +469,14 @@ internal fun BuildStudioFeaturesTab(
             }
         ) {
             flexibleEnabled = true
+            committedFlexible = params
+            onRecordFeatureEdit(before, before.copy(flexible = params))
             reportFeedback(flexibleUpdatedMsg)
         }
     }
 
     // ---- Physics state ----
     val hasPhysicsCap = !capabilities["GetObjectPhysicsData"].isNullOrBlank()
-    var fetchedPhysics by remember(selectedObject.localId) {
-        mutableStateOf(selectedObject.physicsData)
-    }
     var physicsShapeType by remember(selectedObject.localId, fetchedPhysics) {
         mutableIntStateOf(fetchedPhysics?.physicsShapeType ?: ObjectPhysicsData.PHYSICS_SHAPE_PRIM)
     }
@@ -513,6 +542,7 @@ internal fun BuildStudioFeaturesTab(
             return
         }
         physicsNumberError = false
+        val before = currentFeaturesSnapshot()
         if (runConnectedSessionAction(
                 session = session,
                 disconnectedMessage = disconnectedMsg,
@@ -523,6 +553,7 @@ internal fun BuildStudioFeaturesTab(
         ) {
             physicsShapeType = data.physicsShapeType
             fetchedPhysics = data
+            onRecordFeatureEdit(before, before.copy(physicsData = data))
             reportFeedback(physicsUpdatedMsg)
         }
     }
@@ -701,6 +732,7 @@ internal fun BuildStudioFeaturesTab(
                         enabled = canEdit && (projectorUuid.isNotBlank() || initialProjector?.isSpotlight == true),
                         variant = ThemedButtonVariant.TEXT,
                         onClick = {
+                            val before = currentFeaturesSnapshot()
                             if (runConnectedSessionAction(
                                     session = session,
                                     disconnectedMessage = disconnectedMsg,
@@ -711,6 +743,8 @@ internal fun BuildStudioFeaturesTab(
                             ) {
                                 projectorUuid = ""
                                 projectorUuidError = null
+                                committedProjector = null
+                                onRecordFeatureEdit(before, before.copy(lightImage = null))
                                 reportFeedback(projectorClearedMsg)
                             }
                         },

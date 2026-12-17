@@ -154,7 +154,7 @@ class SellLandAndAbandonUiTest {
             EstateToolsSection(
                 host = app.host,
                 parcel = sampleParcel(owner = ownerId),
-                onStatus = {},
+                onFeedback = {},
             )
         }
 
@@ -171,7 +171,7 @@ class SellLandAndAbandonUiTest {
             EstateToolsSection(
                 host = app.host,
                 parcel = sampleParcel(owner = otherId),
-                onStatus = {},
+                onFeedback = {},
             )
         }
 
@@ -188,7 +188,7 @@ class SellLandAndAbandonUiTest {
             EstateToolsSection(
                 host = app.host,
                 parcel = sampleParcel(owner = ownerId),
-                onStatus = {},
+                onFeedback = {},
             )
         }
 
@@ -227,7 +227,7 @@ class SellLandAndAbandonUiTest {
                     flags = ParcelFlags.FOR_SALE,
                     salePrice = 2500,
                 ),
-                onStatus = {},
+                onFeedback = {},
             )
         }
 
@@ -245,7 +245,7 @@ class SellLandAndAbandonUiTest {
             EstateToolsSection(
                 host = app.host,
                 parcel = sampleParcel(owner = ownerId),
-                onStatus = {},
+                onFeedback = {},
             )
         }
 
