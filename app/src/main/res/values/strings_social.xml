@@ -648,6 +648,7 @@
     <string name="social_voice_captions_copied">Transcript copied</string>
     <string name="social_voice_captions_copy_action">Copy Transcript</string>
     <string name="social_voice_captions_copy_cd">Copy voice transcript</string>
+    <string name="social_voice_captions_cycle_position_cd">Move live captions position</string>
     <string name="social_voice_captions_drag_cd">Drag live captions overlay</string>
     <string name="social_voice_captions_error_audio_interrupted">Voice caption audio stream interrupted.</string>
     <string name="social_voice_captions_error_language_unavailable">On-device speech language pack unavailable.</string>
@@ -655,6 +656,12 @@
     <string name="social_voice_captions_error_unavailable">Live captions temporarily unavailable.</string>
     <string name="social_voice_captions_hide_cd">Hide live captions</string>
     <string name="social_voice_captions_listening">Listening for remote voice…</string>
+    <string name="social_voice_captions_move_down">Move captions down</string>
+    <string name="social_voice_captions_move_up">Move captions up</string>
+    <string name="social_voice_captions_position_bottom">Bottom position</string>
+    <string name="social_voice_captions_position_default">Default position</string>
+    <string name="social_voice_captions_position_middle">Middle position</string>
+    <string name="social_voice_captions_position_top">Top position</string>
     <string name="social_voice_captions_reset_position">Reset captions position</string>
     <string name="social_voice_captions_save_action">Save Transcript</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>

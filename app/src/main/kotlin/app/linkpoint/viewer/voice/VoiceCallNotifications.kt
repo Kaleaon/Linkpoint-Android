@@ -16,7 +16,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.LocalizedContextProvider
@@ -419,8 +418,7 @@ object VoiceCallNotifications {
     }
 
     fun canPostNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(
-            context,
+        context.checkSelfPermission(
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
 

@@ -21,12 +21,16 @@ class EventReminderReceiver : BroadcastReceiver() {
 
         when (intent.action) {
             ACTION_FIRE_REMINDER -> {
-                val persisted = EventReminderStore.findById(context, reminderId)
-                val reminder = persisted ?: buildFallbackReminder(intent, reminderId) ?: return
-                val posted = EventReminderNotification.post(context, reminder)
-                if (posted && persisted != null) {
-                    val _ = EventReminderStore.markDelivered(context, reminderId)
+                val all = EventReminderStore.loadAll(context)
+                val persisted = all.firstOrNull { it.id == reminderId }
+                val reminder = persisted ?: buildFallbackReminder(intent, reminderId)
+                if (reminder != null) {
+                    val posted = EventReminderNotification.post(context, reminder)
+                    if (posted && persisted != null) {
+                        val _ = EventReminderStore.markDelivered(context, reminderId)
+                    }
                 }
+                val _ = EventReminderScheduler.syncBootReceiverState(context, reminders = all)
             }
 
             ACTION_SNOOZE_REMINDER -> {

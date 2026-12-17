@@ -46,11 +46,9 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,12 +106,13 @@ fun ThemedButton(
     shape: Shape? = null,
     colors: ButtonColors? = null,
     border: BorderStroke? = null,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.buttonContentPadding
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -250,7 +249,7 @@ fun ThemedButton(
                     contentColor = look.primaryButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -265,7 +264,7 @@ fun ThemedButton(
                     contentColor = look.tonalButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -279,7 +278,7 @@ fun ThemedButton(
                     contentColor = look.outlinedButtonContent,
                 ),
                 border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -293,7 +292,7 @@ fun ThemedButton(
                     contentColor = look.textButtonContent,
                 ),
                 border = border,
-                contentPadding = contentPadding,
+                contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
@@ -423,20 +422,11 @@ fun ThemedAlertDialog(
 ) {
     val look = LocalLinkpointLook.current
     val resolvedShape = shape ?: look.panelShape
-    val performUiAudio = rememberUiAudioPerformer()
-    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (playTransitionSound && !openCueEmitted) {
-            openCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-        }
-    }
-    var closeCueEmitted by remember { mutableStateOf(false) }
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+    )
     val handleDismissRequest: () -> Unit = {
-        if (playTransitionSound && !closeCueEmitted) {
-            closeCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-        }
+        transitionAudio.emitCloseOnce()
         onDismissRequest()
     }
     AlertDialog(
@@ -975,15 +965,16 @@ fun ThemedDropdownMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     colors: MenuItemColors = MenuDefaults.itemColors(),
-    contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
-        .defaultMinSize(minHeight = 48.dp)
+        .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
 
@@ -1001,7 +992,7 @@ fun ThemedDropdownMenuItem(
             trailingIcon = trailingIcon,
             enabled = enabled,
             colors = colors,
-            contentPadding = contentPadding,
+            contentPadding = resolvedContentPadding,
             interactionSource = resolvedInteractionSource,
         )
     }
@@ -1025,6 +1016,7 @@ fun ThemedClickableSurface(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     border: BorderStroke? = null,
+    contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
@@ -1033,7 +1025,10 @@ fun ThemedClickableSurface(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
-        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .defaultMinSize(
+            minWidth = look.densityTokens.minTouchTarget,
+            minHeight = look.densityTokens.minTouchTarget,
+        )
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
 
@@ -1056,7 +1051,13 @@ fun ThemedClickableSurface(
             interactionSource = resolvedInteractionSource,
             content = {
                 CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
-                    content()
+                    if (contentPadding != null) {
+                        Box(modifier = Modifier.padding(contentPadding)) {
+                            content()
+                        }
+                    } else {
+                        content()
+                    }
                 }
             },
         )
