@@ -496,27 +496,125 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(repo_export.import_build_count, len(repo_budget))
         self.assertEqual(repo_budget, repo_manifest)
 
+    def test_missing_required_build_file_fails_export(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        self._git(work, "rm", "app/build.gradle.kts")
+        self._git(work, "commit", "-m", "drop required build file")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "missing-req"
+        with self.assertRaises(export_sync_branches.ExportError) as ctx:
+            export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+        self.assertIn("app/build.gradle.kts", str(ctx.exception))
+
+    def test_external_tests_repo_mirroring_and_secret_redaction(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-tests.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-staging"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        # Dry run must not push to origin or external tests repo.
+        export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=out_dir,
+            remote="origin",
+            source_sha=sha1,
+            dry_run=True,
+            external_tests_repo=str(ext_remote),
+            external_tests_token="super-secret-token-value",
+        )
+        self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
+
+        # Missing token skips external mirror gracefully after publishing origin.
+        export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=out_dir,
+            remote="origin",
+            source_sha=sha1,
+            external_tests_repo=str(ext_remote),
+            external_tests_token="",
+        )
+        self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
+
+        # With both repo and token, external mirror publishes tests-only to main.
+        export_sync_branches.publish_staged_branches(
+            repo_dir=work,
+            staging_dir=out_dir,
+            remote="origin",
+            source_sha=sha1,
+            external_tests_repo=str(ext_remote),
+            external_tests_token="super-secret-token-value",
+        )
+        ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
+        self.assertIn("SYNC_MANIFEST.json", ext_files)
+        self.assertIn("mockgrid/src/main/kotlin/MockGrid.kt", ext_files)
+
+        # Failed push redacts token from ExportError message.
+        secret = "ghp_very_secret_token_12345"
+        with self.assertRaises(export_sync_branches.ExportError) as ctx:
+            export_sync_branches._mirror_tests_only_to_external_repo(
+                tests_dir=out_dir / "tests-only",
+                external_repo=f"/nonexistent/{secret}/repo.git",
+                token=secret,
+                source_sha=sha1,
+                author_name="CI",
+                author_email="ci@example.com",
+            )
+        self.assertNotIn(secret, str(ctx.exception))
+
+    def test_external_mirror_skipped_when_origin_push_fails(self) -> None:
+        _, work, sha1 = self._create_synthetic_repo()
+        ext_remote = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ext-tests.git"
+        ext_remote.mkdir()
+        self._git(ext_remote, "init", "--bare", "-b", "main")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "fail-origin"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        with self.assertRaises(export_sync_branches.ExportError):
+            export_sync_branches.publish_staged_branches(
+                repo_dir=work,
+                staging_dir=out_dir,
+                remote="nonexistent-remote",
+                source_sha=sha1,
+                external_tests_repo=str(ext_remote),
+                external_tests_token="token-value",
+            )
+        self.assertEqual(self._git(ext_remote, "branch", "--list"), "")
+
     def test_sync_workflow_configuration_guardrails(self) -> None:
         self.assertTrue(SYNC_WORKFLOW.is_file(), msg="sync-branches.yml must exist")
         self.assertFalse(
-            LEGACY_SYNC_WORKFLOW.exists(),
-            msg="legacy sync-import-build.yml must be removed so sync-branches.yml is the sole publisher",
+            (REPO_ROOT / ".github/workflows/sync-import-build.yml").exists(),
+            msg="legacy competing sync-import-build.yml must be removed",
         )
         text = SYNC_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("branches: [main]", text)
+        self.assertIn("schedule:", text)
+        self.assertIn("cron:", text)
         self.assertIn("workflow_dispatch:", text)
         self.assertIn("cancel-in-progress: true", text)
-        self.assertNotIn("cancel-in-progress: false", text)
         self.assertIn("contents: read", text)
         self.assertIn("contents: write", text)
-        self.assertIn("./.github/actions/setup-android-sdk", text)
-        self.assertIn(":app:assembleDebug", text)
-        self.assertIn(":app:assembleRelease", text)
-        self.assertIn("--dependency-verification=strict", text)
+        self.assertIn("LINKPOINT_TESTS_REPO", text)
+        self.assertIn("TESTS_REPO_TOKEN", text)
         self.assertIn("--max-import-files 999", text)
         self.assertIn("--publish-from-staging", text)
         self.assertIn("LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}", text)
         self.assertIn("TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}", text)
+
+        # Mirror job must stay decoupled from heavy Android SDK / Gradle verification.
+        mirror_section, sep, verify_section = text.partition("\n  verify-import-build:")
+        self.assertTrue(sep, msg="separate opt-in verify-import-build job must be defined")
+        self.assertNotIn("./.github/actions/setup-android-sdk", mirror_section)
+        self.assertNotIn("./gradlew", mirror_section)
+        self.assertIn("inputs.verify_build == true", verify_section)
+        self.assertIn("./.github/actions/setup-android-sdk", verify_section)
+        self.assertIn(":app:assembleDebug", verify_section)
+        self.assertIn(":app:assembleRelease", verify_section)
+        self.assertIn("--dependency-verification=strict", verify_section)
 
 
 if __name__ == "__main__":

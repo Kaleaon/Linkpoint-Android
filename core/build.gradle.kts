@@ -8,10 +8,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val hasLocalTestSuites =
+    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
+        !hasLocalTestSuites
 val hasTestFixtures =
-    layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
+    !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasUnitTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasLiveTestSources =
@@ -85,8 +90,10 @@ tasks.withType<JavaCompile> { options.release.set(17) }
 dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
+    if (hasUnitTestSources) {
+        testImplementation(libs.junit)
+        testImplementation(libs.kotlinx.coroutines.test)
+    }
     if (liveTest != null) {
         if (hasTestFixtures) {
             "liveTestImplementation"(testFixtures(project(":core")))
