@@ -86,6 +86,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/ci/verify_gradle_memory_budget.py"
     "tools/opensim/install_libgdiplus.sh"
 )
 
