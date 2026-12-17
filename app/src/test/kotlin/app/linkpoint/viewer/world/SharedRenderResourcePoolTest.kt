@@ -560,11 +560,12 @@ class SharedRenderResourcePoolTest {
 
         // The particle draw now goes through the packer's dispatch sink,
         // whose drawParticleBatch issues the glDrawElements call.
-        val particlePreIdx = glesEnv.indexOf("// Pre-upload particle textures")
-        val particleDrawIdx = glesEnv.indexOf("particlePacker.dispatch(particleData, particleDrawSink)")
         assertTrue(
             "GLES particle pass must upload textures before glDrawElements",
-            particlePreIdx in 1 until particleDrawIdx &&
+            Regex(
+                "// Pre-upload particle textures[\\s\\S]*?" +
+                    "particlePacker\\.dispatch\\(particleData, particleDrawSink\\)",
+            ).containsMatchIn(glesEnv) &&
                 glesEnv.contains(
                     "GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)",
                 ),

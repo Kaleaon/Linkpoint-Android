@@ -210,12 +210,13 @@ class ProjectorShadowPassTest {
         val src = worldFile("WorldRenderer.kt")
         // syncLights builds the shadow-candidate scratch list excluding
         // the bound projector, then selects winners from that list.
-        val projectorLocalIdIdx = src.indexOf("val projectorLocalId = projector?.localId")
-        val shadowExcludeIdx = src.indexOf("if (spec.localId != projectorLocalId) {")
-        val shadowSelectIdx = src.indexOf("selectSpotShadowLights(shadowCandidateSpecs,")
         assertTrue(
             "syncLights excludes bound projector from selectSpotShadowLights",
-            projectorLocalIdIdx in 1 until shadowExcludeIdx && shadowExcludeIdx < shadowSelectIdx,
+            Regex(
+                "val projectorLocalId = projector\\?\\.localId[\\s\\S]*?" +
+                    "if \\(spec\\.localId != projectorLocalId\\) \\{[\\s\\S]*?" +
+                    "selectSpotShadowLights\\(shadowCandidateSpecs,",
+            ).containsMatchIn(src),
         )
         assertTrue(
             "syncLights keeps bound projector Filament light entity suppressed",
