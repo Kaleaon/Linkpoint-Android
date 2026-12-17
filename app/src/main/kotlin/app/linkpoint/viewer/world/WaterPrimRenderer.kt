@@ -183,24 +183,26 @@ class WaterPrimRenderer(
      * refracted colour until then.
      */
     private var appliedRefractionMap: Texture? = null
+    private var appliedRefractionDepthMap: Texture? = null
 
     /**
-     * Bind the refraction texture into every live prim-water instance
-     * (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step
-     * (c)+(d)). The caller is [WorldRenderer.syncEnvironment], beside
-     * the cubemap bind, so both water kinds always see the same texture:
-     * [texture] is `RefractionPass.texture`, or null before the first
-     * resize. A null bind leaves the analytic path in place (the flag
-     * stays 0, so the texture is never read). Rebinds only when the
-     * texture identity moves; a prim created after a bind starts in the
-     * bound state — see [create].
+     * Bind the refraction color and optional sampleable depth textures into every live prim-water
+     * instance (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step (c)+(d)). The caller
+     * is [WorldRenderer.bindWaterRefractionMap], so both water kinds always see the same textures:
+     * [texture] is `RefractionPass.texture` and [depthTexture] is `RefractionPass.depthTexture`,
+     * or null before the first resize / when sampleable depth is unavailable. A null color bind
+     * unbinds both color and depth and leaves the analytic path in place. Rebinds only when either
+     * texture identity moves; a prim created after a bind starts in the bound state — see [create].
      */
-    fun bindRefractionMap(texture: Texture?) {
-        val bind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
-        if (bind.changed) {
-            for (pw in prims.values) pw.water.bindRefractionMap(texture)
+    fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
+        val effectiveDepth = resolveEffectiveRefractionDepthTexture(texture, depthTexture)
+        val colorBind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
+        val depthBind = resolveEnvironmentMapBind(effectiveDepth, appliedRefractionDepthMap)
+        if (colorBind.changed || depthBind.changed) {
+            for (pw in prims.values) pw.water.bindRefractionMap(texture, effectiveDepth)
         }
         appliedRefractionMap = texture
+        appliedRefractionDepthMap = effectiveDepth
     }
 
     /**
@@ -435,6 +437,7 @@ class WaterPrimRenderer(
             gpuTextures = gpuTextures,
             initialEnvironmentMap = appliedEnvironmentMap,
             initialRefractionMap = appliedRefractionMap,
+            initialRefractionDepthMap = appliedRefractionDepthMap,
         )
         val (vb, ib) = buildBuffers(entry.geometry)
         val entity = EntityManager.get().create()

@@ -63,6 +63,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -862,6 +864,40 @@ class ViewerSessionResetTest {
     }
 
     @Test
+    fun followOwnAvatarWhenDisconnectedDoesNotThrow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(noHttp, scope)
+            assertNull(session.selfId)
+            session.followOwnAvatar()
+            assertNull(session.selfId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun dispatchObjectUpdateWhenDisconnectedDoesNotThrow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(noHttp, scope)
+            assertNull(session.selfId)
+            val body = ObjectPackets.full(
+                ObjectSpec(
+                    localId = 101L,
+                    position = Vec3(10f, 20f, 30f),
+                    text = "\u2800",
+                ),
+            )
+            session.dispatchMessageForTest(Received(Msg.ObjectUpdate, body))
+            assertNotNull(session.scene.get(101L))
+            assertNull(session.selfId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun followOwnAvatarAndObjectUpdateDispatchWhenDisconnectedDoNotThrow() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -892,6 +928,53 @@ class ViewerSessionResetTest {
             assertEquals(updateId, session.scene.get(101L)?.fullId)
             assertNull(session.selfId)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionDuringActiveFakeSimObjectUpdatesCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRaceSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            repeat(5) { cycle ->
+                session.connect(loginResult(sim = sim), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                val streamJob = launch(Dispatchers.IO) {
+                    var idx = 0
+                    while (isActive) {
+                        val body = ObjectPackets.full(
+                            ObjectSpec(
+                                localId = 1000L + cycle * 100L + (idx++ % 50),
+                                position = Vec3(10f + (idx % 10), 20f, 30f),
+                            ),
+                        )
+                        sim.inject(Outgoing(Msg.ObjectUpdate, body, reliable = false))
+                        delay(1L)
+                    }
+                }
+                delay(15L)
+                session.cancelConnection()
+                streamJob.cancelAndJoin()
+                val _ = session.state.awaitState(what = "DISCONNECTED") { it == ConnectionState.DISCONNECTED }
+                assertNull(session.selfId)
+            }
+            assertTrue(
+                "Expected no uncaught exceptions during cancelConnection race, but saw: $uncaught",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
             scope.cancel()
         }
     }

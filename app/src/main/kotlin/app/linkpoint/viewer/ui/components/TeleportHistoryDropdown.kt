@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -424,7 +425,7 @@ fun SearchableTeleportHistoryDropdown(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 modifier = Modifier
-                                                    .semantics { contentDescription = healthLabel }
+                                                    .clearAndSetSemantics { contentDescription = healthLabel }
                                                     .testTag("teleport_region_health_badge"),
                                             ) {
                                                 Box(
