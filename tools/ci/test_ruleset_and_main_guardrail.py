@@ -203,6 +203,7 @@ exit 2
         self,
         responses_by_sha: dict[str, tuple[int, object]],
         default_response: tuple[int, object] = (200, []),
+        workflow_runs_response: tuple[int, object] | None = None,
     ) -> tuple[str, list[dict[str, str | None]]]:
         recorded_requests: list[dict[str, str | None]] = []
         lock = threading.Lock()
@@ -218,10 +219,13 @@ exit 2
                         }
                     )
                     status_code, body = default_response
-                    for sha, response in responses_by_sha.items():
-                        if f"/commits/{sha}/pulls" in self.path:
-                            status_code, body = response
-                            break
+                    if workflow_runs_response is not None and "/actions/workflows/" in self.path:
+                        status_code, body = workflow_runs_response
+                    else:
+                        for sha, response in responses_by_sha.items():
+                            if f"/commits/{sha}/pulls" in self.path:
+                                status_code, body = response
+                                break
 
                 encoded = (
                     body.encode("utf-8")
@@ -257,6 +261,12 @@ exit 2
         commit_ref: str = "HEAD",
         before_sha: str | None = None,
         env_before_sha: str | None = None,
+        checkpoint_workflow: str | None = None,
+        event_name: str | None = None,
+        run_id: str | None = None,
+        deepen_step: int | None = None,
+        deepen_max_steps: int | None = None,
+        fallback_lookback: int | None = None,
         api_url: str | None = None,
         repository: str | None = "Kaleaon/Linkpoint-Android",
         token: str | None = "test-readonly-token",
@@ -268,6 +278,12 @@ exit 2
             "GITHUB_REPOSITORY",
             "GITHUB_TOKEN",
             "GITHUB_EVENT_BEFORE",
+            "GITHUB_EVENT_NAME",
+            "GITHUB_RUN_ID",
+            "CHECK_MAIN_MERGE_CHECKPOINT_WORKFLOW",
+            "CHECK_MAIN_MERGE_DEEPEN_STEP",
+            "CHECK_MAIN_MERGE_DEEPEN_MAX_STEPS",
+            "CHECK_MAIN_MERGE_FALLBACK_LOOKBACK",
             "CHECK_MAIN_MERGE_MAX_ATTEMPTS",
             "CHECK_MAIN_MERGE_RETRY_DELAY_SECS",
         ):
@@ -280,9 +296,21 @@ exit 2
             env["GITHUB_TOKEN"] = token
         if env_before_sha is not None:
             env["GITHUB_EVENT_BEFORE"] = env_before_sha
+        if event_name is not None:
+            env["GITHUB_EVENT_NAME"] = event_name
+        if run_id is not None:
+            env["GITHUB_RUN_ID"] = run_id
+        if deepen_step is not None:
+            env["CHECK_MAIN_MERGE_DEEPEN_STEP"] = str(deepen_step)
+        if deepen_max_steps is not None:
+            env["CHECK_MAIN_MERGE_DEEPEN_MAX_STEPS"] = str(deepen_max_steps)
+        if fallback_lookback is not None:
+            env["CHECK_MAIN_MERGE_FALLBACK_LOOKBACK"] = str(fallback_lookback)
         env["CHECK_MAIN_MERGE_MAX_ATTEMPTS"] = str(max_attempts)
         env["CHECK_MAIN_MERGE_RETRY_DELAY_SECS"] = "0"
         cmd = [str(MERGE_CHECK_SCRIPT)]
+        if checkpoint_workflow is not None:
+            cmd.extend(["--checkpoint-workflow", checkpoint_workflow])
         if before_sha is not None:
             cmd.extend(["--before", before_sha])
         cmd.append(commit_ref)
@@ -658,6 +686,379 @@ exit 2
         self.assertIn(missing_sha, result.stderr)
         self.assertEqual(requests, [])
 
+    def test_check_main_merge_commit_checkpoint_audits_superseded_runs_and_catches_direct_push(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        checkpoint_sha = git("rev-parse", "HEAD")
+
+        # Commit from a superseded (cancelled) guardrail run
+        (tmpdir / "superseded.txt").write_text("superseded\n", encoding="utf-8")
+        git("add", "superseded.txt")
+        git("commit", "-m", "feat: superseded commit (#201)")
+        superseded_sha = git("rev-parse", "HEAD")
+
+        # Subsequent merge commit (the surviving run's GITHUB_EVENT_BEFORE is merge_sha)
+        git("checkout", "-b", "merge-pr-202")
+        (tmpdir / "merge.txt").write_text("merge\n", encoding="utf-8")
+        git("add", "merge.txt")
+        git("commit", "-m", "pr 202 commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "merge-pr-202", "-m", "Merge pull request #202")
+        merge_sha = git("rev-parse", "HEAD")
+
+        # Latest HEAD commit
+        (tmpdir / "head.txt").write_text("head\n", encoding="utf-8")
+        git("add", "head.txt")
+        git("commit", "-m", "feat: surviving head (#203)")
+        head_sha = git("rev-parse", "HEAD")
+
+        workflow_runs_payload = {
+            "workflow_runs": [
+                {
+                    "id": 999,
+                    "head_sha": head_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                },
+                {
+                    "id": 998,
+                    "head_sha": checkpoint_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                },
+            ]
+        }
+
+        # Case 1: All commits from checkpoint_sha..head_sha are valid (including superseded_sha)
+        api_url, requests = self._start_stub_github_api_by_sha(
+            {
+                superseded_sha: (
+                    200,
+                    [{"number": 201, "state": "closed", "merged_at": "2026-04-01T12:00:00Z", "base": {"ref": "main"}}],
+                ),
+                head_sha: (
+                    200,
+                    [{"number": 203, "state": "closed", "merged_at": "2026-04-01T12:05:00Z", "base": {"ref": "main"}}],
+                ),
+                merge_sha: (500, {"message": "merge commit must not be queried"}),
+            },
+            workflow_runs_response=(200, workflow_runs_payload),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha=merge_sha,
+            event_name="push",
+            run_id="999",
+            commit_ref=head_sha,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn(f"Resolved last successful 'main-push-guardrail.yml' checkpoint SHA: {checkpoint_sha}", result.stdout)
+        self.assertIn(f"{superseded_sha} is associated with merged PR #201", result.stdout)
+        self.assertIn(f"{head_sha} is associated with merged PR #203", result.stdout)
+        self.assertTrue(
+            any(
+                "/actions/workflows/main-push-guardrail.yml/runs?branch=main&event=push&status=success&per_page=20"
+                in (req["path"] or "")
+                for req in requests
+            )
+        )
+
+        # Case 2: Superseded commit was an unauthorized direct push (no merged PR) -> caught even though before_sha is newer
+        api_url, _ = self._start_stub_github_api_by_sha(
+            {
+                superseded_sha: (200, []),
+                head_sha: (
+                    200,
+                    [{"number": 203, "state": "closed", "merged_at": "2026-04-01T12:05:00Z", "base": {"ref": "main"}}],
+                ),
+            },
+            workflow_runs_response=(200, workflow_runs_payload),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha=merge_sha,
+            event_name="push",
+            run_id="999",
+            commit_ref=head_sha,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Direct push detected on main::", result.stdout)
+        self.assertIn(superseded_sha, result.stdout)
+
+    def test_check_main_merge_commit_checkpoint_fallbacks_for_first_run_dispatch_and_api_error(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        base_sha = git("rev-parse", "HEAD")
+        (tmpdir / "first.txt").write_text("first\n", encoding="utf-8")
+        git("add", "first.txt")
+        git("commit", "-m", "feat: first (#301)")
+        first_sha = git("rev-parse", "HEAD")
+
+        (tmpdir / "second.txt").write_text("second\n", encoding="utf-8")
+        git("add", "second.txt")
+        git("commit", "-m", "feat: second (#302)")
+        head_sha = git("rev-parse", "HEAD")
+
+        pr_responses = {
+            first_sha: (
+                200,
+                [{"number": 301, "state": "closed", "merged_at": "2026-04-01T12:00:00Z", "base": {"ref": "main"}}],
+            ),
+            head_sha: (
+                200,
+                [{"number": 302, "state": "closed", "merged_at": "2026-04-01T12:05:00Z", "base": {"ref": "main"}}],
+            ),
+        }
+
+        # Case 1: First run (no prior successful workflow runs) -> falls back to GITHUB_EVENT_BEFORE
+        api_url, requests = self._start_stub_github_api_by_sha(
+            pr_responses,
+            workflow_runs_response=(200, {"workflow_runs": []}),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha=base_sha,
+            event_name="push",
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn("No prior successful push run found", result.stdout)
+        self.assertIn("merged PR #301", result.stdout)
+        self.assertIn("merged PR #302", result.stdout)
+
+        # Case 2: workflow_dispatch skips checkpoint API and audits HEAD when before is empty
+        api_url, requests = self._start_stub_github_api_by_sha(
+            {head_sha: pr_responses[head_sha]},
+            workflow_runs_response=(500, {"message": "workflow_dispatch must not query checkpoint API"}),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha="",
+            event_name="workflow_dispatch",
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn("workflow_dispatch event detected; skipping checkpoint lookup", result.stdout)
+        self.assertFalse(any("/actions/workflows/" in (req["path"] or "") for req in requests))
+
+        # Case 3: Persistent 503 on checkpoint API with before_sha set -> warns and falls back to before_sha
+        api_url, _ = self._start_stub_github_api_by_sha(
+            pr_responses,
+            workflow_runs_response=(503, {"message": "Service Unavailable"}),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha=base_sha,
+            event_name="push",
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn("::warning title=Guardrail checkpoint lookup failed::", result.stdout)
+        self.assertIn("merged PR #301", result.stdout)
+        self.assertIn("merged PR #302", result.stdout)
+
+        # Case 4: Persistent 503 on checkpoint API with empty before_sha -> bounded first-parent lookback catches rogue commit
+        api_url, _ = self._start_stub_github_api_by_sha(
+            {
+                head_sha: pr_responses[head_sha],
+                first_sha: (200, []),
+            },
+            workflow_runs_response=(503, {"message": "Service Unavailable"}),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha="",
+            event_name="push",
+            fallback_lookback=2,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Auditing bounded first-parent fallback window of up to 2 commit(s)", result.stdout)
+        self.assertIn("::error title=Direct push detected on main::", result.stdout)
+        self.assertIn(first_sha, result.stdout)
+
+    def test_check_main_merge_commit_deepens_shallow_clone_to_reach_older_checkpoint(self) -> None:
+        origin_dir, git_env = self._init_git_repo()
+
+        def git_origin(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=origin_dir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        checkpoint_sha = git_origin("rev-parse", "HEAD")
+        commit_shas: list[str] = []
+        for idx in range(1, 6):
+            (origin_dir / f"f{idx}.txt").write_text(f"commit {idx}\n", encoding="utf-8")
+            git_origin("add", f"f{idx}.txt")
+            git_origin("commit", "-m", f"feat: commit {idx} (#{400 + idx})")
+            commit_shas.append(git_origin("rev-parse", "HEAD"))
+
+        shallow_parent = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shallow_dir = shallow_parent / "shallow-clone"
+        subprocess.run(
+            ["git", "clone", "--depth=2", f"file://{origin_dir}", str(shallow_dir)],
+            env=git_env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        # Confirm checkpoint_sha is initially absent from the depth=2 shallow clone
+        cat_check = subprocess.run(
+            ["git", "cat-file", "-e", f"{checkpoint_sha}^{{commit}}"],
+            cwd=shallow_dir,
+            env=git_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(cat_check.returncode, 0, "Checkpoint should not exist before deepening")
+
+        pr_responses = {
+            sha: (
+                200,
+                [{"number": 401 + idx, "state": "closed", "merged_at": "2026-04-01T12:00:00Z", "base": {"ref": "main"}}],
+            )
+            for idx, sha in enumerate(commit_shas)
+        }
+        workflow_runs_payload = {
+            "workflow_runs": [
+                {
+                    "id": 500,
+                    "head_sha": checkpoint_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                }
+            ]
+        }
+
+        api_url, _ = self._start_stub_github_api_by_sha(
+            pr_responses,
+            workflow_runs_response=(200, workflow_runs_payload),
+        )
+        result = self._run_merge_check(
+            shallow_dir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            before_sha=commit_shas[-2],
+            event_name="push",
+            deepen_step=2,
+            deepen_max_steps=5,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0 after deepening.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("Deepened shallow history", result.stdout)
+        for idx, sha in enumerate(commit_shas):
+            self.assertIn(f"{sha} is associated with merged PR #{401 + idx}", result.stdout)
+
+    def test_check_main_merge_commit_fails_loudly_when_checkpoint_is_not_ancestor_of_head(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        # Create a diverged commit on an alternate branch (simulating history rewrite)
+        git("checkout", "-b", "rewritten-history")
+        (tmpdir / "old.txt").write_text("rewritten\n", encoding="utf-8")
+        git("add", "old.txt")
+        git("commit", "-m", "old rewritten commit")
+        diverged_checkpoint_sha = git("rev-parse", "HEAD")
+
+        # Advance main on a separate commit (valid 2-parent merge so HEAD alone would pass)
+        git("checkout", "main")
+        git("checkout", "-b", "feature-valid")
+        (tmpdir / "new.txt").write_text("new\n", encoding="utf-8")
+        git("add", "new.txt")
+        git("commit", "-m", "valid pr commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "feature-valid", "-m", "Merge pull request #501")
+
+        api_url, requests = self._start_stub_github_api_by_sha(
+            {},
+            workflow_runs_response=(
+                200,
+                {
+                    "workflow_runs": [
+                        {
+                            "id": 700,
+                            "head_sha": diverged_checkpoint_sha,
+                            "head_branch": "main",
+                            "event": "push",
+                            "conclusion": "success",
+                        }
+                    ]
+                },
+            ),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            event_name="push",
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Base commit is not an ancestor of target commit::", result.stdout)
+        self.assertIn(diverged_checkpoint_sha, result.stdout)
+        self.assertFalse(any("/pulls" in (req["path"] or "") for req in requests))
+
     def test_workflow_triggers_and_permissions_contracts(self) -> None:
         ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", ci_text)
@@ -713,22 +1114,29 @@ exit 2
         )
         self.assertIn("push:", push_guard_text)
         self.assertIn("- main", push_guard_text)
+        self.assertIn("actions: read", push_guard_text)
         self.assertIn("contents: read", push_guard_text)
         self.assertIn("pull-requests: read", push_guard_text)
+        self.assertNotIn("actions: write", push_guard_text)
         self.assertNotIn("contents: write", push_guard_text)
         self.assertNotIn("pull-requests: write", push_guard_text)
-        self.assertNotIn("concurrency:", push_guard_text)
-        self.assertNotIn("main-push-guardrail-${{ github.ref }}", push_guard_text)
-        self.assertIn("fetch-depth: 0", push_guard_text)
+        self.assertIn("concurrency:", push_guard_text)
+        self.assertIn("main-push-guardrail-${{ github.ref }}", push_guard_text)
+        self.assertIn("cancel-in-progress: true", push_guard_text)
+        self.assertIn("fetch-depth: 50", push_guard_text)
+        self.assertNotIn("fetch-depth: 0", push_guard_text)
         self.assertNotIn("fetch-depth: 2", push_guard_text)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}", push_guard_text)
         self.assertIn("GITHUB_REPOSITORY: ${{ github.repository }}", push_guard_text)
+        self.assertIn("GITHUB_EVENT_NAME: ${{ github.event_name }}", push_guard_text)
+        self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", push_guard_text)
         self.assertIn("github.event.before", push_guard_text)
         self.assertIn("github.sha", push_guard_text)
-        self.assertIn("check_main_merge_commit.sh --before", push_guard_text)
-        self.assertIn("check_repo_guardrails.sh", push_guard_text)
-        self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
-        self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)
+        self.assertIn("check_main_merge_commit.sh", push_guard_text)
+        self.assertIn("--checkpoint-workflow main-push-guardrail.yml", push_guard_text)
+        self.assertIn('--before "${GITHUB_EVENT_BEFORE:-}"', push_guard_text)
+        self.assertNotIn("check_repo_guardrails.sh", push_guard_text)
+        self.assertNotIn("python3 -m unittest discover -s tools/ci", push_guard_text)
 
         # Verify concurrency cancellation and push path filtering via parsed YAML
         parsed_workflows = json.loads(
@@ -741,12 +1149,19 @@ exit 2
                     (
                         'drift = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
                         'drift_on = drift.key?("on") ? drift["on"] : drift[true]; '
+                        'guard = YAML.safe_load(File.read(ARGV[1], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
                         'puts JSON.generate({'
                         '  "drift_cancel" => drift.dig("concurrency", "cancel-in-progress"),'
-                        '  "drift_push_paths" => drift_on.dig("push", "paths")'
+                        '  "drift_push_paths" => drift_on.dig("push", "paths"),'
+                        '  "guard_group" => guard.dig("concurrency", "group"),'
+                        '  "guard_cancel" => guard.dig("concurrency", "cancel-in-progress"),'
+                        '  "guard_permissions" => guard["permissions"],'
+                        '  "guard_job_permissions" => guard.dig("jobs", "main-push-guardrail", "permissions"),'
+                        '  "guard_step_count" => (guard.dig("jobs", "main-push-guardrail", "steps") || []).length'
                         '})'
                     ),
                     str(REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"),
+                    str(REPO_ROOT / ".github/workflows/main-push-guardrail.yml"),
                 ],
                 capture_output=True,
                 text=True,
@@ -766,6 +1181,28 @@ exit 2
                 ".github/workflows/ruleset-drift-check.yml",
             ],
             "ruleset-drift-check.yml must path-filter push triggers to ruleset files",
+        )
+        self.assertEqual(
+            parsed_workflows["guard_group"],
+            "main-push-guardrail-${{ github.ref }}",
+            "main-push-guardrail.yml must scope concurrency group to github.ref",
+        )
+        self.assertIs(
+            parsed_workflows["guard_cancel"],
+            True,
+            "main-push-guardrail.yml must set concurrency.cancel-in-progress: true",
+        )
+        expected_guard_perms = {
+            "actions": "read",
+            "contents": "read",
+            "pull-requests": "read",
+        }
+        self.assertEqual(parsed_workflows["guard_permissions"], expected_guard_perms)
+        self.assertEqual(parsed_workflows["guard_job_permissions"], expected_guard_perms)
+        self.assertEqual(
+            parsed_workflows["guard_step_count"],
+            2,
+            "main-push-guardrail.yml must only run checkout + provenance verification",
         )
 
     def test_drift_workflow_optional_admin_step_behavior(self) -> None:

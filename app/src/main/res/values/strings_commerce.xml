@@ -71,6 +71,7 @@
     <string name="commerce_grid_search_show_on_map">Show on Map</string>
     <string name="commerce_grid_search_teleport">Teleport</string>
     <string name="commerce_guardrail_ack_label">I have reviewed this warning and want to continue</string>
+    <string name="commerce_guardrail_adjust_button">Adjust Spend Guardrails</string>
     <string name="commerce_guardrail_daily_cap_exceeded" tools:ignore="PluralsCandidate">This payment brings today\'s spend to L$ %1$d, exceeding your L$ %2$d daily limit.</string>
     <string name="commerce_guardrail_duplicate_detected">Possible duplicate payment: you already sent L$ %1$d to %2$s at %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Raise or relax your spend limit in Transactions to send this payment.</string>
@@ -157,7 +158,12 @@
     <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_server_fee_quote">SERVER FEE QUOTE</string>
+    <string name="transactions_30d_inflow">30-Day Inflow</string>
+    <string name="transactions_30d_outflow">30-Day Outflow</string>
+    <string name="transactions_7d_inflow">7-Day Inflow</string>
     <string name="transactions_7d_outflow">7-Day Outflow</string>
+    <string name="transactions_all_inflow">All-Time Inflow</string>
+    <string name="transactions_all_outflow">All-Time Outflow</string>
     <string name="transactions_clear_history">Clear History</string>
     <string name="transactions_clear_history_confirm">Clear</string>
     <string name="transactions_clear_history_done">Local L$ ledger cleared.</string>
@@ -174,9 +180,12 @@
         <item quantity="other">Exported %1$d transactions to CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Unknown error</string>
+    <string name="transactions_filtered_label_format">%1$s (Filtered)</string>
     <string name="transactions_guardrails_button">Spend Guardrails</string>
     <string name="transactions_guardrails_daily_cap_label">Daily spend cap (L$, 0 = off)</string>
     <string name="transactions_guardrails_duplicate_window_label">Duplicate-payment alert window (seconds, 0 = off)</string>
+    <string name="transactions_guardrails_duplicate_window_range_error" tools:ignore="PluralsCandidate">Enter 0 to %1$d seconds.</string>
+    <string name="transactions_guardrails_limit_range_error" tools:ignore="PluralsCandidate">Enter 0 to L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Hard Block</string>
     <string name="transactions_guardrails_mode_label">Limit Enforcement</string>
     <string name="transactions_guardrails_mode_soft">Soft Warning</string>
@@ -184,6 +193,7 @@
     <string name="transactions_guardrails_saved">Spend guardrails saved.</string>
     <string name="transactions_guardrails_single_limit_label">Single-payment warning threshold (L$, 0 = off)</string>
     <string name="transactions_guardrails_title">L$ Spend Guardrails</string>
+    <string name="transactions_today_inflow">Today Inflow</string>
     <string name="transactions_today_outflow">Today Outflow</string>
     <string name="transactions_top_recipients_title">Top Recipients</string>
     <string name="transactions_window_30d">30 Days</string>
