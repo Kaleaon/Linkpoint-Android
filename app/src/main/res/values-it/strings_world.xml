@@ -1107,6 +1107,7 @@
     <string name="world_quick_prefs_labels_section">Etichette e targhette nome</string>
     <string name="world_quick_prefs_land_owners">Proprietari terrieri</string>
     <string name="world_quick_prefs_parcel_section">Terreni e parcelle</string>
+    <string name="world_quick_prefs_presence_auto_response">Risposta automatica</string>
     <string name="world_quick_prefs_privacy_section">Riservatezza</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Attivo automaticamente durante la registrazione dello schermo</string>
     <string name="world_quick_prefs_privacy_shield_summary">Maschera saldo L$, nome regione, targhette, testo sospeso e anteprime degli avvisi</string>

@@ -1095,6 +1095,7 @@ class ViewerHost(
         maxRetainedGroupChatSessions = prefs.deviceTierDefaults.maxRetainedGroupChatSessions,
         maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
         maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
+        presenceNoticeFormatter = AndroidPresenceNoticeFormatter(app),
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -5169,6 +5170,7 @@ class ViewerHost(
                         CacheBucket.GLTF_ASSETS -> {
                             materials.clear()
                             legacyMaterials.clear()
+                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                         }
 
                         CacheBucket.DOWNLOADS -> {
@@ -9117,6 +9119,19 @@ class ViewerHost(
 
     fun recordUserActivity() {
         session.recordUserActivity()
+    }
+
+    /** Re-reads presence auto-reply defaults from [prefs] after an in-app or system locale change. */
+    fun refreshPresenceConfigForLocale() {
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                awayMessage = prefs.awayMessage,
+                busyMessage = prefs.busyMessage,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+            ),
+        )
     }
 
     fun setAutoResponseEnabled(enabled: Boolean) {
