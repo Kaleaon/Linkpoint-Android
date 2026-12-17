@@ -56,6 +56,7 @@ class ForegroundAlertRouter(
     private val isGroupMuted: (UUID) -> Boolean = { false },
     private val mcpPendingApprovals: StateFlow<List<McpPendingApproval>> = MutableStateFlow(emptyList()),
     private val isMcpApprovalsEnabled: () -> Boolean = { true },
+    private val isInPictureInPictureMode: () -> Boolean = { false },
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = MutableStateFlow(emptyList()),
 ) {
@@ -399,7 +400,7 @@ class ForegroundAlertRouter(
                     return@collect
                 }
                 for (approval in approvals) {
-                    if (approval.id !in activeApprovalIds && isMcpApprovalsEnabled()) {
+                    if (approval.id !in activeApprovalIds && isMcpApprovalsEnabled() && !isInPictureInPictureMode()) {
                         dispatch(AlertEventClassifier.classifyMcpApproval(approval))
                     }
                 }

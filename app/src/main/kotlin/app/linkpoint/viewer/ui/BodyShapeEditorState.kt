@@ -714,7 +714,12 @@ internal data class BodyShapeEditorState(
         }
         val currentBaseline = padVisualParams(baselineParams ?: VisualParams.defaultParams())
         val baseWithSaved = savedWearable?.applyToVisualParams(currentBaseline) ?: currentBaseline
-        val nextBaseline = copySlotParamBytes(from = params, into = baseWithSaved, slot = slot)
+        val hasDirtySibling = slot.allowsMultipleLayers && remainingDirty.any { it.first == slot }
+        val nextBaseline = if (hasDirtySibling) {
+            baseWithSaved
+        } else {
+            copySlotParamBytes(from = params, into = baseWithSaved, slot = slot)
+        }
         val nextLoadStates = if (savedWearable != null) {
             if (!slot.allowsMultipleLayers) {
                 wearableLoadStates.putCanonical(slot, targetKey, WearableLoadState.Loaded(savedWearable))
@@ -779,10 +784,18 @@ internal data class BodyShapeEditorState(
         } else {
             savedWearables[key]
         }
+        val remainingDirty = dirtySlots.removeSlotKey(slot, key)
         val baseParams = padVisualParams(baselineParams ?: VisualParams.defaultParams())
         val restoredSlotParams = copySlotParamBytes(from = baseParams, into = padVisualParams(params), slot = slot)
-        val restoredParams = saved?.applyToVisualParams(restoredSlotParams) ?: restoredSlotParams
-        val remainingDirty = dirtySlots.removeSlotKey(slot, key)
+        var restoredParams = saved?.applyToVisualParams(restoredSlotParams) ?: restoredSlotParams
+        if (slot.allowsMultipleLayers) {
+            for (dirtyKey in remainingDirty) {
+                if (dirtyKey.first == slot) {
+                    val siblingDraft = draftWearables[dirtyKey] ?: continue
+                    restoredParams = siblingDraft.applyToVisualParams(restoredParams)
+                }
+            }
+        }
         val clearHistory = slot == WearableType.SHAPE
         val clearCompare = clearHistory || remainingDirty.isEmpty()
         return copy(

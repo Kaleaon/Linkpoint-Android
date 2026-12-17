@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -15,6 +16,13 @@ import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 /**
@@ -38,9 +46,15 @@ internal object LocalProbeTextureLifecycle {
         staging: T?,
         depth: T?,
         cached: Iterable<T>,
+        prefilterSource: T? = null,
+        prefilterDest: T? = null,
         retire: (T) -> Unit,
     ) {
         if (staging != null) retire(staging)
+        if (prefilterSource != null && prefilterSource !== staging) retire(prefilterSource)
+        if (prefilterDest != null && prefilterDest !== staging && prefilterDest !== prefilterSource) {
+            retire(prefilterDest)
+        }
         if (depth != null) retire(depth)
         for (texture in cached) {
             retire(texture)
@@ -51,12 +65,41 @@ internal object LocalProbeTextureLifecycle {
         staging: T?,
         depth: T?,
         cached: Iterable<T>,
+        prefilterSource: T? = null,
+        prefilterDest: T? = null,
         destroyImmediately: (T) -> Unit,
     ) {
         if (staging != null) destroyImmediately(staging)
+        if (prefilterSource != null && prefilterSource !== staging) destroyImmediately(prefilterSource)
+        if (prefilterDest != null && prefilterDest !== staging && prefilterDest !== prefilterSource) {
+            destroyImmediately(prefilterDest)
+        }
         if (depth != null) destroyImmediately(depth)
         for (texture in cached) {
             destroyImmediately(texture)
+        }
+    }
+
+    /**
+     * Clean up an aborted multi-frame prefilter staging session: always defer-retire [source]
+     * (which already had 6 faces rendered and mipmaps generated), and route [dest] through
+     * [cleanupFailedPrefilterTarget] based on whether any prefilter render call was submitted.
+     */
+    inline fun <T : Any> abortPrefilterStaging(
+        source: T?,
+        dest: T?,
+        destRenderSubmitted: Boolean,
+        retire: (T) -> Unit,
+        destroyImmediately: (T) -> Unit,
+    ) {
+        if (source != null) retire(source)
+        if (dest != null && dest !== source) {
+            cleanupFailedPrefilterTarget(
+                destCubemap = dest,
+                renderSubmitted = destRenderSubmitted,
+                retire = retire,
+                destroyImmediately = destroyImmediately,
+            )
         }
     }
 
@@ -96,17 +139,32 @@ internal object LocalProbeTextureLifecycle {
 }
 
 /**
+ * Ready local reflection probe output returned by [LocalProbeCapturePass.stepAndRender].
+ *
+ * Pairs the ready GGX-prefiltered (or hardware-mipped fallback) specular [texture] with the
+ * optional 27-float 3-band diffuse irradiance [shIrradiance] derived asynchronously from the
+ * probe's captured radiance (`null` while readback is still in flight or unsupported).
+ */
+class LocalProbeReady(
+    val texture: Texture,
+    val shIrradiance: FloatArray?,
+)
+
+/**
  * Amortized local reflection probe cubemap capture pass.
  *
  * Renders the smallest camera-enclosing non-mirror reflection probe (`!probe.isMirror`) into a
  * double-buffered 64x64 7-mip `SAMPLER_CUBEMAP` (`R11F_G11F_B10F` with `RGBA8` fallback via
  * [Texture.isTextureFormatMipmappable]) at most one [Texture.CubemapFace] per frame. Once face 6
  * finishes, generates the base box mip chain via [Texture.generateMipmaps] (backed by
- * [Texture.Usage.GEN_MIPMAPPABLE]), runs a lightweight GPU GGX prefilter pass into a destination
- * cubemap across mips 0..6 (falling back safely to the hardware-mipped source cubemap if the
- * prefilter material is unavailable or fails), promotes the ready cubemap into an LRU cache of up
- * to 4 static probe cubemaps keyed by `localId`, and retires replaced/evicted/temporary cubemaps
- * through [FilamentTextureDestroyer] AFTER [IndirectLightManager] has switched to the new texture.
+ * [Texture.Usage.GEN_MIPMAPPABLE]), schedules a non-blocking asynchronous 2x2 mip-5 readback to
+ * derive indoor 3-band diffuse SH irradiance via [DynamicSH.projectCubemapMip], and amortizes
+ * GPU GGX prefiltering across 7 subsequent frames at 1 mip level (6 face passes and at most 6
+ * cached `RenderTarget` handles) per frame. Falls back safely to the hardware-mipped source
+ * cubemap if the prefilter material is unavailable or fails, promotes the ready cubemap into an
+ * LRU cache of up to 4 static probe cubemaps keyed by `localId`, and retires replaced/evicted/
+ * temporary cubemaps through [FilamentTextureDestroyer] AFTER [IndirectLightManager] has switched
+ * to the new texture.
  *
  * All methods MUST run strictly on the Filament render thread between `Renderer.beginFrame` and
  * `Renderer.endFrame`.
@@ -125,24 +183,59 @@ internal class LocalProbeCapturePass(
         textureDestroyer = textureDestroyer,
     )
 
+    private class PrefilterStagingState(
+        val probeLocalId: Long,
+        val sourceCubemap: Texture,
+        val session: CubemapGgxPrefilterPass.PrefilterSession,
+    )
+
+    private class AsyncShReadbackJob(
+        val probeLocalId: Long,
+        val generation: Long,
+        val isFloatFormat: Boolean,
+        val faceSize: Int,
+        val faceBuffers: Array<ByteBuffer>,
+        val remainingFaces: AtomicInteger = AtomicInteger(LocalProbeCaptureScheduler.FACE_COUNT),
+        val cancelled: AtomicBoolean = AtomicBoolean(false),
+    )
+
+    private class CompletedShResult(
+        val probeLocalId: Long,
+        val generation: Long,
+        val shIrradiance: FloatArray,
+    )
+
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     private val view: View = engine.createView()
     private val scheduler = LocalProbeCaptureScheduler<Texture>(
         maxCachedStaticProbes = MAX_CACHED_PROBES,
+        prefilterMipLevels = CUBEMAP_LEVELS,
     )
 
     private var depthTexture: Texture? = null
     private var stagingCubemap: Texture? = null
     private var activeFaceRenderTarget: RenderTarget? = null
     private var resolvedColorFormat: Texture.InternalFormat? = null
+    private var prefilterStaging: PrefilterStagingState? = null
+    private var shReadbackUnsupported: Boolean = false
+    private var shReadbackGeneration: Long = 0L
+    private var activeShReadbackJob: AsyncShReadbackJob? = null
+    private val completedShQueue = ConcurrentLinkedQueue<CompletedShResult>()
+    private val pendingShByProbe = HashMap<Long, FloatArray>()
+    private val readyShByTexture = IdentityHashMap<Texture, FloatArray>()
+    private val directReadbackExecutor = Executor { runnable -> runnable.run() }
 
     /** Number of ready probe cubemaps currently retained in the LRU cache. */
     val cachedProbeCount: Int get() = scheduler.cachedCount
 
     /** True when any GPU staging or cached cubemap/depth resource is currently allocated. */
     val hasAllocatedTargets: Boolean
-        get() = depthTexture != null || stagingCubemap != null || activeFaceRenderTarget != null || scheduler.cachedCount > 0
+        get() = depthTexture != null ||
+            stagingCubemap != null ||
+            activeFaceRenderTarget != null ||
+            prefilterStaging != null ||
+            scheduler.cachedCount > 0
 
     init {
         view.scene = scene
@@ -170,6 +263,12 @@ internal class LocalProbeCapturePass(
 
     /** Ready local cubemap for [probeLocalId], or `null` while capturing or uncached. */
     fun readyTextureFor(probeLocalId: Long): Texture? = scheduler.readyTextureFor(probeLocalId)
+
+    /** Ready 27-float local SH irradiance for [probeLocalId], or `null` if unavailable. */
+    fun readyShFor(probeLocalId: Long): FloatArray? {
+        val readyTexture = scheduler.readyTextureFor(probeLocalId) ?: return null
+        return readyShByTexture[readyTexture]
+    }
 
     private fun retireTexture(texture: Texture) {
         if (textureDestroyer != null) {
@@ -238,37 +337,197 @@ internal class LocalProbeCapturePass(
     }
 
     /**
-     * Render a GGX roughness-prefiltered cubemap from [sourceCubemap] (whose box mip chain has
-     * already been generated via [Texture.generateMipmaps]). Populates mip 0 (direct copy) and
-     * mips 1..6 (32x32 down to 1x1, 8,190 texels across 6 faces) using [CubemapGgxPrefilterPass].
-     * Returns `null` if the prefilter material is unavailable or any GPU step fails so callers
-     * fall back cleanly to the hardware-mipped [sourceCubemap].
+     * Allocate the staging destination cubemap and [CubemapGgxPrefilterPass.PrefilterSession] once
+     * when amortized GGX prefiltering begins. Subsequent frames render 1 mip level (6 faces) per
+     * frame via [renderPrefilterMipLevel] using per-level cached [RenderTarget]s.
      */
-    private fun prefilterCubemap(
-        renderer: Renderer,
+    private fun beginPrefilterStaging(
+        probeLocalId: Long,
         sourceCubemap: Texture,
-    ): Texture? = prefilterPass.prefilter(
-        renderer = renderer,
-        sourceCubemap = sourceCubemap,
-        size = CUBEMAP_SIZE,
-        levels = CUBEMAP_LEVELS,
-        format = selectColorFormat(),
-        usage = CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE,
-        allocateDestination = { allocateCubemap(CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE) },
-    )
+    ): PrefilterStagingState? {
+        val session = prefilterPass.beginSession(
+            sourceCubemap = sourceCubemap,
+            size = CUBEMAP_SIZE,
+            levels = CUBEMAP_LEVELS,
+            format = selectColorFormat(),
+            usage = CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE,
+            allocateDestination = { allocateCubemap(CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE) },
+        ) ?: return null
+        return PrefilterStagingState(
+            probeLocalId = probeLocalId,
+            sourceCubemap = sourceCubemap,
+            session = session,
+        ).also { prefilterStaging = it }
+    }
+
+    /**
+     * Render all 6 faces of a single GGX prefilter [level] (`0..6`) for [state] — at most 6 GPU
+     * render passes and at most 6 cached [RenderTarget] handles in this frame.
+     */
+    private fun renderPrefilterMipLevel(
+        renderer: Renderer,
+        state: PrefilterStagingState,
+        level: Int,
+    ): Boolean = prefilterPass.renderMipLevel(renderer, state.session, level)
+
+    private fun releasePrefilterStagingHandle(state: PrefilterStagingState) {
+        prefilterPass.finishSession(state.session)
+    }
+
+    private fun abortPrefilterStaging() {
+        val state = prefilterStaging ?: return
+        prefilterStaging = null
+        releasePrefilterStagingHandle(state)
+        LocalProbeTextureLifecycle.abortPrefilterStaging(
+            source = state.sourceCubemap,
+            dest = state.session.destCubemap,
+            destRenderSubmitted = state.session.renderSubmitted,
+            retire = ::retireTexture,
+            destroyImmediately = ::destroyTextureImmediately,
+        )
+    }
+
+    private fun cancelPendingShReadback() {
+        activeShReadbackJob?.cancelled?.set(true)
+        activeShReadbackJob = null
+        shReadbackGeneration++
+    }
+
+    /**
+     * Enqueues 6 tiny non-blocking asynchronous GPU pixel readbacks (2x2 texels per face from
+     * [sourceCubemap] mip 5) so indoor 3-band SH irradiance is computed on the driver callback
+     * without stalling the Filament render thread. Falls back cleanly to outdoor sky SH if
+     * readback is unsupported or fails.
+     */
+    private fun enqueueAsyncShReadback(
+        renderer: Renderer,
+        probeLocalId: Long,
+        sourceCubemap: Texture,
+    ) {
+        if (shReadbackUnsupported) return
+        cancelPendingShReadback()
+        val generation = shReadbackGeneration
+        val isFloat = selectColorFormat() != Texture.InternalFormat.RGBA8
+        val bytesPerPixel = if (isFloat) 16 else 4
+        val faceByteSize = SH_READBACK_SIZE * SH_READBACK_SIZE * bytesPerPixel
+        val faceBuffers = Array(CUBEMAP_FACES.size) {
+            ByteBuffer.allocateDirect(faceByteSize).order(ByteOrder.nativeOrder())
+        }
+        val job = AsyncShReadbackJob(
+            probeLocalId = probeLocalId,
+            generation = generation,
+            isFloatFormat = isFloat,
+            faceSize = SH_READBACK_SIZE,
+            faceBuffers = faceBuffers,
+        )
+        activeShReadbackJob = job
+        val pixelType = if (isFloat) Texture.Type.FLOAT else Texture.Type.UBYTE
+
+        for (faceIndex in CUBEMAP_FACES.indices) {
+            val face = CUBEMAP_FACES[faceIndex]
+            val target = try {
+                RenderTarget.Builder()
+                    .texture(RenderTarget.AttachmentPoint.COLOR0, sourceCubemap)
+                    .mipLevel(RenderTarget.AttachmentPoint.COLOR0, SH_READBACK_MIP_LEVEL)
+                    .layer(RenderTarget.AttachmentPoint.COLOR0, face.ordinal)
+                    .build(engine)
+            } catch (_: Exception) {
+                job.cancelled.set(true)
+                activeShReadbackJob = null
+                return
+            }
+            try {
+                renderer.readRenderTargetPixels(
+                    renderTarget = target,
+                    xOffset = 0,
+                    yOffset = 0,
+                    width = SH_READBACK_SIZE,
+                    height = SH_READBACK_SIZE,
+                    buffer = faceBuffers[faceIndex],
+                    format = Texture.Format.RGBA,
+                    type = pixelType,
+                    callbackExecutor = directReadbackExecutor,
+                    onComplete = Runnable {
+                        onShReadbackFaceCompleted(job)
+                    },
+                )
+            } catch (_: Exception) {
+                engine.destroyRenderTarget(target)
+                job.cancelled.set(true)
+                activeShReadbackJob = null
+                shReadbackUnsupported = true
+                return
+            }
+            engine.destroyRenderTarget(target)
+        }
+    }
+
+    private fun onShReadbackFaceCompleted(job: AsyncShReadbackJob) {
+        if (job.cancelled.get()) return
+        if (job.remainingFaces.decrementAndGet() != 0) return
+        if (job.cancelled.get()) return
+
+        val sh = if (job.isFloatFormat) {
+            val floatFaces = Array(CUBEMAP_FACES.size) { face ->
+                val buf = job.faceBuffers[face].duplicate().order(ByteOrder.nativeOrder())
+                buf.rewind()
+                val floats = FloatArray(job.faceSize * job.faceSize * 4)
+                for (i in floats.indices) {
+                    floats[i] = buf.float
+                }
+                floats
+            }
+            DynamicSH.projectCubemapMip(faceSize = job.faceSize, facesLinear = floatFaces, stride = 4)
+        } else {
+            val byteFaces = Array(CUBEMAP_FACES.size) { face ->
+                val buf = job.faceBuffers[face].duplicate()
+                buf.rewind()
+                val bytes = ByteArray(job.faceSize * job.faceSize * 4)
+                buf.get(bytes)
+                bytes
+            }
+            DynamicSH.projectCubemapMipRgba8(faceSize = job.faceSize, facesRgbaBytes = byteFaces)
+        }
+
+        if (sh != null && !job.cancelled.get()) {
+            val _ = completedShQueue.offer(
+                CompletedShResult(
+                    probeLocalId = job.probeLocalId,
+                    generation = job.generation,
+                    shIrradiance = sh,
+                ),
+            )
+        }
+    }
+
+    private fun drainCompletedSh() {
+        while (true) {
+            val completed = completedShQueue.poll() ?: break
+            if (completed.generation != shReadbackGeneration) continue
+            pendingShByProbe[completed.probeLocalId] = completed.shIrradiance
+            val readyTex = scheduler.readyTextureFor(completed.probeLocalId)
+            if (readyTex != null) {
+                readyShByTexture[readyTex] = completed.shIrradiance
+            }
+        }
+    }
+
+    private fun attachPendingSh(probeLocalId: Long, promotedTexture: Texture) {
+        val sh = pendingShByProbe.remove(probeLocalId)
+        if (sh != null) {
+            readyShByTexture[promotedTexture] = sh
+        }
+    }
+
+    private fun readyResultFor(texture: Texture?): LocalProbeReady? {
+        if (texture == null) return null
+        return LocalProbeReady(texture = texture, shIrradiance = readyShByTexture[texture])
+    }
 
     private fun destroyFaceRenderTarget() {
         view.renderTarget = null
         activeFaceRenderTarget?.let { engine.destroyRenderTarget(it) }
         activeFaceRenderTarget = null
-    }
-
-    private fun destroyOrEnqueueTexture(texture: Texture) {
-        if (textureDestroyer != null) {
-            textureDestroyer.enqueue(texture)
-        } else {
-            engine.destroyTexture(texture)
-        }
     }
 
     private fun destroyStaging() {
@@ -278,9 +537,10 @@ internal class LocalProbeCapturePass(
     }
 
     /**
-     * Advance local reflection probe capture by at most one cubemap face on the current frame and
-     * return the currently ready local cubemap texture for [probeLocalId] (or `null` when outdoors
-     * or before the initial 6 faces complete).
+     * Advance local reflection probe capture/prefiltering by at most one cubemap face (during
+     * capture) or one GGX prefilter mip level (6 face passes during prefiltering) on the current
+     * frame, and return the currently ready local cubemap texture + optional 3-band SH irradiance
+     * for [probeLocalId] (or `null` when outdoors or before the initial capture + prefilter completes).
      *
      * Callers MUST invoke [destroyRetired] AFTER rebinding [IndirectLightManager] so no still-bound
      * cubemap texture is destroyed while referenced by `scene.indirectLight`.
@@ -296,7 +556,8 @@ internal class LocalProbeCapturePass(
         moderateLoad: Boolean,
         allowCapture: Boolean,
         allowDynamicRecapture: Boolean,
-    ): Texture? {
+    ): LocalProbeReady? {
+        drainCompletedSh()
         val action = scheduler.step(
             probeLocalId = if (probeCenter != null && probe != null) probeLocalId else null,
             isDynamic = probe?.isDynamic == true,
@@ -307,21 +568,25 @@ internal class LocalProbeCapturePass(
         )
         when (action) {
             is LocalProbeCaptureScheduler.StepAction.Idle -> {
-                if (scheduler.stagingProbeLocalId == null && stagingCubemap != null) {
-                    destroyStaging()
+                if (scheduler.stagingProbeLocalId == null) {
+                    if (stagingCubemap != null) destroyStaging()
+                    if (prefilterStaging != null) abortPrefilterStaging()
                 }
-                return action.readyTexture
+                return readyResultFor(action.readyTexture)
             }
 
             is LocalProbeCaptureScheduler.StepAction.CaptureFace -> {
-                val center = probeCenter ?: return action.currentReadyTexture
-                val params = probe ?: return action.currentReadyTexture
+                if (prefilterStaging != null) {
+                    abortPrefilterStaging()
+                }
+                val center = probeCenter ?: return readyResultFor(action.currentReadyTexture)
+                val params = probe ?: return readyResultFor(action.currentReadyTexture)
                 if (action.isFirstFace || stagingCubemap == null) {
                     destroyStaging()
                     stagingCubemap = allocateCubemap()
                 }
-                val cubemap = stagingCubemap ?: return action.currentReadyTexture
-                val depth = ensureDepthTexture() ?: return action.currentReadyTexture
+                val cubemap = stagingCubemap ?: return readyResultFor(action.currentReadyTexture)
+                val depth = ensureDepthTexture() ?: return readyResultFor(action.currentReadyTexture)
                 val face = CUBEMAP_FACES[action.faceIndex]
 
                 destroyFaceRenderTarget()
@@ -334,7 +599,7 @@ internal class LocalProbeCapturePass(
                         .build(engine)
                 } catch (_: Exception) {
                     destroyStaging()
-                    return action.currentReadyTexture
+                    return readyResultFor(action.currentReadyTexture)
                 }
                 activeFaceRenderTarget = faceTarget
                 view.renderTarget = faceTarget
@@ -357,25 +622,77 @@ internal class LocalProbeCapturePass(
                 if (isLastFace) {
                     cubemap.generateMipmaps(engine)
                     stagingCubemap = null
-                    val prefiltered = prefilterCubemap(renderer, cubemap)
-                    val promoted = LocalProbeTextureLifecycle.promoteWithOptionalPrefilter(
-                        source = cubemap,
-                        prefiltered = prefiltered,
-                        retireSource = ::retireTexture,
-                    )
+                    enqueueAsyncShReadback(renderer, action.probeLocalId, cubemap)
+                    val prefilterState = beginPrefilterStaging(action.probeLocalId, cubemap)
+                    if (prefilterState != null) {
+                        val _ = scheduler.onFaceRendered(
+                            probeLocalId = action.probeLocalId,
+                            faceIndex = action.faceIndex,
+                            promotedTexture = null,
+                        )
+                        return readyResultFor(action.currentReadyTexture)
+                    }
+                    // Fallback: GGX prefilter material unavailable -> promote hardware-mipped source immediately.
                     val _ = scheduler.onFaceRendered(
                         probeLocalId = action.probeLocalId,
                         faceIndex = action.faceIndex,
-                        promotedTexture = promoted,
+                        promotedTexture = cubemap,
                     )
-                    return scheduler.readyTextureFor(action.probeLocalId)
+                    attachPendingSh(action.probeLocalId, cubemap)
+                    return readyResultFor(scheduler.readyTextureFor(action.probeLocalId))
                 } else {
                     val _ = scheduler.onFaceRendered(
                         probeLocalId = action.probeLocalId,
                         faceIndex = action.faceIndex,
                         promotedTexture = null,
                     )
-                    return action.currentReadyTexture
+                    return readyResultFor(action.currentReadyTexture)
+                }
+            }
+
+            is LocalProbeCaptureScheduler.StepAction.PrefilterMip -> {
+                val state = prefilterStaging
+                if (state == null || state.probeLocalId != action.probeLocalId) {
+                    abortPrefilterStaging()
+                    return readyResultFor(action.currentReadyTexture)
+                }
+                val ok = renderPrefilterMipLevel(renderer, state, action.mipLevel)
+                if (!ok) {
+                    prefilterStaging = null
+                    releasePrefilterStagingHandle(state)
+                    LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget(
+                        destCubemap = state.session.destCubemap,
+                        renderSubmitted = state.session.renderSubmitted,
+                        retire = ::retireTexture,
+                        destroyImmediately = ::destroyTextureImmediately,
+                    )
+                    val _ = scheduler.onPrefilterFallback(action.probeLocalId, state.sourceCubemap)
+                    attachPendingSh(action.probeLocalId, state.sourceCubemap)
+                    return readyResultFor(scheduler.readyTextureFor(action.probeLocalId))
+                }
+
+                if (action.isLastMip) {
+                    prefilterStaging = null
+                    releasePrefilterStagingHandle(state)
+                    val promoted = LocalProbeTextureLifecycle.promoteWithOptionalPrefilter(
+                        source = state.sourceCubemap,
+                        prefiltered = state.session.destCubemap,
+                        retireSource = ::retireTexture,
+                    )
+                    val _ = scheduler.onPrefilterMipRendered(
+                        probeLocalId = action.probeLocalId,
+                        mipLevel = action.mipLevel,
+                        promotedTexture = promoted,
+                    )
+                    attachPendingSh(action.probeLocalId, promoted)
+                    return readyResultFor(scheduler.readyTextureFor(action.probeLocalId))
+                } else {
+                    val _ = scheduler.onPrefilterMipRendered(
+                        probeLocalId = action.probeLocalId,
+                        mipLevel = action.mipLevel,
+                        promotedTexture = null,
+                    )
+                    return readyResultFor(action.currentReadyTexture)
                 }
             }
         }
@@ -401,24 +718,39 @@ internal class LocalProbeCapturePass(
      * AFTER [IndirectLightManager] has switched `scene.indirectLight` away from retired textures.
      */
     fun destroyRetired() {
-        LocalProbeTextureLifecycle.retireAll(scheduler.drainRetired(), ::retireTexture)
+        val retired = scheduler.drainRetired()
+        for (texture in retired) {
+            readyShByTexture.remove(texture)
+        }
+        LocalProbeTextureLifecycle.retireAll(retired, ::retireTexture)
     }
 
     /**
-     * Release all staging, depth, and cached probe cubemaps to reclaim VRAM when constrained or
-     * when dynamic sky IBL is disabled. Call ONLY AFTER [IndirectLightManager] has restored the
-     * outdoor sky cubemap (or destroyed `IndirectLight`).
+     * Release all staging, prefilter, depth, and cached probe cubemaps to reclaim VRAM when
+     * constrained or when dynamic sky IBL is disabled. Call ONLY AFTER [IndirectLightManager] has
+     * restored the outdoor sky cubemap (or destroyed `IndirectLight`).
      */
     fun releaseTargets() {
+        cancelPendingShReadback()
+        completedShQueue.clear()
+        pendingShByProbe.clear()
+        readyShByTexture.clear()
         destroyFaceRenderTarget()
         val staging = stagingCubemap
         stagingCubemap = null
+        val prefilter = prefilterStaging
+        prefilterStaging = null
+        if (prefilter != null) {
+            releasePrefilterStagingHandle(prefilter)
+        }
         val depth = depthTexture
         depthTexture = null
         LocalProbeTextureLifecycle.releaseTargets(
             staging = staging,
             depth = depth,
             cached = scheduler.clearAll(),
+            prefilterSource = prefilter?.sourceCubemap,
+            prefilterDest = prefilter?.session?.destCubemap,
             retire = ::retireTexture,
         )
     }
@@ -429,15 +761,26 @@ internal class LocalProbeCapturePass(
      * cached cubemap.
      */
     fun destroy() {
+        cancelPendingShReadback()
+        completedShQueue.clear()
+        pendingShByProbe.clear()
+        readyShByTexture.clear()
         destroyFaceRenderTarget()
         val staging = stagingCubemap
         stagingCubemap = null
+        val prefilter = prefilterStaging
+        prefilterStaging = null
+        if (prefilter != null) {
+            releasePrefilterStagingHandle(prefilter)
+        }
         val depth = depthTexture
         depthTexture = null
         LocalProbeTextureLifecycle.destroyImmediatelyAll(
             staging = staging,
             depth = depth,
             cached = scheduler.clearAll(),
+            prefilterSource = prefilter?.sourceCubemap,
+            prefilterDest = prefilter?.session?.destCubemap,
             destroyImmediately = ::destroyTextureImmediately,
         )
         if (ownsPrefilterPass) {
@@ -452,6 +795,8 @@ internal class LocalProbeCapturePass(
         const val CUBEMAP_SIZE: Int = 64
         const val CUBEMAP_LEVELS: Int = 7
         const val MAX_CACHED_PROBES: Int = LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES
+        private const val SH_READBACK_MIP_LEVEL: Int = 5
+        private const val SH_READBACK_SIZE: Int = 2
         private const val MIN_CAPTURE_NEAR: Float = 0.05f
 
         /**
