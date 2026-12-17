@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -852,28 +853,26 @@ internal fun ConnectionSettingsPanel(
 
     val autoReconnect by host.autoReconnect.collectAsState()
     val keepWifiOn by host.keepWifiOn.collectAsState()
+    val androidHandoffEnabled by host.androidHandoffEnabled.collectAsState()
+    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsState()
     val dataSaverMode by host.cellularDataSaverMode.collectAsState()
     val dataSaverPreset by host.cellularDataSaverPreset.collectAsState()
     val dataBudgetMb by host.cellularDataBudgetMb.collectAsState()
     val dataSaverActive by host.cellularDataSaverActive.collectAsState()
     val meteredSessionBytes by host.meteredSessionBytes.collectAsState()
     val budgetWarningActive by host.cellularBudgetWarningActive.collectAsState()
-    val powerManager = remember(ctx) { ctx.getSystemService(PowerManager::class.java) }
-    var ignoringBatteryOptimizations by remember(ctx, powerManager) {
-        mutableStateOf(
-            runCatching { powerManager?.isIgnoringBatteryOptimizations(ctx.packageName) == true }
-                .getOrDefault(false),
-        )
+    var batteryComplianceState by remember(ctx) {
+        mutableStateOf(readBatteryComplianceState(ctx))
     }
+    var batterySettingsUnavailable by remember(ctx) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, ctx, powerManager, host) {
+    DisposableEffect(lifecycleOwner, ctx, host) {
         host.refreshMeteredTrafficSample()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 host.refreshMeteredTrafficSample()
-                ignoringBatteryOptimizations = runCatching {
-                    powerManager?.isIgnoringBatteryOptimizations(ctx.packageName) == true
-                }.getOrDefault(false)
+                batteryComplianceState = readBatteryComplianceState(ctx)
+                batterySettingsUnavailable = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -889,10 +888,10 @@ internal fun ConnectionSettingsPanel(
         },
     )
     val batterySubtitle = stringResource(
-        if (ignoringBatteryOptimizations) {
-            R.string.settings_connection_subtitle_battery_unrestricted
-        } else {
-            R.string.settings_connection_subtitle_battery_optimized
+        when (batteryComplianceState) {
+            BatteryComplianceState.UNRESTRICTED -> R.string.settings_connection_subtitle_battery_unrestricted
+            BatteryComplianceState.OPTIMIZED -> R.string.settings_connection_subtitle_battery_optimized
+            BatteryComplianceState.RESTRICTED -> R.string.settings_connection_subtitle_battery_restricted
         },
     )
 
@@ -938,13 +937,8 @@ internal fun ConnectionSettingsPanel(
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(MaterialTheme.shapes.small)
                 .clickable(role = Role.Button) {
-                    val _ = runCatching {
-                        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                        if (ctx !is Activity) {
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        ctx.startActivity(intent)
-                    }
+                    val outcome = openBatteryOptimizationSettings(ctx)
+                    batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
                 }
                 .padding(vertical = 6.dp)
                 .testTag("settings_battery_optimization_row"),
@@ -958,30 +952,85 @@ internal fun ConnectionSettingsPanel(
                     color = cs.onSurface,
                 )
                 Text(
-                    text = if (ignoringBatteryOptimizations) {
-                        stringResource(R.string.settings_background_battery_opt_unrestricted)
-                    } else {
-                        stringResource(R.string.settings_background_battery_opt_restricted)
-                    },
+                    text = stringResource(
+                        when (batteryComplianceState) {
+                            BatteryComplianceState.UNRESTRICTED -> R.string.settings_background_battery_opt_unrestricted
+                            BatteryComplianceState.OPTIMIZED -> R.string.settings_background_battery_opt_optimized
+                            BatteryComplianceState.RESTRICTED -> R.string.settings_background_battery_opt_restricted
+                        },
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
             }
+            val (badgeContainerColor, badgeContentColor) = when (batteryComplianceState) {
+                BatteryComplianceState.UNRESTRICTED -> cs.primaryContainer to cs.onPrimaryContainer
+                BatteryComplianceState.OPTIMIZED -> cs.surfaceVariant to cs.onSurfaceVariant
+                BatteryComplianceState.RESTRICTED -> cs.errorContainer to cs.onErrorContainer
+            }
             Surface(
-                color = if (ignoringBatteryOptimizations) cs.primaryContainer else cs.surfaceVariant,
+                color = badgeContainerColor,
                 shape = MaterialTheme.shapes.small,
+                modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
-                    text = if (ignoringBatteryOptimizations) {
-                        stringResource(R.string.settings_background_battery_opt_badge_unrestricted)
-                    } else {
-                        stringResource(R.string.settings_background_battery_opt_badge_optimized)
-                    },
+                    text = stringResource(
+                        when (batteryComplianceState) {
+                            BatteryComplianceState.UNRESTRICTED -> R.string.settings_background_battery_opt_badge_unrestricted
+                            BatteryComplianceState.OPTIMIZED -> R.string.settings_background_battery_opt_badge_optimized
+                            BatteryComplianceState.RESTRICTED -> R.string.settings_background_battery_opt_badge_restricted
+                        },
+                    ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (ignoringBatteryOptimizations) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    color = badgeContentColor,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+        }
+        if (batterySettingsUnavailable) {
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_background_battery_opt_unavailable),
+                tone = StatusBadgeTone.WARNING,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("settings_battery_optimization_unavailable_notice"),
+            )
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_android_handoff_section"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_connection_handoff_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_connection_handoff_enabled_title),
+                summary = if (androidHandoffEnabled) {
+                    stringResource(R.string.settings_connection_handoff_enabled_summary_on)
+                } else {
+                    stringResource(R.string.settings_connection_handoff_enabled_summary_off)
+                },
+                checked = androidHandoffEnabled,
+                onCheckedChange = { host.setAndroidHandoffEnabled(it) },
+                modifier = Modifier.testTag("settings_android_handoff_toggle"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_connection_handoff_local_release_title),
+                summary = if (localHandoffReleaseEnabled) {
+                    stringResource(R.string.settings_connection_handoff_local_release_summary_on)
+                } else {
+                    stringResource(R.string.settings_connection_handoff_local_release_summary_off)
+                },
+                checked = localHandoffReleaseEnabled,
+                onCheckedChange = { host.setLocalHandoffReleaseEnabled(it) },
+                enabled = androidHandoffEnabled,
+                modifier = Modifier.testTag("settings_local_handoff_release_toggle"),
+            )
         }
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
         Column(
@@ -1182,5 +1231,78 @@ private fun isOsNotificationsEnabled(context: Context): Boolean {
         sdkInt = Build.VERSION.SDK_INT,
         postNotificationsGranted = postGranted,
         areNotificationsEnabled = nmEnabled,
+    )
+}
+
+internal enum class BatteryComplianceState {
+    UNRESTRICTED,
+    OPTIMIZED,
+    RESTRICTED,
+}
+
+internal enum class BatterySettingsLaunchOutcome {
+    OPENED_BATTERY_OPTIMIZATION_LIST,
+    OPENED_APP_DETAILS_FALLBACK,
+    UNAVAILABLE,
+}
+
+internal fun classifyBatteryComplianceState(
+    isIgnoringBatteryOptimizations: Boolean,
+    isBackgroundRestricted: Boolean,
+): BatteryComplianceState = when {
+    isIgnoringBatteryOptimizations -> BatteryComplianceState.UNRESTRICTED
+    isBackgroundRestricted -> BatteryComplianceState.RESTRICTED
+    else -> BatteryComplianceState.OPTIMIZED
+}
+
+internal fun readBatteryComplianceState(context: Context): BatteryComplianceState {
+    val powerManager = context.getSystemService(PowerManager::class.java)
+    val activityManager = context.getSystemService(ActivityManager::class.java)
+    val ignoringBatteryOptimizations = runCatching {
+        powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }.getOrDefault(false)
+    val backgroundRestricted = runCatching {
+        activityManager?.isBackgroundRestricted == true
+    }.getOrDefault(false)
+    return classifyBatteryComplianceState(
+        isIgnoringBatteryOptimizations = ignoringBatteryOptimizations,
+        isBackgroundRestricted = backgroundRestricted,
+    )
+}
+
+internal fun buildBatteryOptimizationSettingsIntent(): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+
+internal fun launchBatterySettingsWithFallback(
+    resolvePrimary: () -> Boolean,
+    startPrimary: () -> Unit,
+    resolveFallback: () -> Boolean,
+    startFallback: () -> Unit,
+): BatterySettingsLaunchOutcome {
+    if (resolvePrimary() && runCatching { startPrimary() }.isSuccess) {
+        return BatterySettingsLaunchOutcome.OPENED_BATTERY_OPTIMIZATION_LIST
+    }
+    if (resolveFallback() && runCatching { startFallback() }.isSuccess) {
+        return BatterySettingsLaunchOutcome.OPENED_APP_DETAILS_FALLBACK
+    }
+    return BatterySettingsLaunchOutcome.UNAVAILABLE
+}
+
+/**
+ * Opens Android's battery optimization list, falling back to Linkpoint's package-scoped App Info
+ * screen ([Settings.ACTION_APPLICATION_DETAILS_SETTINGS]) when an OEM omits or fails to launch
+ * [Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS].
+ */
+internal fun openBatteryOptimizationSettings(context: Context): BatterySettingsLaunchOutcome {
+    val primary = buildBatteryOptimizationSettingsIntent().apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val fallback = buildAppDetailsSettingsIntent(context.packageName).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return launchBatterySettingsWithFallback(
+        resolvePrimary = { primary.resolveActivity(context.packageManager) != null },
+        startPrimary = { context.startActivity(primary) },
+        resolveFallback = { fallback.resolveActivity(context.packageManager) != null },
+        startFallback = { context.startActivity(fallback) },
     )
 }

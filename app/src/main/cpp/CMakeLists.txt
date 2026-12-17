@@ -27,7 +27,16 @@ add_library(
 )
 
 target_compile_features(linkpoint_texcomp PRIVATE cxx_std_17)
-target_compile_options(linkpoint_texcomp PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+target_compile_options(
+    linkpoint_texcomp
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
 target_link_options(linkpoint_texcomp PRIVATE -Wl,-z,max-page-size=16384)
 
 add_library(
@@ -38,7 +47,14 @@ add_library(
 
 target_include_directories(openjp2_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openjpeg)
 target_compile_definitions(openjp2_static PUBLIC OPJ_STATIC)
-target_compile_options(openjp2_static PRIVATE -O3 -fvisibility=hidden)
+target_compile_options(
+    openjp2_static
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -fvisibility=hidden
+)
 
 add_library(
     linkpoint_j2k
@@ -48,7 +64,16 @@ add_library(
 )
 
 target_compile_features(linkpoint_j2k PRIVATE cxx_std_17)
-target_compile_options(linkpoint_j2k PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+target_compile_options(
+    linkpoint_j2k
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
 target_link_options(linkpoint_j2k PRIVATE -Wl,-z,max-page-size=16384)
 target_link_libraries(
     linkpoint_j2k

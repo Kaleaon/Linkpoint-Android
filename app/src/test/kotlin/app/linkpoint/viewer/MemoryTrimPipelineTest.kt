@@ -504,7 +504,11 @@ class MemoryTrimPipelineTest {
             tiers += tier
         }
 
-        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) {
             gpuInvalidations += flushTextures to flushGeometry
         }
     }
