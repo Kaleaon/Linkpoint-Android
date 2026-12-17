@@ -11,7 +11,9 @@ import java.io.File
  * Behavioral and source-contract tests for splitting [ActiveWorldTool] panels into:
  * - Non-modal bottom-docked live-viewport host (no scrim, live 3D orbiting, interactive 3-detent drag handle)
  * - Flat single-layer [ModalBottomSheet] host (`ThemedToolPanel(embeddedInSheet = true)`)
- * - Responsive `scrollableBody = true` drawers without fixed `420.dp..460.dp` caps
+ * - Responsive drawers without fixed `420.dp..460.dp` caps (`scrollableBody = true` for outer-scrolling
+ *   drawers, and an inner scrollable `phototools_tab_body` in `PhototoolsDrawer` to pin its header tabs
+ *   and capture bar)
  * - Consistent `ThemedToolPanel` chrome, viewport-proportional height caps, chevron icons, and
  *   `imePadding()` + `navigationBarsPadding()` across all tool/media/places/camera/action sheets
  */
@@ -264,23 +266,51 @@ class WorldToolHostSplitTest {
 
     @Test
     fun allSixFormerlyCappedDrawersEnableScrollableBodyAndRemoveFixedHeightCaps() {
-        val cappedDrawers = listOf(
+        val outerScrollDrawers = listOf(
             "app/linkpoint/viewer/ui/QuickPrefsDrawer.kt" to "440.dp",
             "app/linkpoint/viewer/ui/WorldAoDrawer.kt" to "430.dp",
-            "app/linkpoint/viewer/ui/PhototoolsDrawer.kt" to "440.dp",
             "app/linkpoint/viewer/ui/PoserDrawer.kt" to "460.dp",
             "app/linkpoint/viewer/ui/BuildStudioSheet.kt" to "420.dp",
             "app/linkpoint/viewer/ui/EepEditorDialog.kt" to "420.dp",
         )
+        val phototoolsPath = "app/linkpoint/viewer/ui/PhototoolsDrawer.kt"
+        val allDrawers = outerScrollDrawers + (phototoolsPath to "440.dp")
 
-        for ((path, oldCap) in cappedDrawers) {
+        for ((path, oldCap) in allDrawers) {
             val src = readAppSource(path)
-            assertTrue("$path must enable scrollableBody = true", src.contains("scrollableBody = true"))
-            assertTrue("$path must accept embeddedInSheet: Boolean = false", src.contains("embeddedInSheet: Boolean = false"))
-            assertFalse(
-                "$path must not hardcode heightIn(max = $oldCap)",
-                src.contains("heightIn(max = $oldCap)"),
-            )
+            val requiredTokens = if (path == phototoolsPath) {
+                listOf(
+                    "embeddedInSheet: Boolean = false",
+                    "scrollableBody = false",
+                    ".weight(1f, fill = false)",
+                    ".verticalScroll(tabScrollState)",
+                    "testTag(\"phototools_tab_body\")",
+                    "testTag(\"phototools_pinned_capture_bar\")",
+                )
+            } else {
+                listOf(
+                    "embeddedInSheet: Boolean = false",
+                    "scrollableBody = true",
+                )
+            }
+            for (token in requiredTokens) {
+                assertTrue("$path must contain '$token'", src.contains(token))
+            }
+            val forbiddenTokens = if (path == phototoolsPath) {
+                listOf("heightIn(max = $oldCap)", "scrollableBody = true")
+            } else {
+                listOf("heightIn(max = $oldCap)")
+            }
+            for (token in forbiddenTokens) {
+                assertFalse("$path must not contain '$token'", src.contains(token))
+            }
+            if (path == phototoolsPath) {
+                val tabBodyBlock = extractBalancedBraceBlock(src, "testTag(\"phototools_tab_body\")")
+                assertFalse(
+                    "$phototoolsPath must keep phototools_pinned_capture_bar outside the scrolling phototools_tab_body column",
+                    tabBodyBlock.contains("phototools_pinned_capture_bar"),
+                )
+            }
         }
     }
 
