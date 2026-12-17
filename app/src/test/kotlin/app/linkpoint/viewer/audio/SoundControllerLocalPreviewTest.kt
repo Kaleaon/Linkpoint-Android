@@ -82,6 +82,7 @@ class SoundControllerLocalPreviewTest {
         val soundId: UUID,
         val volume: Float,
         val onCompleted: () -> Unit,
+        val onFailed: () -> Unit,
     )
 
     private data class VolumeCall(
@@ -90,21 +91,31 @@ class SoundControllerLocalPreviewTest {
     )
 
     private class FakePreviewBridge : InventorySoundPreviewController.SoundPreviewPlayerBridge {
+        private data class ActiveCallbacks(
+            val onCompleted: () -> Unit,
+            val onFailed: () -> Unit,
+        )
+
         val plays = mutableListOf<PlayCall>()
         val volumes = mutableListOf<VolumeCall>()
         val stoppedTokens = mutableListOf<Long>()
-        val activeTokens = LinkedHashMap<Long, () -> Unit>()
+        private val activeTokens = LinkedHashMap<Long, ActiveCallbacks>()
         var playResult = true
+        var throwOnPlay = false
 
         override fun play(
             token: Long,
             soundId: UUID,
             volume: Float,
             onCompleted: () -> Unit,
+            onFailed: () -> Unit,
         ): Boolean {
-            plays += PlayCall(token, soundId, volume, onCompleted)
+            plays += PlayCall(token, soundId, volume, onCompleted, onFailed)
+            if (throwOnPlay) {
+                throw IllegalStateException("AudioTrack init failed")
+            }
             if (playResult) {
-                val _ = activeTokens.put(token, onCompleted)
+                val _ = activeTokens.put(token, ActiveCallbacks(onCompleted, onFailed))
             }
             return playResult
         }
@@ -119,8 +130,13 @@ class SoundControllerLocalPreviewTest {
         }
 
         fun complete(token: Long) {
-            val callback = activeTokens.remove(token)
-            callback?.invoke()
+            val callbacks = activeTokens.remove(token)
+            callbacks?.onCompleted?.invoke()
+        }
+
+        fun fail(token: Long) {
+            val callbacks = activeTokens.remove(token)
+            callbacks?.onFailed?.invoke()
         }
     }
 
@@ -494,8 +510,10 @@ class SoundControllerLocalPreviewTest {
             controller.stop()
 
             assertTrue("Expected writer coroutine to release AudioTrack", releasedLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
-            // Give any stray work a brief chance to run if there were a double-release bug.
-            Thread.sleep(50L)
+            // Drain the single-threaded IO executor deterministically to catch any queued double-release.
+            val drainedLatch = java.util.concurrent.CountDownLatch(1)
+            executor.execute { drainedLatch.countDown() }
+            assertTrue("Expected IO executor to drain cleanly", drainedLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
 
             assertFalse("release() must never race with active write()", releaseWhileWriting.get())
             assertEquals("AudioTrack.release() must be called exactly once", 1, releaseThreadNames.size)
@@ -514,5 +532,174 @@ class SoundControllerLocalPreviewTest {
             ioDispatcher.close()
             val _ = executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun playWithResultReturnsTypedFailureForEveryRejectionPath() = runTest {
+        val readyId = UUID.randomUUID()
+        val unreadyId = UUID.randomUUID()
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val previewBridge = FakePreviewBridge()
+        val assets = ReadySoundAssets(mutableSetOf(readyId))
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, soundVolume = 0.75f, soundOn = true))
+        var inForeground = true
+        var voiceOrRinging = false
+        val controller = InventorySoundPreviewController(
+            scope = backgroundScope,
+            assets = assets,
+            settings = settings,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { inForeground },
+            isVoiceOrRingingActive = { voiceOrRinging },
+            bridge = previewBridge,
+        )
+
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE,
+            controller.playWithResult(Messages.NULL_UUID),
+        )
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE,
+            controller.playWithResult(unreadyId),
+        )
+
+        settings.value = settings.value.copy(soundOn = false)
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.MUTED,
+            controller.playWithResult(readyId),
+        )
+        settings.value = settings.value.copy(soundOn = true, masterMuted = true)
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.MUTED,
+            controller.playWithResult(readyId),
+        )
+        settings.value = settings.value.copy(masterMuted = false)
+
+        inForeground = false
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.APP_BACKGROUNDED,
+            controller.playWithResult(readyId),
+        )
+        inForeground = true
+
+        voiceOrRinging = true
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.VOICE_OR_CALL_ACTIVE,
+            controller.playWithResult(readyId),
+        )
+        voiceOrRinging = false
+
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED,
+            controller.playWithResult(readyId),
+        )
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED,
+            controller.playWithResult(readyId),
+        )
+        policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+
+        policyBridge.currentAudioMode = AudioManager.MODE_IN_CALL
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED,
+            controller.playWithResult(readyId),
+        )
+        policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
+
+        focusBridge.nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.AUDIO_FOCUS_DENIED,
+            controller.playWithResult(readyId),
+        )
+        focusBridge.nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+        previewBridge.playResult = false
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED,
+            controller.playWithResult(readyId),
+        )
+        previewBridge.playResult = true
+
+        previewBridge.throwOnPlay = true
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED,
+            controller.playWithResult(readyId),
+        )
+        previewBridge.throwOnPlay = false
+
+        assertEquals(
+            InventorySoundPreviewController.PlayResult.STARTED,
+            controller.playWithResult(readyId),
+        )
+        assertEquals(readyId, controller.playingSoundId.value)
+
+        controller.release()
+    }
+
+    @Test
+    fun asyncBridgeFailureSetsPlaybackFailureAbandonsFocusIgnoresStaleGenerationsAndClearsOnRetryOrStop() = runTest {
+        val firstId = UUID.randomUUID()
+        val secondId = UUID.randomUUID()
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val previewBridge = FakePreviewBridge()
+        val assets = ReadySoundAssets(mutableSetOf(firstId, secondId))
+        val settings = MutableStateFlow(AudioSettings())
+        val controller = InventorySoundPreviewController(
+            scope = backgroundScope,
+            assets = assets,
+            settings = settings,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = previewBridge,
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(firstId))
+        val firstCall = previewBridge.plays.single()
+
+        // Async decode / AudioTrack failure reports failure state and releases focus cleanly.
+        previewBridge.fail(firstCall.token)
+        assertNull(controller.playingSoundId.value)
+        assertEquals(firstId, controller.playbackFailureSoundId.value)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertEquals(1, focusBridge.tonePreviewAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+        // Explicit clearPlaybackFailure resets failure state.
+        controller.clearPlaybackFailure()
+        assertNull(controller.playbackFailureSoundId.value)
+
+        // New playback attempt clears any stale failure state before starting.
+        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(firstId))
+        previewBridge.fail(previewBridge.plays.last().token)
+        assertEquals(firstId, controller.playbackFailureSoundId.value)
+        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(secondId))
+        assertNull(controller.playbackFailureSoundId.value)
+        assertEquals(secondId, controller.playingSoundId.value)
+
+        // Stale async failure from an earlier generation must not stop or fail the current preview.
+        firstCall.onFailed()
+        assertEquals(secondId, controller.playingSoundId.value)
+        assertNull(controller.playbackFailureSoundId.value)
+        assertTrue(coordinator.isTonePreviewFocusActive)
+
+        // Explicit stop clears active failure state as well.
+        previewBridge.fail(previewBridge.plays.last().token)
+        assertEquals(secondId, controller.playbackFailureSoundId.value)
+        controller.stop()
+        assertNull(controller.playbackFailureSoundId.value)
+
+        controller.release()
     }
 }

@@ -47,7 +47,10 @@ class NotificationChannelRotationRobolectricTest {
     fun rotateChannelPreservesOsCustomizationsAcrossRevisionsAndDeletesOldChannel() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nm = app.getSystemService(NotificationManager::class.java)!!
-        val poster = AndroidBackgroundNotificationPoster(context = app)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+        )
 
         // Create a fresh v10 channel with customized user OS settings
         val customPattern = longArrayOf(0L, 150L, 100L, 300L)
@@ -324,7 +327,10 @@ class NotificationChannelRotationRobolectricTest {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val nm = app.getSystemService(NotificationManager::class.java)!!
         val shadowNm = Shadows.shadowOf(nm)
-        val poster = AndroidBackgroundNotificationPoster(context = app)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+        )
 
         poster.ensureChannelsRegistered()
 

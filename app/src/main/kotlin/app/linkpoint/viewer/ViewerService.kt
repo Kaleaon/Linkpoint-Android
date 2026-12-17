@@ -296,11 +296,21 @@ open class ViewerService : Service() {
         lastVoiceActive ||
         lastVoiceConnecting
 
+    private fun isReconnectActive(): Boolean = resolveHost()?.isReconnectOrLoginActive() ?: (
+        lastConnectionState == ConnectionState.CONNECTING ||
+            lastConnectionState == ConnectionState.RECONNECTING
+        )
+
     private fun ensureWifiLockController(): WifiLockController {
         wifiLockController?.let { return it }
         val store = prefs ?: Prefs(this).also { prefs = it }
         return WifiLockController(
-            isKeepWifiOn = { isSessionActive() && (store.keepWifiOn || isVoiceContinuityActive()) },
+            isKeepWifiOn = {
+                isSessionActive() && (
+                    isVoiceContinuityActive() ||
+                        (store.keepWifiOn && (!isAgentPaused() || isReconnectActive()))
+                    )
+            },
             registerListener = { store.registerOnSharedPreferenceChangeListener(it) },
             unregisterListener = { store.unregisterOnSharedPreferenceChangeListener(it) },
             acquireLock = {
@@ -314,6 +324,7 @@ open class ViewerService : Service() {
                             sessionActive = isSessionActive(),
                             agentPaused = isAgentPaused(),
                             voiceContinuityActive = isVoiceContinuityActive(),
+                            reconnectActive = isReconnectActive(),
                         )
                     }
 
@@ -323,6 +334,7 @@ open class ViewerService : Service() {
                             sessionActive = isSessionActive(),
                             agentPaused = isAgentPaused(),
                             voiceContinuityActive = false,
+                            reconnectActive = false,
                         )
                     }
                 }

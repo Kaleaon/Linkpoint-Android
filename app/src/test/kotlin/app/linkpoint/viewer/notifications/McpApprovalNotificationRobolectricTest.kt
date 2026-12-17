@@ -90,7 +90,10 @@ class McpApprovalNotificationRobolectricTest {
     fun `builds high-priority notification with countdown, relay warning, queue badge, deep link, and immutable actions`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nm = app.getSystemService(NotificationManager::class.java)!!
-        val bgPoster = AndroidBackgroundNotificationPoster(context = app)
+        val bgPoster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+        )
         bgPoster.ensureChannelsRegistered()
 
         val channel = nm.getNotificationChannel(BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(1))
@@ -271,7 +274,6 @@ class McpApprovalNotificationRobolectricTest {
         val initialRev = app.host.notificationChannelRevisions.value[BackgroundNotificationChannel.MCP_APPROVALS] ?: 1
         val customTone = "content://media/internal/audio/media/99"
         app.host.setNotificationTone(BackgroundNotificationChannel.MCP_APPROVALS, customTone)
-        kotlinx.coroutines.runBlocking { app.host.awaitPendingToneRotations() }
         val rotatedRev = app.host.notificationChannelRevisions.value[BackgroundNotificationChannel.MCP_APPROVALS] ?: 1
         assertEquals(initialRev + 1, rotatedRev)
         assertEquals(customTone, app.host.notificationToneUris.value[BackgroundNotificationChannel.MCP_APPROVALS])
