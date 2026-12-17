@@ -96,6 +96,16 @@ data class GlesDrawItem<T>(
     val baseRotation: Float = 0f,
     /** World-space bounding sphere radius in meters (`POSITIVE_INFINITY` = bounds unknown). */
     val worldBoundingRadius: Float = Float.POSITIVE_INFINITY,
+    /** True when this draw item renders an avatar loading/reveal Fresnel silhouette shell. */
+    val isSilhouette: Boolean = false,
+    /** World-space Z sweep height for feet-up reveal (`-1e6f` while loading). */
+    val silhouetteRevealHeight: Float = -1_000_000f,
+    /** True when Battery Saver, CONSERVE tier, or Simple Silhouette mode requires flat translucent fallback. */
+    val silhouetteLightweight: Boolean = false,
+    /** Subtle breathing pulse phase in radians while loading. */
+    val silhouettePulsePhase: Float = 0f,
+    /** Small outward normal push in meters during reveal sweep to prevent Z-fighting. */
+    val silhouetteNormalOffset: Float = 0f,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -178,6 +188,7 @@ object GlesDrawListPlanner {
 
     /** Resolve the shader program for a draw item while preserving PBR/emissive fullbright faces. */
     fun <T> resolveProgramId(item: GlesDrawItem<T>): GlesShaderProgramId = when {
+        item.isSilhouette -> GlesShaderProgramId.AVATAR_SILHOUETTE
         item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
         else -> GlesShaderProgramId.PRIM_LIT
@@ -185,6 +196,7 @@ object GlesDrawListPlanner {
 
     /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
     fun <T> resolveShaderPathLabel(item: GlesDrawItem<T>): String = when (resolveProgramId(item)) {
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> GlesShaderProgramId.AVATAR_SILHOUETTE.programName
         GlesShaderProgramId.RIGGED_MESH -> GlesShaderProgramId.RIGGED_MESH.programName
         GlesShaderProgramId.PRIM_UNLIT -> GlesShaderProgramId.PRIM_UNLIT.programName
         else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName

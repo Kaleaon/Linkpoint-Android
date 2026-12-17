@@ -437,6 +437,13 @@
     <string name="settings_graphics_aa_summary_gles">Anti-aliasing modes require the Filament PBR engine</string>
     <string name="settings_graphics_aa_title">Anti-Aliasing</string>
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Glowing 3D rim outline with a smooth feet-up reveal sweep once loaded</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Fresnel Reveal</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Show avatar parts and attachments directly as they arrive</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Off</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Lightweight flat translucent silhouette without Fresnel or reveal sweep</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Simple Silhouette</string>
+    <string name="settings_graphics_avatar_silhouette_title">Avatar Loading Silhouette</string>
     <string name="settings_graphics_badge_battery_saver">Battery Saver</string>
     <string name="settings_graphics_badge_constrained_tier">Constrained tier</string>
     <string name="settings_graphics_badge_filament_only">Filament only</string>

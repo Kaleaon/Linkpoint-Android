@@ -493,22 +493,21 @@ internal data class DisconnectBannerActions(
 internal fun disconnectBannerActions(
     kicked: Boolean,
     hasRetainedChat: Boolean,
-): DisconnectBannerActions =
-    if (kicked) {
-        DisconnectBannerActions(
-            showReconnect = false,
-            showDismiss = false,
-            showAcknowledge = true,
-            showViewChat = false,
-        )
-    } else {
-        DisconnectBannerActions(
-            showReconnect = true,
-            showDismiss = true,
-            showAcknowledge = false,
-            showViewChat = hasRetainedChat,
-        )
-    }
+): DisconnectBannerActions = if (kicked) {
+    DisconnectBannerActions(
+        showReconnect = false,
+        showDismiss = false,
+        showAcknowledge = true,
+        showViewChat = false,
+    )
+} else {
+    DisconnectBannerActions(
+        showReconnect = true,
+        showDismiss = true,
+        showAcknowledge = false,
+        showViewChat = hasRetainedChat,
+    )
+}
 
 internal fun hasRetainedLiveChat(
     chat: List<ChatEntry>,
@@ -2992,6 +2991,7 @@ class ViewerHost(
             fogDensityMultiplier = prefs.auroraFogDensityMultiplier,
             bloomStrength = prefs.auroraBloomStrength,
             progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
+            avatarLoadingSilhouetteMode = prefs.auroraAvatarLoadingSilhouetteMode,
         ).normalized(),
     )
 
@@ -8194,6 +8194,11 @@ class ViewerHost(
     fun setAuroraProgressiveAvatarStreaming(enabled: Boolean) {
         prefs.auroraProgressiveAvatarStreaming = enabled
         auroraSettings.update { it.copy(progressiveAvatarStreaming = enabled).normalized() }
+    }
+
+    fun setAuroraAvatarLoadingSilhouetteMode(mode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode) {
+        prefs.auroraAvatarLoadingSilhouetteMode = mode
+        auroraSettings.update { it.copy(avatarLoadingSilhouetteMode = mode).normalized() }
     }
 
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {

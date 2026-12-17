@@ -73,7 +73,7 @@ class GlesEngineTest {
 
     @Test
     fun shaderCatalogProvidesCompleteEs3AndEs2PairsForEveryProgram() {
-        assertEquals(15, GlesShaderProgramId.entries.size)
+        assertEquals(16, GlesShaderProgramId.entries.size)
         for (id in GlesShaderProgramId.entries) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
@@ -279,8 +279,8 @@ class GlesEngineTest {
                 }
             }
         }
-        assertEquals("Expected PRIM_LIT, PRIM_UNLIT, and RIGGED_MESH to share FrameUniforms across VS/FS", 3, sharedBlockChecks)
-        assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, and SHADOW_RIGGED_MASKED to declare BoneUniforms", 3, boneBlockChecks)
+        assertEquals("Expected PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS", 4, sharedBlockChecks)
+        assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, SHADOW_RIGGED_MASKED, and AVATAR_SILHOUETTE to declare BoneUniforms", 4, boneBlockChecks)
     }
 
     @Test
