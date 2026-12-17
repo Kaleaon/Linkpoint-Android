@@ -5456,7 +5456,11 @@ class ViewerHost(
         session.settingsAssets.clear()
         session.clearLandmarkAssetCache()
         sharedRenderPool.clear()
-        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
+        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+            flushTextures = true,
+            flushGeometry = true,
+            flushMedia = true,
+        )
         streamingCache.clearMemoryCache()
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
@@ -5585,7 +5589,11 @@ class ViewerHost(
                         CacheBucket.TEXTURES -> {
                             textures.clear()
                             sharedRenderPool.clear()
-                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
+                            activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                                flushTextures = true,
+                                flushGeometry = false,
+                                flushMedia = true,
+                            )
                         }
 
                         CacheBucket.MESHES_ASSETS -> {

@@ -1226,13 +1226,13 @@ class ViewerHostCacheSerializationRobolectricTest {
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = backend
 
-        val flushCalls = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
+        val flushCalls = CopyOnWriteArrayList<Triple<Boolean, Boolean, Boolean>>()
         val engine = Proxy.newProxyInstance(
             WorldRenderEngine::class.java.classLoader,
             arrayOf(WorldRenderEngine::class.java),
         ) { _, method, args ->
-            if (method.name == "invalidateGpuCaches" && args != null && args.size == 2) {
-                flushCalls.add((args[0] as Boolean) to (args[1] as Boolean))
+            if (method.name == "invalidateGpuCaches" && args != null && args.size == 3) {
+                flushCalls.add(Triple(args[0] as Boolean, args[1] as Boolean, args[2] as Boolean))
                 Unit
             } else {
                 when (method.returnType) {
@@ -1256,8 +1256,19 @@ class ViewerHostCacheSerializationRobolectricTest {
             awaitIdleBlocking(host)
 
             assertEquals(
-                "clearCacheBucket(GLTF_ASSETS) must dispatch texture-only GPU cache invalidation",
-                listOf(true to false),
+                "clearCacheBucket(GLTF_ASSETS) must dispatch texture-only GPU cache invalidation without flushing media",
+                listOf(Triple(true, false, false)),
+                flushCalls.toList(),
+            )
+
+            flushCalls.clear()
+            host.clearCacheBucket(CacheBucket.TEXTURES)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertEquals(
+                "clearCacheBucket(TEXTURES) must dispatch texture and media GPU cache invalidation",
+                listOf(Triple(true, false, true)),
                 flushCalls.toList(),
             )
         } finally {
