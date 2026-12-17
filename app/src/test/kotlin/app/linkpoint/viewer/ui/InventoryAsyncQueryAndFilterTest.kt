@@ -633,7 +633,7 @@ class InventoryAsyncQueryAndFilterTest {
 
             override fun get(key: UUID?): String? {
                 if (key == creatorId) creatorLookupCount++
-                return backing[key]
+                return key?.let { backing[it] }
             }
         }
 

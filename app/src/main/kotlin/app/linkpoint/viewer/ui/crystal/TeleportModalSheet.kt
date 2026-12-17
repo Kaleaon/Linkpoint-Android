@@ -282,8 +282,8 @@ fun TeleportModalSheetContent(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .semantics { paneTitle = if (isFailed) "Teleport failed" else "Teleport progress" }
                 .testTag("teleport_status_banner"),
             shape = MaterialTheme.shapes.medium,
@@ -416,9 +416,7 @@ fun TeleportModalSheetContent(
                     progress = animatedProgress,
                     fillColor = if (isFailed) errColor else cs.primary,
                     height = 6.dp,
-                    modifier = Modifier.semantics(
-                        properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
-                    ),
+                    contentDescription = stringResource(R.string.teleport_progress_cd),
                 )
 
                 // Compact milestone chips row (Resolve · Contact · Prepare · Arrive)

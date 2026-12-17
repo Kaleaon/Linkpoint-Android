@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -130,10 +131,9 @@ internal fun DeveloperSettingsScreen(
             .testTag("developer_settings_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            maxWidth = 760.dp,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(SettingsThemeStyle.listSpacing(layout)),
         ) {

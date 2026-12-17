@@ -2866,6 +2866,8 @@ fun ThemedUndoRedoHeaderActions(
     undoTestTag: String,
     redoTestTag: String,
     modifier: Modifier = Modifier,
+    undoContentDescription: String = stringResource(R.string.shell_undo_action),
+    redoContentDescription: String = stringResource(R.string.shell_redo_action),
 ) {
     val performHaptic = rememberHapticPerformer()
     Row(
@@ -2887,7 +2889,7 @@ fun ThemedUndoRedoHeaderActions(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Undo,
-                contentDescription = stringResource(R.string.shell_undo_action),
+                contentDescription = undoContentDescription,
             )
         }
         ThemedIconButton(
@@ -2905,7 +2907,7 @@ fun ThemedUndoRedoHeaderActions(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Redo,
-                contentDescription = stringResource(R.string.shell_redo_action),
+                contentDescription = redoContentDescription,
             )
         }
     }
