@@ -340,9 +340,10 @@ private fun OfflineChatLogsTab(
         loading = false
     }
 
-    val selectedChannelLabel = remember(window.channels, selectedChannel) {
+    val allChannelsLabel = stringResource(R.string.offline_hub_chat_all_channels_label)
+    val selectedChannelLabel = remember(window.channels, selectedChannel, allChannelsLabel) {
         if (selectedChannel == ChatLogStore.CHANNEL_ALL) {
-            "All Channels"
+            allChannelsLabel
         } else {
             window.channels.firstOrNull { it.first == selectedChannel }?.second ?: selectedChannel
         }
@@ -357,7 +358,7 @@ private fun OfflineChatLogsTab(
                 SafDocumentWriter.writeStream(
                     context = context,
                     uri = uri,
-                    openErrorMessage = "Unable to open destination file.",
+                    openErrorMessage = context.getString(R.string.offline_hub_chat_export_open_failed),
                 ) { out ->
                     host.chatLogStore.exportPlainText(
                         accountKey = account.canonicalScope,
@@ -371,7 +372,9 @@ private fun OfflineChatLogsTab(
                 }
             }
             statusMessage = result.fold(
-                onSuccess = { count -> context.getString(R.string.offline_hub_chat_export_saved, count) },
+                onSuccess = { count ->
+                    context.resources.getQuantityString(R.plurals.offline_hub_chat_export_saved, count, count)
+                },
                 onFailure = { err ->
                     context.getString(
                         R.string.offline_hub_chat_export_failed,
@@ -394,7 +397,11 @@ private fun OfflineChatLogsTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.offline_hub_chat_stored_summary, window.totalStoredCount),
+                text = pluralStringResource(
+                    R.plurals.offline_hub_chat_stored_summary,
+                    window.totalStoredCount,
+                    window.totalStoredCount,
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
@@ -454,7 +461,10 @@ private fun OfflineChatLogsTab(
                                 val chooser = buildChatLogShareIntent(
                                     context = context,
                                     uri = uri,
-                                    subject = "Linkpoint Chat Log — ${account.displayLabel}",
+                                    subject = context.getString(
+                                        R.string.offline_hub_chat_share_subject,
+                                        account.displayLabel,
+                                    ),
                                 )
                                 val _ = runCatching {
                                     context.startActivity(chooser)
@@ -657,7 +667,7 @@ private fun OfflineChatLogsTab(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_hub_chat_load_more"),
                         ) {
-                            Text(stringResource(R.string.offline_hub_chat_load_more, remaining))
+                            Text(pluralStringResource(R.plurals.offline_hub_chat_load_more, remaining, remaining))
                         }
                     }
                 }
