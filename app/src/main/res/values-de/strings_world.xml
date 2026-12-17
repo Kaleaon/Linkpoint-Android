@@ -1362,6 +1362,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Rotationssensor auf diesem Gerät nicht verfügbar</string>
     <string name="world_quick_prefs_hover_text">Schwebetext</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Bei aktivem Datenschutzschild ausgeblendet (gespeicherte Einstellung bleibt erhalten)</string>
     <string name="world_quick_prefs_labels_section">Beschriftungen &amp; Namensschilder</string>
     <string name="world_quick_prefs_land_owners">Landeigentümer</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>

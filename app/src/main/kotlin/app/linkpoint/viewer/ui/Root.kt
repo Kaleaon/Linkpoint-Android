@@ -127,6 +127,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.PrivacyShieldPolicy
+import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -1288,17 +1290,11 @@ private fun Main(
                 }
             }
             if (!isInPictureInPictureMode) {
-                AlertToastHost(
+                TopOverlayStack(
                     host = host,
+                    privacyShield = privacyShield,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
-                if (privacyShield.screenshotNoticeVisible && !privacyShield.isActive) {
-                    PrivacyShieldScreenshotBanner(
-                        onEnablePrivacyShield = { host.setPrivacyShieldManualEnabled(true) },
-                        onDismiss = host::dismissPrivacyShieldScreenshotNotice,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                }
             }
         }
 
@@ -1893,11 +1889,14 @@ internal fun HeaderActionIcons(
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     host: ViewerHost? = null,
+    snack: SnackbarHostState? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalDensity.current
     val performUiAudio = rememberUiAudioPerformer()
+    val coroutineScope = rememberCoroutineScope()
+    val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp =
         with(density) {
@@ -1924,6 +1923,33 @@ internal fun HeaderActionIcons(
                 .padding(end = 2.dp)
                 .testTag("topbar_master_mute_button"),
         )
+        val privacyShield by host.privacyShieldState.collectAsState()
+        if (privacyShield.isActive) {
+            val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
+            PrivacyShieldHeaderPill(
+                privacyShield = privacyShield,
+                compact = collapseSecondary,
+                onClick = {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    when (
+                        PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
+                            host.setPrivacyShieldManualEnabled(false)
+                        }
+                    ) {
+                        PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
+                            val _ = coroutineScope.launch {
+                                val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
+                            }
+                        }
+
+                        PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+                        PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+                        -> Unit
+                    }
+                },
+                modifier = Modifier.padding(end = 2.dp),
+            )
+        }
     }
 
     var voiceStatusLabel: String? = null
@@ -2524,7 +2550,46 @@ internal fun HeaderActionIcons(state: ShellChromeState) {
         onOpenAppearance = state.onOpenAppearance,
         onLogout = state.onLogout,
         host = state.host,
+        snack = state.snack,
     )
+}
+
+/**
+ * Shared top-center overlay container that applies top inset padding once and stacks active alert
+ * toasts and [PrivacyShieldScreenshotBanner] vertically without overlapping.
+ */
+@Composable
+internal fun TopOverlayStack(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    modifier: Modifier = Modifier,
+) {
+    val activeAlertToasts by host.activeAlertToasts.collectAsState()
+    val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
+    if (activeAlertToasts.isEmpty() && !showScreenshotBanner) return
+
+    Column(
+        modifier = modifier
+            .safeTopBarPadding()
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("top_overlay_stack"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AlertToastHost(
+            host = host,
+            applyTopInsetPadding = false,
+        )
+        if (showScreenshotBanner) {
+            PrivacyShieldScreenshotBanner(
+                onEnablePrivacyShield = { host.setPrivacyShieldManualEnabled(true) },
+                onDismiss = host::dismissPrivacyShieldScreenshotNotice,
+                applyTopInsetPadding = false,
+            )
+        }
+    }
 }
 
 @Composable

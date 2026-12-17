@@ -1395,6 +1395,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Capteur de rotation indisponible sur cet appareil</string>
     <string name="world_quick_prefs_hover_text">Texte flottant</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Masqué tant que le bouclier de confidentialité est actif (préférence conservée)</string>
     <string name="world_quick_prefs_labels_section">Étiquettes et plaques de nom</string>
     <string name="world_quick_prefs_land_owners">Propriétaires fonciers</string>
     <string name="world_quick_prefs_parcel_section">Terrains et parcelles</string>

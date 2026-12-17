@@ -317,6 +317,13 @@
     <string name="privacy_shield_screenshot_banner_body">Lo Scudo privacy è disattivo. Attivalo per mascherare saldo, nomi regione e anteprime chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Attiva</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot rilevato</string>
+    <string name="privacy_shield_topbar_pill_cd">Scudo privacy</string>
+    <string name="privacy_shield_topbar_pill_label">Scudo</string>
+    <string name="privacy_shield_topbar_recording_action">Mostra stato della protezione durante la registrazione schermo</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">Lo Scudo privacy rimane attivo automaticamente durante la registrazione dello schermo.</string>
+    <string name="privacy_shield_topbar_state_active">Attivo</string>
+    <string name="privacy_shield_topbar_state_recording">Attivo durante la registrazione schermo</string>
+    <string name="privacy_shield_topbar_turn_off_action">Disattiva Scudo privacy</string>
     <string name="qr_action_close">Chiudi pannello QR</string>
     <string name="qr_action_scan">Scansiona QR</string>
     <string name="qr_action_show">Mostra QR</string>

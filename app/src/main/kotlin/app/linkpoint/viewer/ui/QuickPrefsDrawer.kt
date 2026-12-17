@@ -449,15 +449,28 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_labels_section))
+            val labelsHiddenByPrivacyShield = privacyShield.isActive
+            val labelsOverrideSummary = if (labelsHiddenByPrivacyShield) {
+                stringResource(R.string.world_quick_prefs_labels_hidden_by_privacy_shield)
+            } else {
+                null
+            }
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_hover_text),
-                checked = showHoverText,
+                summary = labelsOverrideSummary,
+                checked = privacyShield.effectiveShowHoverText(showHoverText),
+                enabled = !labelsHiddenByPrivacyShield,
                 onCheckedChange = host::setShowHoverText,
                 modifier = Modifier.testTag("quick_prefs_hover_text"),
             )
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_avatar_nameplates),
-                checked = showAvatarNameplates,
+                summary = labelsOverrideSummary,
+                checked = privacyShield.effectiveShowAvatarNameplates(
+                    savedShowAvatarNameplates = showAvatarNameplates,
+                    rlvaAllowsNames = true,
+                ),
+                enabled = !labelsHiddenByPrivacyShield,
                 onCheckedChange = host::setShowAvatarNameplates,
                 modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
             )

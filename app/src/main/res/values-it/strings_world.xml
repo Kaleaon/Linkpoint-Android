@@ -1395,6 +1395,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Sensore di rotazione non disponibile su questo dispositivo</string>
     <string name="world_quick_prefs_hover_text">Testo fluttuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Orizzontale joystick</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Nascosto mentre lo Scudo privacy è attivo (preferenza salvata mantenuta)</string>
     <string name="world_quick_prefs_labels_section">Etichette e targhette nome</string>
     <string name="world_quick_prefs_land_owners">Proprietari terrieri</string>
     <string name="world_quick_prefs_parcel_section">Terreni e parcelle</string>
