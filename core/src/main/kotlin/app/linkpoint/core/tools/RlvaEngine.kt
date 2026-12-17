@@ -524,6 +524,7 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
+    fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
 
     /**
      * True if worn HUDs may be displayed (`@showhud=n` hides all worn HUDs).

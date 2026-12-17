@@ -1551,6 +1551,7 @@ class GlesWorldRenderer(
         cameraRig.applyDistanceLimits(
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
+            allowCameraUnlock = session.rlva.canUnlockCamera(),
         )
         val seatTransform = selfAv?.takeIf { it.parentId != 0L }
             ?.let { session.scene.get(it.parentId) }
