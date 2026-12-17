@@ -72,6 +72,7 @@
     <string name="commerce_grid_search_show_on_map">地図で表示</string>
     <string name="commerce_grid_search_teleport">テレポート</string>
     <string name="commerce_guardrail_ack_label">警告を確認したうえで続行します</string>
+    <string name="commerce_guardrail_adjust_button">支出ガードを調整</string>
     <string name="commerce_guardrail_daily_cap_exceeded">この支払いで今日の支出が L$ %1$d となり、1日の上限（L$ %2$d）を超えます。</string>
     <string name="commerce_guardrail_duplicate_detected">重複支払いの可能性: %3$s に %2$s へ L$ %1$d を送金済みです。</string>
     <string name="commerce_guardrail_hard_block_hint">この支払いを送るには、取引画面で支出上限を引き上げるか緩和してください。</string>
@@ -154,7 +155,12 @@
     <string name="commerce_upload_quoted_fee_remaining">見積り手数料: %1$s → 残り: %2$s</string>
     <string name="commerce_upload_refresh_balance">リフレッシュバランス</string>
     <string name="commerce_upload_server_fee_quote">サーバー フィー キュート</string>
+    <string name="transactions_30d_inflow">30日間の収入</string>
+    <string name="transactions_30d_outflow">30日間の支出</string>
+    <string name="transactions_7d_inflow">7日間の収入</string>
     <string name="transactions_7d_outflow">7日間の支出</string>
+    <string name="transactions_all_inflow">全期間の収入</string>
+    <string name="transactions_all_outflow">全期間の支出</string>
     <string name="transactions_clear_history">履歴を削除</string>
     <string name="transactions_clear_history_confirm">削除</string>
     <string name="transactions_clear_history_done">ローカルのL$履歴を削除しました。</string>
@@ -170,9 +176,12 @@
         <item quantity="other">%1$d 件の取引をCSVに出力しました。</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">不明なエラー</string>
+    <string name="transactions_filtered_label_format">%1$s（絞り込み中）</string>
     <string name="transactions_guardrails_button">支出ガード</string>
     <string name="transactions_guardrails_daily_cap_label">1日の支出上限（L$、0=オフ）</string>
     <string name="transactions_guardrails_duplicate_window_label">重複支払い警告ウィンドウ（秒、0=オフ）</string>
+    <string name="transactions_guardrails_duplicate_window_range_error">0〜%1$d秒の範囲で入力してください。</string>
+    <string name="transactions_guardrails_limit_range_error">0〜L$ %1$dの範囲で入力してください。</string>
     <string name="transactions_guardrails_mode_hard">完全ブロック</string>
     <string name="transactions_guardrails_mode_label">制限モード</string>
     <string name="transactions_guardrails_mode_soft">警告のみ</string>
@@ -180,6 +189,7 @@
     <string name="transactions_guardrails_saved">支出ガード設定を保存しました。</string>
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
+    <string name="transactions_today_inflow">今日の収入</string>
     <string name="transactions_today_outflow">今日の支出</string>
     <string name="transactions_top_recipients_title">主な送金先</string>
     <string name="transactions_window_30d">30日間</string>

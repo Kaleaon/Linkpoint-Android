@@ -707,6 +707,18 @@ object WorldRenderOptimization {
     /** Neutral `TemporalAntiAliasingOptions.upscaling` factor (TAA upscaling disabled). */
     const val DISABLED_TAA_UPSCALING_FACTOR = 1.0f
 
+    /**
+     * Filament `TemporalAntiAliasingOptions.feedback` when rigid-object motion vectors are active
+     * (92% history retention — sharper than 0.12f while avoiding excessive ghosting on skinned avatars).
+     */
+    const val DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS = 0.08f
+
+    /**
+     * Filament's default `TemporalAntiAliasingOptions.feedback` used whenever motion vectors are
+     * unavailable (feature level < 1, stereo active, or TAA disabled) so moving objects do not smear.
+     */
+    const val DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS = 0.12f
+
     /** Resolved Filament dynamic-resolution scaling profile for the active graphics + power mode. */
     data class RenderResolutionProfile(
         val enabled: Boolean,
@@ -741,6 +753,8 @@ object WorldRenderOptimization {
         val requiresPostProcessing: Boolean,
         val taaUpscalingEnabled: Boolean = false,
         val taaUpscalingFactor: Float = DISABLED_TAA_UPSCALING_FACTOR,
+        val taaMotionVectorsEnabled: Boolean = false,
+        val taaFeedback: Float = DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
         val guardBandEnabled: Boolean = false,
         val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
         val ssaoUpsampling: FilamentQualityLevel = FilamentQualityLevel.LOW,
@@ -792,6 +806,8 @@ object WorldRenderOptimization {
             SsaoQuality.MEDIUM -> GraphicsPreset.MID.level
             SsaoQuality.HIGH -> GraphicsPreset.HIGH.level
         },
+        motionVectorsSupported: Boolean = true,
+        stereoActive: Boolean = false,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val throttled = batterySaverEnabled ||
@@ -821,6 +837,12 @@ object WorldRenderOptimization {
             DEFAULT_TAA_UPSCALING_FACTOR
         } else {
             DISABLED_TAA_UPSCALING_FACTOR
+        }
+        val taaMotionVectorsEnabled = taaEnabled && postProcessingActive && motionVectorsSupported && !stereoActive
+        val taaFeedback = if (taaMotionVectorsEnabled) {
+            DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS
+        } else {
+            DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
         }
         val fxaaEnabled = when {
             antiAliasingMode == AntiAliasingMode.FXAA -> true
@@ -886,6 +908,8 @@ object WorldRenderOptimization {
             requiresPostProcessing = requiresPost,
             taaUpscalingEnabled = taaUpscalingEnabled,
             taaUpscalingFactor = taaUpscalingFactor,
+            taaMotionVectorsEnabled = taaMotionVectorsEnabled,
+            taaFeedback = taaFeedback,
             guardBandEnabled = guardBandEnabled,
             hdrColorBufferQuality = hdrColorBufferQuality,
             ssaoUpsampling = ssaoUpsampling,

@@ -1659,25 +1659,39 @@ data class InventoryState(
         query: String,
         knownNames: Map<UUID, String> = emptyMap(),
         resolved: InventoryItem = resolveItem(item),
+    ): Boolean = matchesSearchQuery(item, PreparedInventoryQuery.from(query), knownNames, resolved)
+
+    /**
+     * Returns true when [item] (or its resolved `AT_LINK` target [resolved]) matches
+     * [preparedQuery] against item name, description, item UUID, non-zero asset UUID, non-zero
+     * creator UUID, or cached creator name in [knownNames].
+     */
+    fun matchesSearchQuery(
+        item: InventoryItem,
+        preparedQuery: PreparedInventoryQuery,
+        knownNames: Map<UUID, String> = emptyMap(),
+        resolved: InventoryItem = resolveItem(item),
     ): Boolean {
-        val q = query.trim()
-        if (q.isEmpty()) return true
-        if (matchesSingleItemQuery(item, q, knownNames)) return true
-        return resolved !== item && matchesSingleItemQuery(resolved, q, knownNames)
+        if (preparedQuery.isEmpty) return true
+        if (matchesSingleItemQuery(item, preparedQuery, knownNames)) return true
+        return resolved !== item && matchesSingleItemQuery(resolved, preparedQuery, knownNames)
     }
 
     private fun matchesSingleItemQuery(
         candidate: InventoryItem,
-        trimmedQuery: String,
+        preparedQuery: PreparedInventoryQuery,
         knownNames: Map<UUID, String>,
     ): Boolean {
+        val trimmedQuery = preparedQuery.trimmed
         if (candidate.name.contains(trimmedQuery, ignoreCase = true)) return true
         if (candidate.description.contains(trimmedQuery, ignoreCase = true)) return true
-        if (candidate.id != ZERO_UUID && candidate.id.toString().contains(trimmedQuery, ignoreCase = true)) return true
-        val assetId = candidate.assetId
-        if (assetId != null && assetId != ZERO_UUID && assetId.toString().contains(trimmedQuery, ignoreCase = true)) return true
-        if (candidate.creatorId != ZERO_UUID) {
-            if (candidate.creatorId.toString().contains(trimmedQuery, ignoreCase = true)) return true
+        if (preparedQuery.canMatchUuid) {
+            if (candidate.id != ZERO_UUID && preparedQuery.matchesUuid(candidate.id)) return true
+            val assetId = candidate.assetId
+            if (assetId != null && assetId != ZERO_UUID && preparedQuery.matchesUuid(assetId)) return true
+            if (candidate.creatorId != ZERO_UUID && preparedQuery.matchesUuid(candidate.creatorId)) return true
+        }
+        if (knownNames.isNotEmpty() && candidate.creatorId != ZERO_UUID) {
             if (knownNames[candidate.creatorId]?.contains(trimmedQuery, ignoreCase = true) == true) return true
         }
         return false
@@ -1694,7 +1708,10 @@ data class InventoryState(
         sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
         knownNames: Map<UUID, String> = emptyMap(),
     ): List<InventoryItem> {
-        val q = query.trim()
+        val preparedQuery = PreparedInventoryQuery.from(query)
+        val hasAssetTypes = assetTypes.isNotEmpty()
+        val hasQuery = preparedQuery.isNotEmpty
+        val needsResolve = hasAssetTypes || hasQuery
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for ((folderId, folderItems) in items) {
@@ -1704,8 +1721,9 @@ data class InventoryState(
                 if (isLibraryItem(item)) continue
                 if (isItemInTrash(item)) continue
                 if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
-                if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if (q.isNotEmpty() && !matchesSearchQuery(item, q, knownNames)) {
+                val resolved = if (needsResolve) resolveItem(item) else item
+                if (hasAssetTypes && effectiveAssetTypeForResolved(resolved) !in assetTypes) continue
+                if (hasQuery && !matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
                     continue
                 }
                 matches.add(item)
@@ -1726,10 +1744,28 @@ data class InventoryState(
         includeTrash: Boolean = false,
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         knownNames: Map<UUID, String> = emptyMap(),
+    ): List<InventoryItem> = searchItems(
+        preparedQuery = PreparedInventoryQuery.from(query),
+        assetTypes = assetTypes,
+        includeTrash = includeTrash,
+        sortOrder = sortOrder,
+        knownNames = knownNames,
+    )
+
+    /**
+     * Searches across all loaded items using a pre-parsed [preparedQuery], resolving `AT_LINK`
+     * chains at most once per candidate item.
+     */
+    fun searchItems(
+        preparedQuery: PreparedInventoryQuery,
+        assetTypes: Set<Int>? = null,
+        includeTrash: Boolean = false,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): List<InventoryItem> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
+        if (preparedQuery.isEmpty) return emptyList()
         val excludedTrash = if (includeTrash || trashFolderIdCached == null) emptySet() else trashSubtreeIds
+        val hasAssetTypes = !assetTypes.isNullOrEmpty()
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for ((folderId, folderItems) in items) {
@@ -1737,8 +1773,9 @@ data class InventoryState(
             for (item in folderItems) {
                 if (isLibraryItem(item)) continue
                 if (item.parentId in excludedTrash) continue
-                if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if (matchesSearchQuery(item, q, knownNames) && seen.add(item.id)) {
+                val resolved = resolveItem(item)
+                if (hasAssetTypes && effectiveAssetTypeForResolved(resolved) !in assetTypes) continue
+                if (matchesSearchQuery(item, preparedQuery, knownNames, resolved) && seen.add(item.id)) {
                     matches.add(item)
                 }
             }
@@ -1796,6 +1833,132 @@ data class InventoryState(
 enum class InventorySortOrder {
     NAME_ASC,
     NEWEST_FIRST,
+}
+
+/**
+ * Pre-parsed inventory search query reused across all candidate items in a single search pass.
+ *
+ * Precomputes whether [trimmed] can possibly match a canonical 36-character UUID substring
+ * (`8-4-4-4-12` ASCII hex digits with hyphens at positions 8, 13, 18, and 23) and matches UUID
+ * bits directly against [UUID.mostSignificantBits] and [UUID.leastSignificantBits] with zero
+ * string allocations.
+ */
+class PreparedInventoryQuery private constructor(
+    val trimmed: String,
+    private val validUuidStartMask: Long,
+) {
+    val isEmpty: Boolean
+        get() = trimmed.isEmpty()
+
+    val isNotEmpty: Boolean
+        get() = trimmed.isNotEmpty()
+
+    val canMatchUuid: Boolean
+        get() = validUuidStartMask != 0L
+
+    /**
+     * Returns true when the canonical lowercase string form of [uuid] would contain [trimmed]
+     * case-insensitively, comparing directly against [UUID.mostSignificantBits] and
+     * [UUID.leastSignificantBits] without allocating a string.
+     */
+    fun matchesUuid(uuid: UUID): Boolean {
+        var mask = validUuidStartMask
+        if (mask == 0L) return false
+        val msb = uuid.mostSignificantBits
+        val lsb = uuid.leastSignificantBits
+        val len = trimmed.length
+        while (mask != 0L) {
+            val start = java.lang.Long.numberOfTrailingZeros(mask)
+            mask = mask and (mask - 1L)
+            var matched = true
+            for (i in 0 until len) {
+                val shift = UUID_POS_SHIFTS[start + i]
+                if (shift < 0) continue
+                val expectedNibble = hexNibble(trimmed[i])
+                val actualNibble =
+                    if (shift < 64) {
+                        ((msb ushr shift) and 0xFL).toInt()
+                    } else {
+                        ((lsb ushr (shift - 64)) and 0xFL).toInt()
+                    }
+                if (actualNibble != expectedNibble) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) return true
+        }
+        return false
+    }
+
+    override fun equals(other: Any?): Boolean = this === other || (other is PreparedInventoryQuery && trimmed == other.trimmed)
+
+    override fun hashCode(): Int = trimmed.hashCode()
+
+    override fun toString(): String = "PreparedInventoryQuery(trimmed=$trimmed, canMatchUuid=$canMatchUuid)"
+
+    companion object {
+        private const val CANONICAL_UUID_LENGTH = 36
+
+        /**
+         * Maps each canonical UUID character position `0..35` to:
+         * - `-1` for canonical hyphen positions (`8, 13, 18, 23`)
+         * - `0..60` for the right-shift into `UUID.mostSignificantBits`
+         * - `64..124` for `64 + right-shift` into `UUID.leastSignificantBits`
+         */
+        private val UUID_POS_SHIFTS = IntArray(CANONICAL_UUID_LENGTH) { pos ->
+            when (pos) {
+                in 0..7 -> (15 - pos) * 4
+                8 -> -1
+                in 9..12 -> (16 - pos) * 4
+                13 -> -1
+                in 14..17 -> (17 - pos) * 4
+                18 -> -1
+                in 19..22 -> 64 + (34 - pos) * 4
+                23 -> -1
+                else -> 64 + (35 - pos) * 4
+            }
+        }
+
+        private fun hexNibble(c: Char): Int = when (c) {
+            in '0'..'9' -> c.code - '0'.code
+            in 'a'..'f' -> c.code - 'a'.code + 10
+            in 'A'..'F' -> c.code - 'A'.code + 10
+            else -> -1
+        }
+
+        /** Pre-parses [rawQuery] by trimming whitespace and computing valid canonical UUID alignments. */
+        fun from(rawQuery: String): PreparedInventoryQuery {
+            val trimmed = rawQuery.trim()
+            val len = trimmed.length
+            if (len == 0 || len > CANONICAL_UUID_LENGTH) {
+                return PreparedInventoryQuery(trimmed, 0L)
+            }
+            for (i in 0 until len) {
+                val c = trimmed[i]
+                if (c != '-' && hexNibble(c) < 0) {
+                    return PreparedInventoryQuery(trimmed, 0L)
+                }
+            }
+            var mask = 0L
+            val maxStart = CANONICAL_UUID_LENGTH - len
+            for (start in 0..maxStart) {
+                var aligns = true
+                for (i in 0 until len) {
+                    val isQueryHyphen = trimmed[i] == '-'
+                    val isUuidHyphen = UUID_POS_SHIFTS[start + i] < 0
+                    if (isQueryHyphen != isUuidHyphen) {
+                        aligns = false
+                        break
+                    }
+                }
+                if (aligns) {
+                    mask = mask or (1L shl start)
+                }
+            }
+            return PreparedInventoryQuery(trimmed, mask)
+        }
+    }
 }
 
 /** Aggregated result of a bulk inventory mutation (move, trash, wear/add, detach, share). */
@@ -2046,6 +2209,8 @@ data class ParcelInfo(
     val userLookAt: Vec3 = Vec3(1f, 0f, 0f),
     /** Auto-return timer in minutes for non-group objects (`ParcelProperties.OtherCleanTime`; 0 = disabled). */
     val otherCleanTime: Int = 0,
+    /** Global parcel UUID when provided by the simulator (`ParcelProperties.ParcelID` or `RemoteParcelRequest`). */
+    val parcelId: UUID? = null,
 )
 
 /** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */

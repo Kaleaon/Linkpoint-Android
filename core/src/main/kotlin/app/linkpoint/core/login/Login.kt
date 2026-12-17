@@ -4,6 +4,7 @@ import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.MaturityRating
+import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponseTooLargeException
@@ -489,7 +490,11 @@ object LoginClient {
      * targets that local host). Throws [LoginFailure] with code `"redirect_blocked"` on violation
      * without including any credentials.
      */
-    fun validateLoginRedirectTarget(initialUrl: String, candidateUrl: String): String {
+    fun validateLoginRedirectTarget(
+        initialUrl: String,
+        candidateUrl: String,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    ): String {
         fun blocked(detail: String): Nothing = throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail)
 
         val initialUri = try {
@@ -525,24 +530,15 @@ object LoginClient {
         }
 
         if (!initialIsLocal) {
-            if (EndpointPolicy.isLoopbackHost(candidateHost) || EndpointPolicy.isIpv4MappedIpv6Literal(candidateHost)) {
-                blocked("Blocked login redirect to disallowed local host '$candidateHost'")
-            }
-            if (EndpointPolicy.isIpLiteral(candidateHost)) {
-                val addr = runCatching { InetAddress.getByName(candidateHost) }.getOrNull()
-                    ?: blocked("Blocked login redirect to invalid IP '$candidateHost'")
-                if (EndpointPolicy.isDisallowedPublicAddress(addr)) {
-                    blocked("Blocked login redirect to non-public IP '$candidateHost'")
-                }
-            } else {
-                val resolved = try {
-                    InetAddress.getAllByName(candidateHost)
-                } catch (_: UnknownHostException) {
-                    null
-                }
-                if (resolved != null && resolved.any { EndpointPolicy.isDisallowedPublicAddress(it) }) {
-                    blocked("Blocked login redirect resolving to a non-public address")
-                }
+            try {
+                val _ = endpointPolicy.resolveAndValidate(
+                    candidateHost,
+                    allowTrustedGridPrivateProxy = candidateScheme == "https",
+                )
+            } catch (_: UnknownHostException) {
+                // Unresolvable hostnames are deferred to transport connection time.
+            } catch (e: EndpointBlockedException) {
+                blocked(e.message ?: "Blocked login redirect to disallowed target '$candidateHost'")
             }
         }
 
@@ -556,6 +552,7 @@ object LoginClient {
         stepTimeoutMs: Int = DEFAULT_STEP_TIMEOUT_MS,
         overallTimeoutMs: Long = DEFAULT_OVERALL_TIMEOUT_MS,
         maxResponseBytes: Int = MAX_XMLRPC_RESPONSE_BYTES,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     ): LoginResult = try {
         require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
         val initialUrl = EndpointPolicy.requireHttpsOrLoopback(req.grid.loginUrl).toASCIIString()
@@ -596,7 +593,7 @@ object LoginClient {
                     "indeterminate" -> {
                         // The grid redirects the login to another service, with extra options to request.
                         val next = map["next_url"]?.toString() ?: throw describeFailure(map)
-                        url = validateLoginRedirectTarget(initialUrl, next)
+                        url = validateLoginRedirectTarget(initialUrl, next, endpointPolicy)
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
                         params = params + ("options" to extra.ifEmpty { OPTIONS })
                     }
@@ -749,7 +746,13 @@ object LoginClient {
             else -> path
         }
         val finalPath = strippedPath.ifEmpty { "/" }
-        return URI(uri.scheme.lowercase(), null, host.lowercase(), uri.port, finalPath, uri.query, null).toASCIIString()
+        val scheme = uri.scheme.lowercase()
+        val effectivePort = when {
+            scheme == "http" && uri.port == 80 -> -1
+            scheme == "https" && uri.port == 443 -> -1
+            else -> uri.port
+        }
+        return URI(scheme, null, host.lowercase(), effectivePort, finalPath, uri.query, null).toASCIIString()
     }
 
     /** Derive the OpenSim `/get_grid_info` probe URL for a login URI. */

@@ -105,7 +105,8 @@ class SceneStore(
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val attachItemToLocalId = ConcurrentHashMap<AttachItemKey, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
-    private val lightIds = ConcurrentHashMap.newKeySet<Long>()
+
+    @PublishedApi internal val lightIds = ConcurrentHashMap.newKeySet<Long>()
 
     @PublishedApi internal val reflectionProbeIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
@@ -193,8 +194,19 @@ class SceneStore(
     /** Live avatars in the current region ($O(\text{avatars})$). */
     fun avatars(): List<SimObject> = collectBucket(avatarIds)
 
+    /** True when the current region has at least one punctual light emitter. */
+    val hasLights: Boolean get() = lightIds.isNotEmpty()
+
     /** Live punctual light emitters in the current region ($O(\text{lights})$). */
     fun lightObjects(): List<SimObject> = collectBucket(lightIds)
+
+    /** Iterates live punctual light emitters without allocating a snapshot list. */
+    inline fun forEachLightObject(action: (SimObject) -> Unit) {
+        for (id in lightIds) {
+            val obj = get(id) ?: continue
+            if (obj.light != null) action(obj)
+        }
+    }
 
     /** True when the current region has at least one decoded reflection probe. */
     val hasReflectionProbes: Boolean get() = reflectionProbeIds.isNotEmpty()

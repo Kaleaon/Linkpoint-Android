@@ -310,14 +310,18 @@ internal object PlanetRendererConfig {
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
         thermalThrottling: Boolean = false,
         osPowerSaveMode: Boolean = false,
+        postProcessingActive: Boolean = true,
+        motionVectorsSupported: Boolean = true,
     ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
         antiAliasingMode = settings.antiAliasingMode,
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
         dynamicSkyIbl = false,
-        postProcessingActive = true,
+        postProcessingActive = postProcessingActive,
         batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
         thermalThrottling = thermalThrottling,
+        motionVectorsSupported = motionVectorsSupported,
+        stereoActive = false,
     )
 
     /** Resolve color grading output and temporal dithering profile consistent with [WorldRenderer]. */
@@ -490,6 +494,7 @@ class PlanetRenderer(
     private val avatarTransform = FloatArray(16)
     private val dynResOptions = View.DynamicResolutionOptions()
     private val taaOptions = View.TemporalAntiAliasingOptions()
+    private val motionVectorsOptions = View.MotionVectorsOptions()
     private val msaaOptions = View.MultiSampleAntiAliasingOptions()
     private val meshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var meshLoadJob: Job? = null
@@ -645,10 +650,13 @@ class PlanetRenderer(
                 pictureInPictureMode = inPip,
             )
         }
+        val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
             settings = settings,
             thermalThrottling = powerState.isThermalProtectionActive,
             osPowerSaveMode = powerState.osPowerSaveMode,
+            postProcessingActive = nextProfile.postProcessingEnabled,
+            motionVectorsSupported = motionVectorsSupported,
         )
         val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
             settings = settings,
@@ -682,9 +690,15 @@ class PlanetRenderer(
         }
         taaOptions.enabled = qualityPost.taaEnabled && nextProfile.antiAliasingEnabled
         if (taaOptions.enabled) {
-            taaOptions.feedback = 0.04f
+            taaOptions.feedback = qualityPost.taaFeedback
         }
         view.temporalAntiAliasingOptions = taaOptions
+        motionVectorsOptions.enabled =
+            taaOptions.enabled &&
+            nextProfile.postProcessingEnabled &&
+            motionVectorsSupported &&
+            qualityPost.taaMotionVectorsEnabled
+        view.motionVectorsOptions = motionVectorsOptions
         val effectiveMsaa = if (nextProfile.antiAliasingEnabled) qualityPost.msaaSampleCount else 1
         msaaOptions.enabled = effectiveMsaa > 1
         msaaOptions.sampleCount = effectiveMsaa

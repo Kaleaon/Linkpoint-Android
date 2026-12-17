@@ -4,13 +4,18 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 class InventorySharePickerLogicTest {
 
@@ -353,5 +358,75 @@ class InventorySharePickerLogicTest {
         assertEquals(rootId, InventorySharePickerLogic.resolveActiveFolderId(state, libRootId))
         assertEquals(rootId, InventorySharePickerLogic.resolveActiveFolderId(state, libSubId))
         assertEquals(rootId, InventorySharePickerLogic.resolveActiveFolderId(state, missingId))
+    }
+
+    @Test
+    fun filterEntriesOffMainThreadMatchesSyncAndRunsOffCallerThread() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val giftsId = UUID.randomUUID()
+        val artId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+
+        val root = testFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8)
+        val gifts = testFolder(id = giftsId, parentId = rootId, name = "zeta Sunset", typeDefault = -1)
+        val art = testFolder(id = artId, parentId = rootId, name = "Alpha Sunset", typeDefault = -1)
+        val trash = testFolder(id = trashId, parentId = rootId, name = "Trash Sunset", typeDefault = 14)
+        val cof = testFolder(id = cofId, parentId = rootId, name = "Current Outfit", typeDefault = 46)
+        val libRoot = testFolder(id = libRootId, parentId = null, name = "Library Sunset", typeDefault = 8)
+
+        val itemZ = testItem(name = "Zebra Sunset", parentId = giftsId, description = "Warm sky")
+        val itemA = testItem(name = "amber Card", parentId = artId, description = "Sunset print")
+        val trashItem = testItem(name = "Deleted Sunset", parentId = trashId)
+        val cofItem = testItem(name = "Worn Sunset", parentId = cofId)
+        val libItem = testItem(name = "Library Sunset", parentId = libRootId)
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = mapOf(
+                rootId to root,
+                giftsId to gifts,
+                artId to art,
+                trashId to trash,
+                cofId to cof,
+                libRootId to libRoot,
+            ),
+            items = mapOf(
+                giftsId to listOf(itemZ),
+                artId to listOf(itemA),
+                trashId to listOf(trashItem),
+                cofId to listOf(cofItem),
+                libRootId to listOf(libItem),
+            ),
+            loaded = setOf(rootId, giftsId, artId, trashId, cofId, libRootId),
+        )
+
+        val callerThread = Thread.currentThread().name
+        val workerThread = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread {
+                workerThread.set(Thread.currentThread().name)
+                runnable.run()
+            }.apply { name = "share-picker-offload-worker" }
+        }
+        try {
+            val dispatcher = executor.asCoroutineDispatcher()
+            val syncResult = InventorySharePickerLogic.filterEntries(state, rootId, "SUNSET")
+            val asyncResult = InventorySharePickerLogic.filterEntriesOffMainThread(
+                state = state,
+                currentFolderId = rootId,
+                query = "SUNSET",
+                dispatcher = dispatcher,
+            )
+            assertEquals(syncResult, asyncResult)
+            assertTrue(asyncResult.isGlobalSearch)
+            assertEquals(listOf(art, gifts), asyncResult.folders)
+            assertEquals(listOf(itemA, itemZ), asyncResult.items)
+            assertNotEquals(callerThread, workerThread.get())
+        } finally {
+            executor.shutdownNow()
+        }
     }
 }
