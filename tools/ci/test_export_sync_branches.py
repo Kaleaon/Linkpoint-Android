@@ -829,6 +829,43 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("assets/materials/", verify_section)
         self.assertIn(".filamat", verify_section)
 
+    def test_import_build_tunes_gradle_xmx_while_main_keeps_5120m(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        main_props_path = work / "gradle.properties"
+        main_props_content = (
+            "org.gradle.jvmargs=-Xmx5120m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8\n"
+            "kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n"
+            "org.gradle.parallel=true\n"
+        )
+        main_props_path.write_text(main_props_content, encoding="utf-8")
+        self._git(work, "add", "gradle.properties")
+        self._git(work, "commit", "-m", "set main gradle heap to 5120m")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "tuned-export"
+        result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        # Source (main) gradle.properties must remain untouched at -Xmx5120m.
+        self.assertEqual(main_props_path.read_text(encoding="utf-8"), main_props_content)
+
+        # Exported import-build gradle.properties must lower Gradle heap to -Xmx2560m
+        # while preserving kotlin.daemon.jvmargs=-Xmx4g and all other flags.
+        exported_props = (result.import_build_dir / "gradle.properties").read_text(encoding="utf-8")
+        self.assertIn(
+            "org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8\n",
+            exported_props,
+        )
+        self.assertNotIn("-Xmx5120m", exported_props)
+        self.assertIn("kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n", exported_props)
+        self.assertIn("org.gradle.parallel=true\n", exported_props)
+
+        # Verify the real repository's gradle.properties contract as well.
+        repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
+        self.assertRegex(repo_main_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx5120m\b")
+        self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+        repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
+        self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
+        self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+
 
 if __name__ == "__main__":
     unittest.main()

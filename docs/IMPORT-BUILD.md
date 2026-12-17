@@ -26,6 +26,7 @@ Gradle automatically detects when the workspace is a slim `import-build` checkou
 - Skips test-only, Robolectric SDK, `compose-ui-test-manifest`, and instrumentation dependencies, plus Gradle Managed Device (`pixel6Api34Atd`) setup.
 - Skips design-token generator/parity tasks (`generateDesignTokens`, `verifyDesignTokensParity`), host native C++ test tasks, and Android Lint tasks (`lint*`, including `lintVitalRelease`) during APK assembly.
 - Restricts debug native CMake builds (OpenJPEG, texcomp, voice APM) to `arm64-v8a` and `x86_64` by default (override with `-Plinkpoint.debugAbis=x86_64` or `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI builds).
+- Tunes `org.gradle.jvmargs` down to `-Xmx2560m` in the exported `import-build` `gradle.properties` (while `main` keeps `-Xmx5120m` for Android Lint and both keep `kotlin.daemon.jvmargs=-Xmx4g`) so parallel native CMake/clang and AAPT2 builds fit comfortably in 12 GB AI Studio containers.
 
 Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 21 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
 
