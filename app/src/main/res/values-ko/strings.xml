@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Fetching 그룹 전세 및 로스터 통계 …</string>
     <string name="group_filter_role_all">모든 역할</string>
     <string name="group_filter_roles_cd">필터 멤버 by 역할</string>
+    <string name="group_filter_roles_state_active">%1$s 필터 적용됨</string>
     <string name="group_invite_candidates_empty">친구를 선택, 가까운 아바타, 또는 이름으로 검색.</string>
     <string name="group_invite_role_everyone">- 한국어</string>
     <string name="group_invite_role_label">역할 할당</string>

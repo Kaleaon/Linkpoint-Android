@@ -645,6 +645,149 @@ class LitMaterialTest {
     }
 
     @Test
+    fun litMaterialKeyFactoriesDifferOnlyInMaskedBlendedAndCutoff() {
+        val face = FaceAppearance(
+            textureId = UUID(1, 2),
+            color = floatArrayOf(0.2f, 0.4f, 0.6f, 0.8f),
+            repeatU = 2.5f,
+            repeatV = 3.5f,
+            glow = 0.35f,
+            offsetU = 0.15f,
+            offsetV = -0.25f,
+            rotation = 0.75f,
+        )
+        val legacySpec = LegacyMaterial(
+            specColorR = 0.9f,
+            specColorG = 0.7f,
+            specColorB = 0.5f,
+            specExp = 192,
+            envIntensity = 80,
+        )
+        val pbr = ResolvedPbr.resolve(null, null).copy(
+            roughness = 0.33f,
+            metallic = 0.77f,
+            baseColor = floatArrayOf(0.11f, 0.22f, 0.33f, 0.44f),
+            emissive = floatArrayOf(0.55f, 0.66f, 0.77f),
+            doubleSided = true,
+            normalScale = 0.6f,
+            occlusionStrength = 0.45f,
+            emissiveStrength = 2.5f,
+            legacySpecular = legacySpec.toDielectricPbr().legacySpecular,
+        )
+        val khrBase = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 1.5f, scaleV = 2.5f, rotation = 0.3f)
+        val khrNormal = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 2.0f, scaleV = 3.0f, rotation = 0.6f)
+        val khrMr = TextureTransform(offsetU = 0.5f, offsetV = 0.6f, scaleU = 2.5f, scaleV = 3.5f, rotation = 0.9f)
+        val khrEmissive = TextureTransform(offsetU = 0.7f, offsetV = 0.8f, scaleU = 3.0f, scaleV = 4.0f, rotation = 1.2f)
+        val khrOcclusion = TextureTransform(offsetU = 0.2f, offsetV = 0.3f, scaleU = 1.2f, scaleV = 1.8f, rotation = 0.4f)
+
+        val opaque = LitMaterialKey.ofOpaque(
+            app = face,
+            textureNative = 11L,
+            resolved = pbr,
+            khrBase = khrBase,
+            normalNative = 22L,
+            khrNormal = khrNormal,
+            mrNative = 33L,
+            khrMr = khrMr,
+            emissiveNative = 44L,
+            khrEmissive = khrEmissive,
+            emissiveMask = true,
+            legacyNormalUv = true,
+            normalMapIsRg8 = true,
+            baseTextureRequiresShaderSrgbDecode = true,
+            emissiveTextureRequiresShaderSrgbDecode = true,
+            isolationKey = 99L,
+            occlusionNative = 55L,
+            khrOcclusion = khrOcclusion,
+        )
+        val masked = LitMaterialKey.ofMasked(
+            app = face,
+            textureNative = 11L,
+            resolved = pbr,
+            khrBase = khrBase,
+            normalNative = 22L,
+            khrNormal = khrNormal,
+            mrNative = 33L,
+            khrMr = khrMr,
+            emissiveNative = 44L,
+            khrEmissive = khrEmissive,
+            cutoff = 0.42f,
+            emissiveMask = true,
+            legacyNormalUv = true,
+            normalMapIsRg8 = true,
+            baseTextureRequiresShaderSrgbDecode = true,
+            emissiveTextureRequiresShaderSrgbDecode = true,
+            isolationKey = 99L,
+            occlusionNative = 55L,
+            khrOcclusion = khrOcclusion,
+        )
+        val blend = LitMaterialKey.ofBlend(
+            app = face,
+            textureNative = 11L,
+            resolved = pbr,
+            khrBase = khrBase,
+            normalNative = 22L,
+            khrNormal = khrNormal,
+            mrNative = 33L,
+            khrMr = khrMr,
+            emissiveNative = 44L,
+            khrEmissive = khrEmissive,
+            emissiveMask = true,
+            legacyNormalUv = true,
+            normalMapIsRg8 = true,
+            baseTextureRequiresShaderSrgbDecode = true,
+            emissiveTextureRequiresShaderSrgbDecode = true,
+            isolationKey = 99L,
+            occlusionNative = 55L,
+            khrOcclusion = khrOcclusion,
+        )
+
+        assertFalse(opaque.masked)
+        assertFalse(opaque.blended)
+        assertEquals(0f, opaque.cutoff, 0f)
+        assertTrue(opaque.legacySpecularMode)
+        assertTrue(opaque.baseTextureRequiresShaderSrgbDecode)
+        assertTrue(opaque.emissiveTextureRequiresShaderSrgbDecode)
+        assertEquals(55L, opaque.occlusionNative)
+        assertEquals(khrOcclusion, opaque.khrOcclusion)
+
+        assertTrue(masked.masked)
+        assertFalse(masked.blended)
+        assertEquals(0.42f, masked.cutoff, 0f)
+
+        assertFalse(blend.masked)
+        assertTrue(blend.blended)
+        assertEquals(0f, blend.cutoff, 0f)
+
+        assertEquals(opaque, masked.copy(masked = false, cutoff = 0f))
+        assertEquals(opaque, blend.copy(blended = false))
+
+        // Short arrays and null legacySpecular fallbacks remain identical across all three factories.
+        val shortFace = app(color = floatArrayOf(0.25f))
+        val shortPbr = ResolvedPbr.resolve(null, null).copy(
+            baseColor = floatArrayOf(),
+            emissive = floatArrayOf(0.5f),
+            legacySpecular = null,
+        )
+        val xform = TextureTransform()
+        val shortOpaque = LitMaterialKey.ofOpaque(shortFace, 1L, shortPbr, xform, 2L, xform, 3L, xform, 4L, xform)
+        val shortMasked = LitMaterialKey.ofMasked(shortFace, 1L, shortPbr, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.6f)
+        val shortBlend = LitMaterialKey.ofBlend(shortFace, 1L, shortPbr, xform, 2L, xform, 3L, xform, 4L, xform)
+
+        assertEquals(0.25f, shortOpaque.colorR, 0f)
+        assertEquals(1f, shortOpaque.colorG, 0f)
+        assertEquals(1f, shortOpaque.baseColorR, 0f)
+        assertEquals(0.5f, shortOpaque.emissiveR, 0f)
+        assertEquals(0f, shortOpaque.emissiveG, 0f)
+        assertFalse(shortOpaque.legacySpecularMode)
+        assertEquals(1f, shortOpaque.specColorR, 0f)
+        assertEquals(0f, shortOpaque.specExp, 0f)
+        assertEquals(0f, shortOpaque.envIntensity, 0f)
+        assertEquals(shortOpaque, shortMasked.copy(masked = false, cutoff = 0f))
+        assertEquals(shortOpaque, shortBlend.copy(blended = false))
+    }
+
+    @Test
     fun litShadersReuseMetallicRoughnessSlotForLegacySpecularWithinSevenSamplerBudget() {
         val samplerRegex = Regex("""type\s*:\s*sampler2d\b""")
         for (name in listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")) {
