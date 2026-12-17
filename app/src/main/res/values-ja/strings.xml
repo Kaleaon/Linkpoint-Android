@@ -227,6 +227,8 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
+    <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>
@@ -470,6 +472,19 @@
     <string name="inventory_settings_use_shared">共有環境を使用</string>
     <string name="inventory_settings_use_shared_desc">ローカル上書きを解除し、リージョン／区画の照明に戻します</string>
     <string name="inventory_share_action_short">共有</string>
+    <string name="inventory_share_blocked_current_outfit_folder">現在のアウトフィットのフォルダは共有できません。</string>
+    <string name="inventory_share_blocked_current_outfit_item">現在のアウトフィット内のアイテムは直接共有できません。</string>
+    <string name="inventory_share_blocked_folder_contains_links">インベントリリンクを含むフォルダは直接共有できません。</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">譲渡不可のアイテムを含むフォルダは共有できません。</string>
+    <string name="inventory_share_blocked_folder_generic">このフォルダは共有できません。</string>
+    <string name="inventory_share_blocked_item_generic">このアイテムは共有できません。</string>
+    <string name="inventory_share_blocked_library_folder">ライブラリフォルダは直接共有できません。</string>
+    <string name="inventory_share_blocked_library_item">ライブラリアイテムは直接共有できません。先にインベントリへコピーしてください。</string>
+    <string name="inventory_share_blocked_link_item">インベントリリンクは直接共有できません。</string>
+    <string name="inventory_share_blocked_non_transferable_item">このアイテムは譲渡できません。</string>
+    <string name="inventory_share_blocked_system_folder">システムフォルダは共有できません。</string>
+    <string name="inventory_share_blocked_trash_folder">共有する前にこのフォルダをごみ箱から移動してください。</string>
+    <string name="inventory_share_blocked_trash_item">共有する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="inventory_share_clear_search_cd">検索をクリア</string>
     <string name="inventory_share_dialog_title">共有 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
@@ -486,6 +501,7 @@
     <string name="inventory_share_picker_folder_confirm_action">フォルダを共有</string>
     <string name="inventory_share_picker_folder_confirm_body">フォルダ「%1$s」とその内容を%2$sに送信しますか？</string>
     <string name="inventory_share_picker_folder_confirm_title">フォルダを共有しますか？</string>
+    <string name="inventory_share_picker_folder_fallback">フォルダ</string>
     <string name="inventory_share_picker_folder_load_failed">フォルダの内容を読み込めませんでした。もう一度お試しください。</string>
     <string name="inventory_share_picker_folder_share_cd">フォルダ %1$s を共有</string>
     <string name="inventory_share_picker_invalid_recipient">インベントリを送る別の住人を選択してください。</string>
@@ -630,6 +646,13 @@
     <string name="offline_grid_oar_working">OARアーカイブを処理中…</string>
     <string name="offline_grid_password">パスワード</string>
     <string name="offline_grid_reset_password_btn">パスワードをリセット</string>
+    <string name="outfits_action_blocked_by_rlva">操作は RLVa により制限されています。</string>
+    <string name="outfits_action_failed">アウトフィット操作に失敗しました。</string>
+    <string name="outfits_action_mandatory_body_part">必須の %1$s は代替なしで外せません。</string>
+    <string name="outfits_action_mandatory_body_part_generic">必須のボディパーツは代替なしで外せません。</string>
+    <string name="outfits_action_not_connected">Second Life に接続されていません。アウトフィットを変更するには先に接続してください。</string>
+    <string name="outfits_action_not_worn">アイテムは現在装着されていません。</string>
+    <string name="outfits_action_unsupported_item">このアイテム種別は着用・装着・Rez できません。</string>
     <string name="outfits_active_badge">使用中</string>
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
     <string name="outfits_detach_all">すべて取り外す</string>
@@ -638,9 +661,13 @@
     <string name="outfits_detach_all_fallback_success">アタッチメントを取り外しました</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <string name="outfits_item_added">%1$s を追加しました</string>
+    <string name="outfits_item_detached">%1$s を取り外しました</string>
     <string name="outfits_item_remove_from_outfit">アウトフィットから削除</string>
     <string name="outfits_item_remove_from_outfit_failed">アウトフィットから%1$sを削除できませんでした</string>
     <string name="outfits_item_removed_from_outfit">アウトフィットから%1$sを削除しました</string>
+    <string name="outfits_item_took_off">%1$s を脱ぎました</string>
+    <string name="outfits_item_wearing">%1$s を着用中</string>
     <string name="outfits_load_contents_failed">アウトフィットの内容を読み込めませんでした。</string>
     <string name="outfits_loading_contents">アウトフィットの内容を読み込み中…</string>
     <string name="outfits_no_matching_saved">検索に一致する保存済みアウトフィットはありません。</string>
