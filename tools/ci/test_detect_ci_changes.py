@@ -21,8 +21,8 @@ import detect_ci_changes as detector  # noqa: E402
 
 
 class ClassifyChangedFilesTest(unittest.TestCase):
-    def test_empty_list_fails_open(self) -> None:
-        self.assertEqual(detector.classify_changed_files([]), detector.ALL_TRUE_FLAGS)
+    def test_empty_list_skips_all_jobs(self) -> None:
+        self.assertEqual(detector.classify_changed_files([]), detector.ALL_FALSE_FLAGS)
 
     def test_docs_only_skips_everything(self) -> None:
         flags = detector.classify_changed_files(["README.md", "docs/AUTO-PUBLISH.md", "AGENTS.md"])
@@ -928,6 +928,71 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
                 self.assertEqual(outputs["sensitive_categories"], expected_categories)
                 self.assertEqual(outputs["automerge_eligible"], expected_automerge)
 
+    def test_zero_file_pr_merge_commit_skips_code_jobs_and_passes_sensitive_gate(self) -> None:
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        origin = base / "origin"
+        origin.mkdir()
+        self._git(origin, "init", "-b", "main")
+        self._git(origin, "config", "user.email", "ci@example.com")
+        self._git(origin, "config", "user.name", "CI")
+
+        (origin / "README.md").write_text("base\n", encoding="utf-8")
+        self._git(origin, "add", ".")
+        self._git(origin, "commit", "-m", "initial")
+
+        # Feature branch makes a change that also lands identically on main.
+        self._git(origin, "checkout", "-b", "feature")
+        (origin / "app_note.txt").write_text("already landed\n", encoding="utf-8")
+        self._git(origin, "add", ".")
+        self._git(origin, "commit", "-m", "feature change")
+
+        self._git(origin, "checkout", "main")
+        (origin / "app_note.txt").write_text("already landed\n", encoding="utf-8")
+        self._git(origin, "add", ".")
+        self._git(origin, "commit", "-m", "landed on main")
+        self._git(origin, "merge", "--no-ff", "feature", "-m", "Merge already-landed PR")
+
+        shallow = base / "shallow"
+        subprocess.check_call(
+            ["git", "clone", "--depth=2", f"file://{origin}", str(shallow)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+        self.assertEqual(detector.get_pr_changed_files(str(shallow)), [])
+        flags, reason = detector.detect_flags("pull_request", repo_root=str(shallow))
+        self.assertEqual(flags, detector.ALL_FALSE_FLAGS)
+        self.assertIn("Empty diff (0 changed files)", reason)
+
+        sensitive_result, _ = detector.detect_sensitive_classification("pull_request", repo_root=str(shallow))
+        self.assertFalse(sensitive_result["sensitive"])
+        self.assertEqual(sensitive_result["sensitive_categories"], [])
+        self.assertTrue(sensitive_result["automerge_eligible"])
+
+        out_file = shallow / "github_output.txt"
+        rc = detector.main([
+            "--event",
+            "pull_request",
+            "--repo-root",
+            str(shallow),
+            "--github-output",
+            str(out_file),
+        ])
+        self.assertEqual(rc, 0)
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        for key in detector.ALL_FALSE_FLAGS:
+            self.assertEqual(outputs[key], "false", key)
+        self.assertEqual(outputs["sensitive"], "false")
+        self.assertEqual(outputs["sensitive_categories"], "")
+        self.assertEqual(outputs["automerge_eligible"], "true")
+
+        gate_passed, _ = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=outputs["sensitive"] != "false",
+            sensitive_categories=outputs["sensitive_categories"],
+        )
+        self.assertTrue(gate_passed)
+
 
 class SensitivePathClassificationTest(unittest.TestCase):
     def test_core_protocol_paths(self) -> None:
@@ -1046,9 +1111,17 @@ class SensitivePathClassificationTest(unittest.TestCase):
         self.assertFalse(missing_diff["automerge_eligible"])
 
         empty_diff = detector.classify_sensitive_paths([])
-        self.assertTrue(empty_diff["sensitive"])
-        self.assertEqual(empty_diff["sensitive_categories"], ["diff_unavailable"])
-        self.assertFalse(empty_diff["automerge_eligible"])
+        self.assertFalse(empty_diff["sensitive"])
+        self.assertEqual(empty_diff["sensitive_categories"], [])
+        self.assertTrue(empty_diff["automerge_eligible"])
+
+        empty_diff_bad_policy = detector.classify_sensitive_paths(
+            [],
+            policy_path="/nonexistent/sensitive-paths.json",
+        )
+        self.assertTrue(empty_diff_bad_policy["sensitive"])
+        self.assertEqual(empty_diff_bad_policy["sensitive_categories"], ["policy_unavailable"])
+        self.assertFalse(empty_diff_bad_policy["automerge_eligible"])
 
         bad_policy = detector.classify_sensitive_paths(
             ["README.md"],
@@ -1421,6 +1494,45 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
         )
         self.assertEqual(len(recorded), 2)
         self.assertEqual(recorded[0]["authorization"], "Bearer test-token")
+
+    def test_fetch_pr_changed_files_from_api_preserves_http_200_empty_list(self) -> None:
+        page_path = "/repos/Kaleaon/Linkpoint-Android/pulls/1565/files?per_page=100"
+        api_url, _ = self._start_pr_files_server({
+            page_path: (200, [], None),
+        })
+
+        files = detector.fetch_pr_changed_files_from_api(
+            "Kaleaon/Linkpoint-Android",
+            "1565",
+            token="test-token",
+            api_url=api_url,
+        )
+        self.assertEqual(files, [])
+
+        repo = self._create_single_commit_repo()
+        out_file = repo / "github_output.txt"
+        rc = detector.main([
+            "--event",
+            "pull_request",
+            "--repo-root",
+            str(repo),
+            "--use-pr-files-api",
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--pr-number",
+            "1565",
+            "--api-url",
+            api_url,
+            "--github-output",
+            str(out_file),
+        ])
+        self.assertEqual(rc, 0)
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        for key in detector.ALL_FALSE_FLAGS:
+            self.assertEqual(outputs[key], "false", key)
+        self.assertEqual(outputs["sensitive"], "false")
+        self.assertEqual(outputs["sensitive_categories"], "")
+        self.assertEqual(outputs["automerge_eligible"], "true")
 
     def test_fetch_pr_changed_files_from_api_returns_none_on_error_or_missing_args(self) -> None:
         self.assertIsNone(detector.fetch_pr_changed_files_from_api("", "42"))
