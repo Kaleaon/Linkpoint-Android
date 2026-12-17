@@ -698,8 +698,18 @@ internal fun NonMeshAssetInspectionCard(
                 }
 
                 is AssetInspection.Text -> {
-                    ThemedSectionTitle(if (inspection.isLslScript) "LSL Script Pre-Flight" else "Notecard Pre-Flight")
-                    TelemetryStatRow("Detected Type", if (inspection.isLslScript) "LSL Script (.lsl)" else "Notecard (.txt)")
+                    val preflightTitle = when {
+                        inspection.isSluaScript -> "SLua Script Pre-Flight"
+                        inspection.isLslScript -> "LSL Script Pre-Flight"
+                        else -> "Notecard Pre-Flight"
+                    }
+                    val detectedType = when {
+                        inspection.isSluaScript -> "SLua Script (.luau / .slua)"
+                        inspection.isLslScript -> "LSL Script (.lsl)"
+                        else -> "Notecard (.txt)"
+                    }
+                    ThemedSectionTitle(preflightTitle)
+                    TelemetryStatRow("Detected Type", detectedType)
                     TelemetryStatRow("Lines / Characters", "${inspection.lineCount} lines · ${inspection.charCount} chars")
                     TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
                     if (inspection.previewSnippet.isNotBlank()) {

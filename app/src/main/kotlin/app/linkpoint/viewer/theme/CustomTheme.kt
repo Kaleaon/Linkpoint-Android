@@ -90,7 +90,7 @@ data class ThemeValidationResult(
 
 /**
  * Pure Kotlin/Compose implementation of the upstream Linkpoint v1 custom theme schema,
- * validator (`themeValidator.js`), 25-pair WCAG AA contrast auditor and surface token
+ * validator (`themeValidator.js`), 34-pair WCAG AA contrast auditor and surface token
  * derivation (`customTheme.js`), base64url share codec, and [PaletteDef] merge helper.
  */
 object CustomThemeCodec {
@@ -176,6 +176,15 @@ object CustomThemeCodec {
         ThemeContrastPair(R.string.theme_studio_contrast_sec_surf, "sec", "surf"),
         ThemeContrastPair(R.string.theme_studio_contrast_sec2_bg, "sec2", "bg"),
         ThemeContrastPair(R.string.theme_studio_contrast_sec2_surf, "sec2", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ok_bg, "ok", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ok_surf, "ok", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_ok_surf2, "ok", "surf2"),
+        ThemeContrastPair(R.string.theme_studio_contrast_warn_bg, "warn", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_warn_surf, "warn", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_warn_surf2, "warn", "surf2"),
+        ThemeContrastPair(R.string.theme_studio_contrast_err_bg, "err", "bg"),
+        ThemeContrastPair(R.string.theme_studio_contrast_err_surf, "err", "surf"),
+        ThemeContrastPair(R.string.theme_studio_contrast_err_surf2, "err", "surf2"),
         ThemeContrastPair(R.string.theme_studio_contrast_onok_ok, "onok", "ok"),
         ThemeContrastPair(R.string.theme_studio_contrast_onwarn_warn, "onwarn", "warn"),
         ThemeContrastPair(R.string.theme_studio_contrast_onerr_err, "onerr", "err"),
@@ -494,11 +503,40 @@ object CustomThemeCodec {
     )
 
     /**
+     * Infers light polarity by comparing foreground [ink] luminance against [surf] and [bg]
+     * luminance, falling back to [fallbackLight] when ink/surface polarity is ambiguous or
+     * [ink] is unavailable.
+     */
+    internal fun inferLightPolarity(
+        bg: Color,
+        surf: Color,
+        ink: Color?,
+        fallbackLight: Boolean? = null,
+    ): Boolean {
+        val bgLum = ColorContrast.relativeLuminance(bg)
+        val surfLum = ColorContrast.relativeLuminance(surf)
+        if (ink != null) {
+            val inkLum = ColorContrast.relativeLuminance(ink)
+            val darkerThanBoth = inkLum < surfLum && inkLum < bgLum
+            val lighterThanBoth = inkLum > surfLum && inkLum > bgLum
+            if (darkerThanBoth) return true
+            if (lighterThanBoth) return false
+            if (fallbackLight != null) return fallbackLight
+            val surfaceMidLum = (bgLum + surfLum) / 2.0
+            if (inkLum != surfaceMidLum) return inkLum < surfaceMidLum
+        }
+        return fallbackLight ?: (surfLum >= 0.5)
+    }
+
+    /**
      * Derives Material 3 tonal surface container tokens (`surfaceDim` through `surfaceBright`)
      * plus `priC`, `onpriC`, and `outv` from custom theme colors, matching upstream
      * `deriveCustomSurfaceTokens` in `linkpoint-design/docs/react/src/theme/customTheme.js`.
      */
-    fun deriveCustomSurfaceTokens(colors: Map<String, String>): Map<String, String> {
+    fun deriveCustomSurfaceTokens(
+        colors: Map<String, String>,
+        fallbackLight: Boolean? = null,
+    ): Map<String, String> {
         val bgHex = colors["bg"]?.takeIf(::isValidHexColor)
             ?: colors["surf"]?.takeIf(::isValidHexColor)
         val surfHex = colors["surf"]?.takeIf(::isValidHexColor) ?: bgHex
@@ -513,7 +551,7 @@ object CustomThemeCodec {
         val ink = colors["ink"]?.let(::parseHexToColor)
         val ink2 = colors["ink2"]?.let(::parseHexToColor) ?: ink
 
-        val isLight = ColorContrast.relativeLuminance(bg) >= 0.5
+        val isLight = inferLightPolarity(bg = bg, surf = surf, ink = ink, fallbackLight = fallbackLight)
         val surfLum = ColorContrast.relativeLuminance(surf)
         val surf2Lum = ColorContrast.relativeLuminance(surf2)
         val sameSurface = normalizeHexColor(surfHex) == normalizeHexColor(surf2Hex)
@@ -597,7 +635,7 @@ object CustomThemeCodec {
     }
 
     /**
-     * Audits raw and derived token values across all 25 upstream WCAG AA contrast pairs
+     * Audits raw and derived token values across all 34 WCAG AA contrast pairs
      * using [ColorContrast.contrastRatio]. Returns warnings for every pair below [minRatio].
      */
     fun auditCustomThemeContrast(
@@ -658,17 +696,20 @@ object CustomThemeCodec {
         for ((key, argb) in mergedColors) {
             mergedHexColors[key] = argbLongToHex(argb)
         }
-        val derived = deriveCustomSurfaceTokens(mergedHexColors)
+        val derived = deriveCustomSurfaceTokens(mergedHexColors, fallbackLight = base.light)
         derived["priC"]?.let(::parseHexToArgbLong)?.let { mergedColors["priC"] = it }
         derived["onpriC"]?.let(::parseHexToArgbLong)?.let { mergedColors["onpriC"] = it }
         derived["outv"]?.let(::parseHexToArgbLong)?.let { mergedColors["outv"] = it }
 
         val mergedBg = mergedColors["bg"]?.let(::Color) ?: Color(base.c.getValue("bg"))
-        val effectiveLight = if (customTheme.colors["bg"]?.let(::parseHexToArgbLong) != null) {
-            ColorContrast.relativeLuminance(mergedBg) >= 0.5
-        } else {
-            base.light
-        }
+        val mergedSurf = mergedColors["surf"]?.let(::Color) ?: mergedBg
+        val mergedInk = mergedColors["ink"]?.let(::Color)
+        val effectiveLight = inferLightPolarity(
+            bg = mergedBg,
+            surf = mergedSurf,
+            ink = mergedInk,
+            fallbackLight = base.light,
+        )
 
         return PaletteDef(
             key = base.key,
@@ -688,6 +729,7 @@ object CustomThemeCodec {
             surfaceContainerHighest = derived["surfaceContainerHighest"]?.let(::parseHexToArgbLong)
                 ?: base.surfaceContainerHighest,
             surfaceBright = derived["surfaceBright"]?.let(::parseHexToArgbLong) ?: base.surfaceBright,
+            effects = base.effects,
         )
     }
 

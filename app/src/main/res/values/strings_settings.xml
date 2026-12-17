@@ -1118,6 +1118,9 @@
     <string name="theme_studio_color_picker_hex_label">Hex color</string>
     <string name="theme_studio_color_picker_hue">Hue</string>
     <string name="theme_studio_color_picker_saturation">Saturation</string>
+    <string name="theme_studio_contrast_err_bg">Danger on background</string>
+    <string name="theme_studio_contrast_err_surf">Danger on surface</string>
+    <string name="theme_studio_contrast_err_surf2">Danger on raised surface</string>
     <string name="theme_studio_contrast_ink2_bg">Muted text on background</string>
     <string name="theme_studio_contrast_ink2_surf">Muted text on surface</string>
     <string name="theme_studio_contrast_ink2_surf2">Muted text on raised surface</string>
@@ -1134,6 +1137,9 @@
     <string name="theme_studio_contrast_muted_bg">Timestamp text on background</string>
     <string name="theme_studio_contrast_muted_surf">Timestamp text on surface</string>
     <string name="theme_studio_contrast_muted_surf2">Timestamp text on raised surface</string>
+    <string name="theme_studio_contrast_ok_bg">Success on background</string>
+    <string name="theme_studio_contrast_ok_surf">Success on surface</string>
+    <string name="theme_studio_contrast_ok_surf2">Success on raised surface</string>
     <string name="theme_studio_contrast_onerr_err">Danger text on danger</string>
     <string name="theme_studio_contrast_onok_ok">Success text on success</string>
     <string name="theme_studio_contrast_onwarn_warn">Warning text on warning</string>
@@ -1143,6 +1149,9 @@
     <string name="theme_studio_contrast_sec2_surf">Accent on surface</string>
     <string name="theme_studio_contrast_sec_bg">Secondary on background</string>
     <string name="theme_studio_contrast_sec_surf">Secondary on surface</string>
+    <string name="theme_studio_contrast_warn_bg">Warning on background</string>
+    <string name="theme_studio_contrast_warn_surf">Warning on surface</string>
+    <string name="theme_studio_contrast_warn_surf2">Warning on raised surface</string>
     <string name="theme_studio_dismiss_error">Dismiss error</string>
     <string name="theme_studio_error_empty_input">File is empty or invalid content.</string>
     <string name="theme_studio_error_export_failed">Export failed: %1$s</string>

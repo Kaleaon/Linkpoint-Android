@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -974,12 +975,19 @@ private fun OfflineOutfitsTab(
     val cs = MaterialTheme.colorScheme
     val fallbackTitle = stringResource(R.string.offline_hub_outfits_fallback_title)
 
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
     val outfits by produceState<List<OfflineOutfitEntry>?>(
         initialValue = null,
         key1 = account.canonicalScope,
+        key2 = activeLocaleTags,
+        key3 = defaultLocale,
     ) {
         value = withContext(Dispatchers.IO) {
-            host.outfitLookbookStore.loadOfflineOutfits(account.canonicalScope)
+            host.outfitLookbookStore.loadOfflineOutfits(
+                accountScope = account.canonicalScope,
+                locale = defaultLocale,
+            )
         }
     }
 
