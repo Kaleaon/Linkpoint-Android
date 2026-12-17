@@ -3310,6 +3310,7 @@ class ViewerHost(
             notificationTonePreview.release()
             inventorySoundPreview.release()
             incomingCallRingtone.release()
+            voiceTelecomCoordinator.close()
             audioFocusCoordinator.release()
         }
         val _ = scope.launch {
