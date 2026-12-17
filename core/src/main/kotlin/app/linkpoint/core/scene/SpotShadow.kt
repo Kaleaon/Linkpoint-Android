@@ -1,5 +1,7 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTier
+
 /*
  * Spot shadow-map assignment (design §6, E-3 spot shadows; pinned official
  * viewer cf58687 — spec-capture browser-task:f45bf288, 02:42–03:16 CST).
@@ -55,6 +57,54 @@ fun spotShadowPriority(spec: FilamentLightSpec, camera: Vec3, cameraAt: Vec3): F
     val distance = (eval - camera).length().coerceAtLeast(MIN_SHADOW_DISTANCE)
     val r = spec.radius / distance
     return r * r
+}
+
+/** Minimum power-of-two spotlight shadow-map resolution (px) for constrained/throttled budgets. */
+const val SPOT_SHADOW_MAP_SIZE_MIN: Int = 256
+
+/** Default power-of-two spotlight shadow-map resolution (px) for standard budgets. */
+const val SPOT_SHADOW_MAP_SIZE_DEFAULT: Int = 512
+
+/** Maximum power-of-two spotlight shadow-map resolution (px) for high-end full-detail budgets. */
+const val SPOT_SHADOW_MAP_SIZE_MAX: Int = 1024
+
+/** Physical bulb radius (meters) for local shadow-casting spotlights under Filament PCSS. */
+const val SPOT_SHADOW_BULB_RADIUS_METERS: Float = 0.05f
+
+/**
+ * Resolve a Filament-valid power-of-two spotlight shadow-map dimension (`256`, `512`, or `1024`,
+ * always `>= 8`) bounded by [deviceTier], [shadowDetail], [shadowResolutionScale],
+ * [gpuOverloaded], and [batterySaverEnabled].
+ *
+ * Keeps local spotlight shadow memory compact on constrained, standard, reduced-scale, or
+ * thermally/power-throttled configurations instead of allocating Filament's fixed `1024x1024`
+ * default on every spotlight.
+ */
+fun resolveSpotShadowMapSize(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    shadowDetail: Int = SHADOW_DETAIL_DEFAULT,
+    shadowResolutionScale: Float = SHADOW_RESOLUTION_SCALE_DEFAULT,
+    gpuOverloaded: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+): Int {
+    val maxAllowed = when {
+        gpuOverloaded || batterySaverEnabled || deviceTier == DeviceTier.CONSTRAINED -> SPOT_SHADOW_MAP_SIZE_MIN
+        deviceTier == DeviceTier.STANDARD -> SPOT_SHADOW_MAP_SIZE_DEFAULT
+        else -> SPOT_SHADOW_MAP_SIZE_MAX
+    }
+    val safeScale = if (shadowResolutionScale.isFinite()) {
+        shadowResolutionScale.coerceIn(0.25f, 2.0f)
+    } else {
+        SHADOW_RESOLUTION_SCALE_DEFAULT
+    }
+    val baseSize = if (shadowDetail >= 3) SPOT_SHADOW_MAP_SIZE_MAX else SPOT_SHADOW_MAP_SIZE_DEFAULT
+    val scaled = (baseSize * safeScale).toInt()
+    val quantized = when {
+        scaled < 384 -> SPOT_SHADOW_MAP_SIZE_MIN
+        scaled < 768 -> SPOT_SHADOW_MAP_SIZE_DEFAULT
+        else -> SPOT_SHADOW_MAP_SIZE_MAX
+    }
+    return quantized.coerceIn(SPOT_SHADOW_MAP_SIZE_MIN, maxAllowed)
 }
 
 /**

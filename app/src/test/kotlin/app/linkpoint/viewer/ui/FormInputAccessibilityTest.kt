@@ -236,6 +236,6 @@ class FormInputAccessibilityTest {
         assertTrue(chatSrc.contains(".linkpointFieldError(errorMessage)"))
 
         val lslSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt").readText()
-        assertTrue(lslSrc.contains("contentDescription = \"LSL script source code\""))
+        assertTrue(lslSrc.contains("contentDescription = lslSourceCd"))
     }
 }

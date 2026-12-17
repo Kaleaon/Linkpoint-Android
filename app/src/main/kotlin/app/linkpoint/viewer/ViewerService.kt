@@ -1400,6 +1400,7 @@ open class ViewerService : Service() {
                     speakerActionLabel = localized.getString(R.string.voice_action_speaker),
                     earpieceActionLabel = localized.getString(R.string.voice_action_earpiece),
                 )
+                val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
                     .setContentTitle(state.contentTitle)
                     .setContentText(state.contentText)
@@ -1409,6 +1410,12 @@ open class ViewerService : Service() {
                     .setOnlyAlertOnce(true)
                     .setCategory(NotificationCompat.CATEGORY_CALL)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setStyle(
+                        VoiceCallNotifications.buildOngoingCallStyle(
+                            callerName = state.contentTitle,
+                            hangUpPending = hangUpPending,
+                        ),
+                    )
                     .addAction(
                         if (voiceMuted) android.R.drawable.ic_lock_silent_mode_off else android.R.drawable.ic_lock_silent_mode,
                         state.muteActionLabel ?: localized.getString(R.string.voice_action_mute),
@@ -1418,11 +1425,6 @@ open class ViewerService : Service() {
                         if (voiceSpeakerOn) android.R.drawable.stat_sys_headset else android.R.drawable.stat_sys_speakerphone,
                         state.speakerActionLabel ?: localized.getString(R.string.voice_action_speaker),
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_SPEAKER),
-                    )
-                    .addAction(
-                        android.R.drawable.ic_menu_close_clear_cancel,
-                        localized.getString(R.string.voice_action_hang_up),
-                        VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP),
                     )
                 LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
                 return builder.build()
