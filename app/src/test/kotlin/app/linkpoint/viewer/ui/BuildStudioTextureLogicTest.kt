@@ -435,6 +435,174 @@ class BuildStudioTextureLogicTest {
     }
 
     @Test
+    fun legacySurfaceOptionEnumsMapOfficialSecondLifeWireValues() {
+        assertEquals(LegacyMappingOption.DEFAULT, LegacyMappingOption.fromWireValue(FaceAppearance.TEX_GEN_DEFAULT))
+        assertEquals(LegacyMappingOption.PLANAR, LegacyMappingOption.fromWireValue(FaceAppearance.TEX_GEN_PLANAR))
+        assertNull(LegacyMappingOption.fromWireValue(0x04))
+
+        assertEquals(LegacyShininessOption.NONE, LegacyShininessOption.fromWireValue(0))
+        assertEquals(LegacyShininessOption.LOW, LegacyShininessOption.fromWireValue(1))
+        assertEquals(LegacyShininessOption.MEDIUM, LegacyShininessOption.fromWireValue(2))
+        assertEquals(LegacyShininessOption.HIGH, LegacyShininessOption.fromWireValue(3))
+
+        assertEquals(18, LegacyBumpinessOption.entries.size)
+        for (option in LegacyBumpinessOption.entries) {
+            assertEquals(option, LegacyBumpinessOption.fromWireValue(option.wireValue))
+        }
+        assertEquals(LegacyBumpinessOption.NONE, LegacyBumpinessOption.fromWireValue(0))
+        assertEquals(LegacyBumpinessOption.BRIGHTNESS, LegacyBumpinessOption.fromWireValue(1))
+        assertEquals(LegacyBumpinessOption.DARKNESS, LegacyBumpinessOption.fromWireValue(2))
+        assertEquals(LegacyBumpinessOption.BRICKS, LegacyBumpinessOption.fromWireValue(5))
+        assertEquals(LegacyBumpinessOption.WEAVE, LegacyBumpinessOption.fromWireValue(17))
+        assertNull(LegacyBumpinessOption.fromWireValue(25))
+    }
+
+    @Test
+    fun copyAndPasteFaceParametersTransfersLegacyFieldsAndPreservesTargetMediaAndMaterialId() {
+        val sourceColor = floatArrayOf(0.85f, 0.45f, 0.25f, 0.90f)
+        val sourceFace = FaceAppearance(
+            textureId = tex1,
+            color = sourceColor,
+            repeatU = 3.5f,
+            repeatV = 2.0f,
+            glow = 0.4f,
+            offsetU = 0.25f,
+            offsetV = -0.35f,
+            rotation = BuildStudioTextureLogic.degreesToRadians(45f),
+            fullbright = true,
+            materialId = materialId,
+            bumpiness = LegacyBumpinessOption.BRICKS.wireValue,
+            shininess = LegacyShininessOption.HIGH.wireValue,
+            texGen = LegacyMappingOption.PLANAR.wireValue,
+            hasMedia = false,
+            mediaReservedFlags = 0x10,
+        )
+        val clipboard = BuildStudioTextureLogic.copyFaceParameters(sourceFace)
+        // Mutating the original color array must not affect the clipboard snapshot
+        sourceColor[0] = 0.0f
+        assertEquals(0.85f, clipboard.color[0], 0.0001f)
+
+        val targetMaterial = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+        val targetFace = FaceAppearance(
+            textureId = tex2,
+            color = floatArrayOf(0.1f, 0.1f, 0.1f, 0.5f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            fullbright = false,
+            materialId = targetMaterial,
+            bumpiness = LegacyBumpinessOption.NONE.wireValue,
+            shininess = LegacyShininessOption.NONE.wireValue,
+            texGen = LegacyMappingOption.DEFAULT.wireValue,
+            hasMedia = true,
+            mediaReservedFlags = 0xC0,
+        )
+
+        val pasted = BuildStudioTextureLogic.pasteFaceParameters(targetFace, clipboard)
+        assertEquals(tex1, pasted.textureId)
+        assertArrayEquals(floatArrayOf(0.85f, 0.45f, 0.25f, 0.90f), pasted.color, 0.0001f)
+        assertEquals(3.5f, pasted.repeatU, 0.0001f)
+        assertEquals(2.0f, pasted.repeatV, 0.0001f)
+        assertEquals(0.25f, pasted.offsetU, 0.0001f)
+        assertEquals(-0.35f, pasted.offsetV, 0.0001f)
+        assertEquals(BuildStudioTextureLogic.degreesToRadians(45f), pasted.rotation, 0.0001f)
+        assertEquals(0.4f, pasted.glow, 0.0001f)
+        assertTrue(pasted.fullbright)
+        assertEquals(LegacyBumpinessOption.BRICKS.wireValue, pasted.bumpiness)
+        assertEquals(LegacyShininessOption.HIGH.wireValue, pasted.shininess)
+        assertEquals(LegacyMappingOption.PLANAR.wireValue, pasted.texGen)
+        // Target Shared Media, reserved media flags, and legacy materialId MUST be preserved
+        assertTrue(pasted.hasMedia)
+        assertEquals(0xC0, pasted.mediaReservedFlags)
+        assertEquals(targetMaterial, pasted.materialId)
+    }
+
+    @Test
+    fun pasteAndApplyOnAllFacesPreservesPerFaceMediaReservedBitsAndMaterialIds() {
+        val defaultMat = UUID.fromString("10101010-2020-3030-4040-505050505050")
+        val face2Mat = UUID.fromString("60606060-7070-8080-9090-a0a0a0a0a0a0")
+        val defFace = FaceAppearance(
+            textureId = tex1,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = defaultMat,
+            bumpiness = LegacyBumpinessOption.WOODGRAIN.wireValue,
+            shininess = LegacyShininessOption.LOW.wireValue,
+            texGen = LegacyMappingOption.PLANAR.wireValue,
+            hasMedia = false,
+            mediaReservedFlags = 0x20,
+        )
+        val face2WithMedia = defFace.copy(
+            textureId = tex2,
+            materialId = face2Mat,
+            hasMedia = true,
+            mediaReservedFlags = 0x88,
+        )
+        val face3PlainOverride = defFace.copy(textureId = tex3)
+        val entry = TextureEntry(defFace, mapOf(2 to face2WithMedia, 3 to face3PlainOverride))
+
+        val copiedSource = FaceAppearance(
+            textureId = tex4,
+            color = floatArrayOf(0.5f, 0.7f, 0.9f, 1f),
+            repeatU = 2f,
+            repeatV = 4f,
+            glow = 0.25f,
+            offsetU = 0.1f,
+            offsetV = -0.1f,
+            rotation = BuildStudioTextureLogic.degreesToRadians(30f),
+            fullbright = true,
+            bumpiness = LegacyBumpinessOption.STUCCO.wireValue,
+            shininess = LegacyShininessOption.MEDIUM.wireValue,
+            texGen = LegacyMappingOption.PLANAR.wireValue,
+            hasMedia = false,
+        )
+        val clipboard = BuildStudioTextureLogic.copyFaceParameters(copiedSource)
+
+        // Paste to All Faces (-1) and round-trip through wire serialization
+        val pastedAll = BuildStudioTextureLogic.pasteFaceParametersToEntry(entry, faceIdx = -1, clipboard = clipboard)
+        val roundTripped = TextureEntry.parse(pastedAll.serialize())!!
+
+        assertEquals(tex4, roundTripped.default.textureId)
+        assertEquals(LegacyBumpinessOption.STUCCO.wireValue, roundTripped.default.bumpiness)
+        assertEquals(LegacyShininessOption.MEDIUM.wireValue, roundTripped.default.shininess)
+        assertEquals(LegacyMappingOption.PLANAR.wireValue, roundTripped.default.texGen)
+        assertFalse(roundTripped.default.hasMedia)
+        assertEquals(0x20, roundTripped.default.mediaReservedFlags)
+        assertEquals(defaultMat, roundTripped.default.materialId)
+
+        // Face 2 keeps its Shared Media, reserved bits, and materialId while receiving pasted appearance
+        val afterFace2 = roundTripped.face(2)
+        assertEquals(tex4, afterFace2.textureId)
+        assertEquals(LegacyBumpinessOption.STUCCO.wireValue, afterFace2.bumpiness)
+        assertEquals(LegacyShininessOption.MEDIUM.wireValue, afterFace2.shininess)
+        assertEquals(LegacyMappingOption.PLANAR.wireValue, afterFace2.texGen)
+        assertTrue(afterFace2.hasMedia)
+        assertEquals(0x88, afterFace2.mediaReservedFlags)
+        assertEquals(face2Mat, afterFace2.materialId)
+
+        // Face 3 had no distinct media/materialId so it collapses cleanly into default
+        assertFalse(3 in roundTripped.explicitFaces)
+        assertEquals(tex4, roundTripped.face(3).textureId)
+
+        // Applying a single-face tint edit on Face 2 preserves all other faces and Face 2's flags
+        val editedFace2 = afterFace2.copy(color = floatArrayOf(0.2f, 0.3f, 0.4f, 1f), glow = 0.6f)
+        val appliedSingle = BuildStudioTextureLogic.applyLegacyFaceToEntry(roundTripped, faceIdx = 2, updatedFace = editedFace2)
+        val reparsedSingle = TextureEntry.parse(appliedSingle.serialize())!!
+        assertEquals(0.2f, reparsedSingle.face(2).color[0], 0.01f)
+        assertEquals(0.6f, reparsedSingle.face(2).glow, 0.01f)
+        assertTrue(reparsedSingle.face(2).hasMedia)
+        assertEquals(0x88, reparsedSingle.face(2).mediaReservedFlags)
+        assertEquals(LegacyMappingOption.PLANAR.wireValue, reparsedSingle.face(2).texGen)
+        assertEquals(LegacyShininessOption.MEDIUM.wireValue, reparsedSingle.face(2).shininess)
+        assertEquals(LegacyBumpinessOption.STUCCO.wireValue, reparsedSingle.face(2).bumpiness)
+    }
+
+    @Test
     fun pickerExcludesTrashFoldersTrashedItemsAndLinksToTrash() {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000101")
         val texturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000102")
