@@ -726,6 +726,11 @@ class WorldInputController(
     /** True while Android hardware pointer capture is currently active on the 3D viewport. */
     val pointerCaptured: StateFlow<Boolean> = _pointerCaptured.asStateFlow()
 
+    private val _textInputFocusedState = MutableStateFlow(false)
+
+    /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
+    val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
+
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
@@ -761,6 +766,7 @@ class WorldInputController(
         set(value) {
             val prev = _textInputFocused
             _textInputFocused = value
+            _textInputFocusedState.value = value
             if (!prev && value) clearHeld()
         }
 
