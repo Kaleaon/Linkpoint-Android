@@ -6,6 +6,9 @@ import android.content.ContextWrapper
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -13,16 +16,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import android.graphics.Color as AndroidColor
 
 /** The extra tokens a palette carries beyond Material's scheme. */
 @Immutable
@@ -451,6 +456,26 @@ private fun findDialogWindow(view: View): Window? {
     return null
 }
 
+internal fun systemBarStyleFor(isLightUi: Boolean): SystemBarStyle = if (isLightUi) {
+    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+} else {
+    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+}
+
+/**
+ * Configures transparent edge-to-edge system bars before Compose mounts so the initial frame
+ * never draws default OS light/dark scrims. [LinkpointTheme] reconciles the final palette-driven
+ * [SystemBarStyle] as soon as composition runs.
+ */
+internal fun ComponentActivity.enableTransparentEdgeToEdge() {
+    val transparentBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+    enableEdgeToEdge(
+        statusBarStyle = transparentBarStyle,
+        navigationBarStyle = transparentBarStyle,
+    )
+    window.isNavigationBarContrastEnforced = false
+}
+
 /**
  * Synchronizes status and navigation bar icon contrast on the enclosing Compose
  * [DialogWindowProvider] window (dialogs, full-screen overlays, and Material 3 bottom sheets)
@@ -462,12 +487,17 @@ fun SyncDialogWindowSystemBars() {
     if (LocalInspectionMode.current) return
     val view = LocalView.current
     val isLightUi = LocalLinkpoint.current.isLight
-    SideEffect {
-        val window = findDialogWindow(view) ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = isLightUi
-            isAppearanceLightNavigationBars = isLightUi
+    val uiMode = LocalConfiguration.current.uiMode
+    DisposableEffect(view, isLightUi, uiMode) {
+        val window = findDialogWindow(view)
+        if (window != null) {
+            window.isNavigationBarContrastEnforced = false
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = isLightUi
+                isAppearanceLightNavigationBars = isLightUi
+            }
         }
+        onDispose {}
     }
 }
 
@@ -520,14 +550,27 @@ fun LinkpointTheme(
 
     val view = LocalView.current
     val isInInspection = LocalInspectionMode.current
+    val uiMode = LocalConfiguration.current.uiMode
     val isLightUi = extra.isLight
     if (!isInInspection) {
-        SideEffect {
-            val window = view.context.findActivity()?.window ?: return@SideEffect
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = isLightUi
-                isAppearanceLightNavigationBars = isLightUi
+        DisposableEffect(view, isLightUi, uiMode) {
+            val activity = view.context.findActivity()
+            if (activity != null) {
+                val barStyle = systemBarStyleFor(isLightUi)
+                if (activity is ComponentActivity) {
+                    activity.enableEdgeToEdge(
+                        statusBarStyle = barStyle,
+                        navigationBarStyle = barStyle,
+                    )
+                } else {
+                    WindowCompat.getInsetsController(activity.window, view).apply {
+                        isAppearanceLightStatusBars = isLightUi
+                        isAppearanceLightNavigationBars = isLightUi
+                    }
+                }
+                activity.window.isNavigationBarContrastEnforced = false
             }
+            onDispose {}
         }
     }
 
