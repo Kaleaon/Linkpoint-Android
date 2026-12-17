@@ -155,9 +155,12 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Вкл. — голосовой ввод в 3D-чате отправляется сразу после распознавания</string>
     <string name="settings_auto_send_dictated_chat_title">Автоотправка надиктованных сообщений</string>
     <string name="settings_background_battery_opt_badge_optimized">Оптимизировано</string>
+    <string name="settings_background_battery_opt_badge_restricted">Ограничено</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Без ограничений</string>
-    <string name="settings_background_battery_opt_restricted">Оптимизировано — Android может ограничивать фоновые сессии. Нажмите, чтобы открыть настройки батареи.</string>
+    <string name="settings_background_battery_opt_optimized">Оптимизировано — Android может ограничивать фоновые сессии. Нажмите, чтобы открыть настройки батареи.</string>
+    <string name="settings_background_battery_opt_restricted">Ограничено — Android блокирует фоновые сессии и перезапуск службы. Нажмите, чтобы открыть настройки батареи и выбрать «Оптимизировано» или «Без ограничений».</string>
     <string name="settings_background_battery_opt_title">Оптимизация батареи Android</string>
+    <string name="settings_background_battery_opt_unavailable">Не удалось автоматически открыть настройки батареи системы. Откройте настройки Android, перейдите в «Приложения», выберите Linkpoint и откройте «Батарея».</string>
     <string name="settings_background_battery_opt_unrestricted">Без ограничений — Android не приостановит Linkpoint в фоне. Нажмите для перехода в настройки системы.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Выкл. — позволяет Android переводить Wi-Fi в спящий режим для экономии батареи</string>
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
@@ -274,6 +277,7 @@
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Подключение и фон</string>
     <string name="settings_connection_subtitle_battery_optimized">Батарея оптимизирована</string>
+    <string name="settings_connection_subtitle_battery_restricted">Батарея ограничена</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Батарея без ограничений</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
@@ -884,6 +888,21 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Таймер автовозврата участка обновлён (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Введите 0 или положительное число минут.</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
+    <string name="settings_parcel_admin_ban_duration_always">Всегда</string>
+    <string name="settings_parcel_admin_ban_duration_always_summary">Постоянный бан до ручного снятия</string>
+    <string name="settings_parcel_admin_ban_duration_expired">Истекло</string>
+    <string name="settings_parcel_admin_ban_duration_hours_invalid">Введите целое число часов от 1 до 8766.</string>
+    <string name="settings_parcel_admin_ban_duration_hours_label">Часы (1–8766)</string>
+    <string name="settings_parcel_admin_ban_duration_preset_1h">1 ч</string>
+    <string name="settings_parcel_admin_ban_duration_preset_24h">24 ч</string>
+    <string name="settings_parcel_admin_ban_duration_preset_7d">7 дн</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours">Осталось %1$d ч</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_hours_minutes">Осталось %1$d ч %2$d мин</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_minutes">Осталось %1$d мин</string>
+    <string name="settings_parcel_admin_ban_duration_remaining_seconds">Осталось %1$d с</string>
+    <string name="settings_parcel_admin_ban_duration_subtitle">Забанить %1$s на этом участке</string>
+    <string name="settings_parcel_admin_ban_duration_temporary">Временно</string>
+    <string name="settings_parcel_admin_ban_duration_title">Длительность бана</string>
     <string name="settings_parcel_admin_ban_resident">Забанить жителя</string>
     <string name="settings_parcel_admin_banned">Забаненные (%1$s)</string>
     <string name="settings_parcel_admin_brush_size">Размер кисти: %1$s</string>

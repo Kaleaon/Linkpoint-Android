@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 
@@ -164,7 +165,7 @@ data class LightImageParams(
     val isSpotlight: Boolean get() = texture.mostSignificantBits != 0L || texture.leastSignificantBits != 0L
 
     companion object {
-        val DEFAULT = LightImageParams(UUID(0, 0), Math.PI.toFloat() / 2f, 0f, 0f)
+        val DEFAULT = LightImageParams(UUID(0, 0), PI.toFloat() / 2f, 0f, 0f)
 
         /**
          * Parse a PARAMS_LIGHT_IMAGE (0x40) payload: texture UUID, then

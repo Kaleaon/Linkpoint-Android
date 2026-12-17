@@ -4,8 +4,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -89,8 +89,7 @@ class LocalHandoffCoordinator(
             out.write(payload.toByteArray(Charsets.UTF_8))
             out.flush()
 
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-            val response = reader.readLine()?.trim().orEmpty()
+            val response = readBoundedLine(socket)
             when {
                 response == LocalHandoffSourceServer.RESPONSE_OK_RELEASED ->
                     LocalHandoffReleaseResult.Released
@@ -113,9 +112,23 @@ class LocalHandoffCoordinator(
         }
     }
 
+    private fun readBoundedLine(socket: Socket): String {
+        val input = BufferedInputStream(socket.getInputStream())
+        val out = ByteArrayOutputStream(128)
+        while (out.size() < MAX_RESPONSE_LINE_BYTES) {
+            val b = input.read()
+            if (b == -1) break
+            if (b == '\n'.code) break
+            if (b == '\r'.code) continue
+            out.write(b)
+        }
+        return out.toString(Charsets.UTF_8.name()).trim()
+    }
+
     companion object {
         const val DEFAULT_DISCOVERY_TIMEOUT_MS = 3_000L
         const val DEFAULT_CONNECT_TIMEOUT_MS = 1_500
         const val DEFAULT_RELEASE_ACK_TIMEOUT_MS = 5_000
+        const val MAX_RESPONSE_LINE_BYTES = LocalHandoffSourceServer.MAX_REQUEST_LINE_BYTES
     }
 }

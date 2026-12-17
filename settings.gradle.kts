@@ -29,4 +29,7 @@ if (!isImportBuild && file("mockgrid/build.gradle.kts").isFile) {
 }
 if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":app")
+    if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
+        include(":wear")
+    }
 }
