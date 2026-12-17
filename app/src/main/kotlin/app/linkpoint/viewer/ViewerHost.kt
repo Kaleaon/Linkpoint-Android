@@ -9813,6 +9813,24 @@ class ViewerHost(
         return ok
     }
 
+    fun saveSyncedOutfitThumbnail(
+        folderId: UUID,
+        assetId: UUID,
+        bitmap: android.graphics.Bitmap,
+    ): Boolean {
+        val ok = outfitLookbookStore.saveSyncedThumbnail(activeAccountKey(), folderId, assetId, bitmap)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
+    }
+
+    fun deleteOutfitThumbnail(folderId: UUID): Boolean {
+        val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
+        outfitThumbnailRevision.value += 1L
+        return deleted
+    }
+
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
 
     fun deleteOutfitLookbookEntry(folderId: UUID) {

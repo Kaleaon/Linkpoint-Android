@@ -965,6 +965,7 @@ private fun OutfitsAndWornTab(
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    var changeThumbnailTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var deleteTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
@@ -1097,7 +1098,6 @@ private fun OutfitsAndWornTab(
                 pinnedIds,
             )
         }
-    val thumbUnavailableMsg = stringResource(R.string.world_outfit_lookbook_thumb_unavailable)
     val ctx = LocalContext.current
     val filteredWornWearables =
         remember(wornWearablesList, searchQuery) {
@@ -1461,26 +1461,7 @@ private fun OutfitsAndWornTab(
                         }
                     },
                     onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
-                    onRefreshThumbnail = {
-                        scope.launch {
-                            val captured = runCatching { host.captureOutfitCandidateBitmap() }.getOrNull()
-                            if (captured != null) {
-                                val ok = withContext(Dispatchers.IO) {
-                                    host.saveOutfitThumbnail(folder.id, captured)
-                                }
-                                status = if (ok) {
-                                    OutfitStatusMessage(
-                                        ctx.getString(R.string.world_outfit_lookbook_thumb_updated, folder.name),
-                                        isError = false,
-                                    )
-                                } else {
-                                    OutfitStatusMessage(thumbUnavailableMsg, isError = true)
-                                }
-                            } else {
-                                status = OutfitStatusMessage(thumbUnavailableMsg, isError = true)
-                            }
-                        }
-                    },
+                    onRefreshThumbnail = { changeThumbnailTarget = folder },
                     onWear = {
                         if (isOutfitMutationBusy) return@SavedOutfitLookbookCard
                         scope.launch {
@@ -1881,6 +1862,19 @@ private fun OutfitsAndWornTab(
         },
         onStatus = { status = it },
     )
+
+    val pendingThumbnail = changeThumbnailTarget
+    if (pendingThumbnail != null) {
+        val latestFolder = inv.folders[pendingThumbnail.id] ?: pendingThumbnail
+        ChangeThumbnailSheet(
+            host = host,
+            target = ChangeThumbnailTarget.OutfitFolder(latestFolder),
+            onDismiss = { changeThumbnailTarget = null },
+            onStatusMessage = { msg, isErr ->
+                status = OutfitStatusMessage(msg, isError = isErr)
+            },
+        )
+    }
 
     val pendingRename = renameTarget
     if (pendingRename != null) {

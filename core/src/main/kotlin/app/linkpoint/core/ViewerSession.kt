@@ -11232,6 +11232,86 @@ class ViewerSession(
         }
     }
 
+    /** True when the current grid exposes AISv3 (`InventoryAPIv3`) and category thumbnail PATCHes are enabled. */
+    val isAisThumbnailSupported: Boolean
+        get() {
+            val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+            return aisUrl != null && inventoryRepository().isCategoryThumbnailSupported
+        }
+
+    /**
+     * Updates or clears an inventory folder's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid (e.g. OpenSim or legacy grids).
+     */
+    suspend fun updateInventoryFolderThumbnailAsync(
+        folderId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        require(!state.isLibraryFolder(folderId)) { "Library folders are read-only and cannot be modified." }
+        require(!state.isFolderInTrash(folderId) && folderId != state.trashFolderId()) {
+            "Move this folder out of Trash before changing its thumbnail."
+        }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val result = inventoryRepository().updateCategoryThumbnail(
+            folderId = folderId.toString(),
+            thumbnailId = effectiveThumb,
+        )
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(thumbnailId = effectiveThumb)))
+        }
+        return true
+    }
+
+    /**
+     * Updates or clears an inventory item's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid.
+     */
+    suspend fun updateInventoryItemThumbnailAsync(
+        itemId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val currentItem = state.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
+        require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
+        require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val update = if (effectiveThumb != null) {
+            InventoryItemPropertiesUpdate(thumbnailId = effectiveThumb)
+        } else {
+            InventoryItemPropertiesUpdate(clearThumbnail = true)
+        }
+        val updatedItem = currentItem.copy(thumbnailId = effectiveThumb)
+        val result = inventoryRepository().updateItemPropertiesWithVersions(updatedItem, update)
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val updatedItems = st.items.mapValues { (_, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) updatedItem else it }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+        return true
+    }
+
     private fun requireValidInventoryDestination(
         destinationFolderId: UUID,
         movingFolderId: UUID? = null,
@@ -11415,6 +11495,11 @@ class ViewerSession(
         val validatedSalePrice = update.salePrice?.also {
             require(it >= 0) { "Sale price cannot be negative" }
         }
+        val effectiveThumbnailId = when {
+            update.clearThumbnail -> null
+            update.thumbnailId != null -> update.thumbnailId.takeUnless { it == Messages.NULL_UUID }
+            else -> currentItem.thumbnailId
+        }
         val sanitizedUpdate = InventoryItemPropertiesUpdate(
             name = cleanName,
             description = cleanDescription,
@@ -11425,6 +11510,8 @@ class ViewerSession(
             salePrice = validatedSalePrice,
             groupId = update.groupId,
             groupOwned = update.groupOwned,
+            thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless { it == Messages.NULL_UUID },
+            clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID,
         )
         val candidate = currentItem.copy(
             name = cleanName ?: currentItem.name,
@@ -11436,6 +11523,7 @@ class ViewerSession(
             salePrice = validatedSalePrice ?: currentItem.salePrice,
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
+            thumbnailId = effectiveThumbnailId,
         )
         val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
@@ -27835,9 +27923,11 @@ class ViewerSession(
         val version: Int?,
         val descendents: Int?,
         val returnedCount: Int,
+        val hasThumbnail: Boolean = false,
+        val thumbnailId: UUID? = null,
     )
 
-    private fun parseLlsdInventoryItem(
+    internal fun parseLlsdInventoryItem(
         im: Map<String, Any?>,
         requiredParentId: UUID? = null,
         fallbackItemId: UUID? = null,
@@ -27859,14 +27949,13 @@ class ViewerSession(
         val perms = im["permissions"].asLlsdMap()
         val sale = im["sale_info"].asLlsdMap()
         val creatorId = parseLlsdUuid(perms?.get("creator_id")) ?: Messages.NULL_UUID
-        val fallbackOwnerId = if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
-            _inventory.value.libraryOwnerId ?: agentId
-        } else {
-            agentId
-        }
         val ownerId = parseLlsdUuid(perms?.get("owner_id"))
             ?: parseLlsdUuid(im["owner_id"])
-            ?: fallbackOwnerId
+            ?: if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
+                _inventory.value.libraryOwnerId ?: agentId
+            } else {
+                agentId
+            }
         val lastOwnerId = parseLlsdUuid(perms?.get("last_owner_id")) ?: Messages.NULL_UUID
         val groupId = parseLlsdUuid(perms?.get("group_id")) ?: Messages.NULL_UUID
         val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
@@ -27928,6 +28017,7 @@ class ViewerSession(
             salePrice = salePrice,
             creationDate = creationDate,
             crc32 = computedCrc,
+            thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(im["thumbnail"]),
         )
     }
 
@@ -28694,6 +28784,7 @@ class ViewerSession(
         val newItems: Map<UUID, List<InventoryItem>>,
         val fetchedFolderVersions: Map<UUID, Int> = emptyMap(),
         val childCategoriesWithVersion: Set<UUID> = emptySet(),
+        val childCategoriesWithThumbnail: Set<UUID> = emptySet(),
         val fetchedFolderMeta: Map<UUID, FetchedFolderMeta> = emptyMap(),
         val skippedRecords: Int = 0,
         val refreshedParents: Set<UUID> = newItems.keys,
@@ -28873,6 +28964,7 @@ class ViewerSession(
         val folderUpdates = ArrayList<InventoryFolder>()
         val folderVersions = HashMap<UUID, Int>()
         val childCategoriesWithVersion = HashSet<UUID>()
+        val childCategoriesWithThumbnail = HashSet<UUID>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
         val fetchedFolderMeta = HashMap<UUID, FetchedFolderMeta>()
         // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
@@ -28911,6 +29003,9 @@ class ViewerSession(
                 if (childVersion != null) {
                     childCategoriesWithVersion += categoryId
                 }
+                if ("thumbnail" in cm) {
+                    childCategoriesWithThumbnail += categoryId
+                }
                 folderUpdates += InventoryFolder(
                     id = categoryId,
                     parentId = categoryParentId,
@@ -28918,6 +29013,7 @@ class ViewerSession(
                     typeDefault = parseInventoryType(typeValue, ::inventoryAssetType),
                     version = childVersion ?: 0,
                     descendents = (cm["descendents"] as? Number)?.toInt() ?: -1,
+                    thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(cm["thumbnail"]),
                 )
                 validCategoriesForFid++
             }
@@ -28934,6 +29030,8 @@ class ViewerSession(
                 version = (fm["version"] as? Number)?.toInt(),
                 descendents = (fm["descendents"] as? Number)?.toInt(),
                 returnedCount = validCategoriesForFid + parsedItems.size,
+                hasThumbnail = "thumbnail" in fm,
+                thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(fm["thumbnail"]),
             )
         }
         if (skippedRecords > 0) {
@@ -28959,6 +29057,7 @@ class ViewerSession(
             newItems = newItems,
             fetchedFolderVersions = folderVersions,
             childCategoriesWithVersion = childCategoriesWithVersion,
+            childCategoriesWithThumbnail = childCategoriesWithThumbnail,
             fetchedFolderMeta = fetchedFolderMeta,
             skippedRecords = skippedRecords,
             refreshedParents = returnedIds,
@@ -29085,10 +29184,16 @@ class ViewerSession(
                     val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
                     val effectiveVersion = if (fetched.id in batch.childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
                     val effectiveDescendents = if (fetched.descendents >= 0) fetched.descendents else (prior?.descendents ?: -1)
+                    val effectiveThumbnailId = if (fetched.id in batch.childCategoriesWithThumbnail) {
+                        fetched.thumbnailId
+                    } else {
+                        fetched.thumbnailId ?: prior?.thumbnailId
+                    }
                     mergedFolders[fetched.id] = fetched.copy(
                         typeDefault = effectiveType,
                         version = effectiveVersion,
                         descendents = effectiveDescendents,
+                        thumbnailId = effectiveThumbnailId,
                     )
                     allFolderUpdateIds.add(fetched.id)
                 }
@@ -29185,7 +29290,8 @@ class ViewerSession(
                     val existing = st.folders[fid] ?: return@any false
                     val nextVer = meta.version ?: allFetchedFolderVersions[fid] ?: existing.version
                     val nextDesc = meta.descendents ?: existing.descendents
-                    nextVer != existing.version || nextDesc != existing.descendents
+                    val nextThumb = if (meta.hasThumbnail) meta.thumbnailId else existing.thumbnailId
+                    nextVer != existing.version || nextDesc != existing.descendents || nextThumb != existing.thumbnailId
                 } ||
                 allFetchedFolderVersions.any { (fid, ver) ->
                     fid !in combinedMeta && st.folders[fid]?.let { it.version != ver } == true
@@ -29203,10 +29309,12 @@ class ViewerSession(
                         val existing = this[fid] ?: continue
                         val nextVer = meta.version ?: allFetchedFolderVersions[fid] ?: existing.version
                         val nextDesc = meta.descendents ?: existing.descendents
-                        if (nextVer != existing.version || nextDesc != existing.descendents) {
+                        val nextThumb = if (meta.hasThumbnail) meta.thumbnailId else existing.thumbnailId
+                        if (nextVer != existing.version || nextDesc != existing.descendents || nextThumb != existing.thumbnailId) {
                             this[fid] = existing.copy(
                                 version = nextVer,
                                 descendents = nextDesc,
+                                thumbnailId = nextThumb,
                             )
                         }
                     }
