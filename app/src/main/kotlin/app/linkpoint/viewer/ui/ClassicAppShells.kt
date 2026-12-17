@@ -179,7 +179,7 @@ internal fun WinampClassicShell(
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHigh)
                         .bevel3DFrame(sunken = false, doubleBevel = false)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_winamp_dock"),
                 ) {
                     AdaptiveCompactNavBar(
@@ -425,7 +425,7 @@ internal fun Win95ClassicShell(
                         .fillMaxWidth()
                         .background(cs.surface)
                         .bevel3DFrame(sunken = false, doubleBevel = false)
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .testTag("shell_win95_taskbar"),
                 ) {
                     val compactTaskbarItems = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }
@@ -663,7 +663,7 @@ internal fun FrutigerAeroShell(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
@@ -849,7 +849,7 @@ internal fun PspXmbShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(cs.surfaceContainerLow)
-                            .navigationBarsPadding()
+                            .safeBottomBarPadding()
                             .testTag("shell_psp_xmb_crossbar"),
                     ) {
                         HorizontalDivider(thickness = 0.75.dp, color = cs.primary.copy(alpha = 0.30f))
@@ -1030,7 +1030,7 @@ internal fun MacAquaShell(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .safeBottomBarPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .clip(dockContainerShape)
                         .themedLiquidGlass(cornerRadius = layout.cornerLarge, alpha = 0.86f, refractionStrength = 0.90f)
