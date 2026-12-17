@@ -182,9 +182,9 @@ class DevicePowerDisplayMonitor(
     context: Context,
 ) {
     private val appContext = context.applicationContext
-    private val displayManager = appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
-    private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    private val batteryManager = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    private val displayManager = appContext.getSystemService(DisplayManager::class.java)
+    private val powerManager = appContext.getSystemService(PowerManager::class.java)
+    private val batteryManager = appContext.getSystemService(BatteryManager::class.java)
     private val gameManager: GameManager? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         runCatching { appContext.getSystemService(GameManager::class.java) }.getOrNull()
     } else {

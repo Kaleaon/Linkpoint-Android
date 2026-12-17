@@ -107,6 +107,7 @@ internal fun createTestViewerSession(
     udpFolderFetchTimeoutMs: Long = DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS,
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
+    mirrorScriptDebugToLocalChat: () -> Boolean = { false },
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -121,6 +122,7 @@ internal fun createTestViewerSession(
         handshakeTimeoutMs = handshakeTimeoutMs,
         silenceTimeoutMs = silenceTimeoutMs,
         watchdogIntervalMs = watchdogIntervalMs,
+        mirrorScriptDebugToLocalChat = mirrorScriptDebugToLocalChat,
         assetDiskCache = assetDiskCache,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,

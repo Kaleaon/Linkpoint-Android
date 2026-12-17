@@ -695,6 +695,8 @@ class Prefs(
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
+        internal const val KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT = "script_debug_mirror_local_chat"
+        internal const val KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE = "script_debug_clear_on_close"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
@@ -749,7 +751,7 @@ class Prefs(
         ): Boolean = !isLowRamDevice && (totalMemBytes <= 0L || totalMemBytes >= KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES)
 
         fun resolveDefaultKeepWorldSceneInBackground(context: Context): Boolean {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+            val am = context.getSystemService(ActivityManager::class.java) ?: return true
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
             return resolveDefaultKeepWorldSceneInBackground(
@@ -1701,6 +1703,16 @@ class Prefs(
     var notifyLocalChat: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_LOCAL_CHAT, false)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_LOCAL_CHAT, v) }
+
+    /** Duplicate incoming `CHAT_TYPE_DEBUG_MSG` (`chatType == 6`) script errors into local chat as well as the Script Debug console. */
+    var scriptDebugMirrorToLocalChat: Boolean
+        get() = sp.getBoolean(KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, false)
+        set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
+
+    /** Clear stored script debug entries automatically when closing the Script Debug console sheet. */
+    var scriptDebugClearOnClose: Boolean
+        get() = sp.getBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
+        set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
     /** Post notifications for incoming inventory offers while backgrounded. */
     var notifyInventoryOffers: Boolean

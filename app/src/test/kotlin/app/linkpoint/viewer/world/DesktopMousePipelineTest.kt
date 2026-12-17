@@ -12,6 +12,9 @@ import app.linkpoint.viewer.handleWindowFocusChanged
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.ActiveWorldTool
+import app.linkpoint.viewer.ui.WorldToolPresentationMode
+import app.linkpoint.viewer.ui.isDockedViewportPanelOpen
 import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -336,6 +339,17 @@ class DesktopMousePipelineTest {
                 overlayOpen = false,
                 textInputFocused = false,
                 isInPip = true,
+            ),
+        )
+        assertFalse(
+            PointerCapturePolicy.shouldCapture(
+                isMouselook = true,
+                worldActive = true,
+                windowHasFocus = true,
+                overlayOpen = false,
+                textInputFocused = false,
+                isInPip = false,
+                dockedPanelOpen = true,
             ),
         )
     }
@@ -977,6 +991,167 @@ class DesktopMousePipelineTest {
             ),
         )
         assertEquals(listOf(1.5f), scrolls)
+    }
+
+    @Test
+    fun dockedViewportToolsAndCamControlsReleasePointerCapture() {
+        val dockedTools = ActiveWorldTool.entries.filter {
+            it.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT
+        }
+        assertEquals(
+            setOf(
+                ActiveWorldTool.QUICK_PREFS,
+                ActiveWorldTool.AO,
+                ActiveWorldTool.PHOTOTOOLS,
+                ActiveWorldTool.EEP_EDITOR,
+                ActiveWorldTool.POSER,
+                ActiveWorldTool.PLACES,
+                ActiveWorldTool.BODY_SHAPE,
+                ActiveWorldTool.OUTFITS,
+                ActiveWorldTool.BUILD_STUDIO,
+            ),
+            dockedTools.toSet(),
+        )
+
+        for (tool in dockedTools) {
+            val dockedOpen = isDockedViewportPanelOpen(activeTool = tool, camControlsExpanded = false)
+            assertTrue("Expected $tool to report dockedPanelOpen=true", dockedOpen)
+            assertFalse(
+                "Pointer capture must release when docked tool $tool is open",
+                PointerCapturePolicy.shouldCapture(
+                    isMouselook = true,
+                    worldActive = true,
+                    windowHasFocus = true,
+                    overlayOpen = false,
+                    textInputFocused = false,
+                    dockedPanelOpen = dockedOpen,
+                ),
+            )
+        }
+
+        // Camera controls expanded releases capture even when no tool is active.
+        val camControlsDocked = isDockedViewportPanelOpen(
+            activeTool = ActiveWorldTool.NONE,
+            camControlsExpanded = true,
+        )
+        assertTrue(camControlsDocked)
+        assertFalse(
+            PointerCapturePolicy.shouldCapture(
+                isMouselook = true,
+                worldActive = true,
+                windowHasFocus = true,
+                overlayOpen = false,
+                textInputFocused = false,
+                dockedPanelOpen = camControlsDocked,
+            ),
+        )
+
+        // Closing docked tools and camera controls restores pointer capture.
+        val closed = isDockedViewportPanelOpen(
+            activeTool = ActiveWorldTool.NONE,
+            camControlsExpanded = false,
+        )
+        assertFalse(closed)
+        assertTrue(
+            PointerCapturePolicy.shouldCapture(
+                isMouselook = true,
+                worldActive = true,
+                windowHasFocus = true,
+                overlayOpen = false,
+                textInputFocused = false,
+                dockedPanelOpen = closed,
+            ),
+        )
+    }
+
+    @Test
+    fun scaleCapturedPointerDeltaAppliesInvertLookXAndInvertLookY() {
+        var outDx = 0f
+        var outDy = 0f
+
+        scaleCapturedPointerDelta(
+            dx = 10f,
+            dy = -4f,
+            sensitivity = 1.5f,
+            invertLookX = false,
+            invertLookY = false,
+        ) { dx, dy ->
+            outDx = dx
+            outDy = dy
+        }
+        assertEquals(15f, outDx, 1e-5f)
+        assertEquals(-6f, outDy, 1e-5f)
+
+        scaleCapturedPointerDelta(
+            dx = 10f,
+            dy = -4f,
+            sensitivity = 1.5f,
+            invertLookX = true,
+            invertLookY = false,
+        ) { dx, dy ->
+            outDx = dx
+            outDy = dy
+        }
+        assertEquals(-15f, outDx, 1e-5f)
+        assertEquals(-6f, outDy, 1e-5f)
+
+        scaleCapturedPointerDelta(
+            dx = 10f,
+            dy = -4f,
+            sensitivity = 1.5f,
+            invertLookX = false,
+            invertLookY = true,
+        ) { dx, dy ->
+            outDx = dx
+            outDy = dy
+        }
+        assertEquals(15f, outDx, 1e-5f)
+        assertEquals(6f, outDy, 1e-5f)
+
+        scaleCapturedPointerDelta(
+            dx = 10f,
+            dy = -4f,
+            sensitivity = 1.5f,
+            invertLookX = true,
+            invertLookY = true,
+        ) { dx, dy ->
+            outDx = dx
+            outDy = dy
+        }
+        assertEquals(-15f, outDx, 1e-5f)
+        assertEquals(6f, outDy, 1e-5f)
+
+        // End-to-end check with CameraRig in MOUSELOOK: invertLookX reverses yaw sign.
+        val normalRig = CameraRig().apply {
+            mode = CameraMode.MOUSELOOK
+            yaw = 0f
+            pitch = 0f
+        }
+        val invertedRig = CameraRig().apply {
+            mode = CameraMode.MOUSELOOK
+            yaw = 0f
+            pitch = 0f
+        }
+        scaleCapturedPointerDelta(
+            dx = 20f,
+            dy = 0f,
+            sensitivity = 1.0f,
+            invertLookX = false,
+            invertLookY = false,
+        ) { dx, dy ->
+            normalRig.handleTouchDrag(dx, dy)
+        }
+        scaleCapturedPointerDelta(
+            dx = 20f,
+            dy = 0f,
+            sensitivity = 1.0f,
+            invertLookX = true,
+            invertLookY = false,
+        ) { dx, dy ->
+            invertedRig.handleTouchDrag(dx, dy)
+        }
+        assertNotEquals(0f, normalRig.yaw)
+        assertEquals(-normalRig.yaw, invertedRig.yaw, 1e-5f)
     }
 
     @Test
