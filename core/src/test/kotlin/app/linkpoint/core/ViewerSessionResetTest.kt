@@ -8,6 +8,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Buddy
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.ChatEntry
@@ -39,9 +41,12 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaVersion
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrimSettings
@@ -52,14 +57,18 @@ import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -72,6 +81,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 class ViewerSessionResetTest {
 
@@ -849,6 +859,153 @@ class ViewerSessionResetTest {
 
             assertNull(cache[assetId])
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun followOwnAvatarWhenDisconnectedDoesNotThrow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(noHttp, scope)
+            assertNull(session.selfId)
+            session.followOwnAvatar()
+            assertNull(session.selfId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun dispatchObjectUpdateWhenDisconnectedDoesNotThrow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(noHttp, scope)
+            assertNull(session.selfId)
+            val body = ObjectPackets.full(
+                ObjectSpec(
+                    localId = 101L,
+                    position = Vec3(10f, 20f, 30f),
+                    text = "\u2800",
+                ),
+            )
+            session.dispatchMessageForTest(Received(Msg.ObjectUpdate, body))
+            assertNotNull(session.scene.get(101L))
+            assertNull(session.selfId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionDuringActiveFakeSimObjectUpdatesCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRaceSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            repeat(5) { cycle ->
+                session.connect(loginResult(sim = sim), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                val streamJob = launch(Dispatchers.IO) {
+                    var idx = 0
+                    while (isActive) {
+                        val body = ObjectPackets.full(
+                            ObjectSpec(
+                                localId = 1000L + cycle * 100L + (idx++ % 50),
+                                position = Vec3(10f + (idx % 10), 20f, 30f),
+                            ),
+                        )
+                        sim.inject(Outgoing(Msg.ObjectUpdate, body, reliable = false))
+                        delay(1L)
+                    }
+                }
+                delay(15L)
+                session.cancelConnection()
+                streamJob.cancelAndJoin()
+                val _ = session.state.awaitState(what = "DISCONNECTED") { it == ConnectionState.DISCONNECTED }
+                assertNull(session.selfId)
+            }
+            assertTrue(
+                "Expected no uncaught exceptions during cancelConnection race, but saw: $uncaught",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelConnectionDuringActiveObjectUpdatesCompletesWithoutUncaughtExceptions() = runBlocking {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            val _ = uncaught.add(throwable)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
+        val sim = FakeSim("TeardownRaceAvatarSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            repeat(5) { round ->
+                val agentId = UUID.randomUUID()
+                session.connect(loginResult(sim = sim, agentId = agentId), grid = Grid.AGNI)
+                val _ = session.state.awaitState(what = "CONNECTED (round $round)") { it == ConnectionState.CONNECTED }
+
+                val avatarLocalId = 700L + round * 10L
+                val firstUpdateApplied = CompletableDeferred<Unit>()
+                val injector = launch(Dispatchers.Default) {
+                    var step = 0
+                    while (isActive) {
+                        val x = 120f + (step % 16) * 0.25f
+                        val avatarPacket = ObjectPackets.full(
+                            ObjectSpec(
+                                localId = avatarLocalId,
+                                fullId = agentId,
+                                pcode = PCode.AVATAR,
+                                position = Vec3(x, 128f, 25f),
+                            ),
+                        )
+                        sim.inject(Outgoing(Msg.ObjectUpdate, avatarPacket, false))
+                        if (session.scene.get(avatarLocalId) != null) {
+                            val _ = firstUpdateApplied.complete(Unit)
+                        }
+                        step++
+                        delay(1L)
+                    }
+                }
+
+                try {
+                    withTimeout(3_000L) { firstUpdateApplied.await() }
+                    session.cancelConnection()
+                    val _ = session.state.awaitState(what = "DISCONNECTED (round $round)") {
+                        it == ConnectionState.DISCONNECTED
+                    }
+                } finally {
+                    injector.cancelAndJoin()
+                }
+
+                assertNull(session.selfId)
+                assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
+                assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
+            }
+            assertTrue(
+                "Expected no uncaught coroutine exceptions during teardown, got: ${uncaught.joinToString { it.stackTraceToString() }}",
+                uncaught.isEmpty(),
+            )
+        } finally {
+            sim.close()
             scope.cancel()
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -445,5 +446,99 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, selected)
+    }
+
+    @Test
+    fun all21NavChromeShells_propagatePackGeometryAndRespectWideRailWidthBounds() {
+        var activeChrome by mutableStateOf(NavChrome.LCARS_SPLIT_FRAME)
+        var observedState: ShellChromeState? = null
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                val state =
+                    makeState(
+                        isWide = true,
+                        selected = NavDestination.CHAT,
+                        onSelect = {},
+                    )
+                observedState = state
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = state,
+                    ) {
+                        Text("Pack geometry body")
+                    }
+                }
+            }
+        }
+
+        // LCARS wide rail must honor its 76dp standards contract from LpLayoutModel.
+        val lcarsRailBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "LCARS wide rail width ${lcarsRailBounds.width} should match 76.dp contract",
+            lcarsRailBounds.width >= 74.dp && lcarsRailBounds.width <= 78.dp,
+        )
+
+        val railTags =
+            mapOf(
+                NavChrome.BOTTOM_DOCK to "shell_polished_rail",
+                NavChrome.BOTTOM_TERMINAL to "shell_terminal_rail",
+                NavChrome.LCARS_SPLIT_FRAME to "shell_lcars_rail",
+                NavChrome.TOP_PIVOT to "shell_metro_rail",
+                NavChrome.LEFT_RAIL to "shell_rule_rail_rail",
+                NavChrome.BOTTOM_EDITORIAL to "shell_press_rail",
+                NavChrome.ORBITAL_HUD to "shell_orbital_rail",
+                NavChrome.COMPACT_DOCK to "shell_compact_rail",
+                NavChrome.SWISS_GRID to "shell_swiss_rail",
+                NavChrome.BRUTALIST to "shell_brutalist_rail",
+                NavChrome.SKEUOMORPH to "shell_skeuomorph_rail",
+                NavChrome.CYBERPUNK to "shell_cyberpunk_rail",
+                NavChrome.PIP_BOY to "shell_pipboy_rail",
+                NavChrome.STARGATE_COMMAND to "shell_stargate_rail",
+                NavChrome.LIQUID_GLASS to "shell_liquid_glass_rail",
+                NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_rail",
+                NavChrome.WINAMP_CLASSIC to "shell_winamp_rail",
+                NavChrome.WIN95_CLASSIC to "shell_win95_rail",
+                NavChrome.FRUTIGER_AERO to "shell_frutiger_aero_rail",
+                NavChrome.PSP_XMB to "shell_psp_xmb_rail",
+                NavChrome.MAC_AQUA to "shell_mac_aqua_rail",
+            )
+        assertEquals("Expected rail tags for all 21 NavChrome shells", 21, railTags.size)
+
+        for (chrome in NavChrome.entries) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            val expectedLayout = LayoutPacks.ALL.first { it.navChrome == chrome }
+            val state = requireNotNull(observedState) { "Expected ShellChromeState for $chrome" }
+            assertEquals(
+                "$chrome must resolve LpPackGeometry from LpLayoutModel",
+                LpLayoutModel.geometryFor(expectedLayout.key),
+                state.packGeometry,
+            )
+
+            // Every wide shell exposes the Chat tab with >= 48dp touch target.
+            val chatBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$chrome wide Chat tab height ${chatBounds.height} must be >= 48.dp",
+                chatBounds.height >= 47.5.dp,
+            )
+
+            // Every wide rail stays within [68dp, 148dp].
+            val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
+            val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$chrome rail ($railTag) width ${railBounds.width} must be >= $SHELL_PACK_RAIL_MIN_WIDTH",
+                railBounds.width >= SHELL_PACK_RAIL_MIN_WIDTH - 0.5.dp,
+            )
+            assertTrue(
+                "$chrome rail ($railTag) width ${railBounds.width} must be <= $SHELL_ADAPTIVE_RAIL_MAX_WIDTH",
+                railBounds.width <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH + 0.5.dp,
+            )
+        }
     }
 }

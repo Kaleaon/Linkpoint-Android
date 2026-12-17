@@ -259,7 +259,7 @@ internal fun PostDisconnectChatSheet(
                     Text(
                         text = stringResource(
                             R.string.login_disconnect_chat_sheet_banner,
-                            notice.formattedDetail(),
+                            notice.typedReason.formatLocalized(notice.regionName),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.error,
