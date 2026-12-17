@@ -107,7 +107,7 @@ class StreamingCacheController(
         private set
 
     init {
-        rebuildDownloadClientsLocked()
+        val _ = rebuildDownloadClientsLocked()
     }
 
     /** Current Coil in-memory image cache ceiling in bytes. */
@@ -152,10 +152,11 @@ class StreamingCacheController(
                 releaseSimpleCacheLocked(deleteDir = false)
             }
             if (downloadsChanged) {
-                rebuildDownloadClientsLocked()
+                val previousCoilDiskCache = rebuildDownloadClientsLocked()
                 if (coilInstalled) {
                     refreshCoilImageLoaderLocked()
                 }
+                val _ = runCatching { previousCoilDiskCache?.shutdown() }
             }
         }
     }
@@ -385,10 +386,11 @@ class StreamingCacheController(
             DiskByteCache.deleteDirectoryContents(File(rootDir, HTTP_CACHE_DIR))
             DiskByteCache.deleteDirectoryContents(File(rootDir, COIL_CACHE_DIR))
             purgeLegacyCoilDiskCacheLocked()
-            rebuildDownloadClientsLocked()
+            val previousCoilDiskCache = rebuildDownloadClientsLocked()
             if (coilInstalled) {
                 refreshCoilImageLoaderLocked()
             }
+            val _ = runCatching { previousCoilDiskCache?.shutdown() }
         }
     }
 
@@ -403,7 +405,9 @@ class StreamingCacheController(
                 val _ = runCatching { loader.memoryCache?.clear() }
                 val _ = runCatching { coilImageLoaderShutdownAction(loader) }
             }
+            val previousCoilDiskCache = coilDiskCache
             coilDiskCache = null
+            val _ = runCatching { previousCoilDiskCache?.shutdown() }
         }
     }
 
@@ -452,9 +456,10 @@ class StreamingCacheController(
         }
     }
 
-    private fun rebuildDownloadClientsLocked() {
+    private fun rebuildDownloadClientsLocked(): CoilDiskCache? {
         val _ = runCatching { okHttpCache?.close() }
         okHttpCache = null
+        val previousCoilDiskCache = coilDiskCache
 
         val httpBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
         val coilBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
@@ -483,6 +488,7 @@ class StreamingCacheController(
             val _ = attachOkHttpCacheInterceptors(clientBuilder, activeHttpCache)
         }
         cachingOkHttpClient = clientBuilder.build()
+        return previousCoilDiskCache
     }
 
     internal fun attachOkHttpCacheInterceptors(

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1394,6 +1395,203 @@ class NotecardSafetyAndInventoryActionsTest {
             assertEquals(newScriptAssetId, compileResult.newAssetId)
             assertEquals(listOf(modScriptId), scriptUpdateItemIds)
             assertEquals(newScriptAssetId, session.inventory.value.findItem(modScriptId)?.assetId)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun createNotecardAsyncHonorsInjectableUdpTimeoutAndPollOverrides() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val fetchCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    fetchCount.incrementAndGet()
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to notecardsId,
+                                "owner_id" to sim.agent,
+                                "version" to 1,
+                                "descendents" to 0,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope).apply {
+            udpInventoryCreateTimeoutMs = 40L
+            udpInventoryFallbackPollAttempts = 2
+            udpInventoryFallbackPollDelayMs = 15L
+        }
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") {
+                "FetchInventoryDescendents2" in it
+            }
+
+            try {
+                withTimeout(1_000L) {
+                    val _ = session.createNotecardAsync(
+                        folderId = notecardsId,
+                        name = "Timeout Note",
+                    )
+                }
+                fail("Expected IOException on notecard creation timeout")
+            } catch (e: IOException) {
+                assertTrue(e.message.orEmpty().contains("Timed out"))
+            }
+
+            assertEquals(2, fetchCount.get())
+            assertTrue(session.inventory.value.items[notecardsId].orEmpty().isEmpty())
+            assertTrue(session.pendingCreations.isEmpty())
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun saveNotecardTextAndCreateNotecardAsyncRejectBodiesOver65536Utf8BytesBeforeUpload() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val noteId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
+        val uploadedAssetId = UUID.fromString("eeeeeeee-2222-4222-8222-222222222222")
+        val uploadRequests = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "UpdateNotecardAgentInventory" to "http://sim.test/update-notecard",
+                        ),
+                    ).toByteArray(),
+                )
+
+                "http://sim.test/update-notecard" -> {
+                    val _ = uploadRequests.incrementAndGet()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("uploader" to "http://sim.test/notecard-upload")).toByteArray(),
+                    )
+                }
+
+                "http://sim.test/notecard-upload" -> {
+                    val _ = uploadRequests.incrementAndGet()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to uploadedAssetId)).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope)
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateNotecardAgentInventory cap") {
+                "UpdateNotecardAgentInventory" in it
+            }
+
+            val noteItem = InventoryItem(
+                id = noteId,
+                parentId = notecardsId,
+                name = "Limit Note",
+                assetType = 7,
+                invType = 7,
+                description = "",
+                assetId = Messages.NULL_UUID,
+                ownerMask = InventoryItem.PERM_ALL,
+            )
+
+            // 65,537 ASCII bytes must be rejected before hitting UpdateNotecardAgentInventory.
+            val overLimitAscii = "a".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES + 1)
+            try {
+                val _ = session.saveNotecardText(
+                    item = noteItem,
+                    plainText = overLimitAscii,
+                    preserveExistingEmbeddedItems = false,
+                )
+                fail("Expected IllegalArgumentException for 65,537-byte notecard in saveNotecardText")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+
+            // Multi-byte UTF-8: 21,846 chars * 3 bytes = 65,538 bytes (> 65,536) even though length < 65,536.
+            val overLimitUtf8 = "€".repeat(21_846)
+            assertTrue(overLimitUtf8.length < NotecardParser.MAX_NOTECARD_BODY_BYTES)
+            assertTrue(NotecardParser.utf8ByteCount(overLimitUtf8) > NotecardParser.MAX_NOTECARD_BODY_BYTES)
+            try {
+                val _ = session.createNotecardAsync(
+                    folderId = notecardsId,
+                    name = "Oversize UTF-8 Note",
+                    bodyText = overLimitUtf8,
+                )
+                fail("Expected IllegalArgumentException for >65,536 UTF-8 byte notecard in createNotecardAsync")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+            assertEquals("Over-limit saves must not invoke region uploader", 0, uploadRequests.get())
+
+            // Exactly 65,536 UTF-8 bytes is allowed and reaches the region uploader.
+            val exactLimitBody = "a".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES)
+            val savedAsset = session.saveNotecardText(
+                item = noteItem,
+                plainText = exactLimitBody,
+                preserveExistingEmbeddedItems = false,
+            )
+            assertEquals(uploadedAssetId, savedAsset)
+            assertEquals(2, uploadRequests.get())
         } finally {
             session.logout()
             sim.close()

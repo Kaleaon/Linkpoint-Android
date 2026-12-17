@@ -25,6 +25,15 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
+    private fun resolveWidgetsDir(): File {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/widgets"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/widgets"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer/widgets directory from ${File(".").absolutePath}")
+    }
+
     private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
         .filter { it.isFile && it.extension == "kt" }
         .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
@@ -32,16 +41,13 @@ class UiSemanticTokenGuardrailTest {
         .toList()
 
     /**
-     * Low-level procedural artwork/logo shaders and skin-primitive components that legitimately
-     * define specular gradient cores or default bevel/gel parameters.
+     * Low-level procedural artwork/logo shaders that legitimately define specular gradient cores.
      */
     private val rawBlackWhiteExemptFiles = setOf(
         "crystal/CrystalLoader.kt",
         "crystal/LinkpointCrystal.kt",
         "crystal/TeleportCrystalHero.kt",
         "logo/LinkpointLogo.kt",
-        "components/LiquidGlassShaders.kt",
-        "components/ThemedToolChrome.kt",
     )
 
     /**
@@ -62,6 +68,8 @@ class UiSemanticTokenGuardrailTest {
     private val legacyUnshapedModalExemptFiles = emptySet<String>()
 
     private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
+    private val rawHexColorRegex = Regex("""\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)""")
+    private val inlineColorExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-color:\s*\S+""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
     private val cornerLargeClampRegex = Regex("""\bcornerLarge\.coerceAtLeast\b""")
@@ -95,9 +103,6 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDropdownMenuExemptFiles = setOf(
         "components/ThemedControls.kt",
-        // Temporary exemption while active coding task afa2c944 replaces WorldScreen.kt's worn
-        // HUD dropdown with WornHudPanel.
-        "WorldScreen.kt",
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
@@ -228,27 +233,63 @@ class UiSemanticTokenGuardrailTest {
         return args.toString()
     }
 
+    private fun findHardcodedColorViolations(
+        relPath: String,
+        lines: List<String>,
+        allowFileExemption: Boolean = true,
+    ): List<String> {
+        if (allowFileExemption && relPath in rawBlackWhiteExemptFiles) return emptyList()
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (inlineColorExemptionRegex.find(line) != null) return@forEachIndexed
+            if (rawBlackWhiteRegex.find(line) != null || rawHexColorRegex.find(line) != null) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
     @Test
     fun noUiScreenIntroducesRawColorWhiteOrColorBlackLiterals() {
         val uiDir = resolveUiDir()
+        val widgetsDir = resolveWidgetsDir()
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath in rawBlackWhiteExemptFiles) continue
-            readSourceLines(file).forEachIndexed { idx, line ->
-                val trimmed = line.trim()
-                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                if (rawBlackWhiteRegex.find(line) != null) {
-                    violations += "$relPath:${idx + 1}: $trimmed"
-                }
-            }
+            violations += findHardcodedColorViolations(relPath, readSourceLines(file), allowFileExemption = true)
+        }
+        for ((relPath, file) in listUiKotlinFiles(widgetsDir)) {
+            violations += findHardcodedColorViolations(
+                relPath = "widgets/$relPath",
+                lines = readSourceLines(file),
+                allowFileExemption = false,
+            )
         }
 
         assertTrue(
-            "Found forbidden raw Color.White / Color.Black literals under viewer/ui/ " +
-                "(use MaterialTheme.colorScheme or LocalLinkpoint.current tokens instead):\n" +
+            "Found forbidden raw Color.White / Color.Black / Color(0x...) literals under viewer/ui/ or viewer/widgets/ " +
+                "(use MaterialTheme.colorScheme, LocalLinkpoint.current, or day/night ColorProvider tokens instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hardcodedColorGuardrailRejectsUnexemptedLiteralsAndAllowsDocumentedLineExemption() {
+        val sampleLines = listOf(
+            "val a = Color.White",
+            "val b = Color.Black.copy(alpha = 0.5f)",
+            "val c = Color(0xFF123456)",
+            "val d = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color:",
+            "val e = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR quiet zone",
+            "// Color(0xFF000000) in comment",
+        )
+        val violations = findHardcodedColorViolations("SampleScreen.kt", sampleLines, allowFileExemption = false)
+        assertTrue(
+            "Expected exactly 4 unexempted violations (lines 1-4), got: $violations",
+            violations.size == 4,
         )
     }
 

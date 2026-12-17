@@ -230,6 +230,31 @@
     <string name="world_always_run_state_locked">Bloqueado por RLVa</string>
     <string name="world_always_run_state_off">Fuera.</string>
     <string name="world_always_run_state_on">Activado</string>
+    <string name="world_animation_explorer_action_blacklist">Bloquear</string>
+    <string name="world_animation_explorer_action_blacklisted">Bloqueado</string>
+    <string name="world_animation_explorer_action_preview">Vista previa</string>
+    <string name="world_animation_explorer_action_preview_stop">Parar vista</string>
+    <string name="world_animation_explorer_action_stop">Detener</string>
+    <string name="world_animation_explorer_action_stop_revoke">Detener y revocar</string>
+    <string name="world_animation_explorer_close_cd">Cerrar explorador de animaciones</string>
+    <string name="world_animation_explorer_empty_active">Sin animaciones activas</string>
+    <string name="world_animation_explorer_empty_recent">Sin animaciones recientes registradas</string>
+    <string name="world_animation_explorer_hide_owned">Ocultar propias</string>
+    <string name="world_animation_explorer_offline_hint">Sin conexión — conéctate para detener o revocar animaciones del simulador</string>
+    <string name="world_animation_explorer_owned_badge">Propia</string>
+    <string name="world_animation_explorer_priority_unknown">Prioridad —</string>
+    <string name="world_animation_explorer_priority_value">Prioridad %1$d</string>
+    <string name="world_animation_explorer_state_playing">Reproduciendo</string>
+    <string name="world_animation_explorer_state_stopped">Detenida</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s bloqueado</string>
+    <string name="world_animation_explorer_status_preview_stopped">Vista previa local detenida</string>
+    <string name="world_animation_explorer_status_previewing">Previsualizando %1$s</string>
+    <string name="world_animation_explorer_status_revoked">Detenida y revocada: %1$s</string>
+    <string name="world_animation_explorer_status_stopped">1 animación detenida de %1$s</string>
+    <string name="world_animation_explorer_tab_active">Activas (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Recientes (%1$d)</string>
+    <string name="world_animation_explorer_title">Explorador de animaciones</string>
+    <string name="world_animation_explorer_unknown_source">Origen desconocido</string>
     <string name="world_ao_add_animation_chip">Añadir animación</string>
     <string name="world_ao_client_enabled_summary">Anula estar de pie, caminar, correr, volar, flotar y sentarse sin HUDs con script</string>
     <string name="world_ao_client_enabled_title">AO del cliente activado</string>
@@ -393,6 +418,8 @@
         <item quantity="many">Objetos animadores</item>
         <item quantity="other">Objetos animadores</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Inspecciona animaciones activas y recientes, detén o bloquea orígenes</string>
+    <string name="world_avatar_health_animation_explorer_title">Explorador de animaciones</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="one">Control capturado</item>
         <item quantity="many">Controles capturados</item>
@@ -1009,6 +1036,8 @@
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_reattach_unavailable">No se puede volver a adjuntar (no está en el inventario)</string>
     <string name="world_hud_recenter_xr_chip">Recentrar XR</string>
+    <string name="world_hud_rlva_hidden_notice">Restricción RLVa activa: los HUD puestos están ocultos (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Restricción RLVa activa: la interacción con los HUD está bloqueada (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Reducir escala del HUD</string>
     <string name="world_hud_scale_increase_cd">Aumentar escala del HUD</string>
     <string name="world_hud_scale_reset_cd">Restablecer escala y posición del HUD</string>
@@ -1295,6 +1324,15 @@
     <string name="world_phototools_shadows">Sombras</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Temperatura de color de la luz de estudio</string>
+    <string name="world_phototools_studio_light_intensity">Intensidad de la luz de estudio</string>
+    <string name="world_phototools_studio_light_placement_fill">Relleno</string>
+    <string name="world_phototools_studio_light_placement_front">Frontal</string>
+    <string name="world_phototools_studio_light_placement_key">Principal</string>
+    <string name="world_phototools_studio_light_placement_overhead">Cenital</string>
+    <string name="world_phototools_studio_light_summary">Luz de retrato solo local: nunca se envía a la red</string>
+    <string name="world_phototools_studio_light_thermal_cap">La protección térmica limita la luz de estudio a %1$d cd.</string>
+    <string name="world_phototools_studio_light_title">Luz de estudio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato y fondo de estudio</string>
     <string name="world_phototools_sun_azimuth">Acimut solar</string>
     <string name="world_phototools_sun_elevation">Elevación del Sol</string>
@@ -1516,6 +1554,7 @@
     <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
     <string name="world_tool_dock_drag_handle_cd">Cambiar tamaño del panel de herramientas acoplado</string>
     <string name="world_tool_dock_expand">Ampliar el panel de herramientas</string>
+    <string name="world_tools_animation_explorer">Explorador de animaciones</string>
     <string name="world_tools_avatar_health">Salud del avatar</string>
     <string name="world_tools_category_avatar_appearance">Avatar y apariencia</string>
     <string name="world_tools_category_camera_photo">Cámara y foto</string>

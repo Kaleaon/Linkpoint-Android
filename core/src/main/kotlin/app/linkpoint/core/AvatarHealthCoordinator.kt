@@ -77,7 +77,7 @@ class AvatarHealthCoordinator(
         val appState = if (selfId != Messages.NULL_UUID) scene.avatarAppearance(selfId) else null
         val animCount = appState?.animations?.size ?: 0
         val sourceCount = appState?.animationSources?.size ?: 0
-        val capturedBits = java.lang.Long.bitCount(scriptControlsProvider().capturedMask)
+        val capturedBits = scriptControlsProvider().capturedMask.countOneBits()
         return AvatarHealthSnapshot(
             activeAnimationCount = animCount,
             animatingObjectCount = sourceCount,
@@ -165,6 +165,88 @@ class AvatarHealthCoordinator(
             stoppedAnimations = activeAnims.size,
             revokedObjects = targetObjects.size,
             releasedControls = true,
+            message = msg,
+        )
+    }
+
+    /**
+     * Stop a single animation on the self avatar via `AgentAnimation` without affecting
+     * unrelated active animations, script permissions, or client-side AO state.
+     */
+    fun stopSingleAnimation(animationId: UUID): AvatarHealthActionResult {
+        if (!isConnected()) {
+            return AvatarHealthActionResult(
+                success = false,
+                offline = true,
+                message = OFFLINE_MESSAGE,
+            )
+        }
+        if (animationId == Messages.NULL_UUID) {
+            return AvatarHealthActionResult(
+                success = false,
+                message = "No animation selected",
+            )
+        }
+        val selfId = agentIdProvider()
+        sendAnimations(listOf(animationId to false))
+        if (selfId != Messages.NULL_UUID) {
+            scene.markAvatarAnimationStopped(selfId, animationId)
+        }
+        val msg = "Stopped 1 animation on your avatar"
+        logSystem("[Animation Explorer] $msg ($animationId)")
+        return AvatarHealthActionResult(
+            success = true,
+            stoppedAnimations = 1,
+            message = msg,
+        )
+    }
+
+    /**
+     * Stop a single animation via `AgentAnimation` and send `RevokePermissions` only for its paired
+     * [sourceObjectId] (when known and non-zero), leaving unrelated animations and permissions intact.
+     */
+    fun stopAndRevokeAnimationSource(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult {
+        if (!isConnected()) {
+            return AvatarHealthActionResult(
+                success = false,
+                offline = true,
+                message = OFFLINE_MESSAGE,
+            )
+        }
+        if (animationId == Messages.NULL_UUID) {
+            return AvatarHealthActionResult(
+                success = false,
+                message = "No animation selected",
+            )
+        }
+        val selfId = agentIdProvider()
+        val sessionId = sessionIdProvider()
+        sendAnimations(listOf(animationId to false))
+        if (selfId != Messages.NULL_UUID) {
+            scene.markAvatarAnimationStopped(selfId, animationId)
+        }
+        val validSource = sourceObjectId?.takeIf { it != Messages.NULL_UUID }
+        val revokedCount = if (validSource != null) {
+            sendPacket(Messages.revokePermissions(selfId, sessionId, validSource, permissionsMask))
+            val _ = grantedScriptObjectIds.remove(validSource)
+            1
+        } else {
+            0
+        }
+        val msg = if (revokedCount == 1) {
+            "Stopped 1 animation and revoked 1 object"
+        } else {
+            "Stopped 1 animation (source object unknown)"
+        }
+        logSystem("[Animation Explorer] $msg ($animationId)")
+        return AvatarHealthActionResult(
+            success = true,
+            stoppedAnimations = 1,
+            revokedObjects = revokedCount,
             message = msg,
         )
     }

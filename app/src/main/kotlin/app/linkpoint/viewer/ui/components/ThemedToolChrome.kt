@@ -468,14 +468,18 @@ internal fun ToolPanelCloseButton(
     iconSize: Dp?,
     closeTestTag: String? = null,
     playInteractionSound: Boolean = true,
+    closeEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
+    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = 0.38f)
     val handleClose = {
-        if (playInteractionSound) {
-            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        if (closeEnabled) {
+            if (playInteractionSound) {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+            }
+            onClose()
         }
-        onClose()
     }
     val tagModifier = Modifier
         .testTag("tool_panel_close")
@@ -483,6 +487,7 @@ internal fun ToolPanelCloseButton(
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> ThemedIconButton(
             onClick = handleClose,
+            enabled = closeEnabled,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -492,7 +497,7 @@ internal fun ToolPanelCloseButton(
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = contentDescription,
-                tint = tint,
+                tint = effectiveTint,
                 modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
             )
         }
@@ -500,7 +505,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = handleClose)
+                .clickable(enabled = closeEnabled, role = Role.Button, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -514,7 +519,7 @@ internal fun ToolPanelCloseButton(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = contentDescription,
-                    tint = tint,
+                    tint = effectiveTint,
                     modifier = Modifier.size(iconSize ?: 13.dp),
                 )
             }
@@ -755,7 +760,7 @@ internal fun hudSurfaceColors(
     )
     val refBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
-        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black
+        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
         else -> style.containerColor.copy(alpha = 1f)
@@ -856,6 +861,7 @@ fun ThemedToolPanel(
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    closeEnabled: Boolean = true,
     showBody: Boolean = true,
     collapsible: Boolean = false,
     expanded: Boolean = true,
@@ -890,8 +896,10 @@ fun ThemedToolPanel(
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val resolvedOnClose: (() -> Unit)? = onClose?.let { closeCallback ->
         {
-            modalTransitionCloseAudio?.invoke()
-            closeCallback()
+            if (closeEnabled) {
+                modalTransitionCloseAudio?.invoke()
+                closeCallback()
+            }
         }
     }
 
@@ -924,6 +932,7 @@ fun ThemedToolPanel(
                 onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
+                closeEnabled = closeEnabled,
                 playCloseSound = playCloseSound,
                 playToggleSound = playToggleSound,
                 showDividerAndBelowSubtitle = effectiveShowBody,
@@ -1044,6 +1053,7 @@ internal fun PanelChromeHeader(
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
     closeContentDescription: String = "Close $title",
+    closeEnabled: Boolean = true,
     playCloseSound: Boolean = true,
     playToggleSound: Boolean = true,
     showDividerAndBelowSubtitle: Boolean = true,
@@ -1179,6 +1189,7 @@ internal fun PanelChromeHeader(
                 iconSize = style.closeIconSize,
                 closeTestTag = closeTestTag,
                 playInteractionSound = playCloseSound,
+                closeEnabled = closeEnabled,
             )
         }
     }
@@ -1246,8 +1257,8 @@ internal fun hudChipColors(
     }
     return when (navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
-            val fg = ColorContrast.ensureMinContrast(accent, Color.Black, ColorContrast.WCAG_AA_TEXT)
-            fg to Color.Black
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.background
         }
 
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
@@ -1303,6 +1314,36 @@ internal fun hudChipBorderColor(
     else -> if (active) accent else colorScheme.outlineVariant
 }
 
+/**
+ * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
+ * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
+ * separation against both [colorScheme.surface] and matching bright/dark 3D scene backdrops.
+ */
+internal fun resolveHudFloatingButtonBorderColor(
+    active: Boolean,
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+): Color {
+    val baseBorder = hudChipBorderColor(
+        active = active,
+        accent = accent,
+        navChrome = navChrome,
+        colorScheme = colorScheme,
+    )
+    val matchingExtremeBackdrop = if (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5) {
+        Color.White
+    } else {
+        Color.Black
+    }
+    return ColorContrast.ensureMinContrastAgainstBoth(
+        fg = baseBorder,
+        bg1 = colorScheme.surface,
+        bg2 = matchingExtremeBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 @Composable
 fun ThemedHudChip(
@@ -1346,7 +1387,7 @@ fun ThemedHudChip(
     val bg = when {
         isActive -> baseBg
         pack.navChrome == NavChrome.LIQUID_GLASS -> Color.Transparent
-        resolvedLook.look.card == CardStyle.CAP -> Color.Black.copy(alpha = 0.85f)
+        resolvedLook.look.card == CardStyle.CAP -> cs.background.copy(alpha = 0.85f)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
     }
     val chipBorderColor = hudChipBorderColor(

@@ -1113,11 +1113,16 @@ class ServerDmHistoryTest {
         return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
     }
 
-    private fun historyPageXml(me: UUID, peer: UUID, idx: Int): ByteArray {
+    private fun historyPageXml(
+        me: UUID,
+        peer: UUID,
+        idx: Int,
+        limit: Int = ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+    ): ByteArray {
         val convId = ServerDmHistoryClient.directConversationId(me, peer)
         val payload = mapOf(
             "conversation_id" to convId,
-            "limit" to ServerDmHistoryClient.DEFAULT_PAGE_LIMIT,
+            "limit" to limit,
             "messages" to listOf(
                 mapOf(
                     "conversation_id" to convId,
@@ -1411,5 +1416,452 @@ class ServerDmHistoryTest {
 
         verifyMidSyncCancellation { session -> session.setServerDmSyncEnabled(false) }
         verifyMidSyncCancellation { session -> session.logout() }
+    }
+
+    private fun extractRequestedLimit(body: ByteArray): Int {
+        val parsed = Llsd.parseXml(body) as Map<*, *>
+        return parsed["limit"] as Int
+    }
+
+    private fun syntheticServerDmPage(
+        me: UUID,
+        peer: UUID,
+        messageCount: Int,
+        msgIndexBase: Int,
+        terminal: Boolean = false,
+    ): app.linkpoint.core.net.ServerDmHistoryPage {
+        val convId = ServerDmHistoryClient.directConversationId(me, peer)
+        val msgs = (0 until messageCount).map { offset ->
+            val idIndex = msgIndexBase + offset
+            val msgId = testTimeUuid(idIndex)
+            app.linkpoint.core.net.ServerDmMessage(
+                conversationId = convId,
+                msgId = msgId,
+                fromId = peer,
+                fromName = "Peer $peer",
+                message = "Msg #$idIndex",
+                dialog = 0,
+                createdAtIso = "2026-11-24T18:00:00Z",
+                timestampMs = 1_700_000_000_000L + idIndex * 1_000L,
+                key = ServerDmHistoryClient.parseTimeUuid(msgId)!!,
+            )
+        }
+        return app.linkpoint.core.net.ServerDmHistoryPage(
+            conversationId = convId,
+            residentId = peer,
+            messages = msgs,
+            nextCursor = if (terminal) null else msgs.firstOrNull()?.msgId,
+            terminal = terminal,
+        )
+    }
+
+    @Test
+    fun `fetchInitialServerDmHistory respects CONSTRAINED tier thread count and page limit`() = runTest {
+        val allPeers = (0 until 20).map { testPeerId(it) }
+        val peerByConvId = allPeers.withIndex().associate { (idx, peer) ->
+            ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+        }
+        val requestedLimits = Collections.synchronizedList(mutableListOf<Int>())
+        val requestedConvIds = Collections.synchronizedList(mutableListOf<String>())
+
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, conversationsXml(agentId, allPeers))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val convId = extractRequestedConversationId(body)
+                val limit = extractRequestedLimit(body)
+                val _ = requestedConvIds.add(convId)
+                val _ = requestedLimits.add(limit)
+                val (idx, peer) = peerByConvId.getValue(convId)
+                return HttpResponse(200, historyPageXml(agentId, peer, idx, limit = limit))
+            }
+        }
+
+        val session = createTestViewerSession(
+            http = mockHttp,
+            scope = backgroundScope,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        session.configureConnectedForServerDmTest(agentId = agentId)
+
+        session.fetchInitialServerDmHistory(
+            conversationsUrl = "https://sim.agni.lindenlab.com/cap/convs",
+            historyUrl = "https://sim.agni.lindenlab.com/cap/history",
+            me = agentId,
+        )
+
+        val expectedThreads = DeviceTierDefaults.CONSTRAINED.serverDmInitialPrefetchThreads
+        val expectedLimit = DeviceTierDefaults.CONSTRAINED.serverDmPageLimit
+        assertEquals(expectedThreads, requestedConvIds.size)
+        assertTrue(
+            "Every constrained login fetch must use CONSTRAINED page limit ($expectedLimit)",
+            requestedLimits.all { it == expectedLimit },
+        )
+        // conversationsXml assigns increasing UUIDv1 timestamps by index, so the last N peers are newest.
+        val expectedNewestPeers = allPeers.takeLast(expectedThreads).toSet()
+        assertEquals(expectedNewestPeers, session.serverDmHistory.value.keys)
+    }
+
+    @Test
+    fun `server DM cache enforces LRU peer cap, recency touch, companion cleanup, and evicted peer reload`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val maxPeers = DeviceTierDefaults.CONSTRAINED.serverDmMaxRetainedPeers
+            val peers = (0 until maxPeers + 2).map { testPeerId(it) }
+            val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+                ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+            }
+            val requestedLimits = Collections.synchronizedList(mutableListOf<Int>())
+            val reloadedSignal = CompletableDeferred<Unit>()
+            val postCount = AtomicInteger(0)
+
+            val mockHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = postCount.incrementAndGet()
+                    val limit = extractRequestedLimit(body)
+                    val _ = requestedLimits.add(limit)
+                    val convId = extractRequestedConversationId(body)
+                    val (idx, peer) = peerByConvId.getValue(convId)
+                    return HttpResponse(200, historyPageXml(agentId, peer, idx, limit = limit)).also {
+                        val _ = reloadedSignal.complete(Unit)
+                    }
+                }
+            }
+
+            val session = createTestViewerSession(
+                http = mockHttp,
+                scope = scope,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            session.configureConnectedForServerDmTest(
+                agentId = agentId,
+                capabilities = mapOf(Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history"),
+            )
+
+            // Populate exactly maxPeers peers (peer 1 marked terminal, others with cursors).
+            for (i in 0 until maxPeers) {
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = syntheticServerDmPage(
+                        me = agentId,
+                        peer = peers[i],
+                        messageCount = 2,
+                        msgIndexBase = i * 10,
+                        terminal = (i == 1),
+                    ),
+                )
+            }
+            assertEquals(maxPeers, session.serverDmHistory.value.size)
+            assertTrue(session.isServerDmTerminalPeer(peers[1]))
+            assertTrue(session.hasServerDmCursor(peers[0]))
+
+            // Touch peers[0] (oldest LRU) via ensureServerDmThreadLoaded: must NOT fetch, must promote to MRU.
+            session.ensureServerDmThreadLoaded(peers[0])
+            assertEquals("Cached peer must not trigger HTTP fetch", 0, postCount.get())
+
+            // Adding a new peer exceeds maxPeers -> peers[1] (now oldest LRU) must be evicted, peers[0] retained.
+            session.applyServerDmHistoryPage(
+                me = agentId,
+                page = syntheticServerDmPage(
+                    me = agentId,
+                    peer = peers[maxPeers],
+                    messageCount = 2,
+                    msgIndexBase = maxPeers * 10,
+                    terminal = false,
+                ),
+            )
+            assertEquals(maxPeers, session.serverDmHistory.value.size)
+            assertTrue("Touched peer must be retained", peers[0] in session.serverDmHistory.value)
+            assertFalse("Least recently used peer must be evicted", peers[1] in session.serverDmHistory.value)
+            assertFalse("Evicted peer must be removed from serverDmHasMore", peers[1] in session.serverDmHasMore.value)
+            assertFalse("Evicted peer must be removed from serverDmCursors", session.hasServerDmCursor(peers[1]))
+            assertFalse("Evicted peer must be removed from serverDmTerminalPeers", session.isServerDmTerminalPeer(peers[1]))
+
+            // Reopening evicted peer[1] via ensureServerDmThreadLoaded must re-fetch with tier page limit.
+            session.ensureServerDmThreadLoaded(peers[1])
+            withTimeout(2_000L) { reloadedSignal.await() }
+            // Wait briefly for applyServerDmHistoryPage to finish publishing.
+            withTimeout(2_000L) {
+                while (peers[1] !in session.serverDmHistory.value) {
+                    delay(10L)
+                }
+            }
+            assertEquals(1, postCount.get())
+            assertEquals(listOf(DeviceTierDefaults.CONSTRAINED.serverDmPageLimit), requestedLimits)
+            assertTrue(peers[1] in session.serverDmHistory.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `applyServerDmHistoryPage enforces per-peer and total message caps with companion cleanup`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(
+                http = noHttp,
+                scope = scope,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            session.configureConnectedForServerDmTest(agentId = agentId)
+
+            val maxPerPeer = DeviceTierDefaults.CONSTRAINED.serverDmMaxMessagesPerPeer
+            val maxTotal = DeviceTierDefaults.CONSTRAINED.serverDmMaxTotalMessages
+
+            // 1. Single peer with > maxPerPeer messages gets trimmed to newest maxPerPeer messages.
+            val peer0 = testPeerId(0)
+            val oversizedCount = maxPerPeer + 25
+            session.applyServerDmHistoryPage(
+                me = agentId,
+                page = syntheticServerDmPage(me = agentId, peer = peer0, messageCount = oversizedCount, msgIndexBase = 0),
+            )
+            val retained0 = session.serverDmHistory.value.getValue(peer0)
+            assertEquals(maxPerPeer, retained0.size)
+            assertEquals(testTimeUuid(oversizedCount - maxPerPeer), retained0.first().msgId)
+            assertEquals(testTimeUuid(oversizedCount - 1), retained0.last().msgId)
+
+            // 2. Adding enough peers at maxPerPeer each to exceed maxTotal evicts oldest peers so total <= maxTotal.
+            val peersNeededToExceedTotal = (maxTotal / maxPerPeer) + 2
+            val allPeers = (0 until peersNeededToExceedTotal).map { testPeerId(it) }
+            for (i in 1 until peersNeededToExceedTotal) {
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = syntheticServerDmPage(
+                        me = agentId,
+                        peer = allPeers[i],
+                        messageCount = maxPerPeer,
+                        msgIndexBase = i * 1_000,
+                    ),
+                )
+            }
+            val totalRetained = session.serverDmHistory.value.values.sumOf { it.size }
+            assertTrue("Total retained messages ($totalRetained) must not exceed $maxTotal", totalRetained <= maxTotal)
+            assertFalse("Oldest peer must be evicted under total message cap", peer0 in session.serverDmHistory.value)
+            assertFalse(session.hasServerDmCursor(peer0))
+            assertFalse(peer0 in session.serverDmHasMore.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `applyDeviceTier downgrade to CONSTRAINED trims populated serverDmHistory and companion maps`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(
+                http = noHttp,
+                scope = scope,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            session.configureConnectedForServerDmTest(agentId = agentId)
+
+            val peers = (0 until 12).map { testPeerId(it) }
+            for (i in peers.indices) {
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = syntheticServerDmPage(
+                        me = agentId,
+                        peer = peers[i],
+                        messageCount = 80,
+                        msgIndexBase = i * 1_000,
+                        terminal = (i % 2 == 0),
+                    ),
+                )
+            }
+            assertEquals(12, session.serverDmHistory.value.size)
+            assertEquals(960, session.serverDmHistory.value.values.sumOf { it.size })
+
+            session.applyDeviceTier(DeviceTier.CONSTRAINED)
+
+            val constrained = DeviceTierDefaults.CONSTRAINED
+            assertEquals(constrained.serverDmInitialPrefetchThreads, session.currentServerDmInitialPrefetchThreads)
+            assertEquals(constrained.serverDmPageLimit, session.currentServerDmPageLimit)
+            assertEquals(constrained.serverDmMaxRetainedPeers, session.currentServerDmMaxRetainedPeers)
+            assertEquals(constrained.serverDmMaxMessagesPerPeer, session.currentServerDmMaxMessagesPerPeer)
+            assertEquals(constrained.serverDmMaxTotalMessages, session.currentServerDmMaxTotalMessages)
+
+            val after = session.serverDmHistory.value
+            assertTrue("Retained peers (${after.size}) must be <= ${constrained.serverDmMaxRetainedPeers}", after.size <= constrained.serverDmMaxRetainedPeers)
+            assertTrue(
+                "Every retained peer must have <= ${constrained.serverDmMaxMessagesPerPeer} messages",
+                after.values.all { it.size <= constrained.serverDmMaxMessagesPerPeer },
+            )
+            val totalAfter = after.values.sumOf { it.size }
+            assertTrue("Total messages ($totalAfter) must be <= ${constrained.serverDmMaxTotalMessages}", totalAfter <= constrained.serverDmMaxTotalMessages)
+
+            // Every evicted peer must be cleaned from companion maps.
+            for (peer in peers) {
+                if (peer !in after) {
+                    assertFalse(peer in session.serverDmHasMore.value)
+                    assertFalse(session.hasServerDmCursor(peer))
+                    assertFalse(session.isServerDmTerminalPeer(peer))
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `trimNavigationCaches trims server DM caches by tier, protects in-flight fetches, preserves live chat, and allows reload`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val peers = (0 until 6).map { testPeerId(it) }
+            val peerByConvId = peers.withIndex().associate { (idx, peer) ->
+                ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
+            }
+            val inFlightStarted = CompletableDeferred<Unit>()
+            val releaseInFlight = CompletableDeferred<Unit>()
+            val reloadCompleted = CompletableDeferred<Unit>()
+            val postCount = AtomicInteger(0)
+
+            val mockHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val callNum = postCount.incrementAndGet()
+                    val convId = extractRequestedConversationId(body)
+                    val (idx, peer) = peerByConvId.getValue(convId)
+                    if (callNum == 1) {
+                        val _ = inFlightStarted.complete(Unit)
+                        releaseInFlight.await()
+                        // Return terminal empty older page for the in-flight older request.
+                        val emptyPayload = mapOf(
+                            "conversation_id" to convId,
+                            "limit" to DeviceTierDefaults.STANDARD.serverDmPageLimit,
+                            "before_msg_id" to (Llsd.parseXml(body) as Map<*, *>)["before_msg_id"],
+                            "messages" to emptyList<Any>(),
+                        )
+                        return HttpResponse(200, Llsd.toXml(emptyPayload).toByteArray(Charsets.UTF_8))
+                    }
+                    return HttpResponse(200, historyPageXml(agentId, peer, idx)).also {
+                        val _ = reloadCompleted.complete(Unit)
+                    }
+                }
+            }
+
+            val session = createTestViewerSession(
+                http = mockHttp,
+                scope = scope,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            session.configureConnectedForServerDmTest(
+                agentId = agentId,
+                capabilities = mapOf(Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history"),
+            )
+
+            // Add a live non-historical chat message that must survive all trim tiers.
+            session.appendSystemMessage("Live session notice")
+            assertEquals(1, session.chat.value.count { !it.isHistorical })
+
+            for (i in peers.indices) {
+                session.applyServerDmHistoryPage(
+                    me = agentId,
+                    page = syntheticServerDmPage(
+                        me = agentId,
+                        peer = peers[i],
+                        messageCount = 2,
+                        msgIndexBase = i * 10,
+                        terminal = (i == 1),
+                    ),
+                )
+            }
+            assertEquals(6, session.serverDmHistory.value.size)
+
+            // Start an in-flight older-page fetch for peers[2] and keep it active during MODERATE and NORMAL trims.
+            // (peers[2] is near the LRU end after peers[0], peers[1] so it would be evicted if unprotected.)
+            val protectedPeer = peers[2]
+            session.requestOlderServerDmPage(protectedPeer)
+            withTimeout(2_000L) { inFlightStarted.await() }
+
+            // Touch peers[4] and peers[5] so protectedPeer is older than them in LRU order.
+            session.ensureServerDmThreadLoaded(peers[4])
+            session.ensureServerDmThreadLoaded(peers[5])
+
+            // MODERATE halves 6 retained peers -> 3 retained, protecting in-flight protectedPeer.
+            session.trimNavigationCaches(MemoryTrimTier.MODERATE)
+            assertEquals(3, session.serverDmHistory.value.size)
+            assertTrue("In-flight peer must be protected during MODERATE trim", protectedPeer in session.serverDmHistory.value)
+            assertFalse("Evicted LRU peer[0] must be removed", peers[0] in session.serverDmHistory.value)
+            assertFalse("Evicted LRU peer[0] cursor must be removed", session.hasServerDmCursor(peers[0]))
+            assertFalse("Evicted LRU peer[1] terminal marker must be removed", session.isServerDmTerminalPeer(peers[1]))
+            assertFalse("Evicted LRU peer[0] hasMore must be removed", peers[0] in session.serverDmHasMore.value)
+            assertEquals(1, session.chat.value.count { !it.isHistorical })
+
+            // NORMAL trims down to floor (1) while still protecting in-flight protectedPeer.
+            session.trimNavigationCaches(MemoryTrimTier.NORMAL)
+            assertTrue("In-flight peer must be protected during NORMAL trim", protectedPeer in session.serverDmHistory.value)
+            assertTrue("NORMAL trim must reduce retained peers to floor", session.serverDmHistory.value.size <= 2)
+            assertEquals(1, session.chat.value.count { !it.isHistorical })
+
+            // Release the in-flight fetch and wait for it to finish.
+            val _ = releaseInFlight.complete(Unit)
+            withTimeout(2_000L) {
+                while (protectedPeer in session.serverDmLoadingPeers.value) {
+                    delay(10L)
+                }
+            }
+
+            // AGGRESSIVE clears all cached server DM history and companion maps while preserving live chat.
+            session.trimNavigationCaches(MemoryTrimTier.AGGRESSIVE)
+            assertTrue(session.serverDmHistory.value.isEmpty())
+            assertTrue(session.serverDmHasMore.value.isEmpty())
+            assertEquals(0, session.serverDmCursorCount)
+            assertEquals(0, session.serverDmTerminalPeerCount)
+            assertEquals(1, session.chat.value.count { !it.isHistorical })
+            assertEquals("Live session notice", session.chat.value.first { !it.isHistorical }.text)
+
+            // Reopening an evicted peer via ensureServerDmThreadLoaded must re-fetch cleanly from server.
+            session.ensureServerDmThreadLoaded(peers[0])
+            withTimeout(2_000L) { reloadCompleted.await() }
+            withTimeout(2_000L) {
+                while (peers[0] !in session.serverDmHistory.value) {
+                    delay(10L)
+                }
+            }
+            assertTrue(peers[0] in session.serverDmHistory.value)
+        } finally {
+            scope.cancel()
+        }
     }
 }
