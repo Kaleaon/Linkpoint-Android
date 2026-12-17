@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
@@ -59,6 +62,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -780,12 +784,15 @@ fun PeopleHubScreen(host: ViewerHost) {
             },
             testTagProvider = { entry -> "people_hub_tab_${entry.id}" },
         )
+        val saveableStateHolder = rememberSaveableStateHolder()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (selectedTab) {
-                PeopleHubTab.FRIENDS -> FriendsScreen(host)
-                PeopleHubTab.NEARBY -> RadarScreen(host)
-                PeopleHubTab.GROUPS -> GroupsScreen(host)
-                PeopleHubTab.CONTACTS -> ContactsScreen(host)
+            saveableStateHolder.SaveableStateProvider(selectedTab.name) {
+                when (selectedTab) {
+                    PeopleHubTab.FRIENDS -> FriendsScreen(host)
+                    PeopleHubTab.NEARBY -> RadarScreen(host)
+                    PeopleHubTab.GROUPS -> GroupsScreen(host)
+                    PeopleHubTab.CONTACTS -> ContactsScreen(host)
+                }
             }
         }
     }
@@ -1733,11 +1740,13 @@ internal fun RadarScreenContent(
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var showAlertsSheet by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var avatarFilter by remember { mutableStateOf(RadarAvatarFilter.ALL) }
-    var avatarSort by remember { mutableStateOf(RadarAvatarSort.DISTANCE) }
-    var objectFilter by remember { mutableStateOf(RadarObjectFilter.ALL) }
-    var objectSort by remember { mutableStateOf(RadarObjectSort.DISTANCE) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var avatarFilter by rememberSaveable { mutableStateOf(RadarAvatarFilter.ALL) }
+    var avatarSort by rememberSaveable { mutableStateOf(RadarAvatarSort.DISTANCE) }
+    var objectFilter by rememberSaveable { mutableStateOf(RadarObjectFilter.ALL) }
+    var objectSort by rememberSaveable { mutableStateOf(RadarObjectSort.DISTANCE) }
+    var lastObjectMode by rememberSaveable { mutableStateOf(isObjectMode) }
+    var portraitPlotExpanded by rememberSaveable { mutableStateOf(true) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
@@ -1749,18 +1758,21 @@ internal fun RadarScreenContent(
     val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
         (radarAlertLocalChat || radarAlertToast || radarAlertSound || notifyRadarAlerts)
     LaunchedEffect(isObjectMode) {
-        searchQuery = ""
-        avatarFilter = RadarAvatarFilter.ALL
-        avatarSort = RadarAvatarSort.DISTANCE
-        objectFilter = RadarObjectFilter.ALL
-        objectSort = RadarObjectSort.DISTANCE
-        sortMenuExpanded = false
-        if (isObjectMode) {
-            conferenceSelectMode = false
-            selectedConferenceIds = emptySet()
-            moderationAvatarId = null
-        } else {
-            moderationObjectLocalId = null
+        if (lastObjectMode != isObjectMode) {
+            lastObjectMode = isObjectMode
+            searchQuery = ""
+            avatarFilter = RadarAvatarFilter.ALL
+            avatarSort = RadarAvatarSort.DISTANCE
+            objectFilter = RadarObjectFilter.ALL
+            objectSort = RadarObjectSort.DISTANCE
+            sortMenuExpanded = false
+            if (isObjectMode) {
+                conferenceSelectMode = false
+                selectedConferenceIds = emptySet()
+                moderationAvatarId = null
+            } else {
+                moderationObjectLocalId = null
+            }
         }
     }
     LaunchedEffect(hideNames, isObjectMode) {
@@ -2643,7 +2655,7 @@ internal fun RadarScreenContent(
         }
     }
 
-    val nearbyList: @Composable (Modifier) -> Unit = { mod ->
+    val nearbyList: @Composable (Modifier, Boolean) -> Unit = { mod, isPortrait ->
         Column(mod) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
@@ -2742,270 +2754,323 @@ internal fun RadarScreenContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("radar_search_input"),
                 )
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                    verticalSpacing = 4.dp,
-                ) {
-                    if (isObjectMode) {
-                        ThemedChip(
-                            selected = objectFilter == RadarObjectFilter.ALL,
-                            onClick = { objectFilter = RadarObjectFilter.ALL },
-                            label = { Text(stringResource(R.string.radar_filter_all)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_object_filter_all"),
-                        )
-                        ThemedChip(
-                            selected = objectFilter == RadarObjectFilter.CHAT_RANGE,
-                            onClick = { objectFilter = RadarObjectFilter.CHAT_RANGE },
-                            label = { Text(stringResource(R.string.radar_filter_chat_range)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_object_filter_chat"),
-                        )
-                        ThemedChip(
-                            selected = objectFilter == RadarObjectFilter.SCRIPTED,
-                            onClick = { objectFilter = RadarObjectFilter.SCRIPTED },
-                            label = { Text(stringResource(R.string.radar_filter_scripted)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_object_filter_scripted"),
-                        )
-                        ThemedChip(
-                            selected = objectFilter == RadarObjectFilter.LIGHTS,
-                            onClick = { objectFilter = RadarObjectFilter.LIGHTS },
-                            label = { Text(stringResource(R.string.radar_filter_lights)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_object_filter_lights"),
-                        )
-                        ThemedChip(
-                            selected = objectFilter == RadarObjectFilter.ATTACHMENTS,
-                            onClick = { objectFilter = RadarObjectFilter.ATTACHMENTS },
-                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_object_filter_attachments"),
-                        )
-                        val activeObjectSortLabel = when (effectiveObjectSort) {
-                            RadarObjectSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
-                            RadarObjectSort.NAME -> stringResource(R.string.radar_sort_name)
-                            RadarObjectSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
-                        }
-                        Box {
+                val chipItems: List<@Composable () -> Unit> = if (isObjectMode) {
+                    val activeObjectSortLabel = when (effectiveObjectSort) {
+                        RadarObjectSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
+                        RadarObjectSort.NAME -> stringResource(R.string.radar_sort_name)
+                        RadarObjectSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                    }
+                    listOf(
+                        {
                             ThemedChip(
-                                onClick = { sortMenuExpanded = true },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = {
-                                    Text(stringResource(R.string.radar_sort_chip_label, activeObjectSortLabel))
-                                },
+                                selected = objectFilter == RadarObjectFilter.ALL,
+                                onClick = { objectFilter = RadarObjectFilter.ALL },
+                                label = { Text(stringResource(R.string.radar_filter_all)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("radar_sort_chip"),
+                                    .testTag("radar_object_filter_all"),
                             )
-                            DropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false },
-                            ) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
-                                    selected = effectiveObjectSort == RadarObjectSort.DISTANCE,
-                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        objectSort = RadarObjectSort.DISTANCE
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_distance"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_name)) },
-                                    selected = effectiveObjectSort == RadarObjectSort.NAME,
-                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        objectSort = RadarObjectSort.NAME
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_name"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
-                                    selected = effectiveObjectSort == RadarObjectSort.ALTITUDE,
-                                    enabled = !hideLocation,
-                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        objectSort = RadarObjectSort.ALTITUDE
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_altitude"),
-                                )
-                            }
-                        }
-                    } else {
-                        ThemedChip(
-                            selected = effectiveAvatarFilter == RadarAvatarFilter.ALL,
-                            onClick = { avatarFilter = RadarAvatarFilter.ALL },
-                            label = { Text(stringResource(R.string.radar_filter_all)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_filter_all"),
-                        )
-                        ThemedChip(
-                            selected = effectiveAvatarFilter == RadarAvatarFilter.CHAT_RANGE,
-                            onClick = { avatarFilter = RadarAvatarFilter.CHAT_RANGE },
-                            label = { Text(stringResource(R.string.radar_filter_chat_range)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_filter_chat"),
-                        )
-                        ThemedChip(
-                            selected = effectiveAvatarFilter == RadarAvatarFilter.FRIENDS,
-                            onClick = { avatarFilter = RadarAvatarFilter.FRIENDS },
-                            label = { Text(stringResource(R.string.radar_filter_friends)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_filter_friends"),
-                        )
-                        ThemedChip(
-                            selected = effectiveAvatarFilter == RadarAvatarFilter.SAME_ALTITUDE,
-                            enabled = !hideLocation,
-                            onClick = { avatarFilter = RadarAvatarFilter.SAME_ALTITUDE },
-                            label = { Text(stringResource(R.string.radar_filter_same_altitude)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_filter_same_altitude"),
-                        )
-                        val activeAvatarSortLabel = when (effectiveAvatarSort) {
-                            RadarAvatarSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
-                            RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
-                            RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
-                            RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
-                        }
-                        Box {
+                        },
+                        {
                             ThemedChip(
-                                onClick = { sortMenuExpanded = true },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = {
-                                    Text(stringResource(R.string.radar_sort_chip_label, activeAvatarSortLabel))
-                                },
+                                selected = objectFilter == RadarObjectFilter.CHAT_RANGE,
+                                onClick = { objectFilter = RadarObjectFilter.CHAT_RANGE },
+                                label = { Text(stringResource(R.string.radar_filter_chat_range)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("radar_sort_chip"),
+                                    .testTag("radar_object_filter_chat"),
                             )
-                            DropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false },
-                            ) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.DISTANCE,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.DISTANCE) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
+                        },
+                        {
+                            ThemedChip(
+                                selected = objectFilter == RadarObjectFilter.SCRIPTED,
+                                onClick = { objectFilter = RadarObjectFilter.SCRIPTED },
+                                label = { Text(stringResource(R.string.radar_filter_scripted)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_object_filter_scripted"),
+                            )
+                        },
+                        {
+                            ThemedChip(
+                                selected = objectFilter == RadarObjectFilter.LIGHTS,
+                                onClick = { objectFilter = RadarObjectFilter.LIGHTS },
+                                label = { Text(stringResource(R.string.radar_filter_lights)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_object_filter_lights"),
+                            )
+                        },
+                        {
+                            ThemedChip(
+                                selected = objectFilter == RadarObjectFilter.ATTACHMENTS,
+                                onClick = { objectFilter = RadarObjectFilter.ATTACHMENTS },
+                                label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_object_filter_attachments"),
+                            )
+                        },
+                        {
+                            Box {
+                                ThemedChip(
+                                    onClick = { sortMenuExpanded = true },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                                            contentDescription = null,
+                                        )
                                     },
-                                    onClick = {
-                                        avatarSort = RadarAvatarSort.DISTANCE
-                                        sortMenuExpanded = false
+                                    label = {
+                                        Text(stringResource(R.string.radar_sort_chip_label, activeObjectSortLabel))
                                     },
-                                    modifier = Modifier.testTag("radar_sort_option_distance"),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("radar_sort_chip"),
                                 )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_name)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.NAME,
-                                    enabled = !hideNames,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.NAME) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        avatarSort = RadarAvatarSort.NAME
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_name"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.ALTITUDE,
-                                    enabled = !hideLocation,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.ALTITUDE) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        avatarSort = RadarAvatarSort.ALTITUDE
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_altitude"),
-                                )
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.radar_sort_friends_first)) },
-                                    selected = effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST,
-                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        avatarSort = RadarAvatarSort.FRIENDS_FIRST
-                                        sortMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("radar_sort_option_friends_first"),
-                                )
-                            }
-                        }
-                        ThemedHudChip(
-                            label = stringResource(R.string.radar_alerts_chip_label),
-                            icon = Icons.Filled.Notifications,
-                            checked = radarAlertsActive,
-                            onClick = { showAlertsSheet = true },
-                            modifier = Modifier.testTag("radar_alerts_chip"),
-                        )
-                        ThemedHudChip(
-                            label = stringResource(
-                                if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
-                            ),
-                            icon = Icons.Filled.Groups,
-                            checked = conferenceSelectMode,
-                            onClick = {
-                                conferenceSelectMode = !conferenceSelectMode
-                                selectedConferenceIds = emptySet()
-                                if (conferenceSelectMode) {
-                                    selectedAvatarId = null
-                                    moderationAvatarId = null
+                                DropdownMenu(
+                                    expanded = sortMenuExpanded,
+                                    onDismissRequest = { sortMenuExpanded = false },
+                                ) {
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                        selected = effectiveObjectSort == RadarObjectSort.DISTANCE,
+                                        trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            objectSort = RadarObjectSort.DISTANCE
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_distance"),
+                                    )
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_name)) },
+                                        selected = effectiveObjectSort == RadarObjectSort.NAME,
+                                        trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            objectSort = RadarObjectSort.NAME
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_name"),
+                                    )
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                        selected = effectiveObjectSort == RadarObjectSort.ALTITUDE,
+                                        enabled = !hideLocation,
+                                        trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            objectSort = RadarObjectSort.ALTITUDE
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_altitude"),
+                                    )
                                 }
-                            },
-                            modifier = Modifier.testTag("radar_conference_select_toggle"),
-                        )
-                        ThemedChip(
-                            selected = freezeOrder,
-                            onClick = { freezeOrder = !freezeOrder },
-                            label = { Text(stringResource(R.string.social_radar_freeze_order)) },
-                            modifier = Modifier.testTag("radar_toggle_freeze_order"),
-                        )
+                            }
+                        },
+                    )
+                } else {
+                    val activeAvatarSortLabel = when (effectiveAvatarSort) {
+                        RadarAvatarSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
+                        RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
+                        RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                        RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
+                    }
+                    listOf(
+                        {
+                            ThemedChip(
+                                selected = effectiveAvatarFilter == RadarAvatarFilter.ALL,
+                                onClick = { avatarFilter = RadarAvatarFilter.ALL },
+                                label = { Text(stringResource(R.string.radar_filter_all)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_filter_all"),
+                            )
+                        },
+                        {
+                            ThemedChip(
+                                selected = effectiveAvatarFilter == RadarAvatarFilter.CHAT_RANGE,
+                                onClick = { avatarFilter = RadarAvatarFilter.CHAT_RANGE },
+                                label = { Text(stringResource(R.string.radar_filter_chat_range)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_filter_chat"),
+                            )
+                        },
+                        {
+                            ThemedChip(
+                                selected = effectiveAvatarFilter == RadarAvatarFilter.FRIENDS,
+                                onClick = { avatarFilter = RadarAvatarFilter.FRIENDS },
+                                label = { Text(stringResource(R.string.radar_filter_friends)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_filter_friends"),
+                            )
+                        },
+                        {
+                            ThemedChip(
+                                selected = effectiveAvatarFilter == RadarAvatarFilter.SAME_ALTITUDE,
+                                enabled = !hideLocation,
+                                onClick = { avatarFilter = RadarAvatarFilter.SAME_ALTITUDE },
+                                label = { Text(stringResource(R.string.radar_filter_same_altitude)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_filter_same_altitude"),
+                            )
+                        },
+                        {
+                            Box {
+                                ThemedChip(
+                                    onClick = { sortMenuExpanded = true },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    label = {
+                                        Text(stringResource(R.string.radar_sort_chip_label, activeAvatarSortLabel))
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("radar_sort_chip"),
+                                )
+                                DropdownMenu(
+                                    expanded = sortMenuExpanded,
+                                    onDismissRequest = { sortMenuExpanded = false },
+                                ) {
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                        selected = effectiveAvatarSort == RadarAvatarSort.DISTANCE,
+                                        trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.DISTANCE) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            avatarSort = RadarAvatarSort.DISTANCE
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_distance"),
+                                    )
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_name)) },
+                                        selected = effectiveAvatarSort == RadarAvatarSort.NAME,
+                                        enabled = !hideNames,
+                                        trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.NAME) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            avatarSort = RadarAvatarSort.NAME
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_name"),
+                                    )
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                        selected = effectiveAvatarSort == RadarAvatarSort.ALTITUDE,
+                                        enabled = !hideLocation,
+                                        trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.ALTITUDE) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            avatarSort = RadarAvatarSort.ALTITUDE
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_altitude"),
+                                    )
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.radar_sort_friends_first)) },
+                                        selected = effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST,
+                                        trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            avatarSort = RadarAvatarSort.FRIENDS_FIRST
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("radar_sort_option_friends_first"),
+                                    )
+                                }
+                            }
+                        },
+                        {
+                            ThemedHudChip(
+                                label = stringResource(R.string.radar_alerts_chip_label),
+                                icon = Icons.Filled.Notifications,
+                                checked = radarAlertsActive,
+                                onClick = { showAlertsSheet = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_alerts_chip"),
+                            )
+                        },
+                        {
+                            ThemedHudChip(
+                                label = stringResource(
+                                    if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
+                                ),
+                                icon = Icons.Filled.Groups,
+                                checked = conferenceSelectMode,
+                                onClick = {
+                                    conferenceSelectMode = !conferenceSelectMode
+                                    selectedConferenceIds = emptySet()
+                                    if (conferenceSelectMode) {
+                                        selectedAvatarId = null
+                                        moderationAvatarId = null
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_conference_select_toggle"),
+                            )
+                        },
+                        {
+                            ThemedChip(
+                                selected = freezeOrder,
+                                onClick = { freezeOrder = !freezeOrder },
+                                label = { Text(stringResource(R.string.social_radar_freeze_order)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_toggle_freeze_order"),
+                            )
+                        },
+                    )
+                }
+                if (isPortrait) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_filter_chip_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(chipItems.size) { index ->
+                            chipItems[index]()
+                        }
+                    }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 4.dp,
+                    ) {
+                        chipItems.forEach { it() }
                     }
                 }
             }
@@ -4063,13 +4128,115 @@ internal fun RadarScreenContent(
                 val plotSize = minOf(availH, availW * 0.45f)
                 radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
                 VerticalDivider(color = cs.outlineVariant)
-                nearbyList(Modifier.weight(1f).fillMaxHeight())
+                nearbyList(Modifier.weight(1f).fillMaxHeight(), false)
             }
         } else {
-            val plotSize = minOf(availW, availH * 0.42f)
+            val isCompactHeight = availH < 460.dp
+            val showPortraitPlot = portraitPlotExpanded && !isCompactHeight
+            val radarTitle = stringResource(R.string.tab_radar)
+            val toggleStateDesc = stringResource(
+                if (showPortraitPlot) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
+            )
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                radarPlot(Modifier.size(plotSize))
-                nearbyList(Modifier.weight(1f).fillMaxWidth())
+                if (showPortraitPlot) {
+                    val plotSize = minOf(availW, availH * 0.30f, 180.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_portrait_plot_container"),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        radarPlot(Modifier.size(plotSize))
+                        ThemedIconButton(
+                            onClick = { portraitPlotExpanded = false },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { stateDescription = toggleStateDesc }
+                                .testTag("radar_portrait_plot_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ExpandLess,
+                                contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                            )
+                        }
+                    }
+                } else {
+                    val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
+                    val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
+                        RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
+                    }
+                    val collapsedNearestObject = remember(nearbyObjects) {
+                        RadarAccessibility.findNearestObject(nearbyObjects)
+                    }
+                    val collapsedNearestDistMeters: Float? = if (isObjectMode) {
+                        collapsedNearestObject?.distanceMeters
+                    } else {
+                        collapsedNearestAvatar?.let { av ->
+                            av.distance?.toFloat()
+                                ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
+                        }
+                    }
+                    val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
+                        when (RadarAccessibility.classifyDistanceBand(dist)) {
+                            RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
+                            RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
+                            RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
+                            RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+                        }
+                    }
+                    val collapsedNearestReadoutText = if (collapsedNearestDistMeters != null && collapsedNearestBandLabel != null) {
+                        stringResource(
+                            R.string.radar_nearest_readout,
+                            collapsedNearestDistMeters.roundToInt(),
+                            collapsedNearestBandLabel,
+                        )
+                    } else {
+                        stringResource(R.string.radar_nearest_none)
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .testTag("radar_portrait_collapsed_bar"),
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "$radarTitle · $collapsedNearestReadoutText",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("radar_nearest_readout"),
+                            )
+                            ThemedIconButton(
+                                onClick = { portraitPlotExpanded = true },
+                                enabled = !isCompactHeight,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .semantics { stateDescription = toggleStateDesc }
+                                    .testTag("radar_portrait_plot_toggle"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ExpandMore,
+                                    contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                )
+                            }
+                        }
+                    }
+                }
+                nearbyList(Modifier.weight(1f).fillMaxWidth(), true)
             }
         }
     }
