@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.R
@@ -21,6 +22,128 @@ import kotlin.math.roundToInt
 enum class TextureEditMode {
     LEGACY,
     PBR,
+}
+
+/** Legacy TextureEntry mapping options (`TEM_TEX_GEN_MASK` in `lltextureentry.h`). */
+internal enum class LegacyMappingOption(
+    val wireValue: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    DEFAULT(FaceAppearance.TEX_GEN_DEFAULT, R.string.world_build_studio_mapping_default, "default"),
+    PLANAR(FaceAppearance.TEX_GEN_PLANAR, R.string.world_build_studio_mapping_planar, "planar"),
+    ;
+
+    companion object {
+        fun fromWireValue(value: Int): LegacyMappingOption? {
+            val masked = value and FaceAppearance.TEM_TEX_GEN_MASK
+            return entries.firstOrNull { it.wireValue == masked }
+        }
+    }
+}
+
+/** Legacy TextureEntry specular shininess levels (`TEM_SHINY_SHIFT` / `TEM_SHINY_MASK`). */
+internal enum class LegacyShininessOption(
+    val wireValue: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    NONE(0, R.string.world_build_studio_shininess_none, "none"),
+    LOW(1, R.string.world_build_studio_shininess_low, "low"),
+    MEDIUM(2, R.string.world_build_studio_shininess_medium, "medium"),
+    HIGH(3, R.string.world_build_studio_shininess_high, "high"),
+    ;
+
+    companion object {
+        fun fromWireValue(value: Int): LegacyShininessOption {
+            val masked = value and FaceAppearance.TEM_SHINY_MASK
+            return entries.firstOrNull { it.wireValue == masked } ?: NONE
+        }
+    }
+}
+
+/** Official Second Life procedural bumpiness presets (`TEM_BUMP_MASK` in `lltextureentry.h`). */
+internal enum class LegacyBumpinessOption(
+    val wireValue: Int,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    NONE(0, R.string.world_build_studio_bumpiness_none, "none"),
+    BRIGHTNESS(1, R.string.world_build_studio_bumpiness_brightness, "brightness"),
+    DARKNESS(2, R.string.world_build_studio_bumpiness_darkness, "darkness"),
+    WOODGRAIN(3, R.string.world_build_studio_bumpiness_woodgrain, "woodgrain"),
+    BARK(4, R.string.world_build_studio_bumpiness_bark, "bark"),
+    BRICKS(5, R.string.world_build_studio_bumpiness_bricks, "bricks"),
+    CHECKER(6, R.string.world_build_studio_bumpiness_checker, "checker"),
+    CONCRETE(7, R.string.world_build_studio_bumpiness_concrete, "concrete"),
+    CRUSTYTILE(8, R.string.world_build_studio_bumpiness_crustytile, "crustytile"),
+    CUTSTONE(9, R.string.world_build_studio_bumpiness_cutstone, "cutstone"),
+    DISKS(10, R.string.world_build_studio_bumpiness_disks, "disks"),
+    GRAVEL(11, R.string.world_build_studio_bumpiness_gravel, "gravel"),
+    PETRIDISH(12, R.string.world_build_studio_bumpiness_petridish, "petridish"),
+    SIDING(13, R.string.world_build_studio_bumpiness_siding, "siding"),
+    STONETILE(14, R.string.world_build_studio_bumpiness_stonetile, "stonetile"),
+    STUCCO(15, R.string.world_build_studio_bumpiness_stucco, "stucco"),
+    SUCTION(16, R.string.world_build_studio_bumpiness_suction, "suction"),
+    WEAVE(17, R.string.world_build_studio_bumpiness_weave, "weave"),
+    ;
+
+    companion object {
+        fun fromWireValue(value: Int): LegacyBumpinessOption? {
+            val masked = value and FaceAppearance.TEM_BUMP_MASK
+            return entries.firstOrNull { it.wireValue == masked }
+        }
+    }
+}
+
+/**
+ * In-session clipboard snapshot of legacy face appearance parameters.
+ * Deliberately excludes per-face Shared Media (`hasMedia`, `mediaReservedFlags`) and `materialId`
+ * so pasting onto a target face never overwrites its media or Blinn-Phong material assignment.
+ */
+internal data class CopiedFaceParameters(
+    val textureId: UUID,
+    val color: FloatArray,
+    val repeatU: Float,
+    val repeatV: Float,
+    val offsetU: Float,
+    val offsetV: Float,
+    val rotation: Float,
+    val glow: Float,
+    val fullbright: Boolean,
+    val bumpiness: Int,
+    val shininess: Int,
+    val texGen: Int,
+) {
+    override fun equals(other: Any?): Boolean = other is CopiedFaceParameters &&
+        textureId == other.textureId &&
+        color.contentEquals(other.color) &&
+        repeatU == other.repeatU &&
+        repeatV == other.repeatV &&
+        offsetU == other.offsetU &&
+        offsetV == other.offsetV &&
+        rotation == other.rotation &&
+        glow == other.glow &&
+        fullbright == other.fullbright &&
+        bumpiness == other.bumpiness &&
+        shininess == other.shininess &&
+        texGen == other.texGen
+
+    override fun hashCode(): Int {
+        var result = textureId.hashCode()
+        result = 31 * result + color.contentHashCode()
+        result = 31 * result + repeatU.hashCode()
+        result = 31 * result + repeatV.hashCode()
+        result = 31 * result + offsetU.hashCode()
+        result = 31 * result + offsetV.hashCode()
+        result = 31 * result + rotation.hashCode()
+        result = 31 * result + glow.hashCode()
+        result = 31 * result + fullbright.hashCode()
+        result = 31 * result + bumpiness
+        result = 31 * result + shininess
+        result = 31 * result + texGen
+        return result
+    }
 }
 
 /** Typed status banner state for Build Studio (distinguishes error vs success styling). */
@@ -303,6 +426,94 @@ internal object BuildStudioTextureLogic {
             }
         }
         return null
+    }
+
+    /** Captures legacy appearance parameters from [face] into an in-session clipboard snapshot. */
+    fun copyFaceParameters(face: FaceAppearance): CopiedFaceParameters = CopiedFaceParameters(
+        textureId = face.textureId,
+        color = floatArrayOf(
+            face.color.getOrNull(0) ?: 1f,
+            face.color.getOrNull(1) ?: 1f,
+            face.color.getOrNull(2) ?: 1f,
+            face.color.getOrNull(3) ?: 1f,
+        ),
+        repeatU = face.repeatU,
+        repeatV = face.repeatV,
+        offsetU = face.offsetU,
+        offsetV = face.offsetV,
+        rotation = face.rotation,
+        glow = face.glow,
+        fullbright = face.fullbright,
+        bumpiness = face.bumpiness and FaceAppearance.TEM_BUMP_MASK,
+        shininess = face.shininess and FaceAppearance.TEM_SHINY_MASK,
+        texGen = face.texGen and FaceAppearance.TEM_TEX_GEN_MASK,
+    )
+
+    /**
+     * Pastes [clipboard] legacy appearance parameters onto [target], preserving [target]'s
+     * `hasMedia`, `mediaReservedFlags`, and `materialId`.
+     */
+    fun pasteFaceParameters(
+        target: FaceAppearance,
+        clipboard: CopiedFaceParameters,
+    ): FaceAppearance = target.copy(
+        textureId = clipboard.textureId,
+        color = floatArrayOf(
+            clipboard.color.getOrNull(0) ?: 1f,
+            clipboard.color.getOrNull(1) ?: 1f,
+            clipboard.color.getOrNull(2) ?: 1f,
+            clipboard.color.getOrNull(3) ?: 1f,
+        ),
+        repeatU = clipboard.repeatU,
+        repeatV = clipboard.repeatV,
+        offsetU = clipboard.offsetU,
+        offsetV = clipboard.offsetV,
+        rotation = clipboard.rotation,
+        glow = clipboard.glow,
+        fullbright = clipboard.fullbright,
+        bumpiness = clipboard.bumpiness and FaceAppearance.TEM_BUMP_MASK,
+        shininess = clipboard.shininess and FaceAppearance.TEM_SHINY_MASK,
+        texGen = clipboard.texGen and FaceAppearance.TEM_TEX_GEN_MASK,
+    )
+
+    /**
+     * Applies [updatedFace] to [entry] at [faceIdx] (single face when `faceIdx >= 0`, or All Faces
+     * when `faceIdx < 0`). When applying to All Faces, each explicit face's `hasMedia`,
+     * `mediaReservedFlags`, and `materialId` are preserved instead of wiped.
+     */
+    fun applyLegacyFaceToEntry(
+        entry: TextureEntry,
+        faceIdx: Int,
+        updatedFace: FaceAppearance,
+    ): TextureEntry {
+        if (faceIdx >= 0) {
+            return entry.withFace(faceIdx, updatedFace)
+        }
+        val params = copyFaceParameters(updatedFace)
+        return pasteFaceParametersToEntry(entry, faceIdx = -1, clipboard = params)
+    }
+
+    /**
+     * Pastes [clipboard] onto a single face (`faceIdx >= 0`) or All Faces (`faceIdx < 0`) of
+     * [entry], preserving every target face's `hasMedia`, `mediaReservedFlags`, and `materialId`.
+     */
+    fun pasteFaceParametersToEntry(
+        entry: TextureEntry,
+        faceIdx: Int,
+        clipboard: CopiedFaceParameters,
+    ): TextureEntry {
+        if (faceIdx >= 0) {
+            return entry.withFace(faceIdx, pasteFaceParameters(entry.face(faceIdx), clipboard))
+        }
+        val newDefault = pasteFaceParameters(entry.default, clipboard)
+        val preservedExplicit = LinkedHashMap<Int, FaceAppearance>()
+        for (idx in entry.explicitFaces) {
+            val updatedExplicit = pasteFaceParameters(entry.face(idx), clipboard)
+            if (updatedExplicit != newDefault) {
+                preservedExplicit[idx] = updatedExplicit
+            }
+        }
+        return TextureEntry(newDefault, preservedExplicit)
     }
 
     /** Cycle-safe breadcrumb path from root down to [folderId]. */

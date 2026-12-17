@@ -2066,6 +2066,8 @@ data class ParcelInfo(
     val userLookAt: Vec3 = Vec3(1f, 0f, 0f),
     /** Auto-return timer in minutes for non-group objects (`ParcelProperties.OtherCleanTime`; 0 = disabled). */
     val otherCleanTime: Int = 0,
+    /** Global parcel UUID when provided by the simulator (`ParcelProperties.ParcelID` or `RemoteParcelRequest`). */
+    val parcelId: UUID? = null,
 )
 
 /** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
