@@ -421,6 +421,49 @@ class BoundedRenderCachesTest {
         assertEquals(1, filamentEngine.flushCalls.size)
     }
 
+    @Test
+    fun `geometry flush clearing HUD slots before collectActiveFaces evicts HUD mesh and sculpt faces immediately`() {
+        val meshCache = BoundedGpuGeometryCache<String, FakeGpuFace>(
+            maxEntries = 10,
+            maxEstimatedBytes = 10_000L,
+            estimateFaceBytes = { it.bytes },
+        )
+        val sculptCache = BoundedGpuGeometryCache<String, FakeGpuFace>(
+            maxEntries = 10,
+            maxEstimatedBytes = 10_000L,
+            estimateFaceBytes = { it.bytes },
+        )
+        val worldMeshFace = FakeGpuFace("world-mesh", 1024L)
+        val hudMeshFace = FakeGpuFace("hud-mesh", 1024L)
+        val hudSculptFace = FakeGpuFace("hud-sculpt", 1024L)
+
+        meshCache["world"] = listOf(worldMeshFace)
+        meshCache["hud"] = listOf(hudMeshFace)
+        sculptCache["hud-sculpt"] = listOf(hudSculptFace)
+
+        val hudActiveFaces = identitySetOf(hudMeshFace, hudSculptFace)
+
+        meshCache.evictAll()
+        sculptCache.evictAll()
+
+        // Without clearing HUD slots first, active HUD faces shield HUD geometry from sweepPending.
+        assertEquals(1, meshCache.sweepPending(hudActiveFaces) { it.destroy() })
+        assertEquals(0, sculptCache.sweepPending(hudActiveFaces) { it.destroy() })
+        assertEquals(1, worldMeshFace.destroyCount)
+        assertEquals(0, hudMeshFace.destroyCount)
+        assertEquals(0, hudSculptFace.destroyCount)
+
+        // Once HUD slots are cleared (clearAllSlots / clearMembers) before collecting active faces,
+        // both HUD mesh and HUD sculpt faces are immediately destroyed.
+        hudActiveFaces.clear()
+        assertEquals(1, meshCache.sweepPending(hudActiveFaces) { it.destroy() })
+        assertEquals(1, sculptCache.sweepPending(hudActiveFaces) { it.destroy() })
+        assertEquals(1, hudMeshFace.destroyCount)
+        assertEquals(1, hudSculptFace.destroyCount)
+        assertEquals(0, meshCache.pendingRetirementCount)
+        assertEquals(0, sculptCache.pendingRetirementCount)
+    }
+
     // ---- 4. Before-and-after 5,000-entry multi-region benchmark --------------------------------
 
     @Test

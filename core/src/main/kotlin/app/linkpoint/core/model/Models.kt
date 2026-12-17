@@ -2195,6 +2195,9 @@ object GroupPowers {
     /** Subdivide and join group-owned land parcels (`GP_LAND_DIVIDE_JOIN = 0x1 << 15`). */
     const val GP_LAND_DIVIDE_JOIN: Long = 1L shl 15
 
+    /** Deed objects to group (`GP_OBJECT_DEED = 0x1 << 36`). */
+    const val GP_OBJECT_DEED: Long = 1L shl 36
+
     /** Moderate group chat and voice sessions (`GP_SESSION_MODERATOR = 0x1 << 37`). */
     const val SESSION_MODERATE: Long = 1L shl 37
 
@@ -2229,6 +2232,9 @@ data class GroupInfo(
 
     /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
     val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
+
+    /** True when the resident holds the `GP_OBJECT_DEED` ability to deed objects to this group. */
+    val canDeedObjectsToGroup: Boolean get() = (powers and GroupPowers.GP_OBJECT_DEED) != 0L
 }
 
 /**

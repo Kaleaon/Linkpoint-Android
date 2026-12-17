@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
@@ -23,6 +24,8 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
@@ -43,6 +46,7 @@ class Prefs(
     defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
     internal val secrets: SecretStore = SecretStore(sp),
     internal val localeSp: SharedPreferences = sp,
+    private val defaultContext: Context? = null,
 ) {
     @Volatile
     var deviceTierDefaults: DeviceTierDefaults = deviceTierDefaults
@@ -85,6 +89,7 @@ class Prefs(
         hardwareTier = hardwareTier,
         defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
         localeSp = context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE),
+        defaultContext = context.applicationContext ?: context,
     )
 
     private val defaultUiEffectsEnabled: Boolean
@@ -655,6 +660,7 @@ class Prefs(
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
+        internal const val KEY_NOTIFY_EVENT_REMINDERS = "notify_event_reminders"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_NOTIFY_MISSED_VOICE_CALLS = "notify_missed_voice_calls"
         internal const val KEY_NOTIFY_APP_UPDATES = "notify_app_updates"
@@ -1669,6 +1675,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_NOTIFY_MCP_APPROVALS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_MCP_APPROVALS, v) }
 
+    /** Play foreground chimes and post background notifications for scheduled event reminders. */
+    var notifyEventReminders: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_EVENT_REMINDERS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_EVENT_REMINDERS, v) }
+
     /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
     var radarAlertChatRange: Boolean
         get() = sp.getBoolean(KEY_RADAR_ALERT_CHAT_RANGE, true)
@@ -2254,17 +2265,65 @@ class Prefs(
         )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
+    private fun localizedDefaultString(@StringRes resId: Int, fallback: String): String {
+        val ctx = defaultContext ?: return fallback
+        return runCatching { LocalizedContextProvider.wrap(ctx).getString(resId) }.getOrDefault(fallback)
+    }
+
+    private fun readPresenceMessage(
+        key: String,
+        @StringRes defaultResId: Int,
+        fallback: String,
+    ): String {
+        val stored = sp.getString(key, null)
+        if (!stored.isNullOrBlank()) return stored
+        return localizedDefaultString(defaultResId, fallback)
+    }
+
+    private fun writePresenceMessage(
+        key: String,
+        value: String,
+        @StringRes defaultResId: Int,
+        fallback: String,
+    ) {
+        val trimmed = value.take(500)
+        val localizedDefault = localizedDefaultString(defaultResId, fallback)
+        sp.edit {
+            if (trimmed.isBlank() || (!sp.contains(key) && trimmed == localizedDefault)) {
+                remove(key)
+            } else {
+                putString(key, trimmed)
+            }
+        }
+    }
+
     /** Custom Away IM auto-response text. */
     var awayMessage: String
-        get() = sp.getString("presence_away_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE)
-            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE
-        set(v) = sp.edit { putString("presence_away_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_away_message",
+            defaultResId = R.string.social_presence_default_away_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_away_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_away_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        )
 
     /** Custom Busy (Do Not Disturb) IM auto-response text. */
     var busyMessage: String
-        get() = sp.getString("presence_busy_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE)
-            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE
-        set(v) = sp.edit { putString("presence_busy_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_busy_message",
+            defaultResId = R.string.social_presence_default_busy_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_busy_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_busy_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        )
 
     /** Automatically decline teleport offers while in Busy mode. */
     var busyAutoDeclineTp: Boolean
@@ -2301,11 +2360,17 @@ class Prefs(
 
     /** Custom standalone IM auto-response text. */
     var autoResponseMessage: String
-        get() = sp.getString(
-            "presence_auto_response_message",
-            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
-        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE
-        set(v) = sp.edit { putString("presence_auto_response_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_auto_response_message",
+            defaultResId = R.string.social_presence_default_auto_response_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_auto_response_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_auto_response_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        )
 
     /** Send IM auto-responses to non-friends while Online. */
     var autoResponseNonFriendsEnabled: Boolean
@@ -2314,11 +2379,17 @@ class Prefs(
 
     /** Custom non-friend IM auto-response text. */
     var autoResponseNonFriendsMessage: String
-        get() = sp.getString(
-            "presence_auto_response_non_friends_message",
-            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE
-        set(v) = sp.edit { putString("presence_auto_response_non_friends_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_auto_response_non_friends_message",
+            defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_auto_response_non_friends_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        )
 
     /** Send IM auto-responses to muted residents while keeping their messages suppressed. */
     var autoResponseMutedEnabled: Boolean
@@ -2327,11 +2398,17 @@ class Prefs(
 
     /** Custom muted resident IM auto-response text. */
     var autoResponseMutedMessage: String
-        get() = sp.getString(
-            "presence_auto_response_muted_message",
-            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE
-        set(v) = sp.edit { putString("presence_auto_response_muted_message", v.take(500)) }
+        get() = readPresenceMessage(
+            key = "presence_auto_response_muted_message",
+            defaultResId = R.string.social_presence_default_auto_response_muted_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        )
+        set(v) = writePresenceMessage(
+            key = "presence_auto_response_muted_message",
+            value = v,
+            defaultResId = R.string.social_presence_default_auto_response_muted_message,
+            fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        )
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(

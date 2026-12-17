@@ -766,7 +766,7 @@ class PredictiveTexturePreloader(
 
     private fun usageHintForSlot(slot: TextureSlot): PredictiveTextureUsageHint = when (slot) {
         TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> PredictiveTextureUsageHint.SRGB_COLOR
-        TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS -> PredictiveTextureUsageHint.LINEAR_DATA
+        TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> PredictiveTextureUsageHint.LINEAR_DATA
     }
 
     private fun resolveAndEmit(
@@ -856,7 +856,7 @@ class PredictiveTexturePreloader(
 
         internal fun usageForSlot(slot: TextureSlot): PredictiveTextureUsage = when (slot) {
             TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> PredictiveTextureUsage.SRGB_COLOR
-            TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS -> PredictiveTextureUsage.LINEAR_DATA
+            TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS, TextureSlot.OCCLUSION -> PredictiveTextureUsage.LINEAR_DATA
         }
 
         private fun boundingRadius(o: SimObject): Float {

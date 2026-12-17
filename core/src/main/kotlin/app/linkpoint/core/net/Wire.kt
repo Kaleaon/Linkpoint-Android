@@ -157,9 +157,18 @@ object Msg {
     val ObjectDelete = low(89)
     val ObjectDuplicate = low(90)
     val ObjectFlagUpdate = low(94)
+
+    /** ObjectClickAction: Low 95, NotTrusted, Unencoded (message_template.msg). Updates the default left-click action on selected objects. */
+    val ObjectClickAction = low(95)
     val ObjectImage = low(96)
     val ObjectShape = low(98)
     val ObjectExtraParams = low(99)
+
+    /** ObjectOwner: Low 100, NotTrusted, Zerocoded (message_template.msg). Transfers object ownership (including deeding to a group when OwnerID is null). */
+    val ObjectOwner = low(100)
+
+    /** ObjectGroup: Low 101, NotTrusted, Zerocoded (message_template.msg). Assigns or clears the group ID on selected objects. */
+    val ObjectGroup = low(101)
     val ObjectBuy = low(102)
     val ObjectPermissions = low(105)
     val ObjectSaleInfo = low(106)

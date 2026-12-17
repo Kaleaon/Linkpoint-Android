@@ -163,6 +163,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Filter to 256 m: excludes Midair Platform (370 m) and High Skybox (2471 m)
         val expectedWithin256 = if (selfId != null) 3 else 2
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag(AreaSearchRange.RANGE_256M.testTag))
         val chip256 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_256M.testTag)
         val _ = chip256.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -179,6 +181,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Filter to 512 m: includes Midair Platform, excludes High Skybox
         val expectedWithin512 = if (selfId != null) 4 else 3
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag(AreaSearchRange.RANGE_512M.testTag))
         val chip512 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_512M.testTag)
         val _ = chip512.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -192,6 +196,8 @@ class AreaSearchPanelBehaviorTest {
         composeRule.onNodeWithTag("area_search_row_103").assertDoesNotExist()
 
         // Restore Region range: skybox returns
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag(AreaSearchRange.REGION.testTag))
         val chipRegion = composeRule.onNodeWithTag(AreaSearchRange.REGION.testTag)
         val _ = chipRegion.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -208,6 +214,8 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_row_101"))
         val _ = composeRule.onNodeWithTag("area_search_teleport_101").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_teleport_status"))
         val _ = composeRule.onNodeWithTag("area_search_teleport_status").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Connect to a region before teleporting").assertIsDisplayed()
     }
@@ -378,6 +386,8 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("area_search_sale_badge_301").assertExists()
 
         // Open filter sheet, enable For Sale, Copy, and Max Price 50, then Apply
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_filter_button"))
         val _ = composeRule.onNodeWithTag("area_search_filter_button").assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_filter_sheet").assertExists()
@@ -402,6 +412,8 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithText("3", useUnmergedTree = true).assertExists()
 
         // Reopen filter sheet and Reset Filters
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_filter_button"))
         val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_reset").performSemanticsAction(SemanticsActions.OnClick)
@@ -568,6 +580,8 @@ class AreaSearchPanelBehaviorTest {
         assertEquals(listOf(obj2Id), mutedIds)
 
         // Clear Selection empties selection and hides bulk action bar
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_select_all"))
         val _ = composeRule.onNodeWithTag("area_search_select_all").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_clear_selection").performClick()
@@ -698,6 +712,8 @@ class AreaSearchPanelBehaviorTest {
         // Confirm throws IllegalStateException from session: must not crash and must show status
         val _ = composeRule.onNodeWithTag("area_search_confirm_action").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_bulk_status"))
         val _ = composeRule.onNodeWithTag("area_search_bulk_status").assertExists()
 
         // Re-open confirm dialog, then disconnect before clicking confirm
@@ -706,6 +722,8 @@ class AreaSearchPanelBehaviorTest {
         connected = false
         val _ = composeRule.onNodeWithTag("area_search_confirm_action").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_bulk_status"))
         val _ = composeRule.onNodeWithTag("area_search_bulk_status").assertExists()
     }
 

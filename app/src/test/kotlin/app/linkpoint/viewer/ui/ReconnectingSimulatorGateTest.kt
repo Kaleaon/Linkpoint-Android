@@ -432,24 +432,12 @@ class ReconnectingSimulatorGateTest {
             destinations.contains("val sessionState by session.state.collectAsState()"),
         )
         assertTrue(
-            "TeleportScreen must collect host.session.state",
-            destinations.contains("val sessionState by host.session.state.collectAsState()"),
-        )
-        assertTrue(
             "DestinationScreens must render transactions_reconnecting_banner",
             destinations.contains("SimulatorReconnectingBanner(testTag = \"transactions_reconnecting_banner\")"),
         )
         assertTrue(
-            "DestinationScreens must render teleport_reconnecting_banner",
-            destinations.contains("SimulatorReconnectingBanner(testTag = \"teleport_reconnecting_banner\")"),
-        )
-        assertTrue(
             "TransactionsScreen must key LaunchedEffect(isConnected) to auto-refresh balance on reconnect",
             destinations.contains("LaunchedEffect(isConnected) {\n        if (isConnected) {\n            val _ = runConnectedSessionAction(session) {\n                session.refreshBalance()"),
-        )
-        assertTrue(
-            "DestinationScreens must gate Go button on isConnected",
-            destinations.contains("enabled = isConnected && slurlInput.isNotBlank()"),
         )
         assertTrue(
             "DestinationScreens must route simulator actions through runConnectedSessionAction",

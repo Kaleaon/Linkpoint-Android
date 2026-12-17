@@ -86,6 +86,10 @@ object LocaleRefreshCoordinator {
                     )
                 }
             },
+            refreshPresenceConfig = {
+                val host = app?.hostOrNull
+                host?.refreshPresenceConfigForLocale()
+            },
         )
     }
 
@@ -101,6 +105,7 @@ object LocaleRefreshCoordinator {
         refreshPresenceWidget: () -> Unit,
         refreshQuickSettingsTiles: () -> Unit,
         refreshLauncherShortcuts: () -> Unit = {},
+        refreshPresenceConfig: () -> Unit = {},
     ) {
         val _ = runCatching { refreshBackgroundNotifications() }
         val _ = runCatching { refreshVoiceCallNotifications() }
@@ -113,5 +118,6 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshPresenceWidget() }
         val _ = runCatching { refreshQuickSettingsTiles() }
         val _ = runCatching { refreshLauncherShortcuts() }
+        val _ = runCatching { refreshPresenceConfig() }
     }
 }

@@ -297,6 +297,14 @@ class InventoryLibraryTest {
                 )
             }
             assertThrowsIllegalArgument { session.createNotecardAsync(clothingLib.id, "Blocked", "text") }
+            assertThrowsIllegalArgument { session.createScriptAsync(clothingLib.id, "Blocked Script") }
+            assertThrowsIllegalArgument {
+                session.createWearableAsync(
+                    wearableType = app.linkpoint.core.model.WearableType.SHIRT,
+                    folderId = clothingLib.id,
+                    name = "Blocked Shirt",
+                )
+            }
 
             // 5. Copy Library item into personal folder (sends oldAgentId = libraryOwnerId).
             session.copyInventoryItemAsync(starterItem.id, personalObjects.id)

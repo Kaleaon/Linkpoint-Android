@@ -513,7 +513,7 @@ class SystemDialogAndCsubTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSubViewKey(NavDestination.MORE, "AREA_SEARCH", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSubViewKey(NavDestination.MORE, "PARCEL", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, resolveSubViewKey(NavDestination.MORE, "TRANSACTIONS", null))
-        assertEquals(ScreenSubViewRegistry.SCREEN_TELEPORT, resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
+        assertNull(resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_MUTE_LIST, resolveSubViewKey(NavDestination.MORE, "BLOCKED", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_SETTINGS, resolveSubViewKey(NavDestination.MORE, "SETTINGS", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_DIAGNOSTICS, resolveSubViewKey(NavDestination.MORE, "DIAGNOSTICS", null))
@@ -791,7 +791,6 @@ class SystemDialogAndCsubTest {
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
         assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
         assertTrue("TransactionsScreen must wire SCREEN_TRANSACTIONS", destinations.contains("ScreenSubViewRegistry.SCREEN_TRANSACTIONS"))
-        assertTrue("TeleportScreen must wire SCREEN_TELEPORT", destinations.contains("ScreenSubViewRegistry.SCREEN_TELEPORT"))
 
         assertTrue("Root must extract shared SubViewBarHost", root.contains("internal fun SubViewBarHost("))
         assertTrue("Root must gate shell and LCARS bars on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
@@ -833,7 +832,6 @@ class SystemDialogAndCsubTest {
             "GROUPS",
             "PARCEL",
             "TRANSACTIONS",
-            "TELEPORT",
             "BLOCKED",
             "SETTINGS",
             "CACHE",
@@ -855,7 +853,7 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        assertEquals(20, mappedKeys.size)
+        assertEquals(19, mappedKeys.size)
         assertEquals(ScreenSubViewRegistry.LIVE_SHELL_SCREENS, mappedKeys)
 
         val consumerFilesByKey = mapOf(
@@ -873,7 +871,6 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_TRANSACTIONS to "app/linkpoint/viewer/ui/DestinationScreens.kt",
             ScreenSubViewRegistry.SCREEN_MUTE_LIST to "app/linkpoint/viewer/ui/BlockedListScreen.kt",
             ScreenSubViewRegistry.SCREEN_SEARCH to "app/linkpoint/viewer/ui/GridSearchScreen.kt",
-            ScreenSubViewRegistry.SCREEN_TELEPORT to "app/linkpoint/viewer/ui/DestinationScreens.kt",
             ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
             ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
@@ -978,7 +975,6 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_TRANSACTIONS,
             ScreenSubViewRegistry.SCREEN_MUTE_LIST,
             ScreenSubViewRegistry.SCREEN_SEARCH,
-            ScreenSubViewRegistry.SCREEN_TELEPORT,
             ScreenSubViewRegistry.SCREEN_SETTINGS,
             ScreenSubViewRegistry.SCREEN_CACHE,
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS,
@@ -999,6 +995,7 @@ class SystemDialogAndCsubTest {
         val excludedKeys = listOf(
             ScreenSubViewRegistry.SCREEN_WORLD,
             ScreenSubViewRegistry.SCREEN_BUILD,
+            ScreenSubViewRegistry.SCREEN_TELEPORT,
         )
         for (excludedKey in excludedKeys) {
             assertFalse(

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -336,5 +338,69 @@ class PresenceSettingsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertFalse(app.host.session.presenceConfig.value.autoResponseEnabled)
         assertFalse(app.host.prefs.autoResponseEnabled)
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun presenceSettingsDialogRendersLocalizedGermanStrings() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PresenceSettingsDialog(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.social_presence_auto_away_section))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.social_presence_auto_away_off))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.social_presence_auto_away_minutes, 5))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.social_presence_granular_auto_response_section))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.social_presence_standalone_auto_response_title))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Auto-Away on Inactivity").assertDoesNotExist()
+        composeRule.onNodeWithText("Online IM Auto-Response").assertDoesNotExist()
+        composeRule.onNodeWithText("Granular IM Auto-Response").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun quickPrefsDrawerRendersLocalizedGermanPresenceAndAutoResponseChip() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                QuickPrefsDrawer(
+                    host = app.host,
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.world_quick_prefs_presence_auto_response))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.presence_status_away))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Auto-Response").assertDoesNotExist()
     }
 }

@@ -402,6 +402,9 @@ class ThemedModalChromeContractTest {
                 "NonModalPanelFocusEffect(" to "ThemedBottomSheet must run NonModalPanelFocusEffect",
                 "shouldDismissOverlayOnKeyEvent(" to "ThemedBottomSheet must handle Escape via shouldDismissOverlayOnKeyEvent",
                 "LocalPanelHeaderFocusRequester" to "ThemedBottomSheet must provide LocalPanelHeaderFocusRequester when title is null",
+                "title: String," to "ThemedBottomSheet must expose a compile-time-safe titled overload with non-null title: String",
+                "paneTitleText: String," to "ThemedBottomSheet must expose a compile-time-safe untitled overload with non-null paneTitleText: String",
+                "title == null && !delegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
                 "SyncDialogWindowSystemBars()" to "ThemedBottomSheet must invoke SyncDialogWindowSystemBars()",
             ),
         )
@@ -420,6 +423,48 @@ class ThemedModalChromeContractTest {
         assertFalse(
             "ConfirmDestructiveDialog must not use raw Material 3 TextButton",
             Regex("""\bTextButton\s*\(""").containsMatchIn(confirmSrc),
+        )
+    }
+
+    @Test
+    fun everyThemedBottomSheetCallSiteProvidesNonBlankTitleOrPaneTitleText() {
+        val uiDir = resolveUiDir()
+        val callRegex = Regex("""\bThemedBottomSheet\s*\(""")
+        val namedTitleRegex = Regex("""\b(?:title|paneTitleText)\s*=\s*(?!null\b|""\b|"\s*")\S""")
+        val violations = mutableListOf<String>()
+        var totalCallSites = 0
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/ThemedBottomSheet.kt") continue
+            val content = file.readText()
+            for (match in callRegex.findAll(content)) {
+                totalCallSites++
+                val lineNumber = content.take(match.range.first).count { it == '\n' } + 1
+                var depth = 0
+                var cursor = match.range.last
+                while (cursor < content.length) {
+                    when (content[cursor]) {
+                        '(' -> depth++
+
+                        ')' -> {
+                            depth--
+                            if (depth == 0) break
+                        }
+                    }
+                    cursor++
+                }
+                val argsSlice = content.slice((match.range.last + 1) until cursor)
+                if (!namedTitleRegex.containsMatchIn(argsSlice)) {
+                    violations += "$relPath:$lineNumber omits a non-blank title or paneTitleText"
+                }
+            }
+        }
+
+        assertTrue("Expected at least 30 ThemedBottomSheet call sites under viewer/ui/", totalCallSites >= 30)
+        assertTrue(
+            "Every ThemedBottomSheet call site must provide a non-blank title or paneTitleText:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
         )
     }
 }

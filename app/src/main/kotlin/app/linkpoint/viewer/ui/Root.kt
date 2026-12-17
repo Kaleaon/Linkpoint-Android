@@ -129,6 +129,8 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -2062,6 +2064,7 @@ internal fun HeaderActionIcons(
             PresenceStatus.AWAY -> cs.tertiary
             PresenceStatus.BUSY -> cs.error
         }
+    val presenceStatusLabel = presenceStatus.localizedLabel()
 
     if (collapseSecondary) {
         val unreadCount =
@@ -2112,7 +2115,7 @@ internal fun HeaderActionIcons(
                 )
                 add(
                     OverflowMenuAction(
-                        label = "Account Hub (${presenceStatus.label})",
+                        label = "Account Hub ($presenceStatusLabel)",
                         icon = Icons.Filled.AccountCircle,
                         onClick = { showAccountHub = true },
                         testTag = "topbar_account_hub_button",
@@ -2172,7 +2175,7 @@ internal fun HeaderActionIcons(
             Box(contentAlignment = Alignment.BottomEnd) {
                 Icon(
                     imageVector = Icons.Filled.AccountCircle,
-                    contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatus.label),
+                    contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
                 )
                 val presenceDotShape = LocalLinkpointLook.current.badgeShape
                 Box(
@@ -2245,7 +2248,7 @@ internal fun HeaderActionIcons(
                             modifier = Modifier.linkpointHeading(),
                         )
                         Text(
-                            text = "$gridLabel · ${presenceStatus.label} · $balance",
+                            text = "$gridLabel · $presenceStatusLabel · $balance",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 2,
@@ -2274,7 +2277,7 @@ internal fun HeaderActionIcons(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        ThemedSectionTitle("Presence")
+                        ThemedSectionTitle(stringResource(R.string.automation_step_presence))
                         ThemedButton(
                             onClick = {
                                 showAccountHub = false
@@ -2298,7 +2301,7 @@ internal fun HeaderActionIcons(
                     ) {
                         PresenceStatus.entries.forEach { st ->
                             ThemedHudChip(
-                                label = st.shortLabel,
+                                label = st.localizedShortLabel(),
                                 icon = st.icon(),
                                 selected = presenceStatus == st,
                                 role = Role.RadioButton,
@@ -2458,7 +2461,9 @@ internal fun HeaderActionIcons(
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showVoiceControls = false },
+            paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
+            delegateHeaderFocus = true,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
         ) {
             Box(
@@ -4627,7 +4632,6 @@ internal fun resolveSubViewKey(
         "GROUPS" -> ScreenSubViewRegistry.SCREEN_GROUPS
         "PARCEL" -> ScreenSubViewRegistry.SCREEN_PARCEL
         "TRANSACTIONS" -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
-        "TELEPORT" -> ScreenSubViewRegistry.SCREEN_TELEPORT
         "BLOCKED" -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
         "SETTINGS" -> ScreenSubViewRegistry.SCREEN_SETTINGS
         "CACHE" -> ScreenSubViewRegistry.SCREEN_CACHE

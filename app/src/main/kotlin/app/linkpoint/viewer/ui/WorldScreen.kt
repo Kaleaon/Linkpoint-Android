@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -111,6 +112,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -5450,15 +5452,21 @@ fun WorldScreen(
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
-                        ThemedBottomSheet(
+                        val modalToolPaneTitle = when (activeTool) {
+                            ActiveWorldTool.TOOLS_MENU -> stringResource(R.string.world_tools_sheet_title)
+                            ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
+                            ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
+                            ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
+                            ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                            else -> stringResource(R.string.world_tools_sheet_title)
+                        }
+                        WorldModalToolSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
+                            isToolsMenu = isToolsMenu,
+                            paneTitleText = modalToolPaneTitle,
                             sheetState = toolSheetState,
-                            title = if (isToolsMenu) stringResource(R.string.world_tools_sheet_title) else null,
                             accentColor = cs.primary,
-                            onClose = if (isToolsMenu) ({ activeTool = ActiveWorldTool.NONE }) else null,
-                            closeTestTag = if (isToolsMenu) "world_tools_close_button" else null,
-                            closeContentDescription = if (isToolsMenu) stringResource(R.string.world_tools_close_cd) else null,
-                            scrollableBody = isToolsMenu,
+                            closeTestTag = "world_tools_close_button",
                             playTransitionSound = false,
                             headerFocusRequester = activeDrawerFocusRequester,
                             modifier = Modifier
@@ -7172,6 +7180,50 @@ private data class SharedMediaTarget(
     val isHud: Boolean = false,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorldModalToolSheet(
+    onDismissRequest: () -> Unit,
+    isToolsMenu: Boolean,
+    paneTitleText: String,
+    sheetState: SheetState,
+    accentColor: Color,
+    closeTestTag: String,
+    playTransitionSound: Boolean,
+    headerFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (isToolsMenu) {
+        ThemedBottomSheet(
+            onDismissRequest = onDismissRequest,
+            title = stringResource(R.string.world_tools_sheet_title),
+            sheetState = sheetState,
+            accentColor = accentColor,
+            onClose = onDismissRequest,
+            closeTestTag = closeTestTag,
+            closeContentDescription = stringResource(R.string.world_tools_close_cd),
+            scrollableBody = true,
+            playTransitionSound = playTransitionSound,
+            headerFocusRequester = headerFocusRequester,
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        ThemedBottomSheet(
+            onDismissRequest = onDismissRequest,
+            paneTitleText = paneTitleText,
+            sheetState = sheetState,
+            accentColor = accentColor,
+            playTransitionSound = playTransitionSound,
+            delegateHeaderFocus = true,
+            headerFocusRequester = headerFocusRequester,
+            modifier = modifier,
+            content = content,
+        )
+    }
+}
+
 @Composable
 private fun WorldToolsMenuSheetContent(
     avatarPoseEnabled: Boolean,
@@ -7602,8 +7654,10 @@ private fun WorldWornHudSheet(
     }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.world_hud_panel_title),
         sheetState = hudSheetState,
         playTransitionSound = false,
+        delegateHeaderFocus = true,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
     ) {
         Box(

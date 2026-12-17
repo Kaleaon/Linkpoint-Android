@@ -58,15 +58,8 @@
     <string name="dest_offline_grid_oar_runtime_status">시뮬레이터 상태: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">단일 방향 샌드 박스 레이아웃을 묶음</string>
     <string name="dest_offline_grid_oar_title">OAR 세계 국가</string>
-    <string name="dest_teleport_clear_history">맑은 역사</string>
     <string name="dest_teleport_go">텔레포트</string>
-    <string name="dest_teleport_landmarks_empty">아직 재고가없는 랜드 마크가 없습니다.</string>
-    <string name="dest_teleport_landmarks_heading">랜드마크 (%1$d)</string>
-    <string name="dest_teleport_recent_empty">아직 기록되지 않은 최근의 텔레포트</string>
-    <string name="dest_teleport_recent_heading">최근 텔레포트 역사 (%1$d)</string>
     <string name="dest_teleport_slurl_label">지역, SLurl, 또는 지역/x/y/z</string>
-    <string name="dest_teleport_subtitle">SLurl, 최근 위치 및 랜드마크</string>
-    <string name="dest_teleport_title">텔레포트</string>
     <string name="dest_transactions_subtitle">실시간 잔액 및 세션 전송 로그</string>
     <string name="dest_transactions_title">L$ 거래</string>
     <string name="dev_open_grid_console">Open Grid 텔레메틱 콘솔</string>
