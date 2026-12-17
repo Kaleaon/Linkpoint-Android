@@ -7,6 +7,8 @@ import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_BALANCED_CADE
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_CADENCE_FRAMES
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_FULL_CADENCE_FRAMES
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_STALE_FRAMES
+import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
+import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMotionCadence
@@ -1038,5 +1040,303 @@ class SharedFramePacingCoordinatorTest {
                 sunCascadeReduction = 1,
             ),
         )
+    }
+
+    @Test
+    fun `GLES GPU swap stalls trigger deadline misses, overload step-down, and CONSERVE across 24, 30, 45, and 60 FPS caps`() {
+        val telemetry60 = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val capsAndStallDeltas = listOf(
+            // 24 FPS on 60 Hz: 35 ms swap stall pushes real interval to 4 V-Syncs (66.67 ms > 52 ms pulldown threshold).
+            FrameRateCap.FPS_24 to 66_666_667L,
+            // 30 FPS on 60 Hz: 5 ms CPU + 35 ms swap wait = 40 ms > 35.33 ms threshold even at nominal 33.33 ms cadence.
+            FrameRateCap.FPS_30 to 33_333_333L,
+            // 45 FPS on 60 Hz: 5 ms CPU + 35 ms swap wait = 40 ms > 24.22 ms threshold.
+            FrameRateCap.FPS_45 to 33_333_333L,
+            // 60 FPS on 60 Hz: 5 ms CPU + 35 ms swap wait = 40 ms > 18.67 ms threshold.
+            FrameRateCap.FPS_60 to 16_666_667L,
+        )
+
+        for ((cap, stallDeltaNs) in capsAndStallDeltas) {
+            val coordinator = createCoordinator()
+            val sync = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry60,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = cap,
+                batterySaverEnabled = false,
+                forceSync = true,
+            )
+            assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+            var nowNs = 1_000_000_000L
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 1_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = 1,
+            )
+
+            var sawBalanced = false
+            var sawConserve = false
+            repeat(18) {
+                nowNs += stallDeltaNs
+                val result = coordinator.recordRenderedFrame(
+                    frameTimeNanos = nowNs,
+                    workNanos = 5_000_000L,
+                    gpuWaitNanos = 35_000_000L,
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                    targetFps = sync.decision.targetFps,
+                    displayRefreshHz = sync.decision.displayRefreshHz,
+                    swapInterval = 1,
+                )
+                assertTrue("Expected deadlineMissed under ${cap.shortLabel} GPU stall", result.deadlineMissed)
+                if (result.budget.tier == BudgetTier.BALANCED) sawBalanced = true
+                if (result.budget.tier == BudgetTier.CONSERVE) sawConserve = true
+            }
+
+            assertTrue("Expected isGpuOverloaded under ${cap.shortLabel} GPU stall", coordinator.isGpuOverloaded)
+            assertTrue("Expected governor to step through BALANCED under ${cap.shortLabel}", sawBalanced)
+            assertTrue("Expected governor to reach CONSERVE under ${cap.shortLabel}", sawConserve)
+            assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+            assertFalse(coordinator.currentBudget.allowOptionalPostFx)
+
+            val scaleProfile = WorldRenderOptimization.RenderResolutionProfile(
+                enabled = true,
+                maxScale = coordinator.currentBudget.dynamicResMaxScale,
+                minScale = coordinator.currentBudget.dynamicResMinScale,
+                highQualityUpscaling = false,
+            )
+            val targetScale = GlesRenderScaleController.resolveTargetScale(
+                profile = scaleProfile,
+                isEs3 = true,
+                fboBroken = false,
+                emaFrameTimeMs = coordinator.currentBudget.emaFrameTimeMs,
+                targetFrameTimeMs = coordinator.currentBudget.targetFrameTimeMs,
+            )
+            assertTrue(
+                "Expected dynamic render scale to drop below 1.0 under ${cap.shortLabel} stall (was $targetScale)",
+                targetScale < 1.0f,
+            )
+        }
+    }
+
+    @Test
+    fun `healthy 24 FPS and 45 FPS non-divisor pulldown beats on 60 Hz report zero deadline misses and stay in FULL`() {
+        val telemetry60 = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val cases = listOf(
+            FrameRateCap.FPS_24 to longArrayOf(33_333_333L, 50_000_000L),
+            FrameRateCap.FPS_45 to longArrayOf(16_666_667L, 33_333_333L, 16_666_667L, 33_333_333L),
+        )
+
+        for ((cap, pattern) in cases) {
+            val coordinator = createCoordinator()
+            val sync = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry60,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = cap,
+                batterySaverEnabled = false,
+                forceSync = true,
+            )
+            var nowNs = 1_000_000_000L
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 2_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = 1,
+            )
+
+            repeat(40) { idx ->
+                nowNs += pattern[idx % pattern.size]
+                val result = coordinator.recordRenderedFrame(
+                    frameTimeNanos = nowNs,
+                    workNanos = 5_000_000L,
+                    gpuWaitNanos = 2_000_000L,
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                    targetFps = sync.decision.targetFps,
+                    displayRefreshHz = sync.decision.displayRefreshHz,
+                    swapInterval = 1,
+                )
+                assertFalse(
+                    "Healthy ${cap.shortLabel} pulldown beat must not flag deadlineMissed",
+                    result.deadlineMissed,
+                )
+                assertEquals(7_000_000L, result.effectiveFrameDurationNanos)
+            }
+            assertFalse("Healthy ${cap.shortLabel} pulldown must not overload V-Sync", coordinator.isGpuOverloaded)
+            assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+            assertTrue(coordinator.currentBudget.allowOptionalPostFx)
+        }
+    }
+
+    @Test
+    fun `capped GLES session recovers from GPU overload CONSERVE back to FULL when healthy frames resume`() {
+        val coordinator = createCoordinator()
+        val telemetry60 = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val sync = coordinator.syncDisplayTelemetry(
+            telemetry = telemetry60,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var nowNs = 1_000_000_000L
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            gpuWaitNanos = 1_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = sync.decision.targetFps,
+            displayRefreshHz = sync.decision.displayRefreshHz,
+            swapInterval = 1,
+        )
+
+        // Drive into GPU overload and CONSERVE via swap stalls.
+        repeat(15) {
+            nowNs += 33_333_333L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 35_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = 1,
+            )
+            assertTrue(result.deadlineMissed)
+        }
+        assertTrue(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+        assertFalse(coordinator.currentBudget.allowOptionalPostFx)
+
+        // Resume healthy capped 30 FPS frames with low CPU work and low swap wait.
+        repeat(35) {
+            nowNs += 33_333_333L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 2_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = 1,
+            )
+            assertFalse(result.deadlineMissed)
+            assertEquals(7_000_000L, result.effectiveFrameDurationNanos)
+        }
+        assertFalse("Expected isGpuOverloaded to clear after healthy capped frames", coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+        assertTrue(coordinator.currentBudget.allowOptionalPostFx)
+    }
+
+    @Test
+    fun `fallback eglSwapInterval greater than 1 excludes intentional V-Sync wait from overload while still catching real stalls`() {
+        val coordinator = createCoordinator()
+        val telemetry60 = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val sync = coordinator.syncDisplayTelemetry(
+            telemetry = telemetry60,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val fallbackInterval = GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
+            decision = sync.decision,
+            supportsPresentationTime = false,
+        )
+        assertEquals(2, fallbackInterval)
+
+        var nowNs = 1_000_000_000L
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            gpuWaitNanos = 28_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = sync.decision.targetFps,
+            displayRefreshHz = sync.decision.displayRefreshHz,
+            swapInterval = fallbackInterval,
+        )
+
+        // 1. Healthy fallback-paced 30 FPS frames where eglSwapBuffers blocks ~28 ms waiting for 2nd V-Sync
+        //    must NOT be mistaken for GPU overload.
+        repeat(20) {
+            nowNs += 33_333_333L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 28_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = fallbackInterval,
+            )
+            assertFalse("Intentional fallback swapInterval V-Sync wait must not flag deadlineMissed", result.deadlineMissed)
+            assertEquals(5_000_000L, result.effectiveFrameDurationNanos)
+        }
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        // 2. Real missed-VSync stalls (50 ms = 3 V-Syncs on 60 Hz) still trigger overload and CONSERVE.
+        repeat(15) {
+            nowNs += 50_000_000L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 45_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = fallbackInterval,
+            )
+            assertTrue("Real missed V-Sync under fallback swapInterval must flag deadlineMissed", result.deadlineMissed)
+            assertEquals(50_000_000L, result.effectiveFrameDurationNanos)
+        }
+        assertTrue(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+
+        // 3. Resuming healthy fallback-paced frames recovers back to FULL despite 28 ms V-Sync wait.
+        repeat(35) {
+            nowNs += 33_333_333L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                gpuWaitNanos = 28_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = sync.decision.targetFps,
+                displayRefreshHz = sync.decision.displayRefreshHz,
+                swapInterval = fallbackInterval,
+            )
+            assertFalse(result.deadlineMissed)
+            assertEquals(5_000_000L, result.effectiveFrameDurationNanos)
+        }
+        assertFalse("Fallback swapInterval healthy frames must clear isGpuOverloaded", coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
     }
 }

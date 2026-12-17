@@ -557,8 +557,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Bevor Sie sich anmelden, lesen Sie die von %1$s auf seiner Website veröffentlichten Nutzungsbedingungen.</string>
     <string name="shell_login_biometric_cancelled">Biometrische Entsperrung abgebrochen. Gib dein Passwort manuell ein oder versuche es erneut.</string>
     <string name="shell_login_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
+    <string name="shell_login_biometric_not_found">Für dieses Konto wurde kein gespeichertes Passwort gefunden. Gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_subtitle">Bestätige deine Identität, um das gespeicherte Passwort für %1$s einzufügen</string>
     <string name="shell_login_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="shell_login_biometric_unavailable">Biometrische Entsperrung ist nicht verfügbar. Gib dein Passwort manuell ein.</string>
     <string name="shell_login_blocker_accept_grid_tos">Akzeptiere die Nutzungsbedingungen von %1$s, um dich anzumelden.</string>
     <string name="shell_login_blocker_accept_tos">Akzeptiere die Nutzungsbedingungen des Grids, um dich anzumelden.</string>
     <string name="shell_login_blocker_enter_mfa_code">Gib den Code aus deiner Authentifizierungs-App ein, um dich zu bestätigen und anzumelden.</string>

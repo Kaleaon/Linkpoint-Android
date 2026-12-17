@@ -68,6 +68,32 @@ object ColorContrast {
     }
 
     /**
+     * Converts an HSL triple (`h` in `[0, 360)`, `s` and `l` in `[0, 1]`) to an opaque sRGB [Color].
+     */
+    fun fromHsl(h: Double, s: Double, l: Double): Color {
+        val normH = ((h % 360.0) + 360.0) % 360.0
+        val sat = s.coerceIn(0.0, 1.0)
+        val lig = l.coerceIn(0.0, 1.0)
+        val c = (1.0 - abs(2.0 * lig - 1.0)) * sat
+        val x = c * (1.0 - abs((normH / 60.0) % 2.0 - 1.0))
+        val m = lig - c / 2.0
+        val (r1, g1, b1) = when {
+            normH < 60.0 -> Triple(c, x, 0.0)
+            normH < 120.0 -> Triple(x, c, 0.0)
+            normH < 180.0 -> Triple(0.0, c, x)
+            normH < 240.0 -> Triple(0.0, x, c)
+            normH < 300.0 -> Triple(x, 0.0, c)
+            else -> Triple(c, 0.0, x)
+        }
+        return Color(
+            red = (r1 + m).toFloat().coerceIn(0f, 1f),
+            green = (g1 + m).toFloat().coerceIn(0f, 1f),
+            blue = (b1 + m).toFloat().coerceIn(0f, 1f),
+            alpha = 1f,
+        )
+    }
+
+    /**
      * Verifies that semantic [error] is visually distinguishable from [primary]
      * (different RGB, and either hue distance >= [minHueDeg] or luminance contrast >= [minLumRatio]),
      * matching `status-hue.error-distinct-from-primary` in `rules.mjs`.
@@ -84,6 +110,71 @@ object ColorContrast {
         val dist = hueDistance(toHsl(err).h, toHsl(pri).h)
         val lumRatio = contrastRatio(err, pri)
         return dist >= minHueDeg || lumRatio >= minLumRatio
+    }
+
+    private fun exactHueDegrees(color: Color): Double? {
+        val r = color.red.coerceIn(0f, 1f).toDouble()
+        val g = color.green.coerceIn(0f, 1f).toDouble()
+        val b = color.blue.coerceIn(0f, 1f).toDouble()
+        val maxC = max(r, max(g, b))
+        val minC = min(r, min(g, b))
+        val delta = maxC - minC
+        if (delta < 0.02) return null
+        val raw = when (maxC) {
+            r -> 60.0 * (((g - b) / delta) % 6.0)
+            g -> 60.0 * (((b - r) / delta) + 2.0)
+            else -> 60.0 * (((r - g) / delta) + 4.0)
+        }
+        return (raw + 360.0) % 360.0
+    }
+
+    private fun isDistinctByExactHueOrLuminance(
+        a: Color,
+        b: Color,
+        minHueDeg: Int,
+        minLumRatio: Double,
+    ): Boolean {
+        if (a == b) return false
+        if (contrastRatio(a, b) >= minLumRatio) return true
+        val hueA = exactHueDegrees(a)
+        val hueB = exactHueDegrees(b)
+        if (hueA == null || hueB == null) {
+            return (hueA == null) != (hueB == null) && max(toHsl(a).s, toHsl(b).s) >= 0.25
+        }
+        val diff = abs(hueA - hueB).let { if (it > 180.0) 360.0 - it else it }
+        return diff >= minHueDeg.toDouble()
+    }
+
+    /**
+     * Preserves minimum hue/luminance separation between a clamped [status] token and an [anchor]
+     * token (e.g. `error` vs `primary`) when 8-bit sRGB rounding during contrast clamping nudges
+     * their hues just under [minHueDeg]. Returns [status] untouched when already distinct.
+     */
+    fun ensureStatusDistinctFromAnchor(
+        status: Color,
+        anchor: Color,
+        backgrounds: List<Color>,
+        minHueDeg: Int = STATUS_ERR_PRIMARY_MIN_HUE_DEG,
+        minLumRatio: Double = STATUS_LUMINANCE_FALLBACK_RATIO,
+        minRatio: Double = WCAG_AA_TEXT,
+    ): Color {
+        val opaqueStatus = status.copy(alpha = 1f)
+        val opaqueAnchor = anchor.copy(alpha = 1f)
+        if (isDistinctByExactHueOrLuminance(opaqueStatus, opaqueAnchor, minHueDeg, minLumRatio)) {
+            return opaqueStatus
+        }
+        val statusHsl = toHsl(opaqueStatus)
+        val anchorHsl = toHsl(opaqueAnchor)
+        val signedDiff = ((statusHsl.h - anchorHsl.h + 540) % 360) - 180
+        val dir = if (signedDiff >= 0) 1.0 else -1.0
+        for (step in 1..30) {
+            val shifted = fromHsl(statusHsl.h + dir * step, statusHsl.s, statusHsl.l)
+            val clamped = ensureMinContrastAgainstAll(shifted, backgrounds, minRatio)
+            if (isDistinctByExactHueOrLuminance(clamped, opaqueAnchor, minHueDeg, minLumRatio)) {
+                return clamped
+            }
+        }
+        return opaqueStatus
     }
 
     /**

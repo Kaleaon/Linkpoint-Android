@@ -20,6 +20,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import java.util.Locale
 import java.util.UUID
 
 /** Eligibility evaluation for attaching an inventory item to a notecard. */
@@ -32,6 +35,45 @@ internal data class NotecardAttachCandidateEvaluation(
  * Pure, JVM-testable validation logic for [NotecardAttachmentPickerSheet].
  */
 internal object NotecardAttachmentPickerLogic {
+    /** Resolves direct child folders and direct items inside [currentFolderId] without scanning other folders. */
+    fun browseFolderEntries(
+        state: InventoryState,
+        currentFolderId: UUID,
+        locale: Locale = Locale.getDefault(),
+    ): InventoryVisibleEntries = InventorySharePickerLogic.browseFolderEntries(
+        state = state,
+        currentFolderId = currentFolderId,
+        locale = locale,
+    )
+
+    /** Resolves personal inventory folders and items for [NotecardAttachmentPickerSheet] via [InventorySharePickerLogic]. */
+    fun filterEntries(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        locale: Locale = Locale.getDefault(),
+    ): InventoryVisibleEntries = InventorySharePickerLogic.filterEntries(
+        state = state,
+        currentFolderId = currentFolderId,
+        query = query,
+        locale = locale,
+    )
+
+    /** Runs [filterEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun filterEntriesOffMainThread(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
+    ): InventoryVisibleEntries = InventorySharePickerLogic.filterEntriesOffMainThread(
+        state = state,
+        currentFolderId = currentFolderId,
+        query = query,
+        dispatcher = dispatcher,
+        locale = locale,
+    )
+
     fun evaluateItem(
         state: InventoryState,
         item: InventoryItem,
