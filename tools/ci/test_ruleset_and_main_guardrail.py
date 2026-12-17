@@ -261,6 +261,9 @@ exit 2
         commit_ref: str = "HEAD",
         before_sha: str | None = None,
         env_before_sha: str | None = None,
+        baseline_sha: str | None = None,
+        env_baseline_sha: str | None = None,
+        baseline_file: str | None = None,
         checkpoint_workflow: str | None = None,
         event_name: str | None = None,
         run_id: str | None = None,
@@ -281,6 +284,8 @@ exit 2
             "GITHUB_EVENT_NAME",
             "GITHUB_RUN_ID",
             "CHECK_MAIN_MERGE_CHECKPOINT_WORKFLOW",
+            "CHECK_MAIN_MERGE_BASELINE_SHA",
+            "CHECK_MAIN_MERGE_BASELINE_FILE",
             "CHECK_MAIN_MERGE_DEEPEN_STEP",
             "CHECK_MAIN_MERGE_DEEPEN_MAX_STEPS",
             "CHECK_MAIN_MERGE_FALLBACK_LOOKBACK",
@@ -296,6 +301,10 @@ exit 2
             env["GITHUB_TOKEN"] = token
         if env_before_sha is not None:
             env["GITHUB_EVENT_BEFORE"] = env_before_sha
+        if env_baseline_sha is not None:
+            env["CHECK_MAIN_MERGE_BASELINE_SHA"] = env_baseline_sha
+        if baseline_file is not None:
+            env["CHECK_MAIN_MERGE_BASELINE_FILE"] = baseline_file
         if event_name is not None:
             env["GITHUB_EVENT_NAME"] = event_name
         if run_id is not None:
@@ -313,6 +322,8 @@ exit 2
             cmd.extend(["--checkpoint-workflow", checkpoint_workflow])
         if before_sha is not None:
             cmd.extend(["--before", before_sha])
+        if baseline_sha is not None:
+            cmd.extend(["--baseline-sha", baseline_sha])
         cmd.append(commit_ref)
         return subprocess.run(
             cmd,
@@ -1298,6 +1309,11 @@ exit 2
         sync_text = (REPO_ROOT / ".github/workflows/ruleset-sync.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", sync_text)
         self.assertIn("default: true", sync_text)
+        self.assertIn("type: choice", sync_text)
+        self.assertIn("default: phase2", sync_text)
+        self.assertIn("- phase1", sync_text)
+        self.assertIn("- phase2", sync_text)
+        self.assertIn("RULESET_PHASE: ${{ inputs.phase || 'phase2' }}", sync_text)
         self.assertIn("contents: read", sync_text)
         self.assertNotIn("contents: write", sync_text)
         self.assertIn("github.ref == 'refs/heads/main'", sync_text)
@@ -1333,6 +1349,10 @@ exit 2
             step.get("env", {}).get("RULESET_ADMIN_TOKEN"),
             "${{ secrets.RULESET_ADMIN_TOKEN }}",
         )
+        self.assertEqual(
+            step.get("env", {}).get("RULESET_PHASE"),
+            "${{ inputs.phase || 'phase2' }}",
+        )
         script = step["run"]
 
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -1355,6 +1375,7 @@ exit 2
         summary_unset = tmpdir / "summary_unset.md"
         env_unset = os.environ.copy()
         env_unset.pop("RULESET_ADMIN_TOKEN", None)
+        env_unset.pop("RULESET_PHASE", None)
         env_unset["GITHUB_TOKEN"] = "read-only-default-token"
         env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
         env_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset)
@@ -1373,7 +1394,7 @@ exit 2
         self.assertIn("Missing RULESET_ADMIN_TOKEN", res_unset.stdout)
         self.assertIn("RULESET_ADMIN_TOKEN", summary_unset.read_text(encoding="utf-8"))
 
-        # Case 2: RULESET_ADMIN_TOKEN set -> runs apply then --verify with GH_TOKEN=admin-token and GITHUB_TOKEN unset
+        # Case 2: RULESET_ADMIN_TOKEN set (default phase2) -> runs apply then --verify with --phase phase2
         summary_set = tmpdir / "summary_set.md"
         env_set = env_unset.copy()
         env_set["RULESET_ADMIN_TOKEN"] = "admin-sync-secret"
@@ -1393,11 +1414,494 @@ exit 2
         self.assertEqual(
             lines,
             [
-                "ARGS=--repo Kaleaon/Linkpoint-Android|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
-                "ARGS=--repo Kaleaon/Linkpoint-Android --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase2 --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
             ],
         )
-        self.assertIn("Ruleset Sync Applied & Verified", summary_set.read_text(encoding="utf-8"))
+        self.assertIn("Ruleset Sync Applied & Verified (phase2)", summary_set.read_text(encoding="utf-8"))
+
+        # Case 3: RULESET_PHASE=phase1 -> runs apply then --verify with --phase phase1 and notes phase2 follow-up
+        invocations_log.unlink()
+        summary_p1 = tmpdir / "summary_p1.md"
+        env_p1 = env_set.copy()
+        env_p1["RULESET_PHASE"] = "phase1"
+        env_p1["GITHUB_STEP_SUMMARY"] = str(summary_p1)
+
+        res_p1 = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_p1,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_p1.returncode, 0, msg=f"stdout:\n{res_p1.stdout}\nstderr:\n{res_p1.stderr}")
+        lines_p1 = invocations_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines_p1,
+            [
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase1|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --phase phase1 --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+            ],
+        )
+        summary_p1_text = summary_p1.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Applied & Verified (phase1)", summary_p1_text)
+        self.assertIn("phase=phase2", summary_p1_text)
+
+        # Case 4: Invalid RULESET_PHASE -> fails closed without invoking apply_main_ruleset.sh
+        invocations_log.unlink()
+        env_bad = env_set.copy()
+        env_bad["RULESET_PHASE"] = "invalid-phase"
+        res_bad = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_bad,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_bad.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run for invalid phase")
+        self.assertIn("Invalid rollout phase", res_bad.stdout)
+
+    def test_check_main_merge_commit_baseline_override_selects_newer_descendant_and_catches_new_direct_push(
+        self,
+    ) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        old_checkpoint_sha = git("rev-parse", "HEAD")
+
+        # Historical unauthorized direct push (pinned behind old_checkpoint_sha)
+        (tmpdir / "hist.txt").write_text("historical direct push\n", encoding="utf-8")
+        git("add", "hist.txt")
+        git("commit", "-m", "historical direct push without PR")
+        historical_violation_sha = git("rev-parse", "HEAD")
+
+        # Clean 2-parent PR merge commit after the acknowledged historical violation
+        git("checkout", "-b", "clean-pr-1")
+        (tmpdir / "clean1.txt").write_text("clean 1\n", encoding="utf-8")
+        git("add", "clean1.txt")
+        git("commit", "-m", "clean pr 1 commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "clean-pr-1", "-m", "Merge pull request #601")
+        clean_merge_sha = git("rev-parse", "HEAD")
+
+        old_checkpoint_payload = {
+            "workflow_runs": [
+                {
+                    "id": 801,
+                    "head_sha": old_checkpoint_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                    "created_at": "2026-12-16T00:00:00Z",
+                }
+            ]
+        }
+
+        # Case 1: Baseline override via CLI, env var, and checked-in JSON advances past historical_violation_sha
+        for mode in ("cli", "env", "file"):
+            with self.subTest(mode=mode):
+                baseline_json_path = tmpdir / ".github" / "main-push-guardrail-baseline.json"
+                if baseline_json_path.exists():
+                    baseline_json_path.unlink()
+
+                api_url, requests = self._start_stub_github_api_by_sha(
+                    {
+                        historical_violation_sha: (200, []),
+                        clean_merge_sha: (500, {"message": "merge commit must not be queried"}),
+                    },
+                    workflow_runs_response=(200, old_checkpoint_payload),
+                )
+                kwargs: dict[str, object] = {}
+                if mode == "cli":
+                    kwargs["baseline_sha"] = historical_violation_sha
+                elif mode == "env":
+                    kwargs["env_baseline_sha"] = historical_violation_sha
+                else:
+                    baseline_json_path.parent.mkdir(parents=True, exist_ok=True)
+                    baseline_json_path.write_text(
+                        json.dumps(
+                            {
+                                "baseline_sha": historical_violation_sha,
+                                "reason": "Acknowledge historical incident #600",
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+
+                result = self._run_merge_check(
+                    tmpdir,
+                    checkpoint_workflow="main-push-guardrail.yml",
+                    event_name="push",
+                    commit_ref=clean_merge_sha,
+                    api_url=api_url,
+                    max_attempts=2,
+                    **kwargs,
+                )
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit 0 for {mode}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertIn(
+                    f"Audited baseline SHA {historical_violation_sha} is newer than checkpoint/base {old_checkpoint_sha}",
+                    result.stdout,
+                )
+                self.assertIn(f"{clean_merge_sha} is a merge commit with 2 parents", result.stdout)
+                self.assertFalse(any(historical_violation_sha in (r["path"] or "") for r in requests))
+
+        # Remove temporary baseline JSON file before subsequent sub-checks
+        baseline_json_path = tmpdir / ".github" / "main-push-guardrail-baseline.json"
+        if baseline_json_path.exists():
+            baseline_json_path.unlink()
+
+        # Case 2: When checkpoint is NEWER than baseline_sha, keep the newer checkpoint (do not walk backward)
+        git("checkout", "-b", "clean-pr-2")
+        (tmpdir / "clean2.txt").write_text("clean 2\n", encoding="utf-8")
+        git("add", "clean2.txt")
+        git("commit", "-m", "clean pr 2 commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "clean-pr-2", "-m", "Merge pull request #602")
+        second_merge_sha = git("rev-parse", "HEAD")
+
+        newer_checkpoint_payload = {
+            "workflow_runs": [
+                {
+                    "id": 802,
+                    "head_sha": clean_merge_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                    "created_at": "2026-12-17T01:00:00Z",
+                }
+            ]
+        }
+        api_url, _ = self._start_stub_github_api_by_sha(
+            {},
+            workflow_runs_response=(200, newer_checkpoint_payload),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            baseline_sha=historical_violation_sha,
+            event_name="push",
+            commit_ref=second_merge_sha,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn(
+            f"Checkpoint/base SHA {clean_merge_sha} is newer than audited baseline {historical_violation_sha}; keeping {clean_merge_sha}",
+            result.stdout,
+        )
+        self.assertIn(f"{second_merge_sha} is a merge commit with 2 parents", result.stdout)
+
+        # Case 3: New unauthorized single-parent direct push AFTER the acknowledged baseline MUST fail
+        (tmpdir / "rogue.txt").write_text("new rogue direct push\n", encoding="utf-8")
+        git("add", "rogue.txt")
+        git("commit", "-m", "new unauthorized direct push after baseline")
+        new_direct_push_sha = git("rev-parse", "HEAD")
+
+        api_url, requests = self._start_stub_github_api_by_sha(
+            {new_direct_push_sha: (200, [])},
+            workflow_runs_response=(200, old_checkpoint_payload),
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            baseline_sha=historical_violation_sha,
+            event_name="push",
+            commit_ref=new_direct_push_sha,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Direct push detected on main::", result.stdout)
+        self.assertIn(new_direct_push_sha, result.stdout)
+        self.assertIn("new unauthorized direct push after baseline", result.stdout)
+        self.assertFalse(any(historical_violation_sha in (r["path"] or "") for r in requests))
+
+    def test_check_main_merge_commit_rejects_invalid_or_non_ancestor_baseline_sha(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        # Create a diverged commit on a side branch (not an ancestor of main)
+        git("checkout", "-b", "diverged-branch")
+        (tmpdir / "div.txt").write_text("diverged\n", encoding="utf-8")
+        git("add", "div.txt")
+        git("commit", "-m", "diverged commit")
+        diverged_sha = git("rev-parse", "HEAD")
+
+        # Advance main with a clean 2-parent merge
+        git("checkout", "main")
+        git("checkout", "-b", "valid-pr")
+        (tmpdir / "ok.txt").write_text("ok\n", encoding="utf-8")
+        git("add", "ok.txt")
+        git("commit", "-m", "valid pr commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "valid-pr", "-m", "Merge pull request #701")
+
+        api_url, requests = self._start_stub_github_api([(500, {"message": "must not be called"})])
+
+        # Nonexistent SHA
+        missing_sha = "cafebabecafebabecafebabecafebabecafebabe"
+        res_missing = self._run_merge_check(tmpdir, baseline_sha=missing_sha, api_url=api_url)
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn("::error title=Invalid baseline commit for main push verification::", res_missing.stdout)
+        self.assertIn(missing_sha, res_missing.stdout)
+
+        # Zero SHA
+        zero_sha = "0000000000000000000000000000000000000000"
+        res_zero = self._run_merge_check(tmpdir, baseline_sha=zero_sha, api_url=api_url)
+        self.assertNotEqual(res_zero.returncode, 0)
+        self.assertIn("::error title=Invalid baseline commit for main push verification::", res_zero.stdout)
+
+        # Non-ancestor SHA
+        res_diverged = self._run_merge_check(tmpdir, baseline_sha=diverged_sha, api_url=api_url)
+        self.assertNotEqual(res_diverged.returncode, 0)
+        self.assertIn("::error title=Baseline commit is not an ancestor of target commit::", res_diverged.stdout)
+        self.assertIn(diverged_sha, res_diverged.stdout)
+
+        # Malformed baseline JSON file
+        bad_file = tmpdir / "bad-baseline.json"
+        bad_file.write_text("{not valid json", encoding="utf-8")
+        res_bad_json = self._run_merge_check(tmpdir, baseline_file=str(bad_file), api_url=api_url)
+        self.assertNotEqual(res_bad_json.returncode, 0)
+        self.assertIn("::error title=Invalid baseline file for main push verification::", res_bad_json.stdout)
+
+        self.assertEqual(requests, [])
+
+    def test_check_main_merge_commit_workflow_dispatch_checkpoint_recovery_and_workflow_step(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        old_push_checkpoint_sha = git("rev-parse", "HEAD")
+
+        # Historical direct push that deadlocked push runs
+        (tmpdir / "hist.txt").write_text("historical\n", encoding="utf-8")
+        git("add", "hist.txt")
+        git("commit", "-m", "historical direct push")
+        historical_sha = git("rev-parse", "HEAD")
+
+        # Clean merge commit that will be verified by workflow_dispatch recovery
+        git("checkout", "-b", "pr-801")
+        (tmpdir / "p1.txt").write_text("pr 801\n", encoding="utf-8")
+        git("add", "p1.txt")
+        git("commit", "-m", "pr 801 commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "pr-801", "-m", "Merge pull request #801")
+        recovered_checkpoint_sha = git("rev-parse", "HEAD")
+
+        # Extract the workflow step from .github/workflows/main-push-guardrail.yml and verify its behavior
+        wf_path = REPO_ROOT / ".github/workflows/main-push-guardrail.yml"
+        wf_parsed = json.loads(
+            subprocess.run(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    (
+                        'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                        'on_cfg = wf.key?("on") ? wf["on"] : wf[true]; '
+                        'inputs = on_cfg.dig("workflow_dispatch", "inputs") || {}; '
+                        'step = wf.dig("jobs", "main-push-guardrail", "steps").find { |s| s["name"].to_s.include?("Verify pull request provenance") }; '
+                        'puts JSON.generate({"inputs" => inputs, "step" => step || {}})'
+                    ),
+                    str(wf_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        self.assertIn("baseline_sha", wf_parsed["inputs"])
+        self.assertIn("acknowledgment_reason", wf_parsed["inputs"])
+        step = wf_parsed["step"]
+        self.assertEqual(step.get("env", {}).get("INPUT_BASELINE_SHA"), "${{ inputs.baseline_sha }}")
+        self.assertEqual(
+            step.get("env", {}).get("INPUT_ACKNOWLEDGMENT_REASON"),
+            "${{ inputs.acknowledgment_reason }}",
+        )
+        script = step["run"]
+
+        # Wire the real check_main_merge_commit.sh into tmpdir/tools/ci/
+        (tmpdir / "tools" / "ci").mkdir(parents=True, exist_ok=True)
+        script_copy = tmpdir / "tools" / "ci" / "check_main_merge_commit.sh"
+        script_copy.write_text(MERGE_CHECK_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+        script_copy.chmod(script_copy.stat().st_mode | stat.S_IXUSR)
+
+        base_env = os.environ.copy()
+        for key in (
+            "GITHUB_API_URL",
+            "GITHUB_EVENT_BEFORE",
+            "CHECK_MAIN_MERGE_BASELINE_SHA",
+            "CHECK_MAIN_MERGE_BASELINE_FILE",
+        ):
+            base_env.pop(key, None)
+        base_env.update(
+            {
+                "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                "GITHUB_TOKEN": "test-readonly-token",
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_RUN_ID": "9001",
+                "GITHUB_ACTOR": "maintainer-alice",
+                "TARGET_COMMIT": "HEAD",
+                "CHECK_MAIN_MERGE_MAX_ATTEMPTS": "2",
+                "CHECK_MAIN_MERGE_RETRY_DELAY_SECS": "0",
+            }
+        )
+
+        # Subcase 1: workflow_dispatch with baseline_sha but empty acknowledgment_reason fails closed
+        summary_missing_reason = tmpdir / "summary_missing_reason.md"
+        env_no_reason = {
+            **base_env,
+            "INPUT_BASELINE_SHA": historical_sha,
+            "INPUT_ACKNOWLEDGMENT_REASON": "   ",
+            "GITHUB_STEP_SUMMARY": str(summary_missing_reason),
+        }
+        res_no_reason = subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmpdir,
+            env=env_no_reason,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_no_reason.returncode, 0)
+        self.assertIn("::error title=Missing acknowledgment reason for baseline override::", res_no_reason.stdout)
+
+        # Subcase 2: workflow_dispatch with baseline_sha + reason passes on clean HEAD and writes audited summary
+        summary_ok = tmpdir / "summary_ok.md"
+        env_ok = {
+            **base_env,
+            "INPUT_BASELINE_SHA": historical_sha,
+            "INPUT_ACKNOWLEDGMENT_REASON": "Acknowledge historical direct push from incident #800",
+            "GITHUB_STEP_SUMMARY": str(summary_ok),
+        }
+        res_ok = subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmpdir,
+            env=env_ok,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_ok.returncode, 0, msg=f"stdout:\n{res_ok.stdout}\nstderr:\n{res_ok.stderr}")
+        summary_text = summary_ok.read_text(encoding="utf-8")
+        self.assertIn("Audited Baseline Acknowledgment", summary_text)
+        self.assertIn("maintainer-alice", summary_text)
+        self.assertIn(historical_sha, summary_text)
+        self.assertIn(recovered_checkpoint_sha, summary_text)
+        self.assertIn("Acknowledge historical direct push from incident #800", summary_text)
+
+        # Subcase 3: Subsequent push run anchors from the newer workflow_dispatch checkpoint over older push checkpoint
+        git("checkout", "-b", "pr-802")
+        (tmpdir / "p2.txt").write_text("pr 802\n", encoding="utf-8")
+        git("add", "p2.txt")
+        git("commit", "-m", "pr 802 commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "pr-802", "-m", "Merge pull request #802")
+        next_clean_merge_sha = git("rev-parse", "HEAD")
+
+        combined_runs_payload = {
+            "workflow_runs": [
+                {
+                    "id": 9001,
+                    "head_sha": recovered_checkpoint_sha,
+                    "head_branch": "main",
+                    "event": "workflow_dispatch",
+                    "conclusion": "success",
+                    "created_at": "2026-12-17T12:00:00Z",
+                },
+                {
+                    "id": 8500,
+                    "head_sha": old_push_checkpoint_sha,
+                    "head_branch": "main",
+                    "event": "push",
+                    "conclusion": "success",
+                    "created_at": "2026-12-16T12:00:00Z",
+                },
+            ]
+        }
+        api_url, requests = self._start_stub_github_api_by_sha(
+            {historical_sha: (200, [])},
+            workflow_runs_response=(200, combined_runs_payload),
+        )
+        res_push_after_recovery = self._run_merge_check(
+            tmpdir,
+            checkpoint_workflow="main-push-guardrail.yml",
+            event_name="push",
+            run_id="9002",
+            commit_ref=next_clean_merge_sha,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertEqual(
+            res_push_after_recovery.returncode,
+            0,
+            msg=f"stdout:\n{res_push_after_recovery.stdout}\nstderr:\n{res_push_after_recovery.stderr}",
+        )
+        self.assertIn(
+            f"Resolved last successful 'main-push-guardrail.yml' checkpoint SHA: {recovered_checkpoint_sha}",
+            res_push_after_recovery.stdout,
+        )
+        self.assertFalse(any(historical_sha in (r["path"] or "") for r in requests))
+
+        # Subcase 4: workflow_dispatch with baseline_sha == broken HEAD MUST still fail on HEAD itself
+        (tmpdir / "broken.txt").write_text("broken head\n", encoding="utf-8")
+        git("add", "broken.txt")
+        git("commit", "-m", "unauthorized direct push on HEAD")
+        broken_head_sha = git("rev-parse", "HEAD")
+
+        api_url_broken, _ = self._start_stub_github_api_by_sha({broken_head_sha: (200, [])})
+        env_broken = {
+            **base_env,
+            "GITHUB_API_URL": api_url_broken,
+            "INPUT_BASELINE_SHA": broken_head_sha,
+            "INPUT_ACKNOWLEDGMENT_REASON": "Attempt to bypass broken HEAD",
+            "GITHUB_STEP_SUMMARY": str(tmpdir / "summary_broken.md"),
+        }
+        res_broken = subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmpdir,
+            env=env_broken,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_broken.returncode, 0)
+        self.assertIn("::error title=Direct push detected on main::", res_broken.stdout)
+        self.assertIn(broken_head_sha, res_broken.stdout)
 
 
 if __name__ == "__main__":

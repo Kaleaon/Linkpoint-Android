@@ -15,6 +15,9 @@ object LauncherShortcutActions {
     const val ACTION_UPLOAD_TEXTURE = "app.linkpoint.viewer.action.SHORTCUT_UPLOAD_TEXTURE"
     const val ACTION_SWITCH_ACCOUNT = "app.linkpoint.viewer.action.SHORTCUT_SWITCH_ACCOUNT"
     const val ACTION_TELEPORT_LANDMARK = "app.linkpoint.viewer.action.SHORTCUT_TELEPORT_LANDMARK"
+    const val ACTION_EQUIP_OUTFIT = "app.linkpoint.viewer.action.SHORTCUT_EQUIP_OUTFIT"
+    const val ACTION_OPEN_FRIEND_IM = "app.linkpoint.viewer.action.SHORTCUT_OPEN_FRIEND_IM"
+    const val ACTION_OPEN_FRIEND_PROFILE = "app.linkpoint.viewer.action.SHORTCUT_OPEN_FRIEND_PROFILE"
 
     /** Non-sensitive account lookup extras (never store passwords or MFA tokens here). */
     const val EXTRA_GRID_KEY = "app.linkpoint.extra.SHORTCUT_GRID_KEY"
@@ -22,6 +25,16 @@ object LauncherShortcutActions {
 
     const val EXTRA_LANDMARK_ASSET_ID = "app.linkpoint.extra.SHORTCUT_LANDMARK_ASSET_ID"
     const val EXTRA_LANDMARK_NAME = "app.linkpoint.extra.SHORTCUT_LANDMARK_NAME"
+    const val EXTRA_LANDMARK_REGION_NAME = "app.linkpoint.extra.SHORTCUT_LANDMARK_REGION_NAME"
+    const val EXTRA_LANDMARK_X = "app.linkpoint.extra.SHORTCUT_LANDMARK_X"
+    const val EXTRA_LANDMARK_Y = "app.linkpoint.extra.SHORTCUT_LANDMARK_Y"
+    const val EXTRA_LANDMARK_Z = "app.linkpoint.extra.SHORTCUT_LANDMARK_Z"
+
+    const val EXTRA_OUTFIT_FOLDER_ID = "app.linkpoint.extra.SHORTCUT_OUTFIT_FOLDER_ID"
+    const val EXTRA_OUTFIT_NAME = "app.linkpoint.extra.SHORTCUT_OUTFIT_NAME"
+
+    const val EXTRA_FRIEND_AGENT_ID = "app.linkpoint.extra.SHORTCUT_FRIEND_AGENT_ID"
+    const val EXTRA_FRIEND_NAME = "app.linkpoint.extra.SHORTCUT_FRIEND_NAME"
 
     const val ID_STATIC_TELEPORT_HOME = "static_teleport_home"
     const val ID_STATIC_UPLOAD_TEXTURE = "static_upload_texture"
@@ -29,7 +42,7 @@ object LauncherShortcutActions {
     const val ID_DYNAMIC_FAVORITE_LANDMARK = "dynamic_favorite_landmark"
 }
 
-/** Parsed action from a tapped Android launcher shortcut intent. */
+/** Parsed action from a tapped Android launcher shortcut or AppSearch result intent. */
 sealed class LauncherShortcutAction {
     data object TeleportHome : LauncherShortcutAction()
 
@@ -43,6 +56,29 @@ sealed class LauncherShortcutAction {
     data class TeleportLandmark(
         val assetId: UUID,
         val landmarkName: String,
+    ) : LauncherShortcutAction()
+
+    data class TeleportLocation(
+        val regionName: String,
+        val x: Int,
+        val y: Int,
+        val z: Int,
+        val landmarkName: String,
+    ) : LauncherShortcutAction()
+
+    data class EquipOutfit(
+        val folderId: UUID,
+        val outfitName: String,
+    ) : LauncherShortcutAction()
+
+    data class OpenFriendIm(
+        val agentId: UUID,
+        val friendName: String,
+    ) : LauncherShortcutAction()
+
+    data class OpenFriendProfile(
+        val agentId: UUID,
+        val friendName: String,
     ) : LauncherShortcutAction()
 }
 
@@ -142,13 +178,21 @@ object LauncherShortcutPlanner {
         return planned.take(dynamicBudget)
     }
 
-    /** Pure JVM-testable parser for launcher shortcut intents. */
+    /** Pure JVM-testable parser for launcher shortcut and AppSearch deep-link intents. */
     fun parseShortcutAction(
         action: String?,
         gridKey: String? = null,
         residentName: String? = null,
         landmarkAssetId: String? = null,
         landmarkName: String? = null,
+        landmarkRegionName: String? = null,
+        landmarkX: Int? = null,
+        landmarkY: Int? = null,
+        landmarkZ: Int? = null,
+        outfitFolderId: String? = null,
+        outfitName: String? = null,
+        friendAgentId: String? = null,
+        friendName: String? = null,
     ): LauncherShortcutAction? = when (action) {
         LauncherShortcutActions.ACTION_TELEPORT_HOME -> LauncherShortcutAction.TeleportHome
 
@@ -168,13 +212,66 @@ object LauncherShortcutPlanner {
         }
 
         LauncherShortcutActions.ACTION_TELEPORT_LANDMARK -> {
-            val parsedUuid = landmarkAssetId?.trim()?.let { raw ->
+            val parsedUuid = landmarkAssetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
                 runCatching { UUID.fromString(raw) }.getOrNull()
             }
             if (parsedUuid != null) {
                 LauncherShortcutAction.TeleportLandmark(
                     assetId = parsedUuid,
                     landmarkName = landmarkName?.trim().orEmpty().ifBlank { "Favorite Landmark" },
+                )
+            } else {
+                val cleanRegion = landmarkRegionName?.trim().orEmpty()
+                if (cleanRegion.isNotEmpty()) {
+                    LauncherShortcutAction.TeleportLocation(
+                        regionName = cleanRegion,
+                        x = (landmarkX ?: 128).coerceIn(0, 255),
+                        y = (landmarkY ?: 128).coerceIn(0, 255),
+                        z = (landmarkZ ?: 25).coerceIn(0, 4096),
+                        landmarkName = landmarkName?.trim().orEmpty().ifBlank { cleanRegion },
+                    )
+                } else {
+                    null
+                }
+            }
+        }
+
+        LauncherShortcutActions.ACTION_EQUIP_OUTFIT -> {
+            val parsedFolderId = outfitFolderId?.trim()?.let { raw ->
+                runCatching { UUID.fromString(raw) }.getOrNull()
+            }
+            if (parsedFolderId != null) {
+                LauncherShortcutAction.EquipOutfit(
+                    folderId = parsedFolderId,
+                    outfitName = outfitName?.trim().orEmpty().ifBlank { "Outfit" },
+                )
+            } else {
+                null
+            }
+        }
+
+        LauncherShortcutActions.ACTION_OPEN_FRIEND_IM -> {
+            val parsedAgentId = friendAgentId?.trim()?.let { raw ->
+                runCatching { UUID.fromString(raw) }.getOrNull()
+            }
+            if (parsedAgentId != null) {
+                LauncherShortcutAction.OpenFriendIm(
+                    agentId = parsedAgentId,
+                    friendName = friendName?.trim().orEmpty().ifBlank { "Resident" },
+                )
+            } else {
+                null
+            }
+        }
+
+        LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE -> {
+            val parsedAgentId = friendAgentId?.trim()?.let { raw ->
+                runCatching { UUID.fromString(raw) }.getOrNull()
+            }
+            if (parsedAgentId != null) {
+                LauncherShortcutAction.OpenFriendProfile(
+                    agentId = parsedAgentId,
+                    friendName = friendName?.trim().orEmpty().ifBlank { "Resident" },
                 )
             } else {
                 null
@@ -186,12 +283,23 @@ object LauncherShortcutPlanner {
 
     fun parseFromIntent(intent: Intent?): LauncherShortcutAction? {
         if (intent == null) return null
+        val hasX = intent.hasExtra(LauncherShortcutActions.EXTRA_LANDMARK_X)
+        val hasY = intent.hasExtra(LauncherShortcutActions.EXTRA_LANDMARK_Y)
+        val hasZ = intent.hasExtra(LauncherShortcutActions.EXTRA_LANDMARK_Z)
         return parseShortcutAction(
             action = intent.action,
             gridKey = intent.getStringExtra(LauncherShortcutActions.EXTRA_GRID_KEY),
             residentName = intent.getStringExtra(LauncherShortcutActions.EXTRA_RESIDENT_NAME),
             landmarkAssetId = intent.getStringExtra(LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID),
             landmarkName = intent.getStringExtra(LauncherShortcutActions.EXTRA_LANDMARK_NAME),
+            landmarkRegionName = intent.getStringExtra(LauncherShortcutActions.EXTRA_LANDMARK_REGION_NAME),
+            landmarkX = if (hasX) intent.getIntExtra(LauncherShortcutActions.EXTRA_LANDMARK_X, 128) else null,
+            landmarkY = if (hasY) intent.getIntExtra(LauncherShortcutActions.EXTRA_LANDMARK_Y, 128) else null,
+            landmarkZ = if (hasZ) intent.getIntExtra(LauncherShortcutActions.EXTRA_LANDMARK_Z, 25) else null,
+            outfitFolderId = intent.getStringExtra(LauncherShortcutActions.EXTRA_OUTFIT_FOLDER_ID),
+            outfitName = intent.getStringExtra(LauncherShortcutActions.EXTRA_OUTFIT_NAME),
+            friendAgentId = intent.getStringExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID),
+            friendName = intent.getStringExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME),
         )
     }
 
@@ -202,14 +310,75 @@ object LauncherShortcutPlanner {
             LauncherShortcutActions.ACTION_UPLOAD_TEXTURE,
             LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
             LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+            LauncherShortcutActions.ACTION_EQUIP_OUTFIT,
+            LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
+            LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE,
             -> {
                 intent.action = null
                 intent.removeExtra(LauncherShortcutActions.EXTRA_GRID_KEY)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_RESIDENT_NAME)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID)
                 intent.removeExtra(LauncherShortcutActions.EXTRA_LANDMARK_NAME)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_LANDMARK_REGION_NAME)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_LANDMARK_X)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_LANDMARK_Y)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_LANDMARK_Z)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_OUTFIT_FOLDER_ID)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_OUTFIT_NAME)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID)
+                intent.removeExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME)
             }
         }
+    }
+
+    fun buildEquipOutfitIntent(
+        context: Context,
+        folderId: UUID,
+        outfitName: String,
+    ): Intent = Intent(context, LauncherShortcutActivity::class.java).apply {
+        action = LauncherShortcutActions.ACTION_EQUIP_OUTFIT
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        putExtra(LauncherShortcutActions.EXTRA_OUTFIT_FOLDER_ID, folderId.toString())
+        putExtra(LauncherShortcutActions.EXTRA_OUTFIT_NAME, outfitName.trim())
+    }
+
+    fun buildOpenFriendImIntent(
+        context: Context,
+        agentId: UUID,
+        friendName: String,
+    ): Intent = Intent(context, LauncherShortcutActivity::class.java).apply {
+        action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        putExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID, agentId.toString())
+        putExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME, friendName.trim())
+    }
+
+    fun buildOpenFriendProfileIntent(
+        context: Context,
+        agentId: UUID,
+        friendName: String,
+    ): Intent = Intent(context, LauncherShortcutActivity::class.java).apply {
+        action = LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        putExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID, agentId.toString())
+        putExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME, friendName.trim())
+    }
+
+    fun buildTeleportLocationIntent(
+        context: Context,
+        regionName: String,
+        x: Int,
+        y: Int,
+        z: Int,
+        landmarkName: String,
+    ): Intent = Intent(context, LauncherShortcutActivity::class.java).apply {
+        action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK
+        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_REGION_NAME, regionName.trim())
+        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_X, x)
+        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_Y, y)
+        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_Z, z)
+        putExtra(LauncherShortcutActions.EXTRA_LANDMARK_NAME, landmarkName.trim())
     }
 
     private fun truncateLabel(raw: String, maxChars: Int): String {
@@ -302,9 +471,18 @@ object LauncherShortcutPublisher {
     ) {
         val shortcutId = when (action) {
             LauncherShortcutAction.TeleportHome -> LauncherShortcutActions.ID_STATIC_TELEPORT_HOME
+
             LauncherShortcutAction.UploadTexture -> LauncherShortcutActions.ID_STATIC_UPLOAD_TEXTURE
+
             is LauncherShortcutAction.SwitchAccount -> LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT
+
             is LauncherShortcutAction.TeleportLandmark -> LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK
+
+            is LauncherShortcutAction.TeleportLocation,
+            is LauncherShortcutAction.EquipOutfit,
+            is LauncherShortcutAction.OpenFriendIm,
+            is LauncherShortcutAction.OpenFriendProfile,
+            -> return
         }
         val _ = runCatching {
             ShortcutManagerCompat.reportShortcutUsed(context, shortcutId)

@@ -123,6 +123,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -190,6 +191,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -263,7 +265,6 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
-import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -289,6 +290,8 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
+import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -472,6 +475,8 @@ fun WorldScreen(
                 detectedGlesMinor = glesMinor,
                 detectedVulkanCapability = vulkanCapability,
                 audioPcmTapProvider = host.worldAudioPcmTapProvider,
+                multiHudState = host.multiHudState,
+                onHudStateMutated = host::onMultiHudStateMutated,
             ).also { (engine, _) ->
                 engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                     host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -486,18 +491,6 @@ fun WorldScreen(
                 )
                 if (previous != null && previous !== engine) {
                     engine.cameraRig.copyFrom(previous.cameraRig)
-                    val activeRawTransform = previous.displayedHudId
-                        ?.let { previous.hudLayoutSnapshots()[it] }
-                        ?: HudLayoutTransform()
-                    engine.restoreHudLayout(
-                        displayedHudId = previous.displayedHudId,
-                        scaleFactor = activeRawTransform.scaleFactor,
-                        offsetX = activeRawTransform.offsetX,
-                        offsetY = activeRawTransform.offsetY,
-                        visibleHudIds = previous.visibleHudIds,
-                        layouts = previous.hudLayoutSnapshots(),
-                        knownWornHudIds = previous.wornHuds.map { it.localId },
-                    )
                     engine.hudEditLayoutMode = previous.hudEditLayoutMode
                     engine.renderDebugFilter = previous.renderDebugFilter
                 }
@@ -644,6 +637,11 @@ fun WorldScreen(
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsState()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
+    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
+    LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
+        renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
+    }
     val bounceLightLevel by host.bounceLightLevel.collectAsState()
     LaunchedEffect(renderer, bounceLightLevel) { renderer.bounceLightLevel = bounceLightLevel }
     val adaptiveExposure by host.adaptiveExposure.collectAsState()
@@ -2797,24 +2795,24 @@ fun WorldScreen(
         val metadata = currentSnapshotMetadata()
         scope.launch {
             try {
-                // Allow the static scrim to compose before flipping the 6 cubemap camera directions (WCAG 2.3.1).
-                delay(32)
                 val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
                 val faceSize = tierDefaults.panoramaFaceSizePx
                 val outWidth = tierDefaults.panoramaOutputWidth
                 val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
-                val poses = renderer.cameraRig.cubemapPoses(origin)
-                val captured = ArrayList<Bitmap>(6)
-                for (pose in poses) {
-                    renderer.cubemapPoseOverride = pose
-                    delay(80) // allow Filament to draw 2+ clean frames at this face pose
-                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
-                        ?: break
-                    captured += bmp
-                }
-                renderer.cubemapPoseOverride = null
-                if (captured.size == 6) {
+                val captured = captureCubemapFaces(
+                    renderer = renderer,
+                    origin = origin,
+                    perFaceTimeoutMs = CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
+                    scrimDelayMs = CubemapCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
+                    captureFace = {
+                        SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
+                    },
+                    recycleFace = { bmp ->
+                        if (!bmp.isRecycled) bmp.recycle()
+                    },
+                )
+                if (captured != null && captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
                     val stitched = SnapshotCapture.stitch360PanoramaBitmap(
                         faces = captured.toTypedArray(),
@@ -2843,7 +2841,6 @@ fun WorldScreen(
                         captureStatus = "360° stitch failed"
                     }
                 } else {
-                    captured.forEach { it.recycle() }
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = "360° capture interrupted"
                 }
@@ -6333,9 +6330,11 @@ internal fun BoxScope.WorldMinimapHud(
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
-    val agentPos by host.session.agentPosition.collectAsState()
-    val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
-    val cameraYawRad by cameraYawFlow.collectAsState()
+    val agentPosState = host.session.agentPosition.collectAsState()
+    val selfPosState = remember(agentPosState) {
+        derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
+    }
+    val cameraYawRadState = cameraYawFlow.collectAsState()
     val region by host.session.region.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
@@ -6379,9 +6378,9 @@ internal fun BoxScope.WorldMinimapHud(
     }
     WorldMinimapOverlay(
         state = miniMapState,
-        selfPos = selfPosVec,
+        selfPosState = selfPosState,
         selfId = host.session.selfId,
-        cameraYawRad = cameraYawRad,
+        cameraYawRadState = cameraYawRadState,
         nearbyAvatars = nearbyAvatars,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
@@ -6404,7 +6403,8 @@ internal fun BoxScope.WorldMinimapHud(
         },
         onLongPressTeleport = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
-                host.session.teleportLocal(x, y, selfPosVec.z)
+                val liveZ = (agentPosState.value ?: Vec3(128f, 128f, 25f)).z
+                host.session.teleportLocal(x, y, liveZ)
             }
         },
         onTeleportToAvatar = { pip ->
@@ -7444,13 +7444,45 @@ private class WorldDragAndStylusState {
                 val hit = withContext(Dispatchers.Default) {
                     renderer.pickAtScreen(dropX, dropY)
                 }
+                val inv = host.session.inventory.value
+                val droppedItem = inv.findItem(payload.itemId)
+                val isTextureDrop = droppedItem != null &&
+                    inv.effectiveAssetType(droppedItem) == InventoryActionLogic.ASSET_TEXTURE
+                val isConnected = host.session.state.value == ConnectionState.CONNECTED
+                var loadedInspectInfo: ObjectPropertiesInfo? = null
                 if (hit != null && !hit.isAvatar) {
-                    val targetId = hit.fullId ?: hit.obj.fullId
-                    if (host.session.objectPropertiesFor(hit.obj.localId, targetId) == null) {
-                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                    val nilUuid = UUID(0L, 0L)
+                    val resolvedTargetId = hit.fullId?.takeIf { it != nilUuid }
+                        ?: hit.obj.fullId?.takeIf { it != nilUuid }
+                        ?: host.session.scene.get(hit.obj.localId)?.fullId?.takeIf { it != nilUuid }
+                    val cachedProps = host.session.objectPropertiesFor(hit.obj.localId, resolvedTargetId)
+                    if (cachedProps != null) {
+                        loadedInspectInfo = cachedProps
+                    } else if (isTextureDrop && isConnected && resolvedTargetId != null) {
+                        val awaited = CockpitDropRouter.awaitObjectPropertiesForDrop(
+                            targetId = resolvedTargetId,
+                            objectProperties = host.session.objectProperties,
+                            requestProperties = {
+                                host.session.requestObjectProperties(
+                                    localId = hit.obj.localId,
+                                    fullId = resolvedTargetId,
+                                    force = true,
+                                )
+                            },
+                        )
+                        if (awaited == null) {
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                onFeedback(CockpitDropRouter.OBJECT_PROPERTIES_TIMEOUT_REASON, true)
+                                return@launch
+                            }
+                        } else {
+                            loadedInspectInfo = awaited
+                        }
+                    } else if (isConnected) {
+                        host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
                     }
                 }
-                when (val action = evaluateWorldDrop(host, payload, hit)) {
+                when (val action = evaluateWorldDrop(host, payload, hit, hitInspectInfoOverride = loadedInspectInfo)) {
                     is WorldDropAction.RezObject -> {
                         val result = host.session.rezInventoryItemResult(action.item)
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
@@ -7526,21 +7558,26 @@ private fun evaluateWorldDrop(
     host: ViewerHost,
     payload: InventoryDragPayload,
     hit: PickHit?,
+    hitInspectInfoOverride: ObjectPropertiesInfo? = null,
 ): WorldDropAction {
     val rlvaOn = host.rlvaEnabled.value
     val rlvaEngine = host.session.rlva
     val targetId = hit?.fullId ?: hit?.obj?.fullId
-    val inspectInfo = if (hit != null && !hit.isAvatar) {
+    val inspectInfo = hitInspectInfoOverride ?: if (hit != null && !hit.isAvatar) {
         host.session.objectPropertiesFor(hit.obj.localId, targetId)
     } else {
         null
+    }
+    val targetName = hit?.let {
+        hitInspectInfoOverride?.name?.takeIf { name -> name.isNotBlank() }
+            ?: resolveWorldPickTargetName(host, it)
     }
     return CockpitDropRouter.resolveWorldDropAction(
         payload = payload,
         inv = host.session.inventory.value,
         isConnected = host.session.state.value == ConnectionState.CONNECTED,
         hit = hit,
-        hitTargetName = hit?.let { resolveWorldPickTargetName(host, it) },
+        hitTargetName = targetName,
         hitInspectInfo = inspectInfo,
         selfId = host.session.selfId,
         activeGroupId = host.session.activeGroupId.value,

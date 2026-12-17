@@ -128,7 +128,7 @@ internal fun modalChromeTokens(
 
     val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
     val rawBorderColor = when (pack.look.card) {
-        CardStyle.CHAMFER, CardStyle.CAP -> accentColor
+        CardStyle.CHAMFER, CardStyle.CAP, CardStyle.CRT -> accentColor
 
         CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outlineVariant
 
@@ -144,14 +144,14 @@ internal fun modalChromeTokens(
     val borderWidth = when (pack.look.card) {
         CardStyle.CHAMFER -> 1.25.dp
 
-        CardStyle.BOX, CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS,
+        CardStyle.BOX, CardStyle.CRT, CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS,
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = if (isBeveled) null else BorderStroke(borderWidth, borderColor)
 
     val rawDragHandleColor = when (pack.look.card) {
-        CardStyle.CAP, CardStyle.CHAMFER -> accentColor
+        CardStyle.CAP, CardStyle.CHAMFER, CardStyle.CRT -> accentColor
 
         CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outline
 
