@@ -9560,7 +9560,7 @@ class ViewerSession(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -9691,7 +9691,7 @@ class ViewerSession(
             )
         recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)
-        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset) else finalItem
+        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset).withRecomputedCrc32() else finalItem
         if (activate) {
             activateGesture(savedItem)
             val normalizedAsset = GestureEngine.parseAsset(GestureEngine.serializeAsset(asset)) ?: asset
@@ -11308,7 +11308,7 @@ class ViewerSession(
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
         )
-        val updatedItem = candidate.copy(crc32 = candidate.computeCrc32())
+        val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
         updateInventoryState { st, _ ->
             val updatedItems = st.items.mapValues { (_, list) ->
@@ -11521,7 +11521,7 @@ class ViewerSession(
             val stripped = st.items.mapValues { (_, list) ->
                 val hit = list.firstOrNull { it.id == itemId }
                 if (hit != null) {
-                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name })
+                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name }).withRecomputedCrc32()
                     list.filterNot { it.id == itemId }
                 } else {
                     list
@@ -11596,7 +11596,7 @@ class ViewerSession(
                 parentId = targetFolderId,
                 name = expectedName,
                 ownerId = if (isLibrarySource) agentId else source.ownerId,
-            )
+            ).withRecomputedCrc32()
             updateInventoryState { st, index ->
                 val currentDest = st.items[targetFolderId].orEmpty()
                 val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
@@ -12515,7 +12515,7 @@ class ViewerSession(
                 st.copy(
                     items = st.items + (
                         resolved.parentId to list.map { cur ->
-                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                         }
                         ),
                 )
@@ -12629,7 +12629,7 @@ class ViewerSession(
                 preserveExistingEmbeddedItems = false,
             )
             if (newAsset != null) {
-                return finalItem.copy(assetId = newAsset)
+                return finalItem.copy(assetId = newAsset).withRecomputedCrc32()
             }
         }
         return finalItem
@@ -18094,12 +18094,12 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val (newAssetId, _) = uploadWearableAsset(item, payload)
         cacheWearableAssetBytes(wearableType, newAssetId, payload, expectedDirGeneration = expectedDirGen)
-        val savedItem = item.copy(assetId = newAssetId)
+        val savedItem = item.copy(assetId = newAssetId).withRecomputedCrc32()
         updateInventoryState { st, _ ->
             st.copy(
                 items = st.items.mapValues { (_, list) ->
                     list.map { cur ->
-                        if (cur.id == savedItem.id) cur.copy(assetId = newAssetId) else cur
+                        if (cur.id == savedItem.id) cur.copy(assetId = newAssetId).withRecomputedCrc32() else cur
                     }
                 },
             )
@@ -18149,7 +18149,7 @@ class ViewerSession(
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)
         cacheWearableAssetBytes(wearableType, confirmedAssetId, payload, expectedDirGeneration = expectedDirGen)
-        val savedItem = itemToBind.copy(assetId = confirmedAssetId)
+        val savedItem = itemToBind.copy(assetId = confirmedAssetId).withRecomputedCrc32()
         updateInventoryState { st, index ->
             val parentId = savedItem.parentId
             val existing = st.items[parentId].orEmpty().filterNot { it.id == savedItem.id }
@@ -18550,7 +18550,7 @@ class ViewerSession(
             payload = payload,
             secureSessionId = secureSessionId,
         )
-        val updatedItem = item.copy(assetId = uploaded.assetId)
+        val updatedItem = item.copy(assetId = uploaded.assetId).withRecomputedCrc32()
         val callbackId = nextInventoryCallbackId()
         val replyDeferred = CompletableDeferred<InventoryItem>()
         val pending = PendingInventoryUpdate(
@@ -20546,7 +20546,6 @@ class ViewerSession(
                 saleType = resolved.saleType,
                 salePrice = resolved.salePrice,
                 creationDate = resolved.creationDate,
-                crc32 = resolved.effectiveCrc32,
             ),
         )
         if (!resolved.canOwnerCopy) {
@@ -24601,7 +24600,7 @@ class ViewerSession(
             }
             updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
-                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId) else item }
+                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId).withRecomputedCrc32() else item }
                 }
                 state.copy(items = updatedItems)
             }
