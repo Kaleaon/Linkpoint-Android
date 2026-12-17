@@ -4,6 +4,7 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpResponse
 import app.linkpoint.core.inventory.FakeAisTransport
+import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
@@ -2377,6 +2378,7 @@ class AppearanceBakeCoordinatorTest {
                 appearanceBakeDebounceMs = 10L,
                 appearanceBakeRetryBaseDelayMs = 5L,
             )
+            session.inventoryHttpFetchMaxAttempts = 1
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") { it.isSsaEnabled }
@@ -3243,6 +3245,94 @@ class AppearanceBakeCoordinatorTest {
                     scope.cancel()
                 }
             }
+        }
+    }
+
+    @Test
+    fun refreshCofInventoryFetchExceptionLogsStructuredSsaBakeTelemetry(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // 1. resolveInitialCofVersion logs InventoryFetchException through onBakeEvent.
+            val initialEvents = CopyOnWriteArrayList<String>()
+            val initialHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("success" to true, "cof_version" to 0)).toByteArray(),
+                )
+            }
+            val initialCoordinator = AppearanceBakeCoordinator(
+                http = initialHttp,
+                scope = scope,
+                cofVersionProvider = { null },
+                refreshCof = {
+                    throw InventoryFetchException(
+                        message = "FetchInventoryDescendents2 failed with HTTP 503",
+                        statusCode = 503,
+                        retryable = true,
+                    )
+                },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                retryBaseDelayMs = 0L,
+                onBakeEvent = { initialEvents += it },
+            )
+            val _ = initialCoordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val initialOk = initialCoordinator.requestBakeAndAwait(emitBakeState = false)
+            assertTrue(initialOk)
+            assertTrue(
+                "Expected resolveInitialCofVersion InventoryFetchException telemetry, got: $initialEvents",
+                initialEvents.any {
+                    "resolveInitialCofVersion" in it && "HTTP 503" in it && "retryable=true" in it
+                },
+            )
+
+            // 2. refreshCofAndReconcile logs InventoryFetchException through onBakeEvent during SSA retry.
+            val reconcileEvents = CopyOnWriteArrayList<String>()
+            val bakeAttempts = AtomicInteger(0)
+            val reconcileHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (bakeAttempts.incrementAndGet() == 1) {
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("success" to false, "expected" to 3, "error" to "stale cof_version")).toByteArray(),
+                    )
+                } else {
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("success" to true, "cof_version" to 3)).toByteArray(),
+                    )
+                }
+            }
+            val reconcileCoordinator = AppearanceBakeCoordinator(
+                http = reconcileHttp,
+                scope = scope,
+                cofVersionProvider = { 1 },
+                refreshCof = {
+                    throw InventoryFetchException(
+                        message = "FetchInventoryDescendents2 failed with HTTP 403",
+                        statusCode = 403,
+                        retryable = false,
+                    )
+                },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                retryBaseDelayMs = 0L,
+                onBakeEvent = { reconcileEvents += it },
+            )
+            val _ = reconcileCoordinator.configureRegion("http://sim.test/caps/update-appearance")
+            val reconcileOk = reconcileCoordinator.requestBakeAndAwait(emitBakeState = false)
+            assertTrue(reconcileOk)
+            assertTrue(
+                "Expected refreshCofAndReconcile InventoryFetchException telemetry, got: $reconcileEvents",
+                reconcileEvents.any {
+                    "refreshCofAndReconcile" in it && "HTTP 403" in it && "retryable=false" in it
+                },
+            )
+        } finally {
+            scope.cancel()
         }
     }
 }

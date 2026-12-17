@@ -299,4 +299,314 @@ class BeaconClassifierTest {
         )
         assertEquals(listOf(1L, 3L), visible.map { it.localId })
     }
+
+    private fun referenceFullScan(
+        scene: SceneStore,
+        cameraPos: Vec3,
+        enabledCategories: Set<BeaconCategory>,
+        maxRangeMeters: Float,
+        maxBeacons: Int,
+    ): List<CategoryBeacon> {
+        val maxDistSq = if (maxRangeMeters.isFinite()) maxRangeMeters * maxRangeMeters else Float.POSITIVE_INFINITY
+        val matches = ArrayList<CategoryBeacon>()
+        scene.forEachObject { obj ->
+            if (obj.isAvatar) return@forEachObject
+            if (BeaconClassifier.isHudAttachment(scene, obj)) return@forEachObject
+            val cat = BeaconClassifier.primaryCategory(obj, enabledCategories) ?: return@forEachObject
+            val pos = scene.worldTransform(obj)?.first ?: return@forEachObject
+            val dx = pos.x - cameraPos.x
+            val dy = pos.y - cameraPos.y
+            val dz = pos.z - cameraPos.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (distSq > maxDistSq) return@forEachObject
+            matches.add(CategoryBeacon(obj.localId, cat, pos, distSq))
+        }
+        matches.sortWith(compareBy<CategoryBeacon> { it.distanceSq }.thenBy { it.localId })
+        return if (matches.size > maxBeacons) matches.subList(0, maxBeacons).toList() else matches
+    }
+
+    @Test
+    fun indexedPathsMatchFullScanIncludingBodyAttachmentsAndSoundParticleDedup() {
+        val scene = SceneStore()
+        val avatar = SimObject(localId = 100L, pcode = PCode.AVATAR, position = Vec3(10f, 10f, 20f))
+        val bodyAttachRoot = SimObject(
+            localId = 101L,
+            parentId = 100L,
+            attachmentPoint = 2, // Skull (non-HUD body attachment)
+            updateFlags = BeaconClassifier.FLAG_SCRIPTED,
+            position = Vec3(0f, 0f, 0.5f),
+        )
+        val bodyAttachChild = SimObject(
+            localId = 102L,
+            parentId = 101L,
+            updateFlags = BeaconClassifier.FLAG_PHYSICAL,
+            position = Vec3(0.2f, 0f, 0f),
+        )
+        val hudRoot = SimObject(
+            localId = 103L,
+            parentId = 100L,
+            attachmentPoint = 31, // HUD Center 2
+            updateFlags = BeaconClassifier.FLAG_SCRIPTED,
+            sound = ObjectSound(soundId = UUID.randomUUID(), gain = 1f, flags = SoundFlags.LOOP, radius = 10f),
+            particles = sampleParticles(),
+            position = Vec3.ZERO,
+        )
+        val hudChild = SimObject(
+            localId = 104L,
+            parentId = 103L,
+            updateFlags = BeaconClassifier.FLAG_PHYSICAL,
+            position = Vec3(0.1f, 0f, 0f),
+        )
+        val worldRoot = SimObject(
+            localId = 200L,
+            updateFlags = BeaconClassifier.FLAG_SCRIPTED,
+            position = Vec3(20f, 10f, 20f),
+        )
+        val worldChild = SimObject(
+            localId = 201L,
+            parentId = 200L,
+            updateFlags = BeaconClassifier.FLAG_PHYSICAL,
+            position = Vec3(1f, 2f, 0f),
+        )
+        val activeSoundAndParticles = SimObject(
+            localId = 202L,
+            sound = ObjectSound(soundId = UUID.randomUUID(), gain = 0.8f, flags = SoundFlags.LOOP, radius = 15f),
+            particles = sampleParticles(),
+            position = Vec3(15f, 10f, 20f),
+        )
+        val stoppedSoundAndParticles = SimObject(
+            localId = 203L,
+            sound = ObjectSound(soundId = UUID.randomUUID(), gain = 0.8f, flags = SoundFlags.STOP, radius = 15f),
+            particles = sampleParticles(),
+            position = Vec3(18f, 10f, 20f),
+        )
+        val soundOnly = SimObject(
+            localId = 204L,
+            sound = ObjectSound(soundId = UUID.randomUUID(), gain = 0.9f, flags = SoundFlags.LOOP, radius = 12f),
+            position = Vec3(25f, 10f, 20f),
+        )
+        val particleOnly = SimObject(
+            localId = 205L,
+            particles = sampleParticles(),
+            position = Vec3(30f, 10f, 20f),
+        )
+        val mediaObj = SimObject(
+            localId = 206L,
+            mediaVersion = "x-mv:0000000001/${UUID.randomUUID()}",
+            position = Vec3(35f, 10f, 20f),
+        )
+        val outOfRangeObj = SimObject(
+            localId = 207L,
+            updateFlags = BeaconClassifier.FLAG_SCRIPTED,
+            sound = ObjectSound(soundId = UUID.randomUUID(), gain = 1f, flags = SoundFlags.LOOP, radius = 10f),
+            particles = sampleParticles(),
+            position = Vec3(150f, 10f, 20f),
+        )
+
+        for (obj in listOf(
+            avatar,
+            bodyAttachRoot,
+            bodyAttachChild,
+            hudRoot,
+            hudChild,
+            worldRoot,
+            worldChild,
+            activeSoundAndParticles,
+            stoppedSoundAndParticles,
+            soundOnly,
+            particleOnly,
+            mediaObj,
+            outOfRangeObj,
+        )) {
+            scene.putForTest(obj)
+        }
+
+        val cam = Vec3(10f, 10f, 20f)
+        val scenarios = listOf(
+            Triple(setOf(BeaconCategory.SOUND), 60f, 64),
+            Triple(setOf(BeaconCategory.PARTICLE), 60f, 64),
+            Triple(setOf(BeaconCategory.SOUND, BeaconCategory.PARTICLE), 60f, 64),
+            Triple(setOf(BeaconCategory.SCRIPTED, BeaconCategory.PHYSICAL, BeaconCategory.MEDIA), 60f, 64),
+            Triple(BeaconCategory.entries.toSet(), 60f, 5),
+            Triple(BeaconCategory.entries.toSet(), Float.POSITIVE_INFINITY, 5),
+        )
+
+        for ((categories, range, cap) in scenarios) {
+            val expected = referenceFullScan(scene, cam, categories, range, cap)
+            val actual = BeaconClassifier.collectCategoryBeacons(
+                scene = scene,
+                cameraPos = cam,
+                enabledCategories = categories,
+                maxRangeMeters = range,
+                maxBeacons = cap,
+            )
+            assertEquals("Mismatch for categories=$categories range=$range cap=$cap", expected, actual)
+            assertEquals(actual.map { it.localId }.distinct().size, actual.size)
+        }
+
+        // Verify sound+particle dedup specifically emits activeSoundAndParticles once as SOUND
+        // and stoppedSoundAndParticles once as PARTICLE.
+        val soundAndParticle = BeaconClassifier.collectCategoryBeacons(
+            scene = scene,
+            cameraPos = cam,
+            enabledCategories = setOf(BeaconCategory.SOUND, BeaconCategory.PARTICLE),
+            maxRangeMeters = 60f,
+        ).associateBy { it.localId }
+        assertEquals(BeaconCategory.SOUND, soundAndParticle[202L]?.category)
+        assertEquals(BeaconCategory.PARTICLE, soundAndParticle[203L]?.category)
+        assertEquals(setOf(202L, 203L, 204L, 205L), soundAndParticle.keys)
+    }
+
+    @Test
+    fun boundedTopKHeapHandlesUnsortedCandidatesTiesAndSingleCap() {
+        val scene = SceneStore()
+        // Insert 200 physical objects in reverse distance order plus equal-distance ties.
+        for (i in 200 downTo 1) {
+            val dist = ((i * 37) % 100 + 1).toFloat()
+            scene.putForTest(
+                SimObject(
+                    localId = i.toLong(),
+                    updateFlags = BeaconClassifier.FLAG_PHYSICAL,
+                    position = Vec3(dist, 0f, 0f),
+                ),
+            )
+        }
+        val cam = Vec3.ZERO
+        val categories = setOf(BeaconCategory.PHYSICAL)
+        for (cap in listOf(1, 10, BeaconClassifier.DEFAULT_MAX_BEACONS)) {
+            val expected = referenceFullScan(scene, cam, categories, 200f, cap)
+            val actual = BeaconClassifier.collectCategoryBeacons(
+                scene = scene,
+                cameraPos = cam,
+                enabledCategories = categories,
+                maxRangeMeters = 200f,
+                maxBeacons = cap,
+            )
+            assertEquals("Mismatch for cap=$cap", expected, actual)
+        }
+    }
+
+    @Test
+    fun benchmarkThreeThousandObjectsAcrossSixtyFramesStaysUnderSubTenthMillisecondCached() {
+        val scene = SceneStore()
+        val avatar = SimObject(localId = 1L, pcode = PCode.AVATAR, position = Vec3(128f, 128f, 25f))
+        scene.putForTest(avatar)
+        val soundSample = ObjectSound(soundId = UUID.randomUUID(), gain = 0.7f, flags = SoundFlags.LOOP, radius = 15f)
+        val particlesSample = sampleParticles()
+
+        for (i in 2..3000) {
+            val angle = i * 0.37f
+            val radius = 5f + (i % 180).toFloat()
+            val pos = Vec3(128f + cos(angle) * radius, 128f + sin(angle) * radius, 25f + (i % 15))
+            val obj = when (i % 10) {
+                0 -> SimObject(localId = i.toLong(), updateFlags = BeaconClassifier.FLAG_SCRIPTED, position = pos)
+
+                1 -> SimObject(localId = i.toLong(), updateFlags = BeaconClassifier.FLAG_PHYSICAL, position = pos)
+
+                2 -> SimObject(localId = i.toLong(), sound = soundSample, position = pos)
+
+                3 -> SimObject(localId = i.toLong(), particles = particlesSample, position = pos)
+
+                4 -> SimObject(
+                    localId = i.toLong(),
+                    parentId = 1L,
+                    attachmentPoint = 31, // HUD attachment (must be excluded)
+                    updateFlags = BeaconClassifier.FLAG_SCRIPTED,
+                    position = Vec3.ZERO,
+                )
+
+                5 -> SimObject(
+                    localId = i.toLong(),
+                    parentId = 1L,
+                    attachmentPoint = 2, // Non-HUD body attachment
+                    updateFlags = BeaconClassifier.FLAG_SCRIPTED,
+                    position = Vec3(0f, 0f, 0.2f),
+                )
+
+                else -> SimObject(localId = i.toLong(), position = pos)
+            }
+            scene.putForTest(obj)
+        }
+
+        val cam = Vec3(128f, 128f, 25f)
+        val allCategories = BeaconCategory.entries.toSet()
+        val allMask = BeaconCategory.maskOf(allCategories)
+        val range = 128f
+        val expected = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
+
+        // Warmup JVM before timing.
+        val warmupCollector = CategoryBeaconCollector()
+        repeat(5) {
+            val _ = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
+            val _ = BeaconClassifier.collectCategoryBeacons(scene, cam, allCategories, range)
+            val _ = warmupCollector.collect(
+                scene = scene,
+                cameraPosX = cam.x,
+                cameraPosY = cam.y,
+                cameraPosZ = cam.z,
+                cameraLookAtX = cam.x + 10f,
+                cameraLookAtY = cam.y,
+                cameraLookAtZ = cam.z,
+                enabledCategoryMask = allMask,
+                maxRangeMeters = range,
+                maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
+                refreshIntervalNs = 2_000_000_000L,
+                nowNanos = 1_000_000_000L + it * 16_666_667L,
+            )
+        }
+
+        val frameCount = 60
+        val baselineNs = LongArray(frameCount)
+        val indexedMissNs = LongArray(frameCount)
+        val cachedNs = LongArray(frameCount)
+        val collector = CategoryBeaconCollector()
+
+        for (frame in 0 until frameCount) {
+            val t0 = System.nanoTime()
+            val _ = referenceFullScan(scene, cam, allCategories, range, BeaconClassifier.DEFAULT_MAX_BEACONS)
+            baselineNs[frame] = System.nanoTime() - t0
+
+            val t1 = System.nanoTime()
+            val indexed = BeaconClassifier.collectCategoryBeacons(scene, cam, allCategories, range)
+            indexedMissNs[frame] = System.nanoTime() - t1
+            if (frame == 0) assertEquals(expected, indexed)
+
+            val t2 = System.nanoTime()
+            val cached = collector.collect(
+                scene = scene,
+                cameraPosX = cam.x,
+                cameraPosY = cam.y,
+                cameraPosZ = cam.z,
+                cameraLookAtX = cam.x + 10f,
+                cameraLookAtY = cam.y,
+                cameraLookAtZ = cam.z,
+                enabledCategoryMask = allMask,
+                maxRangeMeters = range,
+                maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
+                refreshIntervalNs = 2_000_000_000L,
+                nowNanos = 1_000_000_000L + frame * 16_666_667L,
+            )
+            cachedNs[frame] = System.nanoTime() - t2
+            if (frame == 0) assertEquals(expected, cached)
+        }
+
+        baselineNs.sort()
+        indexedMissNs.sort()
+        cachedNs.sort()
+        val baselineMedianMs = baselineNs[frameCount / 2] / 1_000_000.0
+        val indexedMissMedianMs = indexedMissNs[frameCount / 2] / 1_000_000.0
+        val cachedMedianMs = cachedNs[frameCount / 2] / 1_000_000.0
+
+        println(
+            "BEACON_BENCH 3000_objs x 60_frames: " +
+                "baseline_full_scan_median=%.4fms, indexed_topk_miss_median=%.4fms, cached_steady_median=%.6fms"
+                    .format(baselineMedianMs, indexedMissMedianMs, cachedMedianMs),
+        )
+
+        assertEquals(1L, collector.collectionCount)
+        assertTrue(
+            "Expected cached median < 0.1 ms/frame, was $cachedMedianMs ms",
+            cachedMedianMs < 0.1,
+        )
+    }
 }
