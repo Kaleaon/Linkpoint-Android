@@ -161,7 +161,7 @@ class HudRenderer(
         allowStreamPoll: Boolean,
     ) {
         if (destroyed) return
-        val visibleIds = host.visibleHudIds
+        val visibleIds = host.effectiveVisibleHudIds
         val hudStateRevision = host.hudStateRevision
         if (visibleIds.isEmpty()) {
             if (slots.isNotEmpty()) clearAllSlots()
@@ -184,21 +184,22 @@ class HudRenderer(
             }
         }
 
-        if (!syncGate.shouldRunSync(
-                structuralVersion = structuralVersion,
-                hudStateRevision = hudStateRevision,
-                aspect = aspect,
-                mediaFrameCreated = mediaFrameCreated,
-                allowStreamPoll = allowStreamPoll,
-                motionOverflow = motionOverflow,
-                anyMotionHit = anyMotionHit,
-            )
-        ) {
+        val visibleIdsChanged = visibleIds != syncGate.lastVisibleIds
+        val shouldSync = syncGate.shouldRunSync(
+            structuralVersion = structuralVersion,
+            hudStateRevision = hudStateRevision,
+            aspect = aspect,
+            mediaFrameCreated = mediaFrameCreated,
+            allowStreamPoll = allowStreamPoll,
+            motionOverflow = motionOverflow,
+            anyMotionHit = anyMotionHit,
+        )
+        if (!shouldSync && !visibleIdsChanged) {
             return
         }
 
-        var snapshotsDirty = syncGate.hudStateChanged && visibleIds != syncGate.lastVisibleIds
-        if (syncGate.hudStateChanged || syncGate.structuralChanged) {
+        var snapshotsDirty = visibleIdsChanged
+        if (syncGate.hudStateChanged || syncGate.structuralChanged || visibleIdsChanged) {
             val visibleSet = visibleIds.toHashSet()
             val iter = slots.entries.iterator()
             while (iter.hasNext()) {
@@ -331,7 +332,7 @@ class HudRenderer(
 
     /** Step live `llSetTextureAnim` UV transforms on animated HUD prim faces. */
     fun stepTextureAnims(elapsedSeconds: Float, rm: RenderableManager) {
-        if (destroyed || slots.isEmpty()) return
+        if (destroyed || slots.isEmpty() || !session.rlva.canShowHud()) return
         for (slot in slots.values) {
             val animIds = slot.texAnimMemberIds
             if (animIds.isEmpty()) continue
@@ -367,7 +368,7 @@ class HudRenderer(
 
     /** Draw all visible HUDs over the world, inside the host's beginFrame/endFrame. */
     fun render(renderer: Renderer) {
-        if (destroyed || slots.isEmpty()) return
+        if (destroyed || slots.isEmpty() || !session.rlva.canShowHud()) return
         if (slots.values.none { it.members.isNotEmpty() }) return
         renderer.render(hudView)
     }
@@ -379,7 +380,7 @@ class HudRenderer(
      */
     fun pickAt(x: Float, y: Float, viewWidth: Int, viewHeight: Int): HudPickHit? {
         if (destroyed) return null
-        return passCoordinator.pickAt(host.visibleHudIds, host::hudTransformFor, x, y, viewWidth, viewHeight)
+        return passCoordinator.pickAt(host.effectiveVisibleHudIds, host::hudTransformFor, x, y, viewWidth, viewHeight)
     }
 
     /** Hit-test a single visible HUD [hudRootId] at pixel ([x], [y]) for sustained drag-grab updates. */
@@ -394,7 +395,7 @@ class HudRenderer(
      */
     fun onTap(x: Float, y: Float, viewWidth: Int, viewHeight: Int): Boolean {
         if (destroyed) return false
-        return passCoordinator.onTap(host.visibleHudIds, host::hudTransformFor, x, y, viewWidth, viewHeight)
+        return passCoordinator.onTap(host.effectiveVisibleHudIds, host::hudTransformFor, x, y, viewWidth, viewHeight)
     }
 
     /**
@@ -403,13 +404,13 @@ class HudRenderer(
      */
     fun virtualNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> {
         if (destroyed) return emptyList()
-        return passCoordinator.virtualNodes(host.visibleHudIds, host::hudTransformFor, viewWidth, viewHeight)
+        return passCoordinator.virtualNodes(host.effectiveVisibleHudIds, host::hudTransformFor, viewWidth, viewHeight)
     }
 
     /** Project visible worn HUD prim `llSetText` hovertext into 2D screen-space labels. */
     fun projectedHoverLabels(viewWidth: Int, viewHeight: Int): List<ProjectedWorldLabel> {
         if (destroyed) return emptyList()
-        return passCoordinator.projectedHoverLabels(host.visibleHudIds, host::hudTransformFor, viewWidth, viewHeight)
+        return passCoordinator.projectedHoverLabels(host.effectiveVisibleHudIds, host::hudTransformFor, viewWidth, viewHeight)
     }
 
     /**
@@ -420,7 +421,7 @@ class HudRenderer(
     fun activateVirtualPrim(localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int): Boolean {
         if (destroyed) return false
         return passCoordinator.activateVirtualPrim(
-            visibleIds = host.visibleHudIds,
+            visibleIds = host.effectiveVisibleHudIds,
             transformFor = host::hudTransformFor,
             localId = localId,
             centerX = centerX,

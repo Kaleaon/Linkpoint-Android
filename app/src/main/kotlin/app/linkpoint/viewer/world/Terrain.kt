@@ -407,6 +407,33 @@ class TerrainRenderer(
         instance.setParameter("uUseTriplanar", if (enabled) 1f else 0f)
     }
 
+    private var appliedUnderwaterCausticsStrength: Float = 0f
+
+    /**
+     * Pushes tier-gated procedural underwater caustics uniforms onto `terrain.mat`.
+     * When [strength] is `<= 0.001f`, zeroes `uUnderwaterCausticsStrength` once and skips all
+     * subsequent JNI parameter updates so low-end / battery-saver tiers pay zero overhead.
+     */
+    fun updateUnderwaterCaustics(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ) {
+        if (strength <= 0.001f) {
+            if (appliedUnderwaterCausticsStrength > 0f) {
+                instance.setParameter("uUnderwaterCausticsStrength", 0f)
+                appliedUnderwaterCausticsStrength = 0f
+            }
+            return
+        }
+        instance.setParameter("uUnderwaterCausticsStrength", strength)
+        instance.setParameter("uUnderwaterCausticsTime", timeSeconds)
+        instance.setParameter("uUnderwaterCausticsColor", colorR, colorG, colorB)
+        appliedUnderwaterCausticsStrength = strength
+    }
+
     fun setVisible(show: Boolean) {
         visible = show
         for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
@@ -507,6 +534,9 @@ class TerrainRenderer(
         instance.setParameter("uOcclusionOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
         instance.setParameter("uUseTriplanar", 0f)
+        instance.setParameter("uUnderwaterCausticsStrength", 0f)
+        instance.setParameter("uUnderwaterCausticsTime", 0f)
+        instance.setParameter("uUnderwaterCausticsColor", 0f, 0f, 0f)
         materials.registerTerrainInstance(instance)
     }
 
