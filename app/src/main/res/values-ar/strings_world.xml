@@ -236,6 +236,31 @@
     <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
     <string name="world_always_run_state_off">قبالة</string>
     <string name="world_always_run_state_on">على</string>
+    <string name="world_animation_explorer_action_blacklist">حظر</string>
+    <string name="world_animation_explorer_action_blacklisted">محظور</string>
+    <string name="world_animation_explorer_action_preview">معاينة</string>
+    <string name="world_animation_explorer_action_preview_stop">إيقاف المعاينة</string>
+    <string name="world_animation_explorer_action_stop">إيقاف</string>
+    <string name="world_animation_explorer_action_stop_revoke">إيقاف وسحب</string>
+    <string name="world_animation_explorer_close_cd">إغلاق مستكشف الحركات</string>
+    <string name="world_animation_explorer_empty_active">لا توجد حركات نشطة</string>
+    <string name="world_animation_explorer_empty_recent">لا توجد حركات مسجلة مؤخرًا</string>
+    <string name="world_animation_explorer_hide_owned">إخفاء المملوكة</string>
+    <string name="world_animation_explorer_offline_hint">غير متصل — اتصل لإيقاف أو سحب حركات المحاكي</string>
+    <string name="world_animation_explorer_owned_badge">مملوك</string>
+    <string name="world_animation_explorer_priority_unknown">الأولوية —</string>
+    <string name="world_animation_explorer_priority_value">الأولوية %1$d</string>
+    <string name="world_animation_explorer_state_playing">قيد التشغيل</string>
+    <string name="world_animation_explorer_state_stopped">متوقف</string>
+    <string name="world_animation_explorer_status_blacklisted">تم حظر %1$s</string>
+    <string name="world_animation_explorer_status_preview_stopped">تم إيقاف المعاينة المحلية للحركة</string>
+    <string name="world_animation_explorer_status_previewing">معاينة %1$s</string>
+    <string name="world_animation_explorer_status_revoked">تم الإيقاف وسحب الإذن من %1$s</string>
+    <string name="world_animation_explorer_status_stopped">تم إيقاف حركة واحدة من %1$s</string>
+    <string name="world_animation_explorer_tab_active">النشطة (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">الأخيرة (%1$d)</string>
+    <string name="world_animation_explorer_title">مستكشف الحركات</string>
+    <string name="world_animation_explorer_unknown_source">مصدر غير معروف</string>
     <string name="world_ao_add_animation_chip">إضافة رسم متحرك</string>
     <string name="world_ao_client_enabled_summary">يتجاوز الوقوف والمشي والجري والطيران والتحويم والجلوس دون HUDs برمجية</string>
     <string name="world_ao_client_enabled_title">تفعيل AO من جانب العميل</string>
@@ -456,6 +481,8 @@
         <item quantity="many">كائن محرك</item>
         <item quantity="other">كائن محرك</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">فحص الحركات النشطة والأخيرة وإيقاف أو حظر مصادرها</string>
+    <string name="world_avatar_health_animation_explorer_title">مستكشف الحركات</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="zero">عناصر تحكم محتجزة</item>
         <item quantity="one">عنصر تحكم محتجز</item>
@@ -1398,6 +1425,10 @@
     <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">درجة حرارة لون ضوء الاستوديو</string>
     <string name="world_phototools_studio_light_intensity">شدة ضوء الاستوديو</string>
+    <string name="world_phototools_studio_light_placement_fill">تعبئة</string>
+    <string name="world_phototools_studio_light_placement_front">أمامي</string>
+    <string name="world_phototools_studio_light_placement_key">رئيسي</string>
+    <string name="world_phototools_studio_light_placement_overhead">علوي</string>
     <string name="world_phototools_studio_light_summary">ضوء بورتريه محلي فقط — لا يُرسل أبدًا إلى الشبكة</string>
     <string name="world_phototools_studio_light_title">ضوء الاستوديو</string>
     <string name="world_phototools_studio_portrait_backdrop">بورتريه الاستوديو والخلفية</string>
@@ -1621,6 +1652,7 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_drag_handle_cd">تغيير حجم لوحة الأدوات المثبتة</string>
     <string name="world_tool_dock_expand">فريق الأدوات الموسعة</string>
+    <string name="world_tools_animation_explorer">مستكشف الحركات</string>
     <string name="world_tools_avatar_health">حالة الصورة الرمزية</string>
     <string name="world_tools_category_avatar_appearance">الأفاتار والمظهر</string>
     <string name="world_tools_category_camera_photo">الكاميرا والتصوير</string>

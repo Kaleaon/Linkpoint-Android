@@ -17,7 +17,7 @@ Point any <1,000-file workspace importer at the **`import-build`** branch of `Ka
 Selection is defined in one canonical allowlist (`tools/ci/import_build_manifest.py`):
 
 - **Included (`<= 999` files):** `app/src/main/`, `app/src/debug/`, `core/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
-- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
+- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `core/src/settingsTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
 
 ### Lean builds (toolsets & checks separated from app build)
 Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
@@ -26,6 +26,7 @@ Gradle automatically detects when the workspace is a slim `import-build` checkou
 - Skips test-only, Robolectric SDK, `compose-ui-test-manifest`, and instrumentation dependencies, plus Gradle Managed Device (`pixel6Api34Atd`) setup.
 - Skips design-token generator/parity tasks (`generateDesignTokens`, `verifyDesignTokensParity`), host native C++ test tasks, and Android Lint tasks (`lint*`, including `lintVitalRelease`) during APK assembly.
 - Restricts debug native CMake builds (OpenJPEG, texcomp, voice APM) to `arm64-v8a` and `x86_64` by default (override with `-Plinkpoint.debugAbis=x86_64` or `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI builds).
+- Tunes `org.gradle.jvmargs` down to `-Xmx2560m` in the exported `import-build` `gradle.properties` (while `main` keeps `-Xmx5120m` for Android Lint and both keep `kotlin.daemon.jvmargs=-Xmx4g`) so parallel native CMake/clang and AAPT2 builds fit comfortably in 12 GB AI Studio containers.
 
 Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 21 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
 

@@ -665,7 +665,9 @@ fun OutfitLookbookSheet(
                                                         isConnected = isConnected,
                                                         successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
                                                         failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
-                                                        removeItem = host.session::removeInventoryItemAsync,
+                                                        removeItem = { itemId ->
+                                                            host.session.removeOutfitItemLinkResult(itemId, folderId = folder.id)
+                                                        },
                                                     )
                                                 }
                                             }
@@ -679,13 +681,13 @@ fun OutfitLookbookSheet(
                                 }
                                 OutfitFolderActionBar(
                                     entityName = folder.name,
-                                    enabled = !isOutfitSwapBusy,
+                                    enabled = isConnected && !isOutfitSwapBusy,
                                     layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
                                     wearTestTag = "lookbook_outfit_wear_${folder.id}",
                                     addTestTag = "lookbook_outfit_add_${folder.id}",
                                     removeTestTag = "lookbook_outfit_remove_${folder.id}",
                                     onWear = {
-                                        if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
                                             status = ctx.executeOutfitWearAction(folder.name, replace = true) {
                                                 host.session.wearOutfitFolderResult(folder.id, replace = true)
@@ -693,7 +695,7 @@ fun OutfitLookbookSheet(
                                         }
                                     },
                                     onAdd = {
-                                        if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
                                             status = ctx.executeOutfitWearAction(folder.name, replace = false) {
                                                 host.session.wearOutfitFolderResult(folder.id, replace = false)
@@ -701,7 +703,7 @@ fun OutfitLookbookSheet(
                                         }
                                     },
                                     onRemove = {
-                                        if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
                                             status = ctx.executeOutfitRemoveAction(
                                                 folderName = folder.name,

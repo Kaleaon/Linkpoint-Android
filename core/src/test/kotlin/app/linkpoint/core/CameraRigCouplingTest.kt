@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraBookmarkCodec
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -14,6 +15,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -291,8 +293,11 @@ class CameraRigCouplingTest {
         val clamped = CameraSnapAngle.parse("0.0|9.0|500.0|0")
         assertNotNull(clamped)
         assertEquals(1.42f, clamped!!.pitchRad, 1e-4f)
-        assertEquals(CameraRig.MAX_DISTANCE, clamped.distanceMeters, 1e-4f)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, clamped.distanceMeters, 1e-4f)
         assertFalse(clamped.decouplesAvatar)
+        // Applying a wide-distance custom angle with constraints enabled still clamps to MAX_DISTANCE.
+        rig.snapToCustomAngle(clamped, newAvatarYaw)
+        assertEquals(CameraRig.MAX_DISTANCE, rig.distance, 1e-4f)
     }
 
     @Test
@@ -1728,5 +1733,133 @@ class CameraRigCouplingTest {
         assertEquals(head.x + 0.2f, mlPose.eye.x, 1e-4f)
         assertEquals(head.y, mlPose.eye.y, 1e-4f)
         assertEquals(head.z + 0.1f, mlPose.eye.z, 1e-4f)
+    }
+
+    @Test
+    fun disableCameraConstraintsExpandsZoomAndBookmarksTo496mAndReclampsOnDisable() {
+        val rig = CameraRig()
+        val avatarPos = Vec3(128f, 128f, 25f)
+
+        // Default mode clamps zoom to 64m.
+        assertFalse(rig.disableCameraConstraints)
+        assertEquals(CameraRig.MAX_DISTANCE, rig.effectiveMaxDistance(), 1e-4f)
+        rig.zoom(600f)
+        assertEquals(CameraRig.MAX_DISTANCE, rig.distance, 1e-4f)
+
+        // Enabling unconstrained mode allows zooming up to 496m.
+        rig.setDisableCameraConstraints(true)
+        assertTrue(rig.disableCameraConstraints)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, rig.effectiveMaxDistance(), 1e-4f)
+        rig.zoom(600f)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, rig.distance, 1e-4f)
+
+        // Custom snap angle capture/parse/restore preserves wide distances up to 496m.
+        rig.yaw = 0.75f
+        rig.pitch = 0.35f
+        val wideAngle = rig.captureCustomAngle(avatarYaw = 0.25f)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, wideAngle.distanceMeters, 1e-4f)
+        val parsedAngle = CameraSnapAngle.parse(wideAngle.serialize())
+        assertNotNull(parsedAngle)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, parsedAngle!!.distanceMeters, 1e-4f)
+        rig.distance = 10f
+        rig.snapToCustomAngle(parsedAngle, avatarYaw = 0.25f)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, rig.distance, 1e-4f)
+
+        // Bookmark codec & applyBookmark preserve wide distances up to 496m when unconstrained.
+        val wideBookmark = CameraBookmark(
+            id = "wide-shot",
+            name = "Wide Shot",
+            yaw = 1.1f,
+            pitch = 0.4f,
+            distance = 320f,
+            mode = CameraMode.FOCUS,
+        )
+        val decoded = CameraBookmarkCodec.decode(CameraBookmarkCodec.encode(listOf(wideBookmark)))
+        assertEquals(1, decoded.size)
+        assertEquals(320f, decoded[0].distance, 1e-4f)
+        rig.applyBookmark(decoded[0])
+        assertEquals(320f, rig.distance, 1e-4f)
+
+        // Disabling unconstrained mode immediately pulls distance back to 64m without corrupting look vectors.
+        val yawBefore = rig.yaw
+        val pitchBefore = rig.pitch
+        rig.setDisableCameraConstraints(false)
+        assertFalse(rig.disableCameraConstraints)
+        assertEquals(CameraRig.MAX_DISTANCE, rig.distance, 1e-4f)
+        assertEquals(yawBefore, rig.yaw, 1e-5f)
+        assertEquals(pitchBefore, rig.pitch, 1e-5f)
+        val clampedPose = rig.resolveMono(avatarPos)
+        assertTrue(clampedPose.eye.x.isFinite() && clampedPose.center.x.isFinite())
+        assertTrue((clampedPose.center - clampedPose.eye).length() > 1f)
+    }
+
+    @Test
+    fun disableCameraConstraintsBypassesConstraintPlaneInMonoAndStereoAndCopiesAcrossRigs() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val rig = CameraRig()
+        rig.yaw = 0f
+        rig.pitch = 0f
+        rig.distance = 10f
+        // Plane x >= 125 (nx=1, ny=0, nz=0, d=-125); unconstrained eye is at x = 118.
+        rig.applyCameraConstraint(Vec4(1f, 0f, 0f, -125f))
+
+        // With constraints active, both mono and stereo eyes are clamped to x >= 125.
+        val constrainedMono = rig.resolveMono(avatarPos)
+        assertEquals(125f, constrainedMono.eye.x, 1e-4f)
+        val (constrainedLeft, constrainedRight) = rig.resolveStereoEyes(avatarPos)
+        assertTrue(constrainedLeft.eye.x >= 125f - 1e-4f)
+        assertTrue(constrainedRight.eye.x >= 125f - 1e-4f)
+
+        // With disableCameraConstraints enabled, mono and stereo bypass the simulator constraint plane.
+        rig.setDisableCameraConstraints(true)
+        val unconstrainedMono = rig.resolveMono(avatarPos)
+        assertEquals(118f, unconstrainedMono.eye.x, 1e-4f)
+        val (unconstrainedLeft, unconstrainedRight) = rig.resolveStereoEyes(avatarPos)
+        assertEquals(118f, unconstrainedLeft.eye.x, 1e-3f)
+        assertEquals(118f, unconstrainedRight.eye.x, 1e-3f)
+
+        // copyFrom preserves disableCameraConstraints across engine swap.
+        val copied = CameraRig()
+        assertFalse(copied.disableCameraConstraints)
+        copied.copyFrom(rig)
+        assertTrue(copied.disableCameraConstraints)
+        assertEquals(118f, copied.resolveMono(avatarPos).eye.x, 1e-4f)
+    }
+
+    @Test
+    fun disableCameraConstraintsStillEnforcesActiveRlvaDistanceLimits() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val eyeHeight = 1.62f
+        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
+        val rig = CameraRig()
+        rig.setDisableCameraConstraints(true)
+        rig.zoom(200f)
+        assertEquals(207.5f, rig.distance, 1e-4f)
+
+        // Active RLVa @camdistmax:12 overrides unconstrained mode immediately and blocks further zoom/bookmarks.
+        rig.applyDistanceLimits(minMeters = null, maxMeters = 12f)
+        assertEquals(12f, rig.effectiveMaxDistance(), 1e-4f)
+        assertEquals(12f, rig.distance, 1e-4f)
+        rig.zoom(300f)
+        assertEquals(12f, rig.distance, 1e-4f)
+        rig.applyBookmark(CameraBookmark(id = "far", name = "Far", yaw = 0f, pitch = 0.2f, distance = 250f))
+        assertEquals(12f, rig.distance, 1e-4f)
+        val clampedPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertTrue((clampedPose.eye - head).length() <= 12f + 1e-3f)
+
+        // Active RLVa @camdistmax:0 still forces mouselook even when disableCameraConstraints is true.
+        rig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+        assertTrue(rig.isMouselookForced())
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Active RLVa @camdistmin:10 without maxDistanceLimit still enforces 10m floor while allowing 496m ceiling.
+        rig.applyDistanceLimits(minMeters = 10f, maxMeters = null)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(10f, rig.effectiveMinDistance(), 1e-4f)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, rig.effectiveMaxDistance(), 1e-4f)
+        rig.zoom(500f)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, rig.distance, 1e-4f)
+        val farPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(CameraRig.UNCONSTRAINED_MAX_DISTANCE, (farPose.eye - head).length(), 1e-2f)
     }
 }

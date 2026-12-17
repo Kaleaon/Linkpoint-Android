@@ -104,7 +104,27 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
-            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/TransportRecoveryCoordinator.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/chat/ChatManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/env/EnvironmentManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/image/ImageFetcher.kt",
+            "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/llsd/LlsdCodec.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/model/PrimData.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/parcel/ParcelManager.kt",
+            "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
+            "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
+            "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
+            "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveTest.kt",
+            "core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt",
+            "core/build.gradle.kts",
+            "core/build.gradle",
             "mockgrid/src/main/kotlin/MockGridMain.kt",
             "tools/opensim/live.py",
             "tools/opensim/report_junit.py",
@@ -123,6 +143,20 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["opensim"], f"Expected opensim=True for {path}")
 
         non_opensim_paths = [
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
+            "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/CrashReport.kt",
+            "core/src/main/kotlin/app/linkpoint/core/cache/DiskCache.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
+            "core/mcp/McpBridge.kt",
+            "core/terrain/TerrainHeightmap.kt",
+            "core/wear/src/main/kotlin/app/linkpoint/wear/WearSync.kt",
+            "core/wear/build.gradle.kts",
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "core/src/test/resources/j2k/rev5.j2k",
+            "core/src/benchmarkTest/kotlin/app/linkpoint/core/BenchmarkTest.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
             ".github/workflows/ci.yml",
             ".github/workflows/reusable-verify.yml",
@@ -151,7 +185,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
-                "opensim": True,
+                "opensim": False,
             },
         )
 
@@ -172,7 +206,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
-                "opensim": True,
+                "opensim": False,
             },
         )
 
@@ -201,6 +235,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         flags = detector.classify_changed_files(["core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveTest.kt"])
         self.assertTrue(flags["core"])
         self.assertTrue(flags["spotless"])
+        self.assertTrue(flags["opensim"])
         self.assertFalse(flags["mockgrid"])
         self.assertFalse(flags["app"])
         self.assertFalse(flags["filament_matc"])
@@ -271,6 +306,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
+        self.assertTrue(flags["opensim"])
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
         self.assertFalse(flags["filament_matc"])
@@ -1403,15 +1439,110 @@ class SensitivePathGateTest(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("failed closed", msg)
 
-    def test_reusable_verify_sensitive_path_gate_fails_closed_on_non_false_output(self) -> None:
-        workflow_path = Path(__file__).resolve().parents[2] / ".github/workflows/reusable-verify.yml"
-        workflow_text = workflow_path.read_text(encoding="utf-8")
-        self.assertIn("if: needs.preflight.outputs.sensitive == 'false'", workflow_text)
+    def test_sensitive_path_gate_workflow_is_standalone_and_fails_closed(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        gate_workflow_path = repo_root / ".github/workflows/sensitive-path-gate.yml"
+        self.assertTrue(gate_workflow_path.is_file(), "Expected dedicated .github/workflows/sensitive-path-gate.yml")
+        gate_text = gate_workflow_path.read_text(encoding="utf-8")
+        self.assertIn("pull_request:", gate_text)
+        self.assertIn("pull_request_review:", gate_text)
+        self.assertIn("types: [submitted, dismissed]", gate_text)
+        self.assertIn("merge_group:", gate_text)
+        self.assertIn("group: sensitive-path-gate-${{ github.event.pull_request.number || github.ref }}", gate_text)
+        self.assertIn("if: steps.changes.outputs.sensitive == 'false'", gate_text)
         self.assertIn(
-            "if: needs.preflight.outputs.sensitive != 'false' && github.event_name == 'pull_request'",
-            workflow_text,
+            "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
+            gate_text,
         )
-        self.assertNotIn("needs.preflight.outputs.sensitive != 'true'", workflow_text)
+        self.assertNotIn("steps.changes.outputs.sensitive != 'true'", gate_text)
+
+        reusable_verify_text = (repo_root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        self.assertNotIn("sensitive-path-gate:", reusable_verify_text)
+
+    def test_pull_request_review_event_evaluates_sensitive_gate_and_classification(self) -> None:
+        head_sha = "abcdef1234567890"
+        # Approved code owner review on current head passes
+        passed, msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request_review",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertTrue(passed, msg)
+
+        # Dismissed approval on same commit SHA fails closed
+        dismissed_passed, dismissed_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request_review",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+                {"state": "DISMISSED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(dismissed_passed)
+        self.assertIn("blocked merge", dismissed_msg)
+
+        # CHANGES_REQUESTED on same commit SHA blocks merge
+        cr_passed, cr_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request_review",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+                {"state": "CHANGES_REQUESTED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(cr_passed)
+        self.assertIn("requested changes", cr_msg)
+
+        # Missing metadata on pull_request_review still fails closed
+        missing_passed, missing_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request_review",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha="",
+        )
+        self.assertFalse(missing_passed)
+        self.assertIn("failed closed", missing_msg)
+
+        # Changed-file classification treats pull_request_review as a PR event
+        non_sensitive_info, _ = detector.detect_sensitive_classification(
+            "pull_request_review",
+            changed_files=["docs/README.md"],
+        )
+        self.assertFalse(non_sensitive_info["sensitive"])
+        self.assertTrue(non_sensitive_info["automerge_eligible"])
+
+        sensitive_info, _ = detector.detect_sensitive_classification(
+            "pull_request_review",
+            changed_files=[".github/workflows/sensitive-path-gate.yml"],
+        )
+        self.assertTrue(sensitive_info["sensitive"])
+        self.assertIn("security", sensitive_info["sensitive_categories"])
+
+        flags, reason = detector.detect_flags(
+            "pull_request_review",
+            use_github_api=True,
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            files_fetcher=lambda _r, _p, _t: ["docs/README.md"],
+        )
+        self.assertFalse(flags["code"])
+        self.assertIn("Docs-only", reason)
 
 
 class _StubPrFilesServerMixin:
@@ -1456,6 +1587,122 @@ class _StubPrFilesServerMixin:
         self.addCleanup(cleanup)  # type: ignore[attr-defined]
         host, port = server.server_address
         return f"http://{host}:{port}", recorded
+
+
+class PrReviewsApiUrlTest(_StubPrFilesServerMixin, unittest.TestCase):
+    def test_fetch_pr_reviews_honors_custom_api_url_and_pagination(self) -> None:
+        page1_path = "/repos/Kaleaon/Linkpoint-Android/pulls/88/reviews?per_page=100"
+        page2_path = "/repos/Kaleaon/Linkpoint-Android/pulls/88/reviews?per_page=100&page=2"
+        live_pages: dict[str, tuple[int, object, dict[str, str] | None]] = {}
+        api_url, recorded = self._start_pr_files_server(live_pages)
+        live_pages[page1_path] = (
+            200,
+            [{"state": "COMMENTED", "commit_id": "aaa", "user": {"login": "reviewer1"}}],
+            {"Link": f'<{api_url}{page2_path}>; rel="next"'},
+        )
+        live_pages[page2_path] = (
+            200,
+            [{"state": "APPROVED", "commit_id": "bbb", "user": {"login": "Kaleaon"}}],
+            None,
+        )
+
+        reviews = detector._fetch_pr_reviews(
+            "Kaleaon/Linkpoint-Android",
+            "88",
+            "test-token",
+            api_url=f"{api_url}/",
+        )
+        self.assertEqual(len(reviews), 2)
+        self.assertEqual(reviews[1]["state"], "APPROVED")
+        self.assertEqual([entry["path"] for entry in recorded], [page1_path, page2_path])
+        self.assertEqual(recorded[0]["authorization"], "Bearer test-token")
+
+    def test_main_check_gate_routes_reviews_via_cli_api_url_and_env_github_api_url(self) -> None:
+        head_sha = "1234567890abcdef"
+        reviews_path = "/repos/Kaleaon/Linkpoint-Android/pulls/99/reviews?per_page=100"
+        pages: dict[str, tuple[int, object, dict[str, str] | None]] = {
+            reviews_path: (
+                200,
+                [{"state": "APPROVED", "commit_id": head_sha, "user": {"login": "Kaleaon"}}],
+                None,
+            ),
+        }
+        api_url, recorded = self._start_pr_files_server(pages)
+
+        # Explicit --api-url flag on pull_request_review
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "tok-cli"}, clear=False):
+            rc = detector.main([
+                "--check-gate",
+                "--event",
+                "pull_request_review",
+                "--sensitive",
+                "true",
+                "--sensitive-categories",
+                "security",
+                "--repo",
+                "Kaleaon/Linkpoint-Android",
+                "--pr-number",
+                "99",
+                "--head-sha",
+                head_sha,
+                "--api-url",
+                api_url,
+            ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0]["path"], reviews_path)
+        self.assertEqual(recorded[0]["authorization"], "Bearer tok-cli")
+
+        # GITHUB_API_URL environment variable when --api-url is omitted
+        with mock.patch.dict(
+            os.environ,
+            {"GITHUB_API_URL": api_url, "GITHUB_TOKEN": "tok-env"},
+            clear=False,
+        ):
+            rc_env = detector.main([
+                "--check-gate",
+                "--event",
+                "pull_request_review",
+                "--sensitive",
+                "true",
+                "--sensitive-categories",
+                "security",
+                "--repo",
+                "Kaleaon/Linkpoint-Android",
+                "--pr-number",
+                "99",
+                "--head-sha",
+                head_sha,
+            ])
+        self.assertEqual(rc_env, 0)
+        self.assertEqual(len(recorded), 2)
+        self.assertEqual(recorded[1]["authorization"], "Bearer tok-env")
+
+        # Main CLI non-gate mode on pull_request_review with --use-pr-files-api
+        files_path = "/repos/Kaleaon/Linkpoint-Android/pulls/99/files?per_page=100"
+        pages[files_path] = (
+            200,
+            [{"filename": ".github/workflows/sensitive-path-gate.yml"}],
+            None,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_file = Path(tmpdir) / "github_output.txt"
+            with mock.patch.dict(os.environ, {"GITHUB_API_URL": api_url}, clear=False):
+                rc_detect = detector.main([
+                    "--event",
+                    "pull_request_review",
+                    "--use-pr-files-api",
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--pr-number",
+                    "99",
+                    "--github-output",
+                    str(output_file),
+                ])
+            self.assertEqual(rc_detect, 0)
+            out_text = output_file.read_text(encoding="utf-8")
+            self.assertIn("sensitive=true\n", out_text)
+            self.assertIn("sensitive_categories=security\n", out_text)
 
 
 class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
@@ -1753,6 +2000,46 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         })
         self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
 
+        # Non-protocol core PRs (mcp, terrain, wear, unit tests) -> skip checkout and simulator
+        for pr_num, filename in (
+            ("104", "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt"),
+            ("105", "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt"),
+            ("106", "core/wear/src/main/kotlin/app/linkpoint/wear/WearSync.kt"),
+            ("107", "core/src/test/kotlin/app/linkpoint/core/FooTest.kt"),
+        ):
+            with self.subTest(non_protocol_core_pr=filename):
+                live_pages[f"/repos/Kaleaon/Linkpoint-Android/pulls/{pr_num}/files?per_page=100"] = (
+                    200,
+                    [{"filename": filename}],
+                    None,
+                )
+                out = self._run_preflight_script({
+                    "EVENT_NAME": "pull_request",
+                    "GITHUB_API_URL": api_url,
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "PR_NUMBER": pr_num,
+                    "GITHUB_TOKEN": "tok",
+                })
+                self.assertEqual(
+                    out,
+                    {"run_opensim": "false", "needs_fallback_detect": "false", "big_oar": "false"},
+                )
+
+        # Protocol subpackage PR -> run checkout and simulator
+        live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/108/files?per_page=100"] = (
+            200,
+            [{"filename": "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt"}],
+            None,
+        )
+        out = self._run_preflight_script({
+            "EVENT_NAME": "pull_request",
+            "GITHUB_API_URL": api_url,
+            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+            "PR_NUMBER": "108",
+            "GITHUB_TOKEN": "tok",
+        })
+        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
+
         # API error -> fallback to shallow checkout + detect_ci_changes.py
         live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/103/files?per_page=100"] = (
             503,
@@ -1874,7 +2161,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("--no-configuration-cache", core_runs)
 
         self.assertNotIn("ci-helper-tests", jobs, "ci-helper-tests must be consolidated into preflight")
-        self.assertIn("sensitive-path-gate", jobs, "sensitive-path-gate must remain a separate leaf job so unapproved sensitive PRs still run downstream verification")
+        self.assertNotIn(
+            "sensitive-path-gate",
+            jobs,
+            "sensitive-path-gate must live in dedicated .github/workflows/sensitive-path-gate.yml so unapproved sensitive PRs still run downstream verification and review events re-evaluate in seconds",
+        )
         preflight_job = jobs.get("preflight", {})
         self.assertEqual(preflight_job.get("name"), "Preflight & Repo Guardrails")
         self.assertNotIn("if", preflight_job)
@@ -1889,9 +2180,21 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             helper_steps[0].get("if"),
             "steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
         )
-        sensitive_gate_job = jobs.get("sensitive-path-gate", {})
+        sensitive_gate_wf = json.loads(
+            subprocess.check_output(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Symbol], aliases: true))',
+                    str(self.REPO_ROOT / ".github/workflows/sensitive-path-gate.yml"),
+                ],
+                text=True,
+            )
+        )
+        sensitive_gate_job = sensitive_gate_wf.get("jobs", {}).get("sensitive-path-gate", {})
         self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
-        self.assertEqual(sensitive_gate_job.get("needs"), ["preflight"])
 
         self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
         self.assertEqual(
@@ -1926,6 +2229,28 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 step_if,
                 f"JUnit report step {job_id!r} / {step_name!r} must not use always()",
             )
+
+        app_upload_steps = [
+            step
+            for step in jobs["app-test-and-lint"].get("steps", [])
+            if step.get("name") == "Upload app JUnit XML and Android Lint reports"
+        ]
+        self.assertEqual(len(app_upload_steps), 1)
+        self.assertEqual(
+            str(app_upload_steps[0].get("if") or ""),
+            "(failure() || cancelled()) && needs.preflight.outputs.app == 'true'",
+        )
+
+        release_lint_upload_steps = [
+            step
+            for step in jobs["app-lint-release"].get("steps", [])
+            if step.get("name") == "Upload Android Release Lint reports"
+        ]
+        self.assertEqual(len(release_lint_upload_steps), 1)
+        self.assertEqual(
+            str(release_lint_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
+        )
 
         verify_gate_if = str(jobs.get("verify-gate", {}).get("if") or "")
         self.assertIn(
@@ -1966,6 +2291,112 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             str(step.get("run") or "") for step in jobs.get("verify-gate", {}).get("steps", [])
         )
         self.assertIn('check_job "import-build-compile"', verify_gate_run)
+
+    def test_reusable_verify_runs_unratcheted_spotless_on_merge_group_and_main_push(self) -> None:
+        wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow = json.loads(ruby_extract.stdout)
+        core_steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
+        spotless_step = next(
+            step for step in core_steps if step.get("id") == "core-mockgrid-tests"
+        )
+        script = str(spotless_step["run"])
+        marker = 'if [ "${RUN_CORE}" = "true" ]; then'
+        self.assertIn(marker, script)
+        spotless_prefix = script.split(marker, 1)[0] + '\nprintf "RATCHET_FROM=%s\\nARGS=%s\\n" "${RATCHET_FROM}" "${GRADLE_ARGS[*]}"\n'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git_env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+            subprocess.check_call(["git", "init", "-b", "main"], cwd=repo, stdout=subprocess.DEVNULL)
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "a.txt"], cwd=repo, stdout=subprocess.DEVNULL)
+            subprocess.check_call(["git", "commit", "-m", "base"], cwd=repo, env=git_env, stdout=subprocess.DEVNULL)
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            subprocess.check_call(["git", "checkout", "-b", "feature"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "b.txt").write_text("feature\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "b.txt"], cwd=repo, stdout=subprocess.DEVNULL)
+            subprocess.check_call(["git", "commit", "-m", "feature"], cwd=repo, env=git_env, stdout=subprocess.DEVNULL)
+            head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            subprocess.check_call(["git", "checkout", "main"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.check_call(["git", "merge", "--no-ff", "feature", "-m", "merge pr"], cwd=repo, env=git_env, stdout=subprocess.DEVNULL)
+
+            def run_case(extra_env: dict[str, str]) -> str:
+                env = {
+                    **os.environ,
+                    "RUN_SPOTLESS": "true",
+                    "PR_BASE_SHA": "",
+                    "PR_HEAD_SHA": "",
+                    "PUSH_BEFORE": "",
+                    "GITHUB_REF": "",
+                    **extra_env,
+                }
+                proc = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", spotless_prefix],
+                    cwd=repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout
+
+            for event_name, ref in (
+                ("schedule", "refs/heads/main"),
+                ("workflow_dispatch", "refs/heads/main"),
+                ("merge_group", "refs/heads/gh-readonly-queue/main/pr-1-abc"),
+                ("push", "refs/heads/main"),
+            ):
+                with self.subTest(unratcheted_event=event_name, ref=ref):
+                    out = run_case({
+                        "GITHUB_EVENT_NAME": event_name,
+                        "GITHUB_REF": ref,
+                        "PUSH_BEFORE": base_sha,
+                    })
+                    self.assertIn("Running Spotless in full-repository mode (unratcheted)", out)
+                    self.assertIn("RATCHET_FROM=none", out)
+                    self.assertIn("ARGS=spotlessCheck -PspotlessRatchetFrom=none", out)
+
+            pr_merge_out = run_case({
+                "GITHUB_EVENT_NAME": "pull_request",
+                "PR_BASE_SHA": base_sha,
+                "PR_HEAD_SHA": head_sha,
+            })
+            self.assertIn(f"Running Spotless (ratcheted from {base_sha})", pr_merge_out)
+            self.assertIn(f"RATCHET_FROM={base_sha}", pr_merge_out)
+
+            non_main_push_out = run_case({
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_REF": "refs/heads/feature",
+                "PUSH_BEFORE": base_sha,
+            })
+            self.assertIn(f"Running Spotless (ratcheted from {base_sha})", non_main_push_out)
+            self.assertIn(f"RATCHET_FROM={base_sha}", non_main_push_out)
 
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):

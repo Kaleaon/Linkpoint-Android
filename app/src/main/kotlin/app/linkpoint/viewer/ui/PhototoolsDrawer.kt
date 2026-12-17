@@ -1260,7 +1260,7 @@ fun PhototoolsDrawer(
                                                 ),
                                             )
                                         },
-                                        label = { Text(placement.label) },
+                                        label = { Text(stringResource(studioLightPlacementLabelRes(placement))) },
                                         modifier = Modifier.testTag(
                                             "phototools_studio_light_${placement.name.lowercase()}",
                                         ),
@@ -1932,40 +1932,11 @@ internal suspend fun runPhototools2dSnapshot(
     }
 }
 
-internal suspend fun runPhototoolsUploadSnapshot(
-    format: SnapshotFormat,
-    resolution: SnapshotResolution,
-    captureBytes: suspend (SnapshotFormat, SnapshotResolution) -> ByteArray?,
-    uploadTexture: suspend (String, ByteArray) -> UUID,
-    assetNameFactory: () -> String,
-    onCapturingChanged: (Boolean) -> Unit,
-    onHaptic: (HapticEffect) -> Unit,
-    onStatus: (String) -> Unit,
-    statusUploading: String,
-    statusCaptureFailed: String,
-    statusUploaded: (UUID) -> String,
-    statusUploadFailed: (String) -> String,
-    unknownError: String,
-) {
-    onCapturingChanged(true)
-    onStatus(statusUploading)
-    try {
-        val bytes = captureBytes(format, resolution)
-        if (bytes == null) {
-            onHaptic(HapticEffect.REJECT)
-            onStatus(statusCaptureFailed)
-            return
-        }
-        val assetId = uploadTexture(assetNameFactory(), bytes)
-        onHaptic(HapticEffect.CONFIRM)
-        onStatus(statusUploaded(assetId))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        onHaptic(HapticEffect.REJECT)
-        val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
-        onStatus(statusUploadFailed(reason))
-    } finally {
-        onCapturingChanged(false)
+/** Localized chip label for a studio light placement preset. */
+private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int =
+    when (placement) {
+        StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
+        StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
+        StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
+        StudioLightPlacement.OVERHEAD -> R.string.world_phototools_studio_light_placement_overhead
     }
-}

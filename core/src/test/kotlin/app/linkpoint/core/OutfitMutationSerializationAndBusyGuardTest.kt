@@ -179,6 +179,16 @@ class OutfitMutationSerializationAndBusyGuardTest {
         ): HttpResponse = handler("POST", url, contentType, body)
 
         override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = handler("DELETE", url, null, null)
+
+        override suspend fun request(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = handler(method, url, contentType, body)
     }
 
     private fun simAgentWearablesUpdate(
@@ -908,6 +918,340 @@ class OutfitMutationSerializationAndBusyGuardTest {
                 assertFalse("isOutfitMutationBusy must clear on disconnect", session.isOutfitMutationBusy.value)
                 assertNull(session.activeOutfitOperationFolderId.value)
                 job2.cancel()
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun renameDeleteAndRemoveItemLinkRejectWhenBusyAndExposeActiveFolder() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitAId = UUID.randomUUID()
+        val outfitBId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+
+        val shirtTargetId = UUID.randomUUID()
+        val shirtLinkId = UUID.randomUUID()
+        val shirtLink = InventoryItem(
+            id = shirtLinkId,
+            parentId = outfitBId,
+            name = "Outfit Shirt",
+            description = "",
+            assetType = 24, // AT_LINK
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+            assetId = shirtTargetId,
+        )
+
+        val wearFetchEntered = CompletableDeferred<Unit>()
+        val releaseWearFetch = CompletableDeferred<Unit>()
+        val renameEntered = CompletableDeferred<Unit>()
+        val releaseRename = CompletableDeferred<Unit>()
+        val itemDeleteEntered = CompletableDeferred<Unit>()
+        val releaseItemDelete = CompletableDeferred<Unit>()
+        val folderPurgeEntered = CompletableDeferred<Unit>()
+        val releaseFolderPurge = CompletableDeferred<Unit>()
+
+        FakeOutfitSim().use { sim ->
+            val http = fakeHttp { method, url, _, body ->
+                when {
+                    url == "http://sim.test/seed" -> {
+                        val resp = Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, resp)
+                    }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        when {
+                            reqText.contains(outfitAId.toString()) -> {
+                                val _ = wearFetchEntered.complete(Unit)
+                                releaseWearFetch.await()
+                                HttpResponse(200, llsdFolderResponse(outfitAId, emptyList()))
+                            }
+
+                            reqText.contains(outfitBId.toString()) ->
+                                HttpResponse(200, llsdFolderResponse(outfitBId, listOf(shirtLink)))
+
+                            else -> HttpResponse(200, llsdFolderResponse(cofId, emptyList()))
+                        }
+                    }
+
+                    method == "PATCH" && url == "http://sim.test/ais/category/$outfitBId" -> {
+                        val _ = renameEntered.complete(Unit)
+                        releaseRename.await()
+                        HttpResponse(200, Llsd.toXml(mapOf("category_id" to outfitBId.toString())).toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "DELETE" && url == "http://sim.test/ais/item/$shirtLinkId" -> {
+                        val _ = itemDeleteEntered.complete(Unit)
+                        releaseItemDelete.await()
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    method == "DELETE" && url == "http://sim.test/ais/category/$outfitBId/children" -> {
+                        val _ = folderPurgeEntered.complete(Unit)
+                        releaseFolderPurge.await()
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    method == "DELETE" && url == "http://sim.test/ais/category/$outfitBId" ->
+                        HttpResponse(200, ByteArray(0))
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        cofId = cofId,
+                        myOutfitsId = myOutfitsId,
+                        extraFolders = listOf(
+                            InventoryFolder(outfitAId, myOutfitsId, "Outfit A", 47, 1),
+                            InventoryFolder(outfitBId, myOutfitsId, "Outfit B", 47, 1),
+                            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(outfitBId)
+
+                // 1. While wearOutfitFolderResult holds outfitMutationMutex, rename/delete/removeLink reject immediately.
+                val wearJob = async { session.wearOutfitFolderResult(outfitAId, replace = true) }
+                withTimeout(5_000L) { wearFetchEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+                assertEquals(outfitAId, session.activeOutfitOperationFolderId.value)
+
+                val busyRename = session.renameInventoryFolderResult(outfitBId, "Blocked Rename")
+                assertTrue("Expected Failed while busy, got $busyRename", busyRename is OutfitActionResult.Failed)
+                val busyDelete = session.deleteInventoryFolderResult(outfitBId)
+                assertTrue("Expected Failed while busy, got $busyDelete", busyDelete is OutfitActionResult.Failed)
+                val busyRemoveLink = session.removeOutfitItemLinkResult(shirtLinkId)
+                assertTrue("Expected Failed while busy, got $busyRemoveLink", busyRemoveLink is OutfitActionResult.Failed)
+
+                val _ = releaseWearFetch.complete(Unit)
+                val _ = withTimeout(5_000L) { wearJob.await() }
+                assertFalse(session.isOutfitMutationBusy.value)
+                assertNull(session.activeOutfitOperationFolderId.value)
+
+                // 2. renameInventoryFolderResult acquires lock, exposes busy & folderId, and blocks overlapping calls.
+                val renameJob = async { session.renameInventoryFolderResult(outfitBId, "Outfit B Renamed") }
+                withTimeout(5_000L) { renameEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+                assertEquals(outfitBId, session.activeOutfitOperationFolderId.value)
+                assertTrue(session.removeOutfitItemLinkResult(shirtLinkId) is OutfitActionResult.Failed)
+                val _ = releaseRename.complete(Unit)
+                val renameRes = withTimeout(5_000L) { renameJob.await() }
+                assertTrue("Expected rename success, got $renameRes", renameRes is OutfitActionResult.Success)
+                assertFalse(session.isOutfitMutationBusy.value)
+                assertNull(session.activeOutfitOperationFolderId.value)
+                assertEquals("Outfit B Renamed", session.inventory.value.folders[outfitBId]?.name)
+
+                // 3. removeOutfitItemLinkResult acquires lock, resolves parent folderId when omitted, and blocks overlapping calls.
+                val removeLinkJob = async { session.removeOutfitItemLinkResult(shirtLinkId) }
+                withTimeout(5_000L) { itemDeleteEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+                assertEquals(outfitBId, session.activeOutfitOperationFolderId.value)
+                assertTrue(session.deleteInventoryFolderResult(outfitBId) is OutfitActionResult.Failed)
+                val _ = releaseItemDelete.complete(Unit)
+                val removeLinkRes = withTimeout(5_000L) { removeLinkJob.await() }
+                assertTrue("Expected link removal success, got $removeLinkRes", removeLinkRes is OutfitActionResult.Success)
+                assertFalse(session.isOutfitMutationBusy.value)
+                assertNull(session.activeOutfitOperationFolderId.value)
+                assertNull(session.inventory.value.findItem(shirtLinkId))
+
+                // 4. deleteInventoryFolderResult acquires lock, exposes busy & folderId, and blocks overlapping calls.
+                val deleteJob = async { session.deleteInventoryFolderResult(outfitBId) }
+                withTimeout(5_000L) { folderPurgeEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+                assertEquals(outfitBId, session.activeOutfitOperationFolderId.value)
+                assertTrue(session.renameInventoryFolderResult(outfitBId, "Too Late") is OutfitActionResult.Failed)
+                val _ = releaseFolderPurge.complete(Unit)
+                val deleteRes = withTimeout(5_000L) { deleteJob.await() }
+                assertTrue("Expected delete success, got $deleteRes", deleteRes is OutfitActionResult.Success)
+                assertFalse(session.isOutfitMutationBusy.value)
+                assertNull(session.activeOutfitOperationFolderId.value)
+                assertNull(session.inventory.value.folders[outfitBId])
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deleteInventoryFolderResultCannotOverlapWithWearOutfitFolderResultOnCofLinks() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitAId = UUID.randomUUID()
+        val outfitBId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+        val outfitBShirt = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = outfitBId,
+            name = "Outfit B Shirt",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+            assetId = UUID.randomUUID(),
+        )
+        val cofShapeLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Shape",
+            description = "",
+            assetType = 24,
+            invType = 18,
+            flags = WearableType.SHAPE.code,
+            assetId = shapeId,
+        )
+        val cofOutfitALinkId = UUID.randomUUID()
+        val cofOutfitALink = InventoryItem(
+            id = cofOutfitALinkId,
+            parentId = cofId,
+            name = "Outfit A",
+            description = "",
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            flags = 0,
+            assetId = outfitAId,
+        )
+
+        val events = CopyOnWriteArrayList<String>()
+        val deletePurgeEntered = CompletableDeferred<Unit>()
+        val releaseDeletePurge = CompletableDeferred<Unit>()
+        val wearFetchEntered = CompletableDeferred<Unit>()
+
+        FakeOutfitSim().use { sim ->
+            val http = fakeHttp { method, url, _, body ->
+                when {
+                    url == "http://sim.test/seed" -> {
+                        val resp = Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8)
+                        HttpResponse(200, resp)
+                    }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        when {
+                            reqText.contains(outfitBId.toString()) -> {
+                                events += "wear_fetch_entered"
+                                val _ = wearFetchEntered.complete(Unit)
+                                HttpResponse(200, llsdFolderResponse(outfitBId, listOf(outfitBShirt)))
+                            }
+
+                            else -> HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofOutfitALink)))
+                        }
+                    }
+
+                    method == "DELETE" && url == "http://sim.test/ais/category/$outfitAId/children" -> {
+                        events += "delete_purge_entered"
+                        val _ = deletePurgeEntered.complete(Unit)
+                        releaseDeletePurge.await()
+                        events += "delete_purge_done"
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    method == "DELETE" && url == "http://sim.test/ais/category/$outfitAId" -> {
+                        events += "delete_folder_done"
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    method == "DELETE" && url == "http://sim.test/ais/item/$cofOutfitALinkId" -> {
+                        events += "delete_cof_folder_link"
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                        HttpResponse(200, ByteArray(0))
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                        events += "wear_cof_create_links"
+                        HttpResponse(200, aisCreateLinksResponse(body))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        cofId = cofId,
+                        myOutfitsId = myOutfitsId,
+                        extraFolders = listOf(
+                            InventoryFolder(outfitAId, myOutfitsId, "Outfit A", 47, 1),
+                            InventoryFolder(outfitBId, myOutfitsId, "Outfit B", 47, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(cofId)
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn shape") { WearableType.SHAPE in it }
+
+                // Start deleteInventoryFolderResult and hold it mid-purge.
+                val deleteJob = async { session.deleteInventoryFolderResult(outfitAId) }
+                withTimeout(5_000L) { deletePurgeEntered.await() }
+                assertTrue(session.isOutfitMutationBusy.value)
+                assertEquals(outfitAId, session.activeOutfitOperationFolderId.value)
+
+                // Launch wearOutfitFolderResult concurrently; it must wait on outfitMutationMutex
+                // until deleteInventoryFolderResult finishes its purge, delete, and COF link cleanup.
+                val wearJob = async { session.wearOutfitFolderResult(outfitBId, replace = true) }
+                yield()
+                assertFalse(
+                    "wearOutfitFolderResult must not enter while deleteInventoryFolderResult holds outfitMutationMutex",
+                    wearFetchEntered.isCompleted,
+                )
+
+                val _ = releaseDeletePurge.complete(Unit)
+                val deleteRes = withTimeout(5_000L) { deleteJob.await() }
+                val wearRes = withTimeout(5_000L) { wearJob.await() }
+
+                assertTrue("Expected delete success, got $deleteRes", deleteRes is OutfitActionResult.Success)
+                assertTrue("Expected wear success, got $wearRes", wearRes is OutfitActionResult.Success)
+
+                val deleteCofIdx = events.indexOf("delete_cof_folder_link")
+                val wearFetchIdx = events.indexOf("wear_fetch_entered")
+                assertTrue("Expected COF folder link cleanup to run; events=$events", deleteCofIdx >= 0)
+                assertTrue(
+                    "wearOutfitFolderResult must not overlap with deleteInventoryFolderResult COF cleanup; events=$events",
+                    deleteCofIdx < wearFetchIdx,
+                )
+                assertFalse(session.isOutfitMutationBusy.value)
+                assertNull(session.activeOutfitOperationFolderId.value)
             } finally {
                 session.logout()
                 scope.cancel()

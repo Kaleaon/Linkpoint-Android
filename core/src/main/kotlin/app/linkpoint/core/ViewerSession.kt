@@ -150,6 +150,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sqrt
 import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
@@ -337,7 +340,7 @@ internal class SynchronizedLruSet<E>(
 
     val size: Int get() = synchronized(lock) { map.size }
 
-    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, true) == null }
 
     fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
 
@@ -374,7 +377,7 @@ data class ViewerTime(
     companion object {
         /** Sun phase (radians) as a clock hour, from the viewer's debug formula (llviewermessage.cpp:3751): 0 rad = 06:00, pi/2 = 12:00, pi = 18:00, 3pi/2 = 00:00. */
         fun sunPhaseToHours(phase: Float): Double {
-            val twoPi = 2.0 * Math.PI
+            val twoPi = 2.0 * PI
             return (((phase / twoPi + 0.25) % 1.0 + 1.0) % 1.0) * 24.0
         }
     }
@@ -697,7 +700,7 @@ class ViewerSession(
     private val serverDmPageJobs = java.util.concurrent.ConcurrentHashMap<UUID, Job>()
 
     /** Protocol-level stage of the active teleport, for diagnosing exactly where a timeout stalled. */
-    private enum class TeleportProtocolStage {
+    internal enum class TeleportProtocolStage {
         IDLE,
         AWAITING_TELEPORT_START,
         AWAITING_TELEPORT_FINISH,
@@ -730,15 +733,16 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
+    private val regionHandoffCoordinator = RegionHandoffCoordinator()
     private val transportRecoveryJobLock = Any()
     private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
-    private var teleportHandoffJob: Job? = null
-    private var regionCrossingJob: Job? = null
 
     @Volatile private var teleportCancelled: Boolean = false
 
     @Volatile private var teleportProtocolStage: TeleportProtocolStage = TeleportProtocolStage.IDLE
+    internal val currentTeleportProtocolStage: TeleportProtocolStage
+        get() = teleportProtocolStage
 
     @Volatile private var lastTeleportProgressMessage: String = ""
 
@@ -1328,6 +1332,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
+    internal val wearablesSynced: StateFlow<Boolean> = _wearablesSynced.asStateFlow()
     private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val pendingLayerOrderMutations: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -3708,6 +3713,9 @@ class ViewerSession(
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
+            regionHandoffCoordinator.recordActiveDestination(
+                RegionHandoffTarget(result.simIp, result.simPort, result.seedCapability),
+            )
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
@@ -5134,9 +5142,7 @@ class ViewerSession(
     }
 
     internal suspend fun cancelRegionCrossingForTesting() {
-        val job = regionCrossingJob
-        job?.cancel()
-        job?.join()
+        regionHandoffCoordinator.cancelInFlightAndJoin()
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
@@ -5718,16 +5724,48 @@ class ViewerSession(
         }
     }
 
-    private fun handleTeleportFinish(ip: String, port: Int, seed: String, code: Int) {
+    private fun logSuppressedRegionHandoff(
+        kind: RegionHandoffKind,
+        transport: RegionHandoffTransport,
+        reason: RegionHandoffSuppressionReason,
+        ip: String,
+        port: Int,
+    ) {
+        val _ = errorRecoveryManager?.logTelemetry(
+            category = if (kind == RegionHandoffKind.TELEPORT_FINISH) "teleport" else "region_handoff",
+            code = "REGION_HANDOFF_DUPLICATE_SUPPRESSED",
+            message = "Suppressed duplicate $kind from $transport ($reason) for $ip:$port",
+            details = mapOf(
+                "kind" to kind.name,
+                "transport" to transport.name,
+                "reason" to reason.name,
+                "ip" to ip,
+                "port" to port,
+            ),
+        )
+    }
+
+    private fun handleTeleportFinish(
+        ip: String,
+        port: Int,
+        seed: String,
+        code: Int,
+        transport: RegionHandoffTransport,
+    ) {
         val attempt = _teleportSession.value?.attemptId
-        teleportDeadlineJob?.cancel()
-        teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
-        _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
-        updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
         val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
         // Launch destination simulator handoff on session scope rather than capsJob so that
         // cancelling the source region's EventQueue (or handover rebind) cannot abort enterSimulator().
-        teleportHandoffJob = scope.launch {
+        val decision = regionHandoffCoordinator.submit(
+            scope = scope,
+            target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seed),
+            onAccepted = {
+                teleportDeadlineJob?.cancel()
+                teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
+                _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
+                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
+            },
+        ) { handoff ->
             try {
                 // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
                 enterSimulator(
@@ -5741,9 +5779,13 @@ class ViewerSession(
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
                 lastTeleportProgressMessage = ""
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
+                // Release the in-flight slot before scheduling/sending any retry so a retry
+                // TeleportFinish to the same destination is never suppressed.
+                handoff.clearInFlight()
                 errorRecoveryManager?.logTelemetry(
                     "teleport",
                     "TELEPORT_HANDSHAKE_TIMEOUT",
@@ -5779,7 +5821,17 @@ class ViewerSession(
                     )
                     processPendingChildren()
                 }
+                false
             }
+        }
+        if (decision is RegionHandoffDecision.Suppressed) {
+            logSuppressedRegionHandoff(
+                kind = RegionHandoffKind.TELEPORT_FINISH,
+                transport = transport,
+                reason = decision.reason,
+                ip = ip,
+                port = port,
+            )
         }
     }
 
@@ -5815,7 +5867,7 @@ class ViewerSession(
                 }
                 val seed = info["SeedCapability"]?.toString() ?: ""
                 val code = parseCircuitCode(info["CircuitCode"]) ?: login?.circuitCode ?: currentCircuitCode
-                handleTeleportFinish(ip, port, seed, code)
+                handleTeleportFinish(ip, port, seed, code, RegionHandoffTransport.EVENT_QUEUE)
             }
 
             "TeleportFailed" -> {
@@ -6141,6 +6193,7 @@ class ViewerSession(
                     seedCapability = rd["SeedCapability"]?.toString() ?: "",
                     initialPosition = pos,
                     initialLookAt = lookAt,
+                    transport = RegionHandoffTransport.EVENT_QUEUE,
                 )
             }
 
@@ -6672,7 +6725,13 @@ class ViewerSession(
             }
 
             is Incoming.TeleportFinish -> {
-                handleTeleportFinish(m.ip, m.port, m.seedCap, login?.circuitCode ?: currentCircuitCode)
+                handleTeleportFinish(
+                    m.ip,
+                    m.port,
+                    m.seedCap,
+                    login?.circuitCode ?: currentCircuitCode,
+                    RegionHandoffTransport.UDP,
+                )
             }
 
             is Incoming.TeleportFailed -> onTeleportFailed(m.reason)
@@ -6708,6 +6767,7 @@ class ViewerSession(
                     seedCapability = m.seedCap,
                     initialPosition = m.position,
                     initialLookAt = m.lookAt,
+                    transport = RegionHandoffTransport.UDP,
                 )
             }
 
@@ -8101,7 +8161,7 @@ class ViewerSession(
             val id = c.ids.getOrNull(i) ?: continue
             if (id == agentId) continue
             val z = loc[2] * 4
-            val dist = me?.let { Math.sqrt(Math.pow((loc[0] - it[0]).toDouble(), 2.0) + Math.pow((loc[1] - it[1]).toDouble(), 2.0) + Math.pow((z - it[2] * 4).toDouble(), 2.0)) }
+            val dist = me?.let { sqrt((loc[0] - it[0]).toDouble().pow(2.0) + (loc[1] - it[1]).toDouble().pow(2.0) + (z - it[2] * 4).toDouble().pow(2.0)) }
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
             if (!names.containsKey(id)) missing += id
         }
@@ -10981,6 +11041,7 @@ class ViewerSession(
         embeddedItems: List<InventoryItem>? = null,
     ): UUID? {
         requireConnected()
+        NotecardParser.requireValidBodyByteLength(plainText)
         val resolved = requireEditableInventoryItem(item, "notecard")
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
@@ -11168,6 +11229,7 @@ class ViewerSession(
     ): InventoryItem {
         requireConnected()
         requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
         val cleanName = name.trim().ifBlank { "New Note" }.take(63)
@@ -11304,7 +11366,7 @@ class ViewerSession(
                 }
 
                 RlvaEffect.ForceUnsit -> {
-                    standUpInternal()
+                    val _ = standUpInternal()
                 }
 
                 is RlvaEffect.ForceYaw -> {
@@ -11976,7 +12038,7 @@ class ViewerSession(
                         _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
                         return
                     }
-                    standUpInternal()
+                    val _ = standUpInternal()
                 }
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
@@ -12004,9 +12066,33 @@ class ViewerSession(
         confirmSit(m)
     }
 
+    private fun recordPreSitOriginLocked(self: SimObject?) {
+        val unparentedPos = if (self != null && self.parentId == 0L) {
+            scene.worldTransform(self)?.first
+        } else {
+            null
+        }
+        val pos: Vec3?
+        val regionHandle: Long
+        if (unparentedPos != null) {
+            pos = unparentedPos
+            regionHandle = currentRootRegionHandle()
+        } else if (lastUnparentedPosition != null) {
+            pos = lastUnparentedPosition
+            regionHandle = lastUnparentedRegionHandle.takeIf { it != 0L } ?: currentRootRegionHandle()
+        } else {
+            pos = self?.let { scene.worldTransform(it)?.first } ?: _agentPosition.value
+            regionHandle = currentRootRegionHandle()
+        }
+        if (pos != null && regionHandle != 0L) {
+            rlva.recordStandOrigin(regionHandle, pos.x, pos.y, pos.z)
+        }
+    }
+
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
         synchronized(sitStateLock) {
+            recordPreSitOriginLocked(scene.findByFullId(agentId))
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
             stopAutoPilot()
@@ -12041,9 +12127,14 @@ class ViewerSession(
         return if (deadline == 0L) 1L else deadline
     }
 
-    private fun standUpInternal() {
+    private fun standUpInternal(): Boolean {
         lovense.onSafetyStop("Stand up")
-        synchronized(sitStateLock) {
+        val standTpEffect = synchronized(sitStateLock) {
+            val wasSeatedOnObject = wasObjectSeated ||
+                (_isSeated.value && !_isGroundSitting.value) ||
+                pendingSitTarget == PendingSitTarget.OBJECT ||
+                (scene.findByFullId(agentId)?.parentId?.let { it != 0L } == true)
+            wasObjectSeated = false
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             pendingGroundSitAfterStand = false
             _sitCamera.value = null
@@ -12067,9 +12158,15 @@ class ViewerSession(
                     cur.copy(isSeated = false, isGroundSitting = false, isSwimming = nextSwimming)
                 }
             }
+            if (wasSeatedOnObject) rlva.consumeStandTeleportEffect() else null
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+        if (standTpEffect != null) {
+            dispatchRlvaEffects(listOf(standTpEffect))
+            return true
+        }
+        return false
     }
 
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
@@ -12157,8 +12254,10 @@ class ViewerSession(
             return false
         }
         if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
-            standUpInternal()
-            pendingGroundSitAfterStand = true
+            val triggeredStandTeleport = standUpInternal()
+            if (!triggeredStandTeleport) {
+                pendingGroundSitAfterStand = true
+            }
             return true
         }
         beginGroundSitLatch()
@@ -12172,7 +12271,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
-        standUpInternal()
+        val _ = standUpInternal()
         return true
     }
 
@@ -12834,15 +12933,22 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            renameInventoryFolderAsync(folderId, newName)
-            OutfitActionResult.Success(detail = "Renamed folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not rename folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+                OutfitActionResult.Success(detail = "Renamed folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -12852,22 +12958,62 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        return try {
-            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
-            purgeInventoryFolderAsync(folderId)
-            removeInventoryFolderAsync(folderId)
-            if (currentOutfitFolderId() != null) {
-                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
-                }
+        outfitMutationBusyResult()?.let { return it }
+        return withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
-            OutfitActionResult.Success(detail = "Deleted folder")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message ?: "Could not delete folder"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            OutfitActionResult.Failed(msg)
+            try {
+                val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
+                purgeInventoryFolderAsync(folderId)
+                removeInventoryFolderAsync(folderId)
+                if (currentOutfitFolderId() != null) {
+                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                    }
+                }
+                OutfitActionResult.Success(detail = "Deleted folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
+        }
+    }
+
+    /**
+     * Remove a single item link from a saved outfit folder while holding [outfitMutationMutex],
+     * serializing the deletion with outfit wears, renames, and folder deletions without blocking
+     * concurrent bulk non-outfit deletes in [removeInventoryItemAsync].
+     */
+    suspend fun removeOutfitItemLinkResult(
+        itemId: UUID,
+        folderId: UUID? = null,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        outfitMutationBusyResult()?.let { return it }
+        val source = _inventory.value.findItem(itemId)
+        return withOutfitMutationLock(folderId = folderId ?: source?.parentId) {
+            if (!isConnectedForOutfitAction()) {
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            try {
+                removeInventoryItemAsync(itemId)
+                OutfitActionResult.Success(itemCount = 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove item from outfit"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                OutfitActionResult.Failed(msg)
+            }
         }
     }
 
@@ -14455,7 +14601,7 @@ class ViewerSession(
                     return OutfitActionResult.Success(itemCount = 1, detail = "Loading linked item \"${item.name}\"...")
                 }
                 val resolved = resolveLinkedItem(item, inv)
-                if (inv.isItemInTrash(resolved)) {
+                if (inv.isItemOrTargetInTrash(item, resolved)) {
                     val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
                     _notices.tryEmit(ViewerNotice.Error(msg))
                     return OutfitActionResult.Failed(msg)
@@ -20766,6 +20912,69 @@ class ViewerSession(
     fun stopAnimationsAndRevokePermissions(
         permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
     ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Stop a single active animation on the self avatar via `AgentAnimation` without touching unrelated animations. */
+    fun stopSingleAnimation(animationId: UUID): AvatarHealthActionResult = avatarHealthCoordinator.stopSingleAnimation(animationId)
+
+    /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
+    fun stopAndRevokeAnimationSource(
+        animationId: UUID,
+        sourceObjectId: UUID?,
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAndRevokeAnimationSource(
+        animationId = animationId,
+        sourceObjectId = sourceObjectId,
+        permissionsMask = permissionsMask,
+    )
+
+    /** Bounded recent animation history (up to 100 entries, newest-first) for the self avatar. */
+    fun recentSelfAnimations(): List<SceneStore.RecentAnimationEntry> {
+        val id = agentIdBacking ?: return emptyList()
+        return if (id != Messages.NULL_UUID) scene.recentAvatarAnimations(id) else emptyList()
+    }
+
+    /**
+     * Request object properties and avatar names for animation source UUIDs that do not yet have
+     * cached human-readable names. Safe to call while offline (no-op).
+     */
+    fun requestAnimationSourceMetadata(sourceIds: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || sourceIds.isEmpty()) return
+        val c = circuit ?: return
+        val avatarNameIds = ArrayList<UUID>()
+        for (sourceId in sourceIds) {
+            if (sourceId == Messages.NULL_UUID) continue
+            val sceneObj = scene.findByFullId(sourceId)
+            if (sceneObj != null) {
+                if (sceneObj.isAvatar) {
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    if (objectPropertiesBacking[sourceId]?.name.isNullOrBlank()) {
+                        requestObjectProperties(sceneObj.localId, sourceId)
+                    }
+                    sceneObj.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            } else {
+                val cachedProps = objectPropertiesBacking[sourceId]
+                if (cachedProps == null) {
+                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, sourceId))
+                    if (_avatarNames.value[sourceId] == null) {
+                        avatarNameIds += sourceId
+                    }
+                } else {
+                    cachedProps.ownerId?.takeIf { it != Messages.NULL_UUID && _avatarNames.value[it] == null }?.let {
+                        avatarNameIds += it
+                    }
+                }
+            }
+        }
+        if (avatarNameIds.isNotEmpty()) {
+            requestAvatarNames(avatarNameIds)
+        }
+    }
 
     /** Request fresh object updates for all worn attachments on the self avatar. */
     fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()
@@ -28780,9 +28989,7 @@ class ViewerSession(
                 _activeMultiagentCall.value = null
             }
             teleportDeadlineJob?.cancel()
-            teleportHandoffJob?.cancel()
-            regionCrossingJob?.cancel()
-            regionCrossingJob = null
+            val handoffJobToCancel = regionHandoffCoordinator.reset()
             teleportCancelled = false
             pauseSerial.set(0)
             resetEventQueueAndTeleportState()
@@ -28818,6 +29025,7 @@ class ViewerSession(
             withContext(NonCancellable) {
                 val jobsToJoin = buildList {
                     pauseTimerJobToCancel?.let(::add)
+                    handoffJobToCancel?.let(::add)
                     recoveryJobToCancel?.let(::add)
                     addAll(drainedSessionJobs)
                     addAll(drainedCircuitJobs)
@@ -29065,6 +29273,10 @@ class ViewerSession(
 
     @Volatile private var pendingGroundSitAfterStand = false
 
+    private var wasObjectSeated = false
+    private var lastUnparentedRegionHandle = 0L
+    private var lastUnparentedPosition: Vec3? = null
+
     @Volatile private var primaryFireHeld = false
 
     @Volatile private var primaryFireMouselook = false
@@ -29125,29 +29337,31 @@ class ViewerSession(
             )
             return
         }
-        pendingFlyState = enabled
-        pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-        controlFlags = if (enabled) {
-            controlFlags or AgentControl.FLY
-        } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        synchronized(autoPilotLock) {
+            pendingFlyState = enabled
+            pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+            controlFlags = if (enabled) {
+                controlFlags or AgentControl.FLY
+            } else {
+                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            }
+            _locomotion.update { cur ->
+                cur.copy(
+                    isFlying = enabled,
+                    up = if (enabled) cur.up else 0,
+                    isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
+                    isFalling = if (enabled) false else cur.isFalling,
+                    isPreJumping = if (enabled) false else cur.isPreJumping,
+                    isJumping = if (enabled) false else cur.isJumping,
+                    isLanding = if (enabled) false else cur.isLanding,
+                    isSoftLanding = if (enabled) false else cur.isSoftLanding,
+                    isCrouching = if (enabled) false else cur.isCrouching,
+                    isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = enabled
         }
-        _locomotion.update { cur ->
-            cur.copy(
-                isFlying = enabled,
-                up = if (enabled) cur.up else 0,
-                isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
-                isFalling = if (enabled) false else cur.isFalling,
-                isPreJumping = if (enabled) false else cur.isPreJumping,
-                isJumping = if (enabled) false else cur.isJumping,
-                isLanding = if (enabled) false else cur.isLanding,
-                isSoftLanding = if (enabled) false else cur.isSoftLanding,
-                isCrouching = if (enabled) false else cur.isCrouching,
-                isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
-            )
-        }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = enabled
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -29212,10 +29426,14 @@ class ViewerSession(
         seedCapability: String,
         initialPosition: FloatArray?,
         initialLookAt: FloatArray?,
+        transport: RegionHandoffTransport,
     ) {
         // Launch region crossing handoff on session scope rather than capsJob so cancelling the
         // source region's EventQueue (e.g. during a handover rebind) cannot abort enterSimulator().
-        regionCrossingJob = scope.launch {
+        val decision = regionHandoffCoordinator.submit(
+            scope = scope,
+            target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seedCapability),
+        ) {
             try {
                 enterSimulator(
                     ip = ip,
@@ -29227,6 +29445,7 @@ class ViewerSession(
                     isRegionCrossing = true,
                     restorePreviousOnCancel = true,
                 )
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
@@ -29236,7 +29455,17 @@ class ViewerSession(
                         typedReason = SessionNoticeReason.RegionCrossingFailed(ex.message),
                     ),
                 )
+                false
             }
+        }
+        if (decision is RegionHandoffDecision.Suppressed) {
+            logSuppressedRegionHandoff(
+                kind = RegionHandoffKind.CROSSED_REGION,
+                transport = transport,
+                reason = decision.reason,
+                ip = ip,
+                port = port,
+            )
         }
     }
 
@@ -29274,6 +29503,8 @@ class ViewerSession(
             pendingGroundSitAfterStand = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
+            lastUnparentedPosition = null
+            lastUnparentedRegionHandle = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
                 pendingSitTarget = if (_isGroundSitting.value && _sitCamera.value == null) {
@@ -29285,6 +29516,8 @@ class ViewerSession(
                 pendingSitTarget = null
                 pendingSitUntilMs = 0L
                 if (clearSeatedState) {
+                    wasObjectSeated = false
+                    rlva.clearStandOrigin()
                     _sitCamera.value = null
                     _isSeated.value = false
                     _isGroundSitting.value = false
@@ -29330,30 +29563,23 @@ class ViewerSession(
     }
 
     private fun clearFlightState(clearPending: Boolean = true) {
-        if (clearPending) {
-            pendingFlyState = null
-            pendingFlyUntilMs = 0L
-        }
-        controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
-        val seated = _isSeated.value
-        _locomotion.update { cur ->
-            if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
-                cur
-            } else {
-                cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+        synchronized(autoPilotLock) {
+            if (clearPending) {
+                pendingFlyState = null
+                pendingFlyUntilMs = 0L
             }
+            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            val seated = _isSeated.value
+            _locomotion.update { cur ->
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                    cur
+                } else {
+                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                }
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = false
         }
-        // Publish isFlying last (see applyReconciledFlightStateLocked).
-        _isFlying.value = false
-    }
-
-    private fun applyReconciledFlightState(flying: Boolean) {
-        // Serialize against stepAutoPilot: a step that read wasFlying=true
-        // before a simulator force-land must not re-engage flight (via
-        // setMovement) after the reconcile clears it, e.g. on a no-fly
-        // parcel where Auto-Pilot may preserve airborne flight but must
-        // never re-initiate it.
-        synchronized(autoPilotLock) { applyReconciledFlightStateLocked(flying) }
     }
 
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
@@ -29401,20 +29627,39 @@ class ViewerSession(
         }
     }
 
+    private fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+        synchronized(autoPilotLock) {
+            val now = monotonicClock()
+            val pending = pendingFlyState
+            if (pending != null) {
+                if (onlyIfPendingExpired) {
+                    if (now >= pendingFlyUntilMs) {
+                        pendingFlyState = null
+                        pendingFlyUntilMs = 0L
+                        applyReconciledFlightStateLocked(simFlying)
+                    }
+                } else if (simFlying == pending || now >= pendingFlyUntilMs) {
+                    pendingFlyState = null
+                    pendingFlyUntilMs = 0L
+                    applyReconciledFlightStateLocked(simFlying)
+                }
+            } else if (!onlyIfPendingExpired) {
+                applyReconciledFlightStateLocked(simFlying)
+            }
+        }
+    }
+
+    private fun reconcileExpiredPendingFlight(selfId: UUID) {
+        if (pendingFlyState == null) return
+        val cachedAnimations = scene.avatarAppearance(selfId)?.animations ?: return
+        val simFlying = AvatarAnimations.inferFlightState(cachedAnimations) ?: return
+        reconcileFlightState(simFlying, onlyIfPendingExpired = true)
+    }
+
     private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
         val simFlying = AvatarAnimations.inferFlightState(animations)
         if (simFlying != null) {
-            val now = clock()
-            val pending = pendingFlyState
-            if (pending != null) {
-                if (simFlying == pending || now >= pendingFlyUntilMs) {
-                    pendingFlyState = null
-                    pendingFlyUntilMs = 0L
-                    applyReconciledFlightState(simFlying)
-                }
-            } else {
-                applyReconciledFlightState(simFlying)
-            }
+            reconcileFlightState(simFlying, onlyIfPendingExpired = false)
         }
 
         val nextSwimming = computeIsSwimming(
@@ -29523,17 +29768,19 @@ class ViewerSession(
         }
         val scriptCtrl = _scriptControls.value
         val effectiveFly = fly && !_isSeated.value && rlva.canFly()
-        val prevFlying = _isFlying.value
-        if (effectiveFly != prevFlying) {
-            pendingFlyState = effectiveFly
-            pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            // Locomotion first, isFlying last (see
-            // applyReconciledFlightStateLocked); the full locomotion
-            // snapshot below overwrites this with the same isFlying.
-            _locomotion.update { cur ->
-                if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+        synchronized(autoPilotLock) {
+            val prevFlying = _isFlying.value
+            if (effectiveFly != prevFlying) {
+                pendingFlyState = effectiveFly
+                pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+                // Locomotion first, isFlying last (see
+                // applyReconciledFlightStateLocked); the full locomotion
+                // snapshot below overwrites this with the same isFlying.
+                _locomotion.update { cur ->
+                    if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+                }
+                _isFlying.value = effectiveFly
             }
-            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -29731,6 +29978,7 @@ class ViewerSession(
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
         var shouldStartGroundSit = false
+        var standTpEffect: RlvaEffect.ForceTeleport? = null
         val me = synchronized(sitStateLock) {
             val self = scene.findByFullId(selfId)
             val parented = self != null && self.parentId != 0L
@@ -29739,7 +29987,15 @@ class ViewerSession(
             val simGroundSitting = !parented && groundSitAnim
             val pending = pendingSitTarget
             val pendingExpectsSeated = pending == PendingSitTarget.OBJECT || pending == PendingSitTarget.GROUND
-            if (self == null && pendingExpectsSeated && now < pendingSitUntilMs) {
+            val inRegionCrossingGrace = self == null && pendingExpectsSeated && now < pendingSitUntilMs
+            val awaitingInitialObjectSit = pending == PendingSitTarget.OBJECT && now < pendingSitUntilMs && !parented
+            if (self != null && !parented) {
+                scene.worldTransform(self)?.first?.let { pos ->
+                    lastUnparentedPosition = pos
+                    lastUnparentedRegionHandle = currentRootRegionHandle()
+                }
+            }
+            if (inRegionCrossingGrace) {
                 // Keep seated state and sit camera intact while waiting for the destination
                 // simulator to stream our avatar object during a region crossing grace window.
             } else if (pending != null) {
@@ -29763,6 +30019,7 @@ class ViewerSession(
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
                 } else if (now >= pendingSitUntilMs) {
+                    val timedOutObjectSit = pending == PendingSitTarget.OBJECT && !wasObjectSeated && !parented
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
@@ -29770,6 +30027,9 @@ class ViewerSession(
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
                         _sitCamera.value = null
+                    }
+                    if (timedOutObjectSit) {
+                        rlva.clearStandOrigin()
                     }
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
@@ -29787,13 +30047,27 @@ class ViewerSession(
                 _isSeated.value = simSeated
                 _isGroundSitting.value = simGroundSitting
             }
+            if (parented) {
+                if (!wasObjectSeated) {
+                    recordPreSitOriginLocked(self)
+                    wasObjectSeated = true
+                }
+            } else if (!inRegionCrossingGrace && !awaitingInitialObjectSit && wasObjectSeated) {
+                wasObjectSeated = false
+                standTpEffect = rlva.consumeStandTeleportEffect()
+                if (standTpEffect != null) {
+                    pendingGroundSitAfterStand = false
+                }
+            }
             if (pendingGroundSitAfterStand && !simSeated) {
                 pendingGroundSitAfterStand = false
                 shouldStartGroundSit = true
             }
             self
         }
-        if (shouldStartGroundSit) {
+        if (standTpEffect != null) {
+            dispatchRlvaEffects(listOf(standTpEffect))
+        } else if (shouldStartGroundSit) {
             if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
                 beginGroundSitLatch()
             }
@@ -29802,6 +30076,8 @@ class ViewerSession(
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
                 clearFlightState(clearPending = true)
             }
+        } else {
+            reconcileExpiredPendingFlight(selfId)
         }
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
