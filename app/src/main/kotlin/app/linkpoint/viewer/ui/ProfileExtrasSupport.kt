@@ -180,7 +180,7 @@ private fun TextureData.toUiBitmap(): Bitmap? {
     val flipped = ByteArray(rowBytes * height)
     for (y in 0 until height) {
         val srcOffset = (height - 1 - y) * rowBytes
-        System.arraycopy(raw, srcOffset, flipped, y * rowBytes, rowBytes)
+        raw.copyInto(flipped, destinationOffset = y * rowBytes, startIndex = srcOffset, endIndex = srcOffset + rowBytes)
     }
     return runCatching {
         val bmp = createBitmap(width, height)

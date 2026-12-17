@@ -706,7 +706,7 @@ internal class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch>
         }
         if (!changed) return false
         val newR = StaticInstancingPolicy.computeBoundRadius(scaleX, scaleY, scaleZ, batch.localHalfExtents)
-        System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
+        scratchTx.copyInto(batch.transforms, destinationOffset = base, startIndex = 0, endIndex = 16)
         batch.memberBoundRadii[memberIndex] = newR
         markDirty(batch)
         return true
@@ -2492,7 +2492,7 @@ class WorldRenderer(
         if (scratchTx.contentEquals(d.tx)) {
             return false
         }
-        System.arraycopy(scratchTx, 0, d.tx, 0, 16)
+        scratchTx.copyInto(d.tx, destinationOffset = 0, startIndex = 0, endIndex = 16)
         d.appliedAttachmentTransformSignature = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
@@ -7694,12 +7694,12 @@ class WorldRenderer(
                                 }
                             }
                         }
-                        System.arraycopy(scratchTx, 0, scratchTransforms, base, 16)
+                        scratchTx.copyInto(scratchTransforms, destinationOffset = base, startIndex = 0, endIndex = 16)
                         existing.memberBoundRadii[idx] = newR
                     }
                     val transformsChanged = StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)
                     if (transformsChanged || existing.transformsDirty) {
-                        System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
+                        scratchTransforms.copyInto(existing.transforms, destinationOffset = 0, startIndex = 0, endIndex = neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         existing.blendInstanceBuffer?.setLocalTransforms(existing.transforms, 0, count)
                         existing.transformsDirty = false
@@ -7743,7 +7743,7 @@ class WorldRenderer(
                         val sy = abs(o.scale.y)
                         val sz = abs(o.scale.z)
                         Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
-                        System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
+                        scratchTx.copyInto(transforms, destinationOffset = idx * 16, startIndex = 0, endIndex = 16)
                         StaticInstancingPolicy.writeTransformInputs(
                             out = memberTransformInputs,
                             index = idx,
