@@ -87,6 +87,9 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|core/src/test/resources/j2k/"
     r"|core/build\.gradle"
     r"|materials/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r")"
@@ -95,7 +98,6 @@ APP_TEST_AND_LINT_RE = re.compile(
 FILAMENT_MATC_RE = re.compile(
     r"^("
     r"materials/"
-    r"|app/src/main/assets/materials/"
     r"|gradle/libs\.versions\.toml$"
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
@@ -114,7 +116,10 @@ APP_BUILD_RE = re.compile(
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"
-    r"|\.github/actions/setup-android-sdk/"
+    r"|tools/compile_materials\.sh$"
+    r"|tools/ci/setup_filament_matc\.sh$"
+    r"|tools/ci/filament_matc\.sha256$"
+    r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
     r")"
 )
@@ -480,11 +485,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
         if not flags["app"] and not flags["filament_matc"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and Gradle checks.")
         elif not flags["app"] and flags["filament_matc"]:
-            lines.append("Only Filament material tooling changed; running matc freshness check and skipping Android SDK/Gradle.")
+            lines.append("Only Filament material tooling changed; provisioning matc and skipping Android SDK/Gradle.")
         elif flags["app"] and not flags["filament_matc"]:
-            lines.append("Running Android app unit tests and lint; skipping Filament matc (no shader/material changes).")
+            lines.append("Running Filament matc setup, Android app unit tests, and lint.")
         else:
-            lines.append("Running Filament matc freshness check, Android app unit tests, and lint.")
+            lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
     elif job == "app-build":
         if not flags["app_build"]:
             lines.append("No production app, core main, material, or build changes detected; skipping Android SDK and release APK build.")

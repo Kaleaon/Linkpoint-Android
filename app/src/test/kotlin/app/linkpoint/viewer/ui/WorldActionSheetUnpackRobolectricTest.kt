@@ -149,6 +149,11 @@ class WorldActionSheetUnpackRobolectricTest {
             }
         }
 
+        val buildAccordion = composeRule.onNodeWithTag("world_action_accordion_build_inventory")
+        val _ = buildAccordion.performScrollTo().assertIsDisplayed()
+        val _ = buildAccordion.performClick()
+        composeRule.waitForIdle()
+
         val unpackChip = composeRule.onNodeWithTag("world_action_unpack")
         val _ = unpackChip.performScrollTo().assertIsDisplayed()
         val _ = unpackChip.performClick()
@@ -208,6 +213,11 @@ class WorldActionSheetUnpackRobolectricTest {
                 )
             }
         }
+
+        val buildAccordion = composeRule.onNodeWithTag("world_action_accordion_build_inventory")
+        val _ = buildAccordion.performScrollTo().assertIsDisplayed()
+        val _ = buildAccordion.performClick()
+        composeRule.waitForIdle()
 
         val unpackChip = composeRule.onNodeWithTag("world_action_unpack")
         val _ = unpackChip.performScrollTo().assertIsDisplayed()
