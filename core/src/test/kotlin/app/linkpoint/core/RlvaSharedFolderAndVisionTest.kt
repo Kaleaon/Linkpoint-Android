@@ -1303,7 +1303,9 @@ class RlvaSharedFolderAndVisionTest {
                     assertEquals(10, seatedErrors.size)
 
                     // Scripted RLVa ForceTeleport (@tpto:...=force) must still execute while seated under @unsit=n.
-                    grid.sendOwnerSay(collarId, "Collar", "@tpto:150/150/35=force")
+                    val regionX = regionHandle ushr 32
+                    val regionY = regionHandle and 0xFFFFFFFFL
+                    grid.sendOwnerSay(collarId, "Collar", "@tpto:${regionX + 150L}/${regionY + 150L}/35=force")
                     grid.awaitCondition(timeoutMs = 3_000L, what = "ForceTeleport allowed while seated under @unsit=n") {
                         it.packetsReceived.count { p -> p == Msg.TeleportLocationRequest } > locBefore
                     }

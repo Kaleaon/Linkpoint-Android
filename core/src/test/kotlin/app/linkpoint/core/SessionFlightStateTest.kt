@@ -1687,6 +1687,7 @@ class SessionFlightStateTest {
                     ),
                 )
                 val _ = s.isSeated.awaitState(what = "object-seated underwater") { it }
+                val _ = s.locomotion.awaitState(what = "locomotion object-seated underwater") { it.isSeated && !it.isSwimming }
                 assertFalse("object sit underwater must clear isSwimming", s.locomotion.value.isSwimming)
                 assertEquals(AoSlot.SIT, s.locomotion.value.detectSlot())
 

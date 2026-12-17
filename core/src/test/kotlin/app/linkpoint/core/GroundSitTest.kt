@@ -646,7 +646,7 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Cam Drag", "pw", deviceId = "ground-cam-drag"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(login)
                 val _ = session.scene.awaitObject(40L)
 
