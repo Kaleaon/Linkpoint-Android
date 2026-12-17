@@ -19,9 +19,10 @@ jobs:
   preflight:
     name: Preflight & Repo Guardrails
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
       spotless: ${{ steps.changes.outputs.spotless }}
       core: ${{ steps.changes.outputs.core }}
       mockgrid: ${{ steps.changes.outputs.mockgrid }}
@@ -60,19 +61,8 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
-  ci-helper-tests:
-    name: CI & OpenSim Helper Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 1
-
       - name: Run CI and OpenSim helper unit tests
+        if: steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
         run: |
           python3 -m unittest discover -s tools/ci
           python3 -m unittest discover -s tools/opensim
@@ -156,7 +146,6 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
           RUN_SPOTLESS: ${{ needs.preflight.outputs.spotless }}
@@ -165,7 +154,10 @@ jobs:
         run: |
           GRADLE_ARGS=()
           if [ "${RUN_SPOTLESS}" = "true" ]; then
-            if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
+              || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] \
+              || [ "${GITHUB_EVENT_NAME}" = "merge_group" ] \
+              || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; }; then
               RATCHET_FROM="none"
             elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
               RATCHET_FROM="$(git rev-parse HEAD^1)"
@@ -174,11 +166,6 @@ jobs:
                 git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
               fi
               RATCHET_FROM="${PR_BASE_SHA}"
-            elif [ "${GITHUB_EVENT_NAME}" = "merge_group" ] && [ -n "${MERGE_GROUP_BASE_SHA}" ]; then
-              if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
-                git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE_SHA}"
-              fi
-              RATCHET_FROM="${MERGE_GROUP_BASE_SHA}"
             elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
               if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
                 git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}" || true
@@ -202,14 +189,14 @@ jobs:
               RATCHET_FROM="origin/main"
             fi
             if [ "${RATCHET_FROM}" = "none" ]; then
-              echo "Running Spotless in full-repository mode (unratcheted; event=${GITHUB_EVENT_NAME})"
+              echo "Running Spotless in full-repository mode (unratcheted) (event=${GITHUB_EVENT_NAME})"
             else
               echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
             fi
             GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:core:test :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -241,6 +228,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
             --results-dir core/build/test-results/test \
+            --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
             --step-outcome "$STEP_OUTCOME"
 
@@ -252,6 +240,8 @@ jobs:
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
+            core/build/test-results/settingsTest/**/*.xml
+            core/build/reports/tests/settingsTest/**
             mockgrid/build/test-results/test/**/*.xml
             mockgrid/build/reports/tests/test/**
           if-no-files-found: ignore
@@ -351,7 +341,7 @@ jobs:
   app-lint-release:
     name: Android App Release Lint
     needs: [preflight]
-    if: needs.preflight.outputs.app == 'true'
+    if: github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -511,7 +501,7 @@ jobs:
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
     needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true'
+    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -622,6 +612,9 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -663,21 +656,49 @@ jobs:
             --source-sha "${SOURCE_SHA}" \
             --source-ref "${SOURCE_REF}"
 
-      - name: Verify exported import-build Gradle configuration and Kotlin compilation
+      - name: Verify exported import-build Gradle configuration, Kotlin, and Filament materials
         run: |
           set -euo pipefail
           cd "${RUNNER_TEMP}/import-build-verify/import-build"
           ./gradlew \
             :core:compileKotlin \
             :app:compileDebugKotlin \
+            :app:compileFilamentMaterials \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
             --stacktrace
 
+      - name: Verify exported import-build compiled all Filament materials
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/import-build-verify/import-build"
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+
+          mat_sources = sorted(Path("materials").glob("*.mat"))
+          if not mat_sources:
+              sys.exit("ERROR: No .mat shader sources found under materials/")
+
+          out_dir = Path("app/build/generated/assets/materials")
+          missing = []
+          for mat in mat_sources:
+              bundle = out_dir / f"{mat.stem}.filamat"
+              if not bundle.is_file() or bundle.stat().st_size == 0:
+                  missing.append(str(bundle))
+
+          if missing:
+              sys.exit(
+                  f"ERROR: Missing or empty compiled Filament material bundle(s) "
+                  f"({len(missing)}/{len(mat_sources)}): {', '.join(missing)}"
+              )
+          print(f"OK: {out_dir} contains all {len(mat_sources)} compiled *.filamat bundles.")
+          PY
+
   verify-gate:
     name: Verify Gate
-    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]
+    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -685,24 +706,21 @@ jobs:
       - name: Verify reusable-verify workflow outcome
         env:
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
-          RUN_CI_HELPER_TESTS: ${{ needs.preflight.outputs.code == 'true' }}
-          CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.preflight.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
           APP_TEST_LINT_RESULT: ${{ needs.app-test-and-lint.result }}
-          RUN_APP_LINT_RELEASE: ${{ needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}
           RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
-          RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' }}
+          RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
           APP_INSTRUMENTATION_RESULT: ${{ needs.app-instrumentation.result }}
           RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
         run: |
           set -euo pipefail
           echo "preflight=${PREFLIGHT_RESULT}"
-          echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
           echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
@@ -734,7 +752,6 @@ jobs:
           }
 
           FAILED=0
-          check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "app-test-and-lint" "${RUN_APP_TEST_LINT}" "${APP_TEST_LINT_RESULT}" || FAILED=1
           check_job "app-lint-release" "${RUN_APP_LINT_RELEASE}" "${APP_LINT_RELEASE_RESULT}" || FAILED=1

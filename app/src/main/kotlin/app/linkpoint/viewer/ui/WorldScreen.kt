@@ -154,6 +154,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -244,8 +245,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -931,6 +930,7 @@ fun WorldScreen(
         }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
+    val pendingBuildStudioEdit by host.pendingBuildStudioEdit.collectAsState()
     val camMode by renderer.cameraRig.modeFlow.collectAsState()
     val camFocusTarget by renderer.cameraRig.focusTargetFlow.collectAsState()
     val camModeLabel = camMode.label
@@ -951,6 +951,10 @@ fun WorldScreen(
     val cameraConstraintPlane by host.session.cameraConstraintPlane.collectAsState()
     LaunchedEffect(renderer, cameraConstraintPlane) {
         renderer.cameraRig.applyCameraConstraint(cameraConstraintPlane)
+    }
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
+    LaunchedEffect(renderer, disableCameraConstraints) {
+        renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
     }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
@@ -1221,6 +1225,19 @@ fun WorldScreen(
             }
         }
         host.consumeWorldToolNavigation(req.first)
+    }
+
+    LaunchedEffect(pendingBuildStudioEdit) {
+        val req = pendingBuildStudioEdit ?: return@LaunchedEffect
+        val liveObj = host.session.scene.get(req.localId)
+        if (liveObj != null) {
+            sharedMediaTarget = null
+            quickBuyTarget = null
+            buildEditLinkedMode = false
+            selectBuildStudioObject(liveObj, tab = req.initialTab)
+            openTool(ActiveWorldTool.BUILD_STUDIO)
+        }
+        host.consumeBuildStudioEdit(req.requestId)
     }
 
     LaunchedEffect(zenMode) {
@@ -2976,6 +2993,9 @@ fun WorldScreen(
                             sv.onCapturedPointerScroll = { vscroll ->
                                 val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
                             }
+                            sv.onMouseScroll = { vscroll ->
+                                host.worldInput.dispatchMouseScrollDirect(vscroll)
+                            }
                             sv.onPointerCaptureStateChanged = { hasCapture ->
                                 host.worldInput.setPointerCaptured(hasCapture)
                             }
@@ -3011,6 +3031,7 @@ fun WorldScreen(
                     onRelease = { sv ->
                         sv.onStylusHover = null
                         sv.onStylusHoverPrimaryButton = null
+                        sv.onMouseScroll = null
                         sv.syncPointerCapture(false)
                         if (surfaceViewRef === sv) {
                             surfaceViewRef = null
@@ -4546,6 +4567,7 @@ fun WorldScreen(
                                     .heightIn(max = effectiveDockMaxHeight)
                                     .navigationBarsPadding()
                                     .imePadding()
+                                    .consumeUnconsumedScrollEvents()
                                     .predictiveBackSheetPreview(
                                         progress = worldBackPreviewState.progress,
                                         reducedMotion = worldReducedMotion,
@@ -7252,110 +7274,6 @@ internal fun WorldQuickTouchBanner(
     }
 }
 
-@Composable
-internal fun WorldHudMenuDropdown(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    scene: SceneStore,
-    wornHuds: List<HudOption>,
-    visibleHudIds: Collection<Long>,
-    onShowAll: () -> Unit,
-    onHideAll: () -> Unit,
-    onOpenLayoutSettings: () -> Unit,
-    onToggleHud: (HudOption) -> Unit,
-    onOpenHudMedia: (mediaObj: SimObject, faceIndex: Int, hit: PickHit) -> Unit,
-    onAdjustHud: (HudOption) -> Unit,
-    onDetachHud: (HudOption) -> Unit,
-) {
-    ThemedDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
-        val sceneStructuralRevision by scene.structuralRevision.collectAsState()
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_show_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_show_all"),
-            onClick = onShowAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_hide_all)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_hide_all"),
-            onClick = onHideAll,
-        )
-        ThemedDropdownMenuItem(
-            text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
-            leadingIcon = {
-                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hud_open_layout_settings"),
-            onClick = onOpenLayoutSettings,
-        )
-        HorizontalDivider()
-        for (option in wornHuds) {
-            val isShown = option.localId in visibleHudIds
-            val statusLabel = stringResource(
-                if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
-            )
-            ThemedDropdownMenuItem(
-                text = { Text("${option.label} · $statusLabel") },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_hud_toggle_${option.localId}"),
-                onClick = { onToggleHud(option) },
-            )
-            val hudMediaMatch = remember(scene, option.localId, sceneStructuralRevision) {
-                SharedMediaLogic.findFirstLinksetMediaFace(
-                    scene = scene,
-                    rootLocalId = option.localId,
-                )
-            }
-            ThemedFlowActionRow(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            ) {
-                if (hudMediaMatch != null) {
-                    ThemedButton(
-                        onClick = {
-                            val (mediaObj, faceIndex) = hudMediaMatch
-                            onOpenHudMedia(
-                                mediaObj,
-                                faceIndex,
-                                SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_hud_media_${option.localId}"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(stringResource(R.string.world_shared_media_chip_label))
-                    }
-                }
-                ThemedButton(
-                    onClick = { onAdjustHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_adjust_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_adjust))
-                }
-                ThemedButton(
-                    onClick = { onDetachHud(option) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_hud_detach_${option.localId}"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_hud_action_detach))
-                }
-            }
-        }
-    }
-}
-
 internal fun resolveVideoRecordingErrorReason(
     ctx: Context,
     snapshot: VideoRecordingSnapshot,
@@ -7553,8 +7471,15 @@ private class WorldDragAndStylusState {
                 viewportOriginY = viewportOriginInRoot.y,
             )
             scope.launch {
-                val hit = withContext(Dispatchers.Default) {
-                    renderer.pickAtScreen(dropX, dropY)
+                val (hit, terrainPoint) = withContext(Dispatchers.Default) {
+                    val eye = renderer.currentEyePosition()
+                    val picked = renderer.pickAtScreen(dropX, dropY)
+                    val terrain = renderer.pickTerrainAtScreen(dropX, dropY)
+                    CockpitDropRouter.resolveOccludedWorldDropTarget(
+                        picked = picked,
+                        terrainPoint = terrain,
+                        eyePosition = eye,
+                    )
                 }
                 val inv = host.session.inventory.value
                 val droppedItem = inv.findItem(payload.itemId)
@@ -7594,9 +7519,23 @@ private class WorldDragAndStylusState {
                         host.session.requestObjectProperties(hit.obj.localId, resolvedTargetId)
                     }
                 }
-                when (val action = evaluateWorldDrop(host, payload, hit, hitInspectInfoOverride = loadedInspectInfo)) {
+                when (
+                    val action = evaluateWorldDrop(
+                        host = host,
+                        payload = payload,
+                        hit = hit,
+                        terrainPoint = terrainPoint,
+                        hitInspectInfoOverride = loadedInspectInfo,
+                    )
+                ) {
                     is WorldDropAction.RezObject -> {
-                        val result = host.session.rezInventoryItemResult(action.item)
+                        val result = host.session.rezInventoryItemResult(
+                            item = action.item,
+                            targetPosition = action.targetPosition,
+                            rayStart = renderer.currentEyePosition(),
+                            rayTargetId = action.rayTargetId,
+                            rayEndIsIntersection = action.targetPosition != null,
+                        )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
                         }
@@ -7670,6 +7609,7 @@ private fun evaluateWorldDrop(
     host: ViewerHost,
     payload: InventoryDragPayload,
     hit: PickHit?,
+    terrainPoint: Vec3? = null,
     hitInspectInfoOverride: ObjectPropertiesInfo? = null,
 ): WorldDropAction {
     val rlvaOn = host.rlvaEnabled.value
@@ -7698,6 +7638,7 @@ private fun evaluateWorldDrop(
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
+        terrainPoint = terrainPoint,
     )
 }
 
@@ -8485,5 +8426,25 @@ internal fun WorldToolsTeleportHistoryPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * Consumes leftover [PointerEventType.Scroll] events on [PointerEventPass.Main] after child
+ * scrollables have had a chance to scroll, preventing mouse-wheel gestures over docked panel
+ * headers, drag handles, padding, or overscrolled list edges from leaking to `WorldSurfaceView`.
+ */
+internal fun Modifier.consumeUnconsumedScrollEvents(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            if (event.type == PointerEventType.Scroll) {
+                event.changes.forEach { change ->
+                    if (!change.isConsumed) {
+                        change.consume()
+                    }
+                }
+            }
+        }
     }
 }

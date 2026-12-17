@@ -1297,6 +1297,10 @@
     <string name="world_phototools_shadows">Ombres</string>
     <string name="world_phototools_sky_aurora">Ciel Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Éditions Sky &amp; Environment verrouillées par RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Température de couleur de la lumière de studio</string>
+    <string name="world_phototools_studio_light_intensity">Intensité de la lumière de studio</string>
+    <string name="world_phototools_studio_light_summary">Lumière de portrait locale uniquement — jamais envoyée à la grille</string>
+    <string name="world_phototools_studio_light_title">Lumière de studio</string>
     <string name="world_phototools_studio_portrait_backdrop">Portrait et fond de studio</string>
     <string name="world_phototools_sun_azimuth">Soleil Azimuth</string>
     <string name="world_phototools_sun_elevation">Élévation du soleil</string>

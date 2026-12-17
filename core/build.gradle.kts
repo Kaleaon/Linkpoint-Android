@@ -23,6 +23,8 @@ val hasLiveTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/liveTest").asFile.isDirectory
 val hasBenchmarkTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest").asFile.isDirectory
+val hasSettingsTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/settingsTest").asFile.isDirectory
 
 if (hasTestFixtures) {
     apply(plugin = "java-test-fixtures")
@@ -61,6 +63,16 @@ val benchmarkTest =
         null
     }
 
+val settingsTest =
+    if (hasSettingsTestSources) {
+        sourceSets.create("settingsTest") {
+            compileClasspath += sourceSets.main.get().output
+            runtimeClasspath += sourceSets.main.get().output
+        }
+    } else {
+        null
+    }
+
 if (liveTest != null) {
     configurations.named(liveTest.implementationConfigurationName) {
         extendsFrom(configurations.implementation.get())
@@ -81,6 +93,18 @@ if (benchmarkTest != null) {
         extendsFrom(configurations.runtimeOnly.get())
     }
     kotlin.target.compilations.getByName("benchmarkTest").associateWith(
+        kotlin.target.compilations.getByName("main"),
+    )
+}
+
+if (settingsTest != null) {
+    configurations.named(settingsTest.implementationConfigurationName) {
+        extendsFrom(configurations.implementation.get())
+    }
+    configurations.named(settingsTest.runtimeOnlyConfigurationName) {
+        extendsFrom(configurations.runtimeOnly.get())
+    }
+    kotlin.target.compilations.getByName("settingsTest").associateWith(
         kotlin.target.compilations.getByName("main"),
     )
 }
@@ -107,6 +131,9 @@ dependencies {
         }
         "benchmarkTestImplementation"(libs.junit)
         "benchmarkTestImplementation"(libs.kotlinx.coroutines.test)
+    }
+    if (settingsTest != null) {
+        "settingsTestImplementation"(libs.junit)
     }
 }
 
@@ -200,6 +227,32 @@ if (benchmarkTest != null) {
         classpath = benchmarkTest.runtimeClasspath
         useJUnit()
         maxHeapSize = "2g"
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(10))
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
+    }
+}
+
+if (settingsTest != null) {
+    tasks.named("testClasses") {
+        dependsOn("compileSettingsTestKotlin")
+    }
+    tasks.named("check") {
+        dependsOn("compileSettingsTestKotlin")
+    }
+    tasks.register<Test>("settingsTest") {
+        description = "Runs Gradle settings.gradle.kts inclusion and configuration-cache tests in isolation."
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        testClassesDirs = settingsTest.output.classesDirs
+        classpath = settingsTest.runtimeClasspath
+        useJUnit()
+        maxHeapSize = coreTestMaxHeapSize
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
         testLogging {

@@ -16,7 +16,6 @@ import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -242,84 +241,21 @@ internal class ViewerSessionGestureHandler(
         }
         val cleanName = name.trim().ifBlank { "New Gesture" }.take(63)
         val cleanDesc = description.trim().take(127)
-        val beforeIds = session._inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-        val callbackId = session.nextInventoryCallbackId()
-        val txId = UUID.randomUUID()
-        val replyDeferred = CompletableDeferred<InventoryItem>()
-        val pending = ViewerSession.PendingInventoryCreation(
-            callbackId = callbackId,
-            transactionId = txId,
-            syntheticItemId = txId,
+        val finalItem = session.createInventoryItemViaUdp(
+            circuit = session.circuit!!,
             folderId = folderId,
-            deferred = replyDeferred,
+            assetType = ViewerSession.AT_GESTURE,
+            invType = 20,
+            wearableType = 0,
+            name = cleanName,
+            description = cleanDesc,
+            recordSyntheticItemId = true,
+            rejectNullItemId = false,
+        ) ?: throw GestureAuthoringIoException(
+            error = GestureAuthoringError.CREATE_TIMEOUT,
+            message = "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
+            itemName = cleanName,
         )
-        session.registerPendingCreation(pending)
-        session.recordLocalInventoryTransaction(txId)
-        session.recordLocalInventoryIds(txId)
-        session.circuit!!.send(
-            Messages.createInventoryItem(
-                agentId = session.agentId,
-                sessionId = session.sessionId,
-                folderId = folderId,
-                transactionId = txId,
-                callbackId = callbackId,
-                assetType = ViewerSession.AT_GESTURE,
-                invType = 20,
-                wearableType = 0,
-                name = cleanName,
-                description = cleanDesc,
-            ),
-        )
-        var created: InventoryItem? = null
-        try {
-            created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
-            if (created == null) {
-                for (attempt in 0 until 4) {
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    delay(if (attempt == 0) 450L else 600L)
-                    if (replyDeferred.isCompleted) {
-                        created = try {
-                            replyDeferred.await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (created != null) break
-                    }
-                    try {
-                        session.fetchInventoryFolder(folderId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Retry on the next polling attempt.
-                    }
-                    val candidates = session._inventory.value.items[folderId].orEmpty()
-                        .filter { it.assetType == ViewerSession.AT_GESTURE && it.id !in beforeIds }
-                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
-                        ?: candidates.firstOrNull()
-                    if (created != null) break
-                }
-            }
-        } finally {
-            val _ = session.pendingCreations.remove(pending)
-        }
-        val finalItem = created
-            ?: throw GestureAuthoringIoException(
-                error = GestureAuthoringError.CREATE_TIMEOUT,
-                message = "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
-                itemName = cleanName,
-            )
-        session.recordLocalInventoryIds(finalItem.id)
         val newAsset = saveGestureAsset(finalItem, asset)
         val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset).withRecomputedCrc32() else finalItem
         if (activate) {

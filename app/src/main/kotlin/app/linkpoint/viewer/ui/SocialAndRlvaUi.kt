@@ -112,6 +112,7 @@ fun RlvaAuditSheet(
                 rlva.maxCameraDistanceMeters()?.let { cap ->
                     add("Cam ≤ ${"%.1f".format(cap)}m")
                 }
+                if (!rlva.canUnlockCamera()) add("Camera locked")
                 if (rlva.visionSphereState().active) add("Vision sphere")
             }
             if (activeFlags.isNotEmpty()) {
