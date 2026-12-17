@@ -17,6 +17,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -66,6 +67,7 @@ class LocalHandoffSourceServer(
     private val nonce: String = HandoffNonceUtil.generateNonce(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val clientSlots = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val consumed = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
@@ -126,8 +128,21 @@ class LocalHandoffSourceServer(
                 } catch (_: Exception) {
                     if (closed.get()) break else continue
                 }
-                launch {
-                    handleClient(client)
+                if (closed.get() || !clientSlots.tryAcquire()) {
+                    val _ = runCatching { client.close() }
+                    continue
+                }
+                try {
+                    val _ = launch {
+                        try {
+                            handleClient(client)
+                        } finally {
+                            clientSlots.release()
+                        }
+                    }
+                } catch (_: Throwable) {
+                    clientSlots.release()
+                    val _ = runCatching { client.close() }
                 }
             }
         }
@@ -149,8 +164,11 @@ class LocalHandoffSourceServer(
                 return
             }
             if (closed.get() || clock() >= expiresAtMs) {
-                writeResponse(client, RESPONSE_ERR_EXPIRED)
-                shutdown()
+                try {
+                    val _ = runCatching { writeResponse(client, RESPONSE_ERR_EXPIRED) }
+                } finally {
+                    shutdown()
+                }
                 return
             }
             val parts = line.trim().split(' ').filter { it.isNotEmpty() }
@@ -173,9 +191,17 @@ class LocalHandoffSourceServer(
             // Immediately stop advertising so no other LAN peer discovers this one-time endpoint.
             val _ = runCatching { advertiser.unregister() }
             withContext(NonCancellable) {
-                val released = runCatching { onReleaseRequested() }.getOrDefault(false)
-                shutdown()
-                writeResponse(client, if (released) RESPONSE_OK_RELEASED else RESPONSE_ERR_LOGOUT_FAILED)
+                try {
+                    val released = runCatching { onReleaseRequested() }.getOrDefault(false)
+                    val _ = runCatching {
+                        writeResponse(
+                            client,
+                            if (released) RESPONSE_OK_RELEASED else RESPONSE_ERR_LOGOUT_FAILED,
+                        )
+                    }
+                } finally {
+                    shutdown()
+                }
             }
         } catch (_: Exception) {
             // Best-effort close on malformed or dropped peer connection.
@@ -219,6 +245,7 @@ class LocalHandoffSourceServer(
         const val DEFAULT_TTL_MS = 60_000L
         const val CLIENT_READ_TIMEOUT_MS = 2_000
         const val MAX_REQUEST_LINE_BYTES = 512
+        const val MAX_CONCURRENT_CLIENTS = 4
 
         const val COMMAND_RELEASE = "RELEASE"
         const val RESPONSE_OK_RELEASED = "OK RELEASED"

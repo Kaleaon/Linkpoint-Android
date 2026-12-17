@@ -334,7 +334,10 @@ class CameraRig {
                 isMouselookForced() -> CameraMode.MOUSELOOK
 
                 value == CameraMode.MOUSELOOK && !isMouselookAllowed() ->
-                    if (_mode == CameraMode.MOUSELOOK) CameraMode.ORBIT else _mode
+                    if (_mode == CameraMode.MOUSELOOK || (!cameraUnlockAllowed && _mode.isDecoupled)) CameraMode.ORBIT else _mode
+
+                value.isDecoupled && !cameraUnlockAllowed ->
+                    if (_mode.isDecoupled) CameraMode.ORBIT else _mode
 
                 else -> value
             }
@@ -345,6 +348,10 @@ class CameraRig {
                 _modeFlow.value = target
                 if (target != CameraMode.FOCUS) {
                     focusTarget = null
+                }
+                if (!cameraUnlockAllowed && prev.isDecoupled) {
+                    freeOffset = Vec3.ZERO
+                    lockedYawOffset = 0f
                 }
                 if (prev == CameraMode.MOUSELOOK) {
                     pitch = (-pitch).coerceIn(-0.45f, 1.42f)
@@ -392,6 +399,9 @@ class CameraRig {
 
     /** Optional RLVa `@camdistmax` upper orbit-distance limit in meters, or null when unrestricted. */
     var maxDistanceLimit: Float? = null
+
+    /** Whether RLVa `@camunlock` permits decoupled camera modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]). */
+    var cameraUnlockAllowed: Boolean = true
     private var mouselookZoomOutAccum: Float = 0f
 
     /** Optional simulator-supplied sit camera eye offset (from `AvatarSitResponse`). */
@@ -644,10 +654,15 @@ class CameraRig {
         return minLimit == null || minLimit <= MIN_DISTANCE
     }
 
-    /** Update active RLVa camera distance bounds, reconcile [mode], and immediately clamp [distance]. */
-    fun applyDistanceLimits(minMeters: Float?, maxMeters: Float?) {
+    /** Update active RLVa camera distance bounds and unlock state, reconcile [mode], and immediately clamp [distance]. */
+    fun applyDistanceLimits(
+        minMeters: Float?,
+        maxMeters: Float?,
+        allowCameraUnlock: Boolean = true,
+    ) {
         minDistanceLimit = minMeters
         maxDistanceLimit = maxMeters
+        cameraUnlockAllowed = allowCameraUnlock
         reconcileModeWithDistanceLimits()
         clampDistance()
     }
@@ -661,6 +676,11 @@ class CameraRig {
                 freeOffset = Vec3.ZERO
             }
         } else if (!isMouselookAllowed() && mode == CameraMode.MOUSELOOK) {
+            mode = CameraMode.ORBIT
+            lockedYawOffset = 0f
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+        } else if (!cameraUnlockAllowed && mode.isDecoupled) {
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
@@ -690,6 +710,7 @@ class CameraRig {
         stereo = other.stereo
         minDistanceLimit = other.minDistanceLimit
         maxDistanceLimit = other.maxDistanceLimit
+        cameraUnlockAllowed = other.cameraUnlockAllowed
         mouselookZoomOutAccum = 0f
         sitEyeOffset = other.sitEyeOffset
         sitAtOffset = other.sitAtOffset
@@ -830,7 +851,7 @@ class CameraRig {
 
     fun pan(deltaRight: Float, deltaUp: Float) {
         if (!deltaRight.isFinite() || !deltaUp.isFinite()) return
-        if (isMouselookForced()) {
+        if (isMouselookForced() || !cameraUnlockAllowed) {
             reconcileModeWithDistanceLimits()
             return
         }
@@ -860,7 +881,7 @@ class CameraRig {
     }
 
     fun focusOn(target: CameraFocusTarget, focusDistance: Float = 4.5f) {
-        if (isMouselookForced()) {
+        if (isMouselookForced() || !cameraUnlockAllowed) {
             reconcileModeWithDistanceLimits()
             clampDistance()
             return
@@ -916,7 +937,7 @@ class CameraRig {
 
     /** Switch to camera-only free orbit around the avatar without moving or turning the avatar. */
     fun enterCameraOnlyOrbit() {
-        if (isMouselookForced()) {
+        if (isMouselookForced() || !cameraUnlockAllowed) {
             reconcileModeWithDistanceLimits()
             return
         }
@@ -928,7 +949,7 @@ class CameraRig {
 
     /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
     fun enterCameraOnlyPan() {
-        if (isMouselookForced()) {
+        if (isMouselookForced() || !cameraUnlockAllowed) {
             reconcileModeWithDistanceLimits()
             return
         }
@@ -969,9 +990,20 @@ class CameraRig {
         }
         suspendScriptedCamera()
         mode = when (mode) {
-            CameraMode.ORBIT -> CameraMode.FOCUS
-            CameraMode.FOCUS -> CameraMode.FREE_PAN
+            CameraMode.ORBIT -> when {
+                cameraUnlockAllowed -> CameraMode.FOCUS
+                isMouselookAllowed() -> CameraMode.MOUSELOOK
+                else -> CameraMode.ORBIT
+            }
+
+            CameraMode.FOCUS -> when {
+                cameraUnlockAllowed -> CameraMode.FREE_PAN
+                isMouselookAllowed() -> CameraMode.MOUSELOOK
+                else -> CameraMode.ORBIT
+            }
+
             CameraMode.FREE_PAN -> if (isMouselookAllowed()) CameraMode.MOUSELOOK else CameraMode.ORBIT
+
             CameraMode.MOUSELOOK -> CameraMode.ORBIT
         }
         when (mode) {
@@ -1013,7 +1045,7 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
-        if (preset.decouplesAvatar) {
+        if (preset.decouplesAvatar && cameraUnlockAllowed) {
             mode = CameraMode.FOCUS
             lockedYawOffset = 0f
         } else {
@@ -1037,7 +1069,7 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
-        if (angle.decouplesAvatar) {
+        if (angle.decouplesAvatar && cameraUnlockAllowed) {
             mode = CameraMode.FOCUS
             lockedYawOffset = 0f
         } else {
@@ -1106,6 +1138,7 @@ class CameraRig {
         val effectiveMode = when {
             isMouselookForced() -> CameraMode.MOUSELOOK
             b.mode == CameraMode.MOUSELOOK && !isMouselookAllowed() -> CameraMode.ORBIT
+            b.mode.isDecoupled && !cameraUnlockAllowed -> CameraMode.ORBIT
             else -> b.mode
         }
         _mode = effectiveMode
@@ -1121,7 +1154,8 @@ class CameraRig {
         pitch = when {
             effectiveMode == b.mode -> b.pitch
             effectiveMode == CameraMode.MOUSELOOK -> (-b.pitch).coerceIn(-1.2f, 1.2f)
-            else -> (-b.pitch).coerceIn(-0.45f, 1.42f)
+            b.mode == CameraMode.MOUSELOOK -> (-b.pitch).coerceIn(-0.45f, 1.42f)
+            else -> b.pitch.coerceIn(-0.45f, 1.42f)
         }
         distance = b.distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
         clampDistance()
