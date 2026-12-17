@@ -8,6 +8,7 @@ import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitLinkDiff
+import app.linkpoint.core.model.PreparedInventoryQuery
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -922,7 +923,7 @@ object InventoryActionLogic {
         query: String,
         filter: InventoryFilterState,
         knownNames: Map<UUID, String> = emptyMap(),
-    ): Boolean = matchesFilters(state, item, query, filter, emptySet(), knownNames)
+    ): Boolean = matchesFilters(state, item, PreparedInventoryQuery.from(query), filter, emptySet(), knownNames)
 
     /**
      * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
@@ -935,10 +936,22 @@ object InventoryActionLogic {
         filter: InventoryFilterState,
         selectedAssetTypes: Set<Int>,
         knownNames: Map<UUID, String> = emptyMap(),
+    ): Boolean = matchesFilters(state, item, PreparedInventoryQuery.from(query), filter, selectedAssetTypes, knownNames)
+
+    /**
+     * Returns true when [item] matches [preparedQuery], [filter], and optional [selectedAssetTypes],
+     * resolving `AT_LINK` targets at most once per item and reusing the pre-validated query.
+     */
+    fun matchesFilters(
+        state: InventoryState,
+        item: InventoryItem,
+        preparedQuery: PreparedInventoryQuery,
+        filter: InventoryFilterState,
+        selectedAssetTypes: Set<Int> = emptySet(),
+        knownNames: Map<UUID, String> = emptyMap(),
     ): Boolean {
         val resolved = state.resolveItem(item)
-        val trimmed = query.trim()
-        if (trimmed.isNotEmpty() && !state.matchesSearchQuery(item, trimmed, knownNames, resolved)) {
+        if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
             return false
         }
         val needsAssetType = filter.assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isNotEmpty()
@@ -958,7 +971,14 @@ object InventoryActionLogic {
             if (!typeMatches) return false
             if (selectedAssetTypes.isNotEmpty() && effType !in selectedAssetTypes) return false
         }
-        for (perm in filter.permissionFilters) {
+        return matchesPermissionFilters(resolved, filter.permissionFilters)
+    }
+
+    private fun matchesPermissionFilters(
+        resolved: InventoryItem,
+        permissionFilters: Set<InventoryPermissionFilter>,
+    ): Boolean {
+        for (perm in permissionFilters) {
             val ok =
                 when (perm) {
                     InventoryPermissionFilter.TRANSFERABLE -> resolved.canOwnerTransfer
@@ -968,6 +988,16 @@ object InventoryActionLogic {
             if (!ok) return false
         }
         return true
+    }
+
+    private fun combinedAssetTypes(
+        assetFilter: InventoryAssetFilter,
+        selectedAssetTypes: Set<Int>,
+    ): Set<Int>? = when {
+        assetFilter == InventoryAssetFilter.ALL && selectedAssetTypes.isEmpty() -> null
+        assetFilter == InventoryAssetFilter.ALL -> selectedAssetTypes
+        selectedAssetTypes.isEmpty() -> assetFilter.assetTypes
+        else -> assetFilter.assetTypes intersect selectedAssetTypes
     }
 
     /**
@@ -1103,17 +1133,47 @@ object InventoryActionLogic {
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder? = null,
         knownNames: Map<UUID, String> = emptyMap(),
+    ): InventoryVisibleEntries = resolveVisibleEntriesInternal(
+        state = state,
+        currentFolderId = currentFolderId,
+        query = query,
+        filter = filter,
+        wornWearables = wornWearables,
+        wornAttachmentIds = wornAttachmentIds,
+        selectedAssetTypes = selectedAssetTypes,
+        minCreationDateSec = minCreationDateSec,
+        sortOrder = sortOrder,
+        knownNames = knownNames,
+        onSort = null,
+    )
+
+    internal fun resolveVisibleEntriesInternal(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        filter: InventoryFilterState,
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
+        selectedAssetTypes: Set<Int> = emptySet(),
+        minCreationDateSec: Int = 0,
+        sortOrder: InventorySortOrder? = null,
+        knownNames: Map<UUID, String> = emptyMap(),
+        onSort: ((Int) -> Unit)? = null,
     ): InventoryVisibleEntries {
-        val trimmed = query.trim()
+        val preparedQuery = PreparedInventoryQuery.from(query)
+        val trimmed = preparedQuery.trimmed
         val unloadedCount = state.unloadedFolderCount
         val hasExtraTypeFilter = selectedAssetTypes.isNotEmpty()
         val hasAnyItemFilter = filter.hasActiveItemFilter || hasExtraTypeFilter
 
-        fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> = sortItemsByOrder(this, sortOrder ?: defaultOrder)
+        fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> {
+            onSort?.invoke(size)
+            return sortItemsByOrder(this, sortOrder ?: defaultOrder)
+        }
 
         return when (filter.tab) {
             InventoryTab.ALL -> {
-                if (trimmed.isEmpty() && !hasAnyItemFilter) {
+                if (preparedQuery.isEmpty && !hasAnyItemFilter) {
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
                         folders = state.children(currentFolderId),
@@ -1123,26 +1183,39 @@ object InventoryActionLogic {
                     )
                 } else {
                     val matchedFolders =
-                        if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
+                        if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                             state.searchFolders(trimmed, includeTrash = filter.includeTrash)
                         } else {
                             emptyList()
                         }
-                    val sourceItems =
-                        if (trimmed.isNotEmpty()) {
-                            state.searchItems(
-                                query = trimmed,
-                                assetTypes = filter.assetFilter.assetTypes.ifEmpty { null },
-                                includeTrash = filter.includeTrash,
-                                knownNames = knownNames,
-                            )
-                        } else {
-                            state.allLoadedItems(excludeTrash = !filter.includeTrash)
-                        }
+                    val activeSortOrder = sortOrder ?: InventorySortOrder.NAME_ASC
                     val matchedItems =
-                        sourceItems
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
-                            .sortedByOrder(InventorySortOrder.NAME_ASC)
+                        if (preparedQuery.isNotEmpty) {
+                            val effectiveTypes = combinedAssetTypes(filter.assetFilter, selectedAssetTypes)
+                            if (effectiveTypes != null && effectiveTypes.isEmpty()) {
+                                emptyList()
+                            } else {
+                                val searched = state.searchItems(
+                                    preparedQuery = preparedQuery,
+                                    assetTypes = effectiveTypes,
+                                    includeTrash = filter.includeTrash,
+                                    sortOrder = activeSortOrder,
+                                    knownNames = knownNames,
+                                )
+                                if (filter.permissionFilters.isEmpty()) {
+                                    searched
+                                } else {
+                                    searched.filter { item ->
+                                        matchesPermissionFilters(state.resolveItem(item), filter.permissionFilters)
+                                    }
+                                }
+                            }
+                        } else {
+                            state
+                                .allLoadedItems(excludeTrash = !filter.includeTrash)
+                                .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
+                                .sortedByOrder(InventorySortOrder.NAME_ASC)
+                        }
                     InventoryVisibleEntries(
                         isGlobalSearch = true,
                         folders = matchedFolders,
@@ -1160,7 +1233,7 @@ object InventoryActionLogic {
                         .filter {
                             !it.isLink &&
                                 (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
-                                matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames)
+                                matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames)
                         }
                         .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                 InventoryVisibleEntries(
@@ -1204,7 +1277,7 @@ object InventoryActionLogic {
                 }
                 val filteredWorn =
                     wornList
-                        .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
+                        .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
                         .sortedByOrder(InventorySortOrder.NAME_ASC)
                 InventoryVisibleEntries(
                     isGlobalSearch = true,
@@ -1237,7 +1310,7 @@ object InventoryActionLogic {
                     val inboxItems =
                         state.items[inboxId]
                             .orEmpty()
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
+                            .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
                             .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
@@ -1260,7 +1333,7 @@ object InventoryActionLogic {
                     )
                 } else {
                     val libraryUnloadedCount = unloadedLibraryFolderCount(state)
-                    if (trimmed.isEmpty() && !hasAnyItemFilter) {
+                    if (preparedQuery.isEmpty && !hasAnyItemFilter) {
                         InventoryVisibleEntries(
                             isGlobalSearch = false,
                             folders = state.children(currentFolderId),
@@ -1270,7 +1343,7 @@ object InventoryActionLogic {
                         )
                     } else {
                         val matchedFolders =
-                            if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
+                            if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                                 state.searchLibraryFolders(trimmed)
                             } else {
                                 emptyList()
@@ -1278,7 +1351,7 @@ object InventoryActionLogic {
                         val matchedItems =
                             state
                                 .allLoadedLibraryItems()
-                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
+                                .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
                                 .sortedByOrder(InventorySortOrder.NAME_ASC)
                         InventoryVisibleEntries(
                             isGlobalSearch = true,
