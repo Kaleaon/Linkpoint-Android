@@ -12,6 +12,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeferredTextureDestroyQueue
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -158,6 +159,32 @@ class MemoryTrimPipelineTest {
             )
         } finally {
             host.unregisterActiveRenderEngine(recorder)
+        }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryClearsLastCapturedSnapshotAcrossAllTiers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val dummySnapshot = CapturedSnapshot(
+            jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
+            thumbnailDataUri = "",
+            width = 1280,
+            height = 720,
+            sourceLabel = "Live 3D Viewport",
+        )
+        try {
+            for (tier in MemoryTrimTier.entries) {
+                host.lastCapturedSnapshot.value = dummySnapshot
+                assertNotNull("Precondition: snapshot should be cached before $tier trim", host.lastCapturedSnapshot.value)
+                host.trimMemory(tier)
+                assertNull(
+                    "ViewerHost.trimMemory($tier) must clear lastCapturedSnapshot",
+                    host.lastCapturedSnapshot.value,
+                )
+            }
+        } finally {
+            host.lastCapturedSnapshot.value = null
         }
     }
 

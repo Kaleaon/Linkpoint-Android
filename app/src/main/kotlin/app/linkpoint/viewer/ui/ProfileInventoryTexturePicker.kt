@@ -367,6 +367,7 @@ internal fun InventoryTexturePickerDialog(
                                     textureId = entry.assetId,
                                     contentDescription = entry.displayName,
                                     isAvatarPortrait = false,
+                                    previewSize = 44.dp,
                                     modifier = Modifier.size(44.dp),
                                 )
                                 Column(
@@ -631,6 +632,7 @@ internal fun ProfileGroupInspectorDialog(
                             textureId = gp.insigniaId.takeUnless { it == Messages.NULL_UUID } ?: group.insigniaId,
                             contentDescription = gp.name,
                             isAvatarPortrait = false,
+                            previewSize = 60.dp,
                             modifier = Modifier.size(60.dp),
                         )
                         val enrollment = stringResource(

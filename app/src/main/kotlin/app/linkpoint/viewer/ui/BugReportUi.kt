@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -62,10 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
@@ -87,6 +88,7 @@ import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -976,11 +978,19 @@ fun DiagnosticsAndBugReportsContent(
             }
 
             item(key = "manual_bug_report") {
-                val activePreviewBitmap = remember(activeSnapshot, includeSnapshotAttachment) {
-                    if (!includeSnapshotAttachment || activeSnapshot == null) {
-                        null
-                    } else {
-                        BitmapFactory.decodeByteArray(activeSnapshot.jpegBytes, 0, activeSnapshot.jpegBytes.size)?.asImageBitmap()
+                val manualPreviewMaxPx = with(LocalDensity.current) { 180.dp.roundToPx().coerceAtLeast(1) }
+                var activePreviewBitmap by remember(activeSnapshot, includeSnapshotAttachment, manualPreviewMaxPx) {
+                    mutableStateOf<ImageBitmap?>(null)
+                }
+                LaunchedEffect(activeSnapshot, includeSnapshotAttachment, manualPreviewMaxPx) {
+                    activePreviewBitmap = null
+                    val snapshot = activeSnapshot
+                    if (!includeSnapshotAttachment || snapshot == null) return@LaunchedEffect
+                    activePreviewBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        BoundedBitmapDecoder.decodeByteArray(
+                            bytes = snapshot.jpegBytes,
+                            maxEdgePx = manualPreviewMaxPx,
+                        )?.asImageBitmap()
                     }
                 }
                 ThemedToolPanel(
@@ -1059,7 +1069,7 @@ fun DiagnosticsAndBugReportsContent(
                             }
                         }
                     }
-                    if (includeSnapshotAttachment && activePreviewBitmap != null && activeSnapshot != null) {
+                    if (includeSnapshotAttachment && activeSnapshot != null) {
                         Surface(
                             color = cs.surfaceContainerLowest,
                             border = BorderStroke(1.dp, cs.outlineVariant),
@@ -1072,15 +1082,32 @@ fun DiagnosticsAndBugReportsContent(
                                 modifier = Modifier.padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Image(
-                                    bitmap = activePreviewBitmap,
-                                    contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, activeSnapshot.sourceLabel),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 180.dp)
-                                        .clip(MaterialTheme.shapes.small),
-                                )
+                                val previewBmp = activePreviewBitmap
+                                if (previewBmp != null) {
+                                    Image(
+                                        bitmap = previewBmp,
+                                        contentDescription = stringResource(R.string.shell_bug_report_preview_of_cd, activeSnapshot.sourceLabel),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 180.dp)
+                                            .clip(MaterialTheme.shapes.small),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(120.dp)
+                                            .clip(MaterialTheme.shapes.small),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CameraAlt,
+                                            contentDescription = null,
+                                            tint = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "${activeSnapshot.sourceLabel} · ${activeSnapshot.width}x${activeSnapshot.height}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1424,7 +1451,7 @@ fun DiagnosticsAndBugReportsContent(
                         expanded = expandedReportId == report.id,
                         canUpload = AutoBugReporter.isValidEndpoint(savedEndpoint),
                         uploadingReports = uploadingReports,
-                        snapshotBytesProvider = { host.bugReporter.readSnapshotBytes(report) },
+                        snapshotFileProvider = { host.bugReporter.snapshotFileFor(report) },
                         onToggleExpand = {
                             expandedReportId = if (expandedReportId == report.id) null else report.id
                         },
@@ -1487,7 +1514,7 @@ private fun BugReportCard(
     expanded: Boolean,
     canUpload: Boolean,
     uploadingReports: Boolean,
-    snapshotBytesProvider: () -> ByteArray?,
+    snapshotFileProvider: () -> java.io.File?,
     onToggleExpand: () -> Unit,
     onSendGitHub: () -> Unit,
     onSaveToDownloads: () -> Unit,
@@ -1579,15 +1606,40 @@ private fun BugReportCard(
                 Text(stringResource(R.string.shell_bug_report_notes, report.userNotes), style = MaterialTheme.typography.bodySmall)
             }
             if (hasSnapshot) {
-                val decodedBitmap = remember(report.id, report.snapshotFileName, report.snapshotThumbnailDataUri, expanded) {
-                    val fileBytes = snapshotBytesProvider()
-                    val bytes = fileBytes ?: report.snapshotThumbnailDataUri
-                        ?.substringAfter("base64,", "")
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { b64 -> runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() }
-                    bytes?.let { raw -> runCatching { BitmapFactory.decodeByteArray(raw, 0, raw.size)?.asImageBitmap() }.getOrNull() }
+                val cardPreviewMaxPx = with(LocalDensity.current) { 200.dp.roundToPx().coerceAtLeast(1) }
+                var decodedBitmap by remember(report.id, report.snapshotFileName, report.snapshotThumbnailDataUri, expanded, cardPreviewMaxPx) {
+                    mutableStateOf<ImageBitmap?>(null)
                 }
-                if (decodedBitmap != null) {
+                var decodeFinished by remember(report.id, report.snapshotFileName, report.snapshotThumbnailDataUri, expanded, cardPreviewMaxPx) {
+                    mutableStateOf(false)
+                }
+                LaunchedEffect(report.id, report.snapshotFileName, report.snapshotThumbnailDataUri, expanded, cardPreviewMaxPx) {
+                    decodedBitmap = null
+                    decodeFinished = false
+                    val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val fromFile = snapshotFileProvider()?.let { file ->
+                            BoundedBitmapDecoder.decodeFile(
+                                file = file,
+                                maxEdgePx = cardPreviewMaxPx,
+                            )
+                        }
+                        val bmp = fromFile ?: report.snapshotThumbnailDataUri
+                            ?.substringAfter("base64,", "")
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { b64 -> runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() }
+                            ?.let { raw ->
+                                BoundedBitmapDecoder.decodeByteArray(
+                                    bytes = raw,
+                                    maxEdgePx = cardPreviewMaxPx,
+                                )
+                            }
+                        bmp?.asImageBitmap()
+                    }
+                    decodedBitmap = loaded
+                    decodeFinished = true
+                }
+                val previewBmp = decodedBitmap
+                if (previewBmp != null || !decodeFinished) {
                     Surface(
                         color = cs.surfaceContainerLowest,
                         border = BorderStroke(1.dp, cs.outlineVariant),
@@ -1596,16 +1648,33 @@ private fun BugReportCard(
                             .fillMaxWidth()
                             .testTag("bug_card_snapshot_preview_${report.fingerprint}"),
                     ) {
-                        Image(
-                            bitmap = decodedBitmap,
-                            contentDescription = stringResource(R.string.shell_bug_report_snapshot_attached_cd, report.title),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 200.dp)
-                                .padding(6.dp)
-                                .clip(MaterialTheme.shapes.small),
-                        )
+                        if (previewBmp != null) {
+                            Image(
+                                bitmap = previewBmp,
+                                contentDescription = stringResource(R.string.shell_bug_report_snapshot_attached_cd, report.title),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 200.dp)
+                                    .padding(6.dp)
+                                    .clip(MaterialTheme.shapes.small),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                                    .padding(6.dp)
+                                    .clip(MaterialTheme.shapes.small),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CameraAlt,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
