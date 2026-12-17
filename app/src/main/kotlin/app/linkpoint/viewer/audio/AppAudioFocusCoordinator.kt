@@ -1077,6 +1077,7 @@ class AppAudioFocusCoordinator internal constructor(
             voiceFocusOwner = null
             voiceFocusListener = null
             voiceFocusActive = false
+            telecomVoiceActive = false
             voiceFocusTransientlyLost = false
             voiceFocusRequestToken = null
             voiceFocusGeneration++

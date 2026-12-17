@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -38,6 +39,14 @@ sealed class UnpackProgressState {
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
+/** Typed outcome for copying a single item from an in-world object's task inventory into Inventory. */
+sealed class TaskItemCopyResult {
+    data class Verified(val itemName: String, val destFolderId: UUID) : TaskItemCopyResult()
+    data class Unconfirmed(val itemName: String, val reason: String) : TaskItemCopyResult()
+    data class PermissionDenied(val itemName: String, val reason: String) : TaskItemCopyResult()
+    data class Error(val itemName: String, val reason: String) : TaskItemCopyResult()
+}
+
 /**
  * Narrow session boundary used by [BoxUnpackCoordinator].
  * Intentionally omits destructive object deletion so automated unpack flows can never delete resident boxes.
@@ -45,6 +54,7 @@ sealed class UnpackProgressState {
 internal interface BoxUnpackGateway {
     fun isConnected(): Boolean
     fun selfId(): UUID?
+    fun activeGroupId(): UUID? = null
     fun sceneSnapshot(): List<SimObject>
     fun objectProperties(): Map<UUID, ObjectPropertiesInfo>
     fun taskInventoryStates(): Map<UUID, TaskInventoryLoadState>
@@ -169,6 +179,74 @@ internal class BoxUnpackCoordinator(
             initialStepLabel = "Reading contents inside \"$boxName\"…",
         ) {
             runRezzedObjectUnpack(obj, boxName, alsoWear)
+        }
+    }
+
+    /**
+     * Copies a single item from an in-world object's task inventory into [destFolderId],
+     * validating resident ownership and copy eligibility before dispatching `MoveTaskInventory`
+     * and reusing [copyAndVerifyDelivery] to confirm arrival in Inventory.
+     */
+    suspend fun copySingleTaskItem(
+        obj: SimObject,
+        item: TaskInventoryItem,
+        destFolderId: UUID,
+    ): TaskItemCopyResult {
+        check(gateway.isConnected()) { "Not connected to simulator" }
+        val itemName = item.name.ifBlank { "Item" }
+        val objId = obj.fullId
+            ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
+        val objectProperties = objId?.let { gateway.objectProperties()[it] }
+        when (
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = objectProperties,
+                objectOwnerId = obj.ownerId,
+                item = item,
+                agentId = gateway.selfId(),
+                activeGroupId = gateway.activeGroupId(),
+            )
+        ) {
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER -> {
+                return TaskItemCopyResult.PermissionDenied(
+                    itemName = itemName,
+                    reason = "You do not have permission to copy \"$itemName\" from this object.",
+                )
+            }
+
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION -> {
+                return TaskItemCopyResult.PermissionDenied(
+                    itemName = itemName,
+                    reason = "\"$itemName\" does not have copy permission.",
+                )
+            }
+
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE -> Unit
+        }
+
+        val verification = copyAndVerifyDelivery(
+            boxLocalId = obj.localId,
+            destFolderId = destFolderId,
+            contents = listOf(item),
+            onProgress = null,
+        )
+        return when {
+            verification.verifiedCount >= 1 -> {
+                TaskItemCopyResult.Verified(itemName = itemName, destFolderId = destFolderId)
+            }
+
+            verification.fetchFailed -> {
+                TaskItemCopyResult.Error(
+                    itemName = itemName,
+                    reason = "Could not verify delivery of \"$itemName\" in Inventory.",
+                )
+            }
+
+            else -> {
+                TaskItemCopyResult.Unconfirmed(
+                    itemName = itemName,
+                    reason = "\"$itemName\" did not arrive in Inventory before timeout.",
+                )
+            }
         }
     }
 
@@ -338,9 +416,18 @@ internal class BoxUnpackCoordinator(
 
             val verification = copyAndVerifyDelivery(
                 boxLocalId = targetObj.localId,
-                boxName = boxName,
                 destFolderId = destFolderId,
                 contents = resolvedContents,
+                onProgress = { verified, expected ->
+                    _unpackProgress.value = UnpackProgressState.Working(
+                        boxName,
+                        if (verified > 0) {
+                            "Verifying copied items ($verified/$expected)…"
+                        } else {
+                            "Verifying copied items in Inventory…"
+                        },
+                    )
+                },
             )
 
             if (verification.verifiedCount >= expectedCount) {
@@ -384,7 +471,7 @@ internal class BoxUnpackCoordinator(
         boxName: String,
         alsoWear: Boolean,
     ) {
-        val loadResult = loadTaskInventory(obj, reuseCached = true)
+        val loadResult = loadTaskInventory(obj, reuseCached = false)
         if (loadResult.failureReason != null) {
             _unpackProgress.value = UnpackProgressState.Error(boxName, loadResult.failureReason)
             return
@@ -425,9 +512,18 @@ internal class BoxUnpackCoordinator(
 
         val verification = copyAndVerifyDelivery(
             boxLocalId = obj.localId,
-            boxName = boxName,
             destFolderId = destFolderId,
             contents = contents,
+            onProgress = { verified, expected ->
+                _unpackProgress.value = UnpackProgressState.Working(
+                    boxName,
+                    if (verified > 0) {
+                        "Verifying copied items ($verified/$expected)…"
+                    } else {
+                        "Verifying copied items in Inventory…"
+                    },
+                )
+            },
         )
 
         if (verification.verifiedCount == 0) {
@@ -509,10 +605,16 @@ internal class BoxUnpackCoordinator(
                         return TaskInventoryLoadOutcome(items = null, failureReason = st.reason)
                     }
 
-                    TaskInventoryLoadState.Loading, null -> {
-                        val fetched = gateway.taskInventories()[resolvedObjId]
-                        if (!fetched.isNullOrEmpty()) {
-                            return TaskInventoryLoadOutcome(items = fetched, failureReason = null)
+                    TaskInventoryLoadState.Loading -> {
+                        // Wait for the fresh RequestTaskInventory transfer to finish.
+                    }
+
+                    null -> {
+                        if (reuseCached) {
+                            val fetched = gateway.taskInventories()[resolvedObjId]
+                            if (!fetched.isNullOrEmpty()) {
+                                return TaskInventoryLoadOutcome(items = fetched, failureReason = null)
+                            }
                         }
                     }
                 }
@@ -523,9 +625,9 @@ internal class BoxUnpackCoordinator(
 
     private suspend fun copyAndVerifyDelivery(
         boxLocalId: Long,
-        boxName: String,
         destFolderId: UUID,
         contents: List<TaskInventoryItem>,
+        onProgress: ((verifiedCount: Int, expectedCount: Int) -> Unit)? = null,
     ): DeliveryVerificationResult = coroutineScope {
         val expectedCount = contents.size
         val existingItemIds = gateway.folderItemIds(destFolderId)
@@ -561,14 +663,7 @@ internal class BoxUnpackCoordinator(
                 )
             }
 
-            _unpackProgress.value = UnpackProgressState.Working(
-                boxName,
-                if (verifiedCount > 0) {
-                    "Verifying copied items ($verifiedCount/$expectedCount)…"
-                } else {
-                    "Verifying copied items in Inventory…"
-                },
-            )
+            onProgress?.invoke(verifiedCount, expectedCount)
 
             var lastVerifiedCount = verifiedCount
             var lastFetchFailed = false
@@ -599,10 +694,7 @@ internal class BoxUnpackCoordinator(
                 if (verifiedCount > lastVerifiedCount) {
                     lastVerifiedCount = verifiedCount
                     idleMs = 0L
-                    _unpackProgress.value = UnpackProgressState.Working(
-                        boxName,
-                        "Verifying copied items ($verifiedCount/$expectedCount)…",
-                    )
+                    onProgress?.invoke(verifiedCount, expectedCount)
                 } else {
                     idleMs += timing.verifyPollIntervalMs
                 }
