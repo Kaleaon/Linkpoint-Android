@@ -1377,9 +1377,11 @@
     <string name="world_sound_explorer_blacklisted">已拉黑</string>
     <string name="world_sound_explorer_category_avatar">虚拟化身</string>
     <string name="world_sound_explorer_category_object">物体</string>
+    <string name="world_sound_explorer_collapse_details">折叠详情</string>
     <string name="world_sound_explorer_copy_uuid">复制声音 UUID</string>
     <string name="world_sound_explorer_empty">此区域未记录到最近的声音。</string>
     <string name="world_sound_explorer_empty_filtered">没有符合当前筛选条件的声音。</string>
+    <string name="world_sound_explorer_expand_details">展开详情</string>
     <string name="world_sound_explorer_filter_all">全部</string>
     <string name="world_sound_explorer_filter_avatars">虚拟化身</string>
     <string name="world_sound_explorer_filter_objects">物体</string>

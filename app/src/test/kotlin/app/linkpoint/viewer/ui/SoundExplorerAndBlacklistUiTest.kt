@@ -13,6 +13,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -641,6 +646,88 @@ class SoundExplorerAndBlacklistUiTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedCues)
         composeRule.onNodeWithTag("sound_explorer_actions_3").assertDoesNotExist()
+    }
+
+    @Test
+    fun soundExplorerRowExposesButtonRoleClickLabelAndExpandedStateSemantics() {
+        val objectSoundId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val avatarId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val objectId = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val entry = SoundHistoryEntry(
+            id = 42L,
+            soundId = objectSoundId,
+            objectId = objectId,
+            ownerId = avatarId,
+            label = "Ambient Fountain",
+            sourceCategory = SoundSourceCategory.OBJECT,
+            worldPosition = Vec3(128f, 128f, 24f),
+            distanceMeters = 6.4f,
+            looping = true,
+            active = true,
+            timestampMs = 1_700_000_000_000L,
+        )
+
+        var previewPlayed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SoundExplorerSection(
+                        entries = listOf(entry),
+                        activeChannelCount = 1,
+                        logPaused = false,
+                        previewingSoundId = null,
+                        blacklistedSoundIds = emptySet(),
+                        permanentBlacklistedSoundIds = emptySet(),
+                        selfAvatarId = null,
+                        onTogglePauseLog = {},
+                        onStopAllSounds = {},
+                        onPlayLocally = { previewPlayed = true },
+                        onStopLocally = {},
+                        onLookAt = {},
+                        onStopSound = {},
+                        onBlacklistTemporary = {},
+                        onBlacklistPermanent = {},
+                        onMuteSource = {},
+                        onCopySoundUuid = {},
+                    )
+                }
+            }
+        }
+
+        val row = composeRule.onNodeWithTag("sound_explorer_row_42")
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        assertEquals(
+            "Expand details",
+            row.fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
+
+        // Nested quick-preview button remains independently accessible despite mergeDescendants = true.
+        val _ = composeRule.onNodeWithTag("sound_explorer_quick_preview_42").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(previewPlayed)
+
+        // Clicking the disclosure row expands it and updates stateDescription and onClickLabel.
+        val _ = row.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        assertEquals(
+            "Collapse details",
+            row.fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
+        val _ = composeRule.onNodeWithTag("sound_explorer_actions_42").assertIsDisplayed()
+
+        // Clicking again collapses it and restores collapsed semantics.
+        val _ = row.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        assertEquals(
+            "Expand details",
+            row.fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
+        composeRule.onNodeWithTag("sound_explorer_actions_42").assertDoesNotExist()
     }
 
     @Test

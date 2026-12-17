@@ -1476,9 +1476,11 @@
     <string name="world_sound_explorer_blacklisted">В чёрном списке</string>
     <string name="world_sound_explorer_category_avatar">Аватар</string>
     <string name="world_sound_explorer_category_object">Объект</string>
+    <string name="world_sound_explorer_collapse_details">Свернуть подробности</string>
     <string name="world_sound_explorer_copy_uuid">Копировать UUID звука</string>
     <string name="world_sound_explorer_empty">В этом регионе недавно не записано звуков.</string>
     <string name="world_sound_explorer_empty_filtered">Нет звуков, соответствующих текущему фильтру.</string>
+    <string name="world_sound_explorer_expand_details">Развернуть подробности</string>
     <string name="world_sound_explorer_filter_all">Все</string>
     <string name="world_sound_explorer_filter_avatars">Аватары</string>
     <string name="world_sound_explorer_filter_objects">Объекты</string>

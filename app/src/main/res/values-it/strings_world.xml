@@ -1443,9 +1443,11 @@
     <string name="world_sound_explorer_blacklisted">In lista nera</string>
     <string name="world_sound_explorer_category_avatar">Avatar</string>
     <string name="world_sound_explorer_category_object">Oggetto</string>
+    <string name="world_sound_explorer_collapse_details">Comprimi dettagli</string>
     <string name="world_sound_explorer_copy_uuid">Copia UUID suono</string>
     <string name="world_sound_explorer_empty">Nessun suono recente registrato in questa regione.</string>
     <string name="world_sound_explorer_empty_filtered">Nessun suono corrisponde al filtro attuale.</string>
+    <string name="world_sound_explorer_expand_details">Espandi dettagli</string>
     <string name="world_sound_explorer_filter_all">Tutti</string>
     <string name="world_sound_explorer_filter_avatars">Avatar</string>
     <string name="world_sound_explorer_filter_objects">Oggetti</string>
