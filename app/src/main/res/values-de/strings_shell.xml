@@ -238,6 +238,7 @@
     <string name="offline_hub_chat_all_channel">Alle (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Alle Kanäle</string>
     <string name="offline_hub_chat_clear_search_cd">Chat-Suche leeren</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Statusmeldung schließen</string>
     <string name="offline_hub_chat_empty">Keine gespeicherten Chat-Protokolle für dieses Konto.</string>
     <string name="offline_hub_chat_empty_search">Keine Chat-Zeilen entsprechen dem Filter.</string>
     <string name="offline_hub_chat_export_failed">Export fehlgeschlagen: %1$s</string>
@@ -252,6 +253,7 @@
         <item quantity="one">Mehr laden (%1$d verbleibend)</item>
         <item quantity="other">Mehr laden (%1$d verbleibend)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Weitere werden geladen…</string>
     <string name="offline_hub_chat_search_label">Protokolle durchsuchen</string>
     <string name="offline_hub_chat_search_placeholder">Nach Einwohner, Kanal oder Nachricht filtern</string>
     <string name="offline_hub_chat_share_failed">Teilen fehlgeschlagen: %1$s</string>
@@ -273,9 +275,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Favoriten und letzte Teleports filtern</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL in die Zwischenablage kopiert.</string>
     <string name="offline_hub_no_account_selected">Keine gespeicherten Kontodaten auf diesem Gerät gefunden.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Outfit-Suche leeren</string>
     <string name="offline_hub_outfits_empty">Keine zwischengespeicherten Outfit-Lookbooks für dieses Konto.</string>
+    <string name="offline_hub_outfits_empty_pinned">Keine angehefteten Outfits für dieses Konto.</string>
+    <string name="offline_hub_outfits_empty_search">Keine Outfits entsprechen deiner Suche.</string>
     <string name="offline_hub_outfits_fallback_title">Gespeichertes Outfit</string>
+    <string name="offline_hub_outfits_filter_all">Alle (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Angeheftet (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Angeheftet</string>
+    <string name="offline_hub_outfits_search_label">Outfits durchsuchen</string>
+    <string name="offline_hub_outfits_search_placeholder">Nach Outfit-Namen filtern</string>
     <string name="offline_hub_read_only_badge">Schreibgeschützte Offline-Daten</string>
     <string name="offline_hub_tab_chat_logs">Chat-Protokolle</string>
     <string name="offline_hub_tab_landmarks">Landmarken</string>

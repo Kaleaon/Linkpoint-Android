@@ -243,6 +243,7 @@
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Todos los canales</string>
     <string name="offline_hub_chat_clear_search_cd">Borrar búsqueda de chat</string>
+    <string name="offline_hub_chat_dismiss_status_cd">Descartar mensaje de estado</string>
     <string name="offline_hub_chat_empty">No hay registros de chat guardados para esta cuenta.</string>
     <string name="offline_hub_chat_empty_search">Ninguna línea de chat coincide con tu filtro.</string>
     <string name="offline_hub_chat_export_failed">Error al exportar: %1$s</string>
@@ -259,6 +260,7 @@
         <item quantity="many">Cargar más (%1$d restantes)</item>
         <item quantity="other">Cargar más (%1$d restantes)</item>
     </plurals>
+    <string name="offline_hub_chat_loading_more">Cargando más…</string>
     <string name="offline_hub_chat_search_label">Buscar transcripciones</string>
     <string name="offline_hub_chat_search_placeholder">Filtrar por residente, canal o mensaje</string>
     <string name="offline_hub_chat_share_failed">Error al compartir: %1$s</string>
@@ -281,9 +283,16 @@
     <string name="offline_hub_landmarks_search_placeholder">Filtrar favoritos y teletransportes recientes</string>
     <string name="offline_hub_landmarks_slurl_copied">SLURL copiado al portapapeles.</string>
     <string name="offline_hub_no_account_selected">No se encontraron datos de cuenta guardados en este dispositivo.</string>
+    <string name="offline_hub_outfits_clear_search_cd">Borrar búsqueda de atuendos</string>
     <string name="offline_hub_outfits_empty">No hay catálogos de atuendos guardados para esta cuenta.</string>
+    <string name="offline_hub_outfits_empty_pinned">No hay atuendos fijados para esta cuenta.</string>
+    <string name="offline_hub_outfits_empty_search">Ningún atuendo coincide con tu búsqueda.</string>
     <string name="offline_hub_outfits_fallback_title">Atuendo guardado</string>
+    <string name="offline_hub_outfits_filter_all">Todos (%1$d)</string>
+    <string name="offline_hub_outfits_filter_pinned">Fijados (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Fijado</string>
+    <string name="offline_hub_outfits_search_label">Buscar atuendos</string>
+    <string name="offline_hub_outfits_search_placeholder">Filtrar por nombre de atuendo</string>
     <string name="offline_hub_read_only_badge">Datos sin conexión de solo lectura</string>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
     <string name="offline_hub_tab_landmarks">Hitos</string>
