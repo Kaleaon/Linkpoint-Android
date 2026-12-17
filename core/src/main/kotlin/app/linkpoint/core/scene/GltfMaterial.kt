@@ -182,8 +182,14 @@ data class GltfMaterial(
                     textureInfo(TextureSlot.NORMAL, "normalTexture") {
                         if (normalScale != 1f) put("scale", JsonPrimitive(normalScale))
                     }
-                    textureInfo(TextureSlot.OCCLUSION, "occlusionTexture") {
-                        if (occlusionStrength != 1f) put("strength", JsonPrimitive(occlusionStrength))
+                    if (TextureSlot.OCCLUSION in textures) {
+                        textureInfo(TextureSlot.OCCLUSION, "occlusionTexture") {
+                            if (occlusionStrength != 1f) put("strength", JsonPrimitive(occlusionStrength))
+                        }
+                    } else if (occlusionStrength > 0f) {
+                        textureInfo(TextureSlot.METALLIC_ROUGHNESS, "occlusionTexture") {
+                            if (occlusionStrength != 1f) put("strength", JsonPrimitive(occlusionStrength))
+                        }
                     }
                     textureInfo(TextureSlot.EMISSIVE, "emissiveTexture")
                     putJsonArray("emissiveFactor") { for (f in emissive) add(JsonPrimitive(f)) }
@@ -647,7 +653,18 @@ fun resolveBaseColorTexture(base: GltfMaterial?, override: MaterialOverride?): U
  * media texture. [faceTextureId] is null when the face has no texture
  * (null/blank id); the result is null when neither supplies one.
  */
-fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?, mediaTextureId: java.util.UUID? = null): java.util.UUID? = mediaTextureId ?: pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
+fun effectiveBaseColorTexture(
+    pbr: ResolvedPbr?,
+    faceTextureId: java.util.UUID?,
+    mediaTextureId: java.util.UUID? = null,
+): java.util.UUID? {
+    if (mediaTextureId != null) return mediaTextureId
+    pbr?.textures?.get(TextureSlot.BASE_COLOR)?.let { return it }
+    if (pbr?.alphaMode == AlphaMode.OPAQUE && AvatarTextureSlots.isInvisibleTexture(faceTextureId)) {
+        return null
+    }
+    return faceTextureId
+}
 
 /**
  * The texture id a face samples for one of the other three PBR channels (design §6,

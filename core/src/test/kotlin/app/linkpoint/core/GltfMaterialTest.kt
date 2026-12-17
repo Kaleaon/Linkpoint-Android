@@ -115,7 +115,7 @@ class GltfMaterialTest {
         assertEquals(0f, clampedLow.occlusionStrength, 0f)
         assertEquals(0f, clampedLow.emissiveStrength, 0f)
 
-        // Missing scalar sub-fields fall back to 1f.
+        // Missing scalar sub-fields fall back to glTF 2.0 spec defaults (1f when the texture block is present).
         val missingScalars = GltfMaterial.parseGltf(
             gltf(
                 """{
@@ -129,6 +129,12 @@ class GltfMaterialTest {
         assertEquals(1f, missingScalars.normalScale, 0f)
         assertEquals(1f, missingScalars.occlusionStrength, 0f)
         assertEquals(1f, missingScalars.emissiveStrength, 0f)
+
+        // Omitting occlusionTexture disables occlusion (0f) even when metallicRoughnessTexture is present.
+        val mrWithoutOcclusion = GltfMaterial.parseGltf(
+            gltf("""{"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":1}}}"""),
+        )
+        assertEquals(0f, mrWithoutOcclusion.occlusionStrength, 0f)
 
         // ResolvedPbr.resolve(null, null) defaults normalScale and emissiveStrength to 1f,
         // and occlusionStrength to 0f when no occlusionTexture is present.

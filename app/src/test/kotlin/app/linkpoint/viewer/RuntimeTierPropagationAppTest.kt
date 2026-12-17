@@ -159,6 +159,7 @@ class RuntimeTierPropagationAppTest {
         val expectedBudget = MemoryBudgetProfile.forAndroidContext(
             context = app,
             vramBudgetMb = DeviceTierDefaults.CONSTRAINED.vramBudgetMb,
+            deviceTier = DeviceTier.CONSTRAINED,
         )
         assertEquals(
             minOf(expectedBudget.textureDecodedCacheBytes, host.textureMemoryTier.maxDecodedCacheBytes),

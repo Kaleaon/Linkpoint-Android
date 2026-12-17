@@ -320,6 +320,28 @@ class MaterialWriterTest {
         assertEquals(0.45f, standaloneBack.occlusionStrength, 0.001f)
     }
 
+    @Test fun toGltfJsonRoundTripsOcclusionStrengthValuesWithMetallicRoughnessTexture() {
+        val mrTextures = mapOf(TextureSlot.METALLIC_ROUGHNESS to mrUuid)
+
+        // 0f omits occlusionTexture and round-trips to 0f.
+        val zeroJson = GltfMaterial(textures = mrTextures, occlusionStrength = 0f).toGltfJson()
+        val zeroMat = Json.parseToJsonElement(zeroJson).jsonObject["materials"]!!.jsonArray[0].jsonObject
+        assertFalse(zeroMat.containsKey("occlusionTexture"))
+        assertEquals(0f, GltfMaterial.parseGltf(zeroJson).occlusionStrength, 0f)
+
+        // 0.7f emits occlusionTexture with explicit strength and round-trips to 0.7f.
+        val partialJson = GltfMaterial(textures = mrTextures, occlusionStrength = 0.7f).toGltfJson()
+        val partialOcc = Json.parseToJsonElement(partialJson).jsonObject["materials"]!!.jsonArray[0].jsonObject["occlusionTexture"]!!.jsonObject
+        assertEquals(0.7f, partialOcc["strength"]!!.toString().toFloat(), 0.001f)
+        assertEquals(0.7f, GltfMaterial.parseGltf(partialJson).occlusionStrength, 0.001f)
+
+        // 1f emits occlusionTexture without redundant strength and round-trips to 1f.
+        val fullJson = GltfMaterial(textures = mrTextures, occlusionStrength = 1f).toGltfJson()
+        val fullOcc = Json.parseToJsonElement(fullJson).jsonObject["materials"]!!.jsonArray[0].jsonObject["occlusionTexture"]!!.jsonObject
+        assertFalse(fullOcc.containsKey("strength"))
+        assertEquals(1f, GltfMaterial.parseGltf(fullJson).occlusionStrength, 0f)
+    }
+
     @Test fun simObjectResolvedFaceCountMatchesPrimGeometrySculptAndMesh() {
         val box = SimObject(localId = 1L, params = PrimParams(pathCurve = 0x10, profileCurve = 1))
         assertEquals(6, box.resolvedFaceCount())

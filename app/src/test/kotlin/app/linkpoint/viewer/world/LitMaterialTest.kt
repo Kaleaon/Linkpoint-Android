@@ -809,4 +809,35 @@ class LitMaterialTest {
         assertNotEquals(bBase, LitMaterialKey.ofBlend(face, 1L, pbr, id, 2L, id, 3L, id, 4L, id, occlusionNative = 6L, khrOcclusion = id))
         assertNotEquals(bBase, LitMaterialKey.ofBlend(face, 1L, pbr, id, 2L, id, 3L, id, 4L, id, occlusionNative = 5L, khrOcclusion = altXf))
     }
+
+    @Test
+    fun allLitMaterialsEnableSpecularAaBentNormalAoAndPreservePostLightingBlending() {
+        val expectedPostLightingBlending = mapOf(
+            "prim_lit.mat" to "transparent",
+            "prim_lit_mask.mat" to "transparent",
+            "prim_lit_blend.mat" to "add",
+            "terrain.mat" to "transparent",
+            "prim_mirror.mat" to "add",
+        )
+
+        for ((name, expectedPostBlend) in expectedPostLightingBlending) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
+            assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
+            assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
+            assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
+        }
+
+        val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected at least 5 lit materials in materials/", allMatFiles.size >= expectedPostLightingBlending.size)
+        for (file in allMatFiles) {
+            if (file.name in expectedPostLightingBlending) continue
+            val parsed = MatFileParser.parse(mat(file.name))
+            assertNotEquals("${file.name} should not be an unlisted lit material", "lit", parsed.shadingModel)
+            assertFalse("${file.name} (unlit) must not enable specularAntiAliasing", parsed.specularAntiAliasing)
+            assertNull("${file.name} (unlit) must not declare specularAmbientOcclusion", parsed.specularAmbientOcclusion)
+            assertFalse("${file.name} (unlit) must not enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+        }
+    }
 }

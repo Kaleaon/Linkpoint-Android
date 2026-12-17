@@ -150,7 +150,7 @@ class AreaSearchPanelBehaviorTest {
         // Filter to 256 m: excludes Midair Platform (370 m) and High Skybox (2471 m)
         val expectedWithin256 = if (selfId != null) 3 else 2
         val chip256 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_256M.testTag)
-        val _ = chip256.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = chip256.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithText("$expectedWithin256 matches within 256 m", substring = true).assertExists()
@@ -159,12 +159,14 @@ class AreaSearchPanelBehaviorTest {
         }
         composeRule.onNodeWithTag("area_search_row_102").assertDoesNotExist()
         composeRule.onNodeWithTag("area_search_row_103").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_row_101"))
         val _ = composeRule.onNodeWithTag("area_search_row_101").assertExists()
 
         // Filter to 512 m: includes Midair Platform, excludes High Skybox
         val expectedWithin512 = if (selfId != null) 4 else 3
         val chip512 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_512M.testTag)
-        val _ = chip512.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = chip512.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithText("$expectedWithin512 matches within 512 m", substring = true).assertExists()
@@ -177,7 +179,7 @@ class AreaSearchPanelBehaviorTest {
 
         // Restore Region range: skybox returns
         val chipRegion = composeRule.onNodeWithTag(AreaSearchRange.REGION.testTag)
-        val _ = chipRegion.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = chipRegion.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithText("$expectedTotal matches in region", substring = true).assertExists()
