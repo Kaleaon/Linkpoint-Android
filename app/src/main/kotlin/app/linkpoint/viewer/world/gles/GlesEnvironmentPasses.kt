@@ -3008,24 +3008,33 @@ internal fun isSphereInGlesSunShadowVolume(
     return vz >= -far - effectiveRadius && vz <= -near + effectiveRadius
 }
 
-/** Pure-Kotlin wrapper testing a [GlesDrawItem]'s world bounding sphere against [lightView]. */
+/**
+ * Pure-Kotlin wrapper testing a [GlesDrawItem]'s live world bounding sphere against [lightView].
+ * Reads world translation directly from [GlesDrawItem.modelMatrix] (column-major indices 12..14)
+ * so moving casters whose matrices are updated in place remain accurately culled without rebuilding
+ * cached draw items, and returns `true` conservatively when `modelMatrix.size < 16`.
+ */
 internal fun <T> isDrawItemInGlesSunShadowVolume(
     item: GlesDrawItem<T>,
     lightView: FloatArray,
     halfExtent: Float = GLES_SUN_SHADOW_HALF_EXTENT,
     near: Float = GLES_SUN_SHADOW_NEAR,
     far: Float = GLES_SUN_SHADOW_FAR,
-): Boolean = isSphereInGlesSunShadowVolume(
-    lightView = lightView,
-    centerX = item.worldCenterX,
-    centerY = item.worldCenterY,
-    centerZ = item.worldCenterZ,
-    radius = item.worldBoundingRadius,
-    isRigged = item.isRigged,
-    halfExtent = halfExtent,
-    near = near,
-    far = far,
-)
+): Boolean {
+    val modelMatrix = item.modelMatrix
+    if (modelMatrix.size < 16) return true
+    return isSphereInGlesSunShadowVolume(
+        lightView = lightView,
+        centerX = modelMatrix[12],
+        centerY = modelMatrix[13],
+        centerZ = modelMatrix[14],
+        radius = item.worldBoundingRadius,
+        isRigged = item.isRigged,
+        halfExtent = halfExtent,
+        near = near,
+        far = far,
+    )
+}
 
 /**
  * Pure-Kotlin dynamic shadow redraw cadence divisor for [deviceTier] and [sunCascadeReduction].

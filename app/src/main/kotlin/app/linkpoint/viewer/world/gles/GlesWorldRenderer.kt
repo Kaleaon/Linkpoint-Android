@@ -3813,9 +3813,6 @@ class GlesWorldRenderer(
                             distSq = distSq,
                             skeletonGroupKey = if (canDrawRigged) localId else 0L,
                             textureFlipY = glesTex?.isTopDown == true,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius = shadowRadius,
                         )
                     continue
@@ -3991,9 +3988,6 @@ class GlesWorldRenderer(
                             skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                             doubleSided = true,
                             faceIndex = buf.faceIndex,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius =
                             if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
                                 radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
@@ -4173,9 +4167,6 @@ class GlesWorldRenderer(
                             skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                             doubleSided = true,
                             faceIndex = buf.faceIndex,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius = shadowRadius,
                         )
                     } else {
@@ -4237,9 +4228,6 @@ class GlesWorldRenderer(
                             textureAnim = resolveFaceTextureAnim(o.textureAnim, buf.faceIndex),
                             faceIndex = buf.faceIndex,
                             baseRotation = rot,
-                            worldCenterX = d.worldCenterPos.x,
-                            worldCenterY = d.worldCenterPos.y,
-                            worldCenterZ = d.worldCenterPos.z,
                             worldBoundingRadius = shadowRadius,
                         )
                     }
