@@ -3929,6 +3929,65 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun isItemAttachedIgnoresLibraryCurrentOutfitFolder() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libCofId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val personalCofId = UUID.fromString("00000000-0000-4000-8000-000000000246")
+        val attachmentId = UUID.fromString("10000000-0000-4000-8000-000000000906")
+        val attachment = InventoryItem(
+            id = attachmentId,
+            parentId = rootId,
+            name = "Mesh Hair",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000906"),
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000999"),
+            parentId = personalCofId,
+            name = "Mesh Hair",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = attachmentId,
+        )
+
+        // Library COF appears BEFORE personal COF; item is linked only in personal COF -> must be attached.
+        val stateWithBoth = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = linkedMapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libCofId to InventoryFolder(libCofId, libRootId, "Library COF", 46, 1),
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                personalCofId to InventoryFolder(personalCofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(attachment),
+                personalCofId to listOf(cofLink),
+            ),
+        )
+        assertTrue(InventoryActionLogic.isItemAttached(attachment, stateWithBoth, emptySet()))
+
+        // Personal COF omitted; item link appears in Library COF -> must NOT be considered attached.
+        val stateLibraryOnly = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = linkedMapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libCofId to InventoryFolder(libCofId, libRootId, "Library COF", 46, 1),
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(attachment),
+                libCofId to listOf(cofLink.copy(parentId = libCofId)),
+            ),
+        )
+        assertFalse(InventoryActionLogic.isItemAttached(attachment, stateLibraryOnly, emptySet()))
+    }
+
+    @Test
     fun canEditInventoryItemEnforcesModifyPermissionTrashLibraryAndLinkResolution() {
         val libraryRootId = UUID.fromString("00000000-0000-4000-8000-0000000000f0")
         val libraryNotesId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")

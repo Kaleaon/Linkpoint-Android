@@ -31,6 +31,10 @@ data class HudOption(
     val pointName: String,
     val attachItemId: UUID? = null,
     val fullId: UUID? = null,
+    /** Optional linkset width in SL HUD meters (1.0 m = full viewport height at 100% scale). */
+    val widthMeters: Float? = null,
+    /** Optional linkset height in SL HUD meters (1.0 m = full viewport height at 100% scale). */
+    val heightMeters: Float? = null,
 )
 
 /**

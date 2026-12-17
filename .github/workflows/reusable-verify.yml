@@ -290,8 +290,7 @@ jobs:
         if: needs.preflight.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
 
-      - name: Set up Filament matc and verify .filamat freshness
-        if: needs.preflight.outputs.filament_matc == 'true'
+      - name: Set up Filament matc
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -393,6 +392,9 @@ jobs:
         id: android-sdk
         uses: ./.github/actions/setup-android-sdk
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -484,6 +486,9 @@ jobs:
 
       - name: Set up Android GMD API 34 ATD system image
         uses: ./.github/actions/setup-android-gmd
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0

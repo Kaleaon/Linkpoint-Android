@@ -264,8 +264,8 @@ fun SnapshotPreviewSheet(
     val isConnected = connState == ConnectionState.CONNECTED
     val hasUploadCap = isConnected && !caps["NewFileAgentInventory"].isNullOrBlank()
     val defaultPhotoAlbumLabel = stringResource(R.string.snapshot_preview_default_folder)
-    val photoAlbumName = remember(inventory.folders, defaultPhotoAlbumLabel) {
-        inventory.folders.values.firstOrNull { it.typeDefault == PHOTO_ALBUM_TYPE_DEFAULT }?.name
+    val photoAlbumName = remember(inventory, defaultPhotoAlbumLabel) {
+        inventory.personalSystemFolder(PHOTO_ALBUM_TYPE_DEFAULT)?.name
             ?.takeIf { it.isNotBlank() }
             ?: defaultPhotoAlbumLabel
     }

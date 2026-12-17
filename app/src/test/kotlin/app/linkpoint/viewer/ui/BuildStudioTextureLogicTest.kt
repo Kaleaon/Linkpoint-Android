@@ -435,6 +435,33 @@ class BuildStudioTextureLogicTest {
     }
 
     @Test
+    fun defaultFolderIdForAssetTypeIgnoresLibraryFoldersAndFallsBackToPersonalRoot() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libTexturesId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val libMaterialsId = UUID.fromString("00000000-0000-4000-8000-000000000157")
+        val personalTexturesId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+
+        // Library folders inserted first in LinkedHashMap.
+        val withPersonal = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = linkedMapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libTexturesId to InventoryFolder(libTexturesId, libRootId, "Library Textures", 0, 1),
+                libMaterialsId to InventoryFolder(libMaterialsId, libRootId, "Library Materials", 57, 1),
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                personalTexturesId to InventoryFolder(personalTexturesId, rootId, "Textures", 0, 1),
+            ),
+        )
+
+        // Selects personal Textures, never Library Textures.
+        assertEquals(personalTexturesId, BuildStudioTextureLogic.defaultFolderIdForAssetType(withPersonal, 0))
+        // Personal Materials omitted -> falls back to personal rootId, never Library Materials.
+        assertEquals(rootId, BuildStudioTextureLogic.defaultFolderIdForAssetType(withPersonal, 57))
+    }
+
+    @Test
     fun legacySurfaceOptionEnumsMapOfficialSecondLifeWireValues() {
         assertEquals(LegacyMappingOption.DEFAULT, LegacyMappingOption.fromWireValue(FaceAppearance.TEX_GEN_DEFAULT))
         assertEquals(LegacyMappingOption.PLANAR, LegacyMappingOption.fromWireValue(FaceAppearance.TEX_GEN_PLANAR))
