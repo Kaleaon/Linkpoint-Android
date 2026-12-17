@@ -2962,6 +2962,70 @@ object Messages {
         return Outgoing(Msg.ObjectFlagUpdate, w.toByteArray(), true)
     }
 
+    /**
+     * Update object click action (`ObjectClickAction`, Low 95, NotTrusted, Unencoded).
+     * `AgentData { AgentID, SessionID }`, `ObjectData Variable { ObjectLocalID U32, ClickAction U8 }`.
+     */
+    fun objectClickAction(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        clickAction: Int,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectClickAction requires between 1 and 255 localIds" }
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).u8(clickAction and 0xFF)
+        }
+        return Outgoing(Msg.ObjectClickAction, w.toByteArray(), reliable = true, zeroCoded = false)
+    }
+
+    /**
+     * Transfer object ownership or deed to a group (`ObjectOwner`, Low 100, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID }`, `HeaderData { Override BOOL, OwnerID LLUUID, GroupID LLUUID }`,
+     * `ObjectData Variable { ObjectLocalID U32 }`.
+     * When deeding to a group, [ownerId] is [NULL_UUID] and [groupId] is the target group UUID.
+     */
+    fun objectOwner(
+        agentId: UUID,
+        sessionId: UUID,
+        ownerId: UUID,
+        groupId: UUID,
+        localIds: List<Long>,
+        override: Boolean = false,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectOwner requires between 1 and 255 localIds" }
+        val w = agentData(agentId, sessionId)
+            .bool(override)
+            .uuid(ownerId)
+            .uuid(groupId)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectOwner, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
+    /**
+     * Assign or clear an object's group (`ObjectGroup`, Low 101, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID, GroupID }`, `ObjectData Variable { ObjectLocalID U32 }`.
+     */
+    fun objectGroup(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectGroup requires between 1 and 255 localIds" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectGroup, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
     fun objectImage(
         agentId: UUID,
         sessionId: UUID,

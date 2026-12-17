@@ -408,6 +408,7 @@ internal fun ContactSetsManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
     ) {
         ContactSetsManagerContent(

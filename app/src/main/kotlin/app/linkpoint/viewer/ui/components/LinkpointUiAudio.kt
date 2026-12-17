@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +12,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
@@ -249,4 +254,34 @@ fun ProvideModalTransitionAudioScope(
         LocalModalTransitionCloseAudio provides if (controller.enabled) controller::emitCloseOnce else null,
         content = content,
     )
+}
+
+/**
+ * Binds [previewController] to the current composition and [LocalLifecycleOwner] so any active
+ * local sound preview is stopped (releasing `tonePreviewFocus` in
+ * [app.linkpoint.viewer.audio.AppAudioFocusCoordinator]) whenever the host pauses
+ * ([Lifecycle.Event.ON_PAUSE]) or the composable leaves composition (`onDispose`).
+ *
+ * Attach at the screen or sheet root — never inside a `LazyColumn` item — so scrolling does not
+ * interrupt playback while navigating away or pausing stops it immediately.
+ */
+@Composable
+fun ScopedSoundPreviewEffect(
+    previewController: InventorySoundPreviewController,
+    enabled: Boolean = true,
+) {
+    if (!enabled) return
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(previewController, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                previewController.stop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            previewController.stop()
+        }
+    }
 }

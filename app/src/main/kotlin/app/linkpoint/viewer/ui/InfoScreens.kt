@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -157,6 +158,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -182,6 +184,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -3617,6 +3621,7 @@ private fun InventoryCreateMenuBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.inventory_create_menu_title, folderName),
         sheetState = sheetState,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
     ) {
@@ -3802,9 +3807,12 @@ private fun InventoryFilterSheet(
         )
     }
 
+    val filterSheetTitle = stringResource(R.string.commerce_grid_search_filters)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = filterSheetTitle,
         sheetState = sheetState,
+        delegateHeaderFocus = true,
         modifier = Modifier.testTag("inventory_filter_sheet"),
     ) {
         Column(
@@ -3819,12 +3827,19 @@ private fun InventoryFilterSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val filterHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
                 Text(
-                    text = stringResource(R.string.commerce_grid_search_filters),
+                    text = filterSheetTitle,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { heading() },
+                        .then(
+                            if (filterHeaderFocusRequester != null) {
+                                Modifier.linkpointFocusableHeader(filterHeaderFocusRequester)
+                            } else {
+                                Modifier.linkpointHeading()
+                            },
+                        ),
                 )
                 ThemedButton(
                     onClick = onReset,
@@ -4075,7 +4090,9 @@ internal fun InventoryActionBottomSheet(
     val sheetCtx = LocalContext.current
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        paneTitleText = target.name,
         sheetState = sheetState,
+        delegateHeaderFocus = true,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
     ) {
         Column(
@@ -4111,11 +4128,17 @@ internal fun InventoryActionBottomSheet(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
                     Text(
                         text = target.name,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = if (actionHeaderFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
+                        } else {
+                            Modifier.linkpointHeading()
+                        },
                     )
                     val meta = when (target) {
                         is InventoryTarget.Folder -> {
@@ -4175,6 +4198,18 @@ internal fun InventoryActionBottomSheet(
                             }
                         }
                     }
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_action_sheet_close"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close ${target.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 

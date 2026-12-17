@@ -1588,9 +1588,16 @@ fun FriendsScreen(host: ViewerHost) {
             friendListColumn(Modifier.fillMaxSize())
             selectedFriend?.let { activeFriend ->
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                val friendPaneTitle = ContactSets.resolve(
+                    contactSetState,
+                    activeFriend.id,
+                    isBlocked = activeFriend.id in mutedIds,
+                ).displayName(activeFriend.name)
                 ThemedBottomSheet(
                     onDismissRequest = { selectedFriendId = null },
+                    paneTitleText = friendPaneTitle,
                     sheetState = sheetState,
+                    delegateHeaderFocus = true,
                 ) {
                     friendDetailContent(
                         activeFriend,

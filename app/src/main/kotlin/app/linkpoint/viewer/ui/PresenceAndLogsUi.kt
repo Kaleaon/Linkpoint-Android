@@ -109,6 +109,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -119,6 +120,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -995,11 +997,16 @@ fun ChatLogHistorySheet(
             )
 
             if (channels.size > 1) {
+                val partitionedChannels = partitionChatLogChannelIndices(
+                    channels = channels,
+                    selectedChannel = selectedChannel,
+                )
                 ThemedFlowActionRow(
                     modifier = Modifier.selectableGroup(),
                     horizontalSpacing = 6.dp,
                 ) {
-                    for ((key, label) in channels) {
+                    for (channelIndex in partitionedChannels.inline) {
+                        val (key, label) = channels[channelIndex]
                         val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${window.totalStoredCount})" else label
                         ThemedHudChip(
                             label = chipLabel,
@@ -1010,6 +1017,29 @@ fun ChatLogHistorySheet(
                                 displayLimit = initialDisplayLimit
                             },
                             modifier = Modifier.testTag("chat_logs_filter_$key"),
+                        )
+                    }
+                    if (partitionedChannels.overflow.isNotEmpty()) {
+                        val overflowActions = partitionedChannels.overflow.map { channelIndex ->
+                            val (key, label) = channels[channelIndex]
+                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${window.totalStoredCount})" else label
+                            OverflowMenuAction(
+                                label = chipLabel,
+                                testTag = "chat_logs_filter_overflow_$key",
+                                onClick = {
+                                    selectedChannel = key
+                                    displayLimit = initialDisplayLimit
+                                },
+                            )
+                        }
+                        ThemedOverflowActionMenu(
+                            actions = overflowActions,
+                            contentDescription = stringResource(
+                                R.string.chat_logs_channels_more_cd,
+                                overflowActions.size,
+                            ),
+                            triggerTestTag = "chat_logs_channels_overflow_button",
+                            menuTestTag = "chat_logs_channels_overflow_menu",
                         )
                     }
                 }
@@ -1545,4 +1575,44 @@ internal fun buildChatLogShareIntent(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
+}
+
+internal const val CHAT_LOG_CHANNELS_MAX_INLINE = 6
+
+/**
+ * Splits [ChatLogHistorySheet] channel entries into bounded inline chips (capped at [maxInline])
+ * and overflow entries for [ThemedOverflowActionMenu], always keeping both
+ * [ChatLogStore.CHANNEL_ALL] and [selectedChannel] visible inline when present.
+ */
+internal fun partitionChatLogChannelIndices(
+    channels: List<Pair<String, String>>,
+    selectedChannel: String,
+    maxInline: Int = CHAT_LOG_CHANNELS_MAX_INLINE,
+): PartitionedSwitcherIndices {
+    val totalCount = channels.size
+    if (totalCount <= 0) {
+        return PartitionedSwitcherIndices(inline = emptyList(), overflow = emptyList())
+    }
+    val allIndices = (0 until totalCount).toList()
+    if (maxInline <= 0 || totalCount <= maxInline) {
+        return PartitionedSwitcherIndices(inline = allIndices, overflow = emptyList())
+    }
+    val allChannelIndex = channels.indexOfFirst { it.first == ChatLogStore.CHANNEL_ALL }.takeIf { it >= 0 }
+    val selectedIndex = channels.indexOfFirst { it.first == selectedChannel }.takeIf { it >= 0 }
+    val pinned = buildList {
+        if (allChannelIndex != null) add(allChannelIndex)
+        if (selectedIndex != null && selectedIndex != allChannelIndex) add(selectedIndex)
+    }
+    val inline = allIndices.take(maxInline).toMutableList()
+    for (pinnedIdx in pinned) {
+        if (pinnedIdx !in inline) {
+            val replacePos = inline.indexOfLast { it !in pinned }
+            if (replacePos >= 0) {
+                inline[replacePos] = pinnedIdx
+            }
+        }
+    }
+    val inlineSet = inline.toSet()
+    val overflow = allIndices.filterNot { it in inlineSet }
+    return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
 }

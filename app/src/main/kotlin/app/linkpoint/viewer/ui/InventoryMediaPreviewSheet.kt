@@ -36,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -279,10 +281,19 @@ internal fun InventoryMediaPreviewSheet(
         },
     )
 
-    // Clear active previews when the sheet leaves composition (dismiss, back press, navigation).
+    // Stop sound previews on lifecycle pause, asset switch, or sheet disposal via shared helper.
+    if (kind == InventoryMediaPreviewKind.SOUND) {
+        key(assetId) {
+            ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+        }
+    }
+
+    // Clear active animation previews when the sheet leaves composition (dismiss, back press, navigation).
     DisposableEffect(host.session, kind, assetId) {
         onDispose {
-            stopAllPreviews(sendWorldAnimStop = host.session.state.value == ConnectionState.CONNECTED)
+            if (kind == InventoryMediaPreviewKind.ANIMATION) {
+                stopAllPreviews(sendWorldAnimStop = host.session.state.value == ConnectionState.CONNECTED)
+            }
         }
     }
 

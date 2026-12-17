@@ -2461,7 +2461,9 @@ internal fun HeaderActionIcons(
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showVoiceControls = false },
+            paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
+            delegateHeaderFocus = true,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
         ) {
             Box(
