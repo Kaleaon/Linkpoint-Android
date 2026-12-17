@@ -65,6 +65,8 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "core/src/main/resources/msg.txt",
             "gradle/libs.versions.toml",
             "gradle/wrapper/gradle-wrapper.properties",
+            "materials/lit.mat",
+            "materials/include/atmosphere.glsl",
             "build.gradle.kts",
             "settings.gradle.kts",
             "gradle.properties",
@@ -72,6 +74,9 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "gradlew.bat",
             "app/build.gradle.kts",
             "core/build.gradle.kts",
+            "tools/compile_materials.sh",
+            "tools/ci/filament_matc.sha256",
+            "tools/ci/setup_filament_matc.sh",
             "LICENSE",
             ".gitignore",
             ".gitattributes",
@@ -90,7 +95,6 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             ".github/workflows/ci.yml",
             "README.md",
             "AGENTS.md",
-            "materials/lit.mat",
         ]
         for rel in included:
             with self.subTest(included=rel):
@@ -112,6 +116,8 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             "core/src/main/resources/data.bin",
             "app/src/main/assets/shader.filamat",
             "gradle/libs.versions.toml",
+            "materials/prim.mat",
+            "materials/include/atmosphere.glsl",
             "app/src/debug/res/xml/network_security_config.xml",
             "settings.gradle.kts",
             "LICENSE",
@@ -140,6 +146,7 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertEqual(breakdown_map[budget.BUCKET_CORE_RESOURCES], 1)
         self.assertEqual(breakdown_map[budget.BUCKET_APP_ASSETS], 1)
         self.assertEqual(breakdown_map[budget.BUCKET_GRADLE], 1)
+        self.assertEqual(breakdown_map[budget.BUCKET_MATERIALS], 2)
         self.assertEqual(breakdown_map[budget.BUCKET_APP_MAIN_OTHER], 1)
 
     def test_below_threshold_899_passes_without_warning(self) -> None:
@@ -253,7 +260,7 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
         self.assertIn("import-build file count is 2 / 999 (997 files of headroom remaining", stdout)
         self.assertEqual(stderr, "")
 
-    def test_historical_commit_3aa797f11_reports_805_when_present(self) -> None:
+    def test_historical_commit_3aa797f11_reports_838_when_present(self) -> None:
         check_commit = subprocess.run(
             ["git", "cat-file", "-e", "3aa797f11^{commit}"],
             cwd=REPO_ROOT,
@@ -267,12 +274,13 @@ class CheckImportBuildBudgetUnitTest(unittest.TestCase):
             ["--repo-root", str(REPO_ROOT), "--git-ref", "3aa797f11"]
         )
         self.assertEqual(code, 0)
-        self.assertIn("805 / 999", stdout)
-        self.assertIn("194 files of headroom remaining", stdout)
+        self.assertIn("838 / 999", stdout)
+        self.assertIn("161 files of headroom remaining", stdout)
         self.assertIn("app/src/main/kotlin: 378", stdout)
         self.assertIn("core/src/main/kotlin: 210", stdout)
         self.assertIn("app/src/main/res: 89", stdout)
         self.assertIn("app/src/main/cpp/third_party/openjpeg: 54", stdout)
+        self.assertIn("materials/: 30", stdout)
         self.assertEqual(stderr, "")
 
     def test_parity_with_export_sync_branches_on_repository(self) -> None:
