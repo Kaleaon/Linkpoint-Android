@@ -100,8 +100,7 @@ class PhototoolsAndEepStudioTest {
 
         assertTrue(
             "WorldScreen must instantiate HandheldGyroViewfinderController",
-            world.contains("HandheldGyroViewfinderController(
-            context = ctx,"),
+            Regex("""HandheldGyroViewfinderController\(\s*context\s*=\s*ctx,""").containsMatchIn(world),
         )
         assertTrue(
             "WorldScreen must expose Gyro Viewfinder snapshot HUD bar controls",
