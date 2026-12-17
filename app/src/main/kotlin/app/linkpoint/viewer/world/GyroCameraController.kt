@@ -297,7 +297,7 @@ class GyroCameraController internal constructor(
                     tmp[row * 3 + destCol] = inR[row * 3 + origCol] * signForOriginal[origCol]
                 }
             }
-            System.arraycopy(tmp, 0, outR, 0, 9)
+            tmp.copyInto(outR, destinationOffset = 0, startIndex = 0, endIndex = 9)
             return true
         }
 

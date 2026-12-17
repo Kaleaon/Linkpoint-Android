@@ -566,6 +566,227 @@ class AvatarSitHandshakeTest {
         assertNull(rig.sitAtOffset)
         assertNull(rig.sitFrameOrigin)
         assertNull(rig.sitFrameRotation)
+        assertNull(rig.sitTargetId)
+    }
+
+    @Test
+    fun cameraRigResolvesChildPrimSitTargetTransformInRotatedLinksetForMonoAndStereo() {
+        val nowNanos = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val rootId = UUID(10L, 1L)
+        val childSeatId = UUID(10L, 2L)
+
+        // Linkset root at (100, 50, 25) rotated +90 deg around Z (local +X -> world +Y, local +Y -> world -X).
+        val rootPos = Vec3(100f, 50f, 25f)
+        val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = rootId,
+                pcode = PCode.PRIM,
+                position = rootPos,
+                rotation = rootRot,
+                scale = Vec3(4f, 4f, 0.5f),
+            ),
+        )
+
+        // Child seat offset (2, 0, 1) in root space and rotated another +90 deg around Z
+        // -> world pos = (100, 50, 25) + rotZ(+90)(2, 0, 1) = (100, 52, 26)
+        // -> world rot = rotZ(+180): local +X -> world -X, local -X -> world +X
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = childSeatId,
+                parentId = 100L,
+                pcode = PCode.PRIM,
+                position = Vec3(2f, 0f, 1f),
+                rotation = Quat.aroundZ((PI / 2.0).toFloat()),
+                scale = Vec3(1f, 1f, 0.5f),
+            ),
+        )
+
+        val rig = CameraRig()
+        val eyeOffset = Vec3(-3f, 0f, 1.5f)
+        val atOffset = Vec3(1f, 0f, 0.5f)
+        rig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = childSeatId)
+        assertEquals(childSeatId, rig.sitTargetId)
+
+        val resolved = rig.updateSitFrame(scene, fallbackParentLocalId = 100L, nowNanos = nowNanos)
+        assertNotNull(resolved)
+        assertEquals(100f, resolved!!.first.x, 1e-4f)
+        assertEquals(52f, resolved.first.y, 1e-4f)
+        assertEquals(26f, resolved.first.z, 1e-4f)
+        assertEquals(resolved.first, rig.sitFrameOrigin)
+        assertEquals(resolved.second, rig.sitFrameRotation)
+
+        val avatarPos = Vec3(100f, 52f, 26.5f)
+        val mono = rig.resolveMono(avatarPos, avatarEyeHeight = 1.62f)
+        // World eye = (100, 52, 26) + rotZ(+180)(-3, 0, 1.5) = (103, 52, 27.5)
+        assertEquals(103f, mono.eye.x, 1e-4f)
+        assertEquals(52f, mono.eye.y, 1e-4f)
+        assertEquals(27.5f, mono.eye.z, 1e-4f)
+        // World center = (100, 52, 26) + rotZ(+180)(1, 0, 0.5) = (99, 52, 26.5)
+        assertEquals(99f, mono.center.x, 1e-4f)
+        assertEquals(52f, mono.center.y, 1e-4f)
+        assertEquals(26.5f, mono.center.z, 1e-4f)
+
+        // Stereo eyes stay centered on the child-prim mono pose with matching forward vector.
+        val (left, right) = rig.resolveStereoEyes(avatarPos, avatarEyeHeight = 1.62f)
+        val midEye = (left.eye + right.eye) * 0.5f
+        assertEquals(mono.eye.x, midEye.x, 1e-4f)
+        assertEquals(mono.eye.y, midEye.y, 1e-4f)
+        assertEquals(mono.eye.z, midEye.z, 1e-4f)
+        val monoFwd = (mono.center - mono.eye).normalized()
+        val leftFwd = (left.center - left.eye).normalized()
+        val rightFwd = (right.center - right.eye).normalized()
+        assertEquals(monoFwd.x, leftFwd.x, 1e-4f)
+        assertEquals(monoFwd.y, leftFwd.y, 1e-4f)
+        assertEquals(monoFwd.z, leftFwd.z, 1e-4f)
+        assertEquals(monoFwd.x, rightFwd.x, 1e-4f)
+        assertEquals(monoFwd.y, rightFwd.y, 1e-4f)
+        assertEquals(monoFwd.z, rightFwd.z, 1e-4f)
+
+        // copyFrom preserves sitTargetId across backend swaps.
+        val copied = CameraRig()
+        copied.copyFrom(rig)
+        assertEquals(childSeatId, copied.sitTargetId)
+
+        // clearSitCamera resets sitTargetId to null.
+        rig.clearSitCamera()
+        assertNull(rig.sitTargetId)
+        assertNull(rig.sitFrameOrigin)
+        assertNull(rig.sitFrameRotation)
+    }
+
+    @Test
+    fun cameraRigTracksMovingLinksetChildPrimSitTargetAcrossFrames() {
+        var fakeNowNanos = 5_000_000_000L
+        val scene = SceneStore(clockNanos = { fakeNowNanos })
+        val rootId = UUID(20L, 1L)
+        val childSeatId = UUID(20L, 2L)
+
+        // Moving linkset root translating +4 m/s along +X, with child seat offset +2m on +Y.
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = rootId,
+                pcode = PCode.PRIM,
+                position = Vec3(120f, 80f, 30f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(3f, 5f, 1f),
+                velocity = Vec3(4f, 0f, 0f),
+                motionTimestampNanos = fakeNowNanos,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = childSeatId,
+                parentId = 200L,
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 2f, 0.5f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 0.5f),
+                motionTimestampNanos = fakeNowNanos,
+            ),
+        )
+
+        val rig = CameraRig()
+        val eyeOffset = Vec3(-2f, 0f, 1f)
+        val atOffset = Vec3(2f, 0f, 0.5f)
+        rig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = childSeatId)
+
+        val t0 = rig.updateSitFrame(scene, fallbackParentLocalId = 200L, nowNanos = fakeNowNanos)
+        assertNotNull(t0)
+        assertEquals(120f, t0!!.first.x, 1e-4f)
+        assertEquals(82f, t0.first.y, 1e-4f)
+        assertEquals(30.5f, t0.first.z, 1e-4f)
+
+        // Advance 0.5 seconds: root moves +2m along +X, so child seat moves to (122, 82, 30.5).
+        fakeNowNanos += 500_000_000L
+        val t1 = rig.updateSitFrame(scene, fallbackParentLocalId = 200L, nowNanos = fakeNowNanos)
+        assertNotNull(t1)
+        assertEquals(122f, t1!!.first.x, 1e-3f)
+        assertEquals(82f, t1.first.y, 1e-3f)
+        assertEquals(30.5f, t1.first.z, 1e-3f)
+
+        val pose = rig.resolveMono(Vec3(122f, 82f, 31f), avatarEyeHeight = 1.62f)
+        assertEquals(120f, pose.eye.x, 1e-3f)
+        assertEquals(82f, pose.eye.y, 1e-3f)
+        assertEquals(31.5f, pose.eye.z, 1e-3f)
+    }
+
+    @Test
+    fun cameraRigFallsBackToRootParentWhenSitTargetMissingZeroOrIncompleteParentChain() {
+        val nowNanos = 2_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val rootId = UUID(30L, 1L)
+        val childSeatId = UUID(30L, 2L)
+        val orphanChildId = UUID(30L, 3L)
+
+        val rootPos = Vec3(64f, 96f, 22f)
+        val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+        scene.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = rootId,
+                pcode = PCode.PRIM,
+                position = rootPos,
+                rotation = rootRot,
+                scale = Vec3(4f, 4f, 1f),
+            ),
+        )
+
+        val rig = CameraRig()
+        rig.applySitCamera(Vec3(-2f, 0f, 1f), Vec3(1f, 0f, 0.5f), forceMouselook = false, targetId = childSeatId)
+
+        // 1. Child prim has not streamed into SceneStore yet -> falls back to root prim (localId 300).
+        val missingFallback = rig.updateSitFrame(scene, fallbackParentLocalId = 300L, nowNanos = nowNanos)
+        assertNotNull(missingFallback)
+        assertEquals(rootPos, missingFallback!!.first)
+        assertEquals(rootPos, rig.sitFrameOrigin)
+
+        // 2. Child prim arrives in SceneStore -> next frame locks onto the child prim transform.
+        scene.putForTest(
+            SimObject(
+                localId = 301L,
+                fullId = childSeatId,
+                parentId = 300L,
+                pcode = PCode.PRIM,
+                position = Vec3(3f, 0f, 1f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 0.5f),
+            ),
+        )
+        val lockedChild = rig.updateSitFrame(scene, fallbackParentLocalId = 300L, nowNanos = nowNanos)
+        assertNotNull(lockedChild)
+        // World pos = (64, 96, 22) + rotZ(+90)(3, 0, 1) = (64, 99, 23)
+        assertEquals(64f, lockedChild!!.first.x, 1e-4f)
+        assertEquals(99f, lockedChild.first.y, 1e-4f)
+        assertEquals(23f, lockedChild.first.z, 1e-4f)
+
+        // 3. Zero UUID targetId -> falls back to root prim.
+        rig.applySitCamera(Vec3(-2f, 0f, 1f), Vec3(1f, 0f, 0.5f), forceMouselook = false, targetId = UUID(0L, 0L))
+        val zeroFallback = rig.updateSitFrame(scene, fallbackParentLocalId = 300L, nowNanos = nowNanos)
+        assertNotNull(zeroFallback)
+        assertEquals(rootPos, zeroFallback!!.first)
+
+        // 4. Child prim with incomplete parent chain (missing parentId 999) -> falls back to root prim.
+        scene.putForTest(
+            SimObject(
+                localId = 302L,
+                fullId = orphanChildId,
+                parentId = 999L,
+                pcode = PCode.PRIM,
+                position = Vec3(5f, 5f, 5f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        rig.applySitCamera(Vec3(-2f, 0f, 1f), Vec3(1f, 0f, 0.5f), forceMouselook = false, targetId = orphanChildId)
+        val orphanFallback = rig.updateSitFrame(scene, fallbackParentLocalId = 300L, nowNanos = nowNanos)
+        assertNotNull(orphanFallback)
+        assertEquals(rootPos, orphanFallback!!.first)
     }
 
     @Test

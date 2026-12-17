@@ -512,6 +512,62 @@ class SharedWorldHelpersTest {
             )
             assertEquals(3_000_000L, coordinator.lastScheduleNanos)
             assertEquals(1, warmed)
+
+            // Disallowed -> run clears queued preloads and returns 0 without warming or scheduling
+            val queuedTex = UUID.randomUUID()
+            scene.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    position = Vec3(-8f, 0f, 20f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(queuedTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            )
+            coordinator.scheduleAsync(
+                nowNanos = 4_000_000L,
+                allowed = true,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+            )
+            assertTrue(worker.awaitPredictivePreloadIdleForTest(3_000L))
+
+            var warmReadyCalls = 0
+            var warmPreviewCalls = 0
+            val disallowedWarmed = coordinator.run(
+                nowNanos = 5_000_000L,
+                allowed = false,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+                warmReadyPrefetches = {
+                    warmReadyCalls++
+                    2
+                },
+                warmPreviewMip = {
+                    warmPreviewCalls++
+                    true
+                },
+                isResident = { false },
+            )
+            assertEquals(0, disallowedWarmed)
+            assertEquals(0, warmReadyCalls)
+            assertEquals(0, warmPreviewCalls)
+            assertEquals(4_000_000L, coordinator.lastScheduleNanos)
+            val remaining = ArrayList<BackgroundFramePrepWorker.QueuedPreload>()
+            assertEquals(0, worker.drainQueuedPreloadIds(remaining))
+            assertTrue(remaining.isEmpty())
         } finally {
             coordinator.clearAll()
             worker.shutdown()
@@ -597,7 +653,7 @@ class SharedWorldHelpersTest {
             // Pass 2 drains queued requests and passes hints to both recordPrefetchUsageHint and warmPreviewMipWithUsageHint.
             val warmed = coordinator.run(
                 nowNanos = 2_000_000L,
-                allowed = false,
+                allowed = true,
                 enabled = true,
                 pose = pose,
                 aspect = 1.5f,
@@ -792,7 +848,7 @@ class SharedWorldHelpersTest {
                 texCache.beginFrameBudget()
                 val _ = coordinator.run(
                     nowNanos = 2_000_000L + pass * 1_000_000L,
-                    allowed = false,
+                    allowed = true,
                     enabled = true,
                     pose = pose,
                     aspect = 1.0f,
@@ -891,7 +947,7 @@ class SharedWorldHelpersTest {
                 texCache.beginFrameBudget()
                 val _ = coordinator.run(
                     nowNanos = 2_000_000L + pass * 1_000_000L,
-                    allowed = false,
+                    allowed = true,
                     enabled = true,
                     pose = pose,
                     aspect = 1.0f,
@@ -993,7 +1049,7 @@ class SharedWorldHelpersTest {
             texCache.beginFrameBudget()
             val warmed = coordinator.run(
                 nowNanos = 2_000_000L,
-                allowed = false,
+                allowed = true,
                 enabled = true,
                 pose = pose,
                 aspect = 1.0f,

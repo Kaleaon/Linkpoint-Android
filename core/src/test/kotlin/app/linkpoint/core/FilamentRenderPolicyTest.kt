@@ -1688,6 +1688,8 @@ class FilamentRenderPolicyTest {
         assertEquals(128, constrainedPolicy.maxLitMaskedMaterialInstances)
         assertEquals(128, constrainedPolicy.maxLitBlendMaterialInstances)
         assertEquals(768, constrainedPolicy.totalMaterialCacheSlots)
+        assertFalse(constrainedPolicy.allowLitBlend)
+        assertFalse(constrainedPolicy.allowTwoPassBlend)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val policy = RenderTierPolicy.forTier(tier)
@@ -1704,6 +1706,8 @@ class FilamentRenderPolicyTest {
             assertTrue(policy.allowHeavyPostAndAa)
             assertFalse(policy.capOptionalPostFx)
             assertEquals(1536, policy.totalMaterialCacheSlots)
+            assertTrue(policy.allowLitBlend)
+            assertTrue(policy.allowTwoPassBlend)
         }
 
         // resolveViewQuality on CONSTRAINED disables MSAA/SSAO/SSR, uses PCF, and sets dithering NONE.

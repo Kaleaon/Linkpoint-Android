@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -164,6 +165,72 @@ class TwoPassBlendAndSplitRenderableTest {
     }
 
     @Test
+    fun `lit and two-pass blend are gated by RenderTierPolicy CONSTRAINED and ThermalPressure ELEVATED`() {
+        // CONSTRAINED disables both lit blending and two-pass blending even in BALANCED/FULL budget tiers.
+        assertFalse(
+            WorldRenderOptimization.isLitBlendAllowed(
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                tierPolicy = RenderTierPolicy.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isTwoPassBlendAllowed(
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                tierPolicy = RenderTierPolicy.CONSTRAINED,
+                thermalPressure = ThermalPressure.NONE,
+            ),
+        )
+
+        // STANDARD and HIGH_END keep lit and two-pass blending enabled under ThermalPressure.NONE.
+        for (policy in listOf(RenderTierPolicy.STANDARD, RenderTierPolicy.HIGH_END)) {
+            assertTrue(
+                WorldRenderOptimization.isLitBlendAllowed(
+                    batterySaverActive = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                    tierPolicy = policy,
+                ),
+            )
+            assertTrue(
+                WorldRenderOptimization.isTwoPassBlendAllowed(
+                    batterySaverActive = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                    tierPolicy = policy,
+                    thermalPressure = ThermalPressure.NONE,
+                ),
+            )
+            // ThermalPressure.ELEVATED and THROTTLING disable two-pass blending while keeping lit blending allowed in BALANCED.
+            for (pressure in listOf(ThermalPressure.ELEVATED, ThermalPressure.THROTTLING)) {
+                assertFalse(
+                    WorldRenderOptimization.isTwoPassBlendAllowed(
+                        batterySaverActive = false,
+                        budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                        tierPolicy = policy,
+                        thermalPressure = pressure,
+                    ),
+                )
+            }
+        }
+
+        // Battery Saver and CONSERVE still disable lit blending on STANDARD.
+        assertFalse(
+            WorldRenderOptimization.isLitBlendAllowed(
+                batterySaverActive = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitBlendAllowed(
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                tierPolicy = RenderTierPolicy.STANDARD,
+            ),
+        )
+    }
+
+    @Test
     fun `material cache keys separate two-pass from single-pass double-sided instances`() {
         val face = FaceAppearance(
             textureId = UUID(0L, 0L),
@@ -282,6 +349,35 @@ class TwoPassBlendAndSplitRenderableTest {
         )
         assertTrue(guard.wantEarlyHighlight)
         assertTrue(guard.blendTierChanged)
+
+        // Thermal transition flipping only allowTwoPassBlend triggers rebind on blend faces but skips prim_blend_highlight.
+        assertTrue(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_lit_blend_2pass",
+                appliedTwoPassBlendAllowed = true,
+                allowTwoPassBlend = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_lit_blend",
+                appliedTwoPassBlendAllowed = false,
+                allowTwoPassBlend = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldRebindForBlendTierChange(
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+                appliedShaderPath = "prim_blend_highlight",
+                appliedTwoPassBlendAllowed = true,
+                allowTwoPassBlend = false,
+            ),
+        )
 
         // CameraInsideAlphaPolicy recognizes two-pass blend paths identically to single-pass.
         val eye = Vec3(10f, 10f, 10f)

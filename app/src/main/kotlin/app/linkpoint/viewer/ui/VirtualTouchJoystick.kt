@@ -361,6 +361,7 @@ fun VirtualTouchJoystick(
     var knobNormY by remember { mutableFloatStateOf(0f) }
     var isPressed by remember { mutableStateOf(false) }
     var isRunDetent by remember { mutableStateOf(false) }
+    var isShiftHeld by remember { mutableStateOf(false) }
     val pressedDirections = remember { mutableSetOf<JoystickDirection>() }
     var stepPulseJob by remember { mutableStateOf<Job?>(null) }
 
@@ -371,6 +372,7 @@ fun VirtualTouchJoystick(
         knobNormY = 0f
         isPressed = false
         isRunDetent = false
+        isShiftHeld = false
         currentOnStateChanged(TouchJoystickState.NEUTRAL)
     }
 
@@ -442,6 +444,34 @@ fun VirtualTouchJoystick(
         }
     }
 
+    LaunchedEffect(horizontalMode) {
+        when {
+            pressedDirections.isNotEmpty() -> {
+                val (state, knob) = VirtualJoystickAccessibility.resolveKeysState(
+                    pressedDirections = pressedDirections,
+                    horizontalMode = horizontalMode,
+                    shiftHeld = isShiftHeld,
+                )
+                knobNormX = knob.first
+                knobNormY = knob.second
+                isPressed = state.active
+                isRunDetent = state.runDetent
+                currentOnStateChanged(state)
+            }
+
+            isPressed -> {
+                val (state, _) = VirtualJoystickMath.resolve(
+                    dxPx = knobNormX * currentMaxRadiusPx,
+                    dyPx = -knobNormY * currentMaxRadiusPx,
+                    maxRadiusPx = currentMaxRadiusPx,
+                    horizontalMode = horizontalMode,
+                )
+                isRunDetent = state.runDetent
+                currentOnStateChanged(state)
+            }
+        }
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -453,6 +483,7 @@ fun VirtualTouchJoystick(
             }
             .linkpointFocusable(shape = CircleShape)
             .onKeyEvent { event ->
+                isShiftHeld = event.isShiftPressed
                 VirtualJoystickAccessibility.handleJoystickKeyEvent(
                     key = event.key,
                     type = event.type,

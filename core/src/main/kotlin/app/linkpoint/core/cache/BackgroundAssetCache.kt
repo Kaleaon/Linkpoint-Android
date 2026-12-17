@@ -599,7 +599,7 @@ class BackgroundAssetCacheEngine(
             for (b in digest) {
                 val i = b.toInt() and 0xFF
                 if (i < 16) sb.append('0')
-                sb.append(Integer.toHexString(i))
+                sb.append(i.toString(16))
             }
             return sb.toString()
         }
