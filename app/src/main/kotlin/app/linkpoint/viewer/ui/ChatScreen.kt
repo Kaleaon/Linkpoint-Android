@@ -2549,7 +2549,9 @@ internal fun ConferenceConversationView(
 
     if (showRoster) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val participants = remember(conference.participantIds, conference.participantNames, knownNames) {
+        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val defaultLocale = Locale.getDefault()
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale) {
             conference.participantIds
                 .map { pid ->
                     val resolved = conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
@@ -2557,7 +2559,10 @@ internal fun ConferenceConversationView(
                         ?: "—"
                     pid to resolved
                 }
-                .sortedBy { it.second.lowercase(Locale.ROOT) }
+                .sortedWith(
+                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.second }
+                        .thenBy { it.first },
+                )
         }
         ThemedBottomSheet(
             onDismissRequest = { showRoster = false },
@@ -3760,7 +3765,18 @@ internal fun GroupRosterStateCollector(
     val nearby by nearbyFlow.collectAsState()
     val contacts by contactsFlow.collectAsState()
     val knownNames = knownNamesFlow?.collectAsState()?.value.orEmpty()
-    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId, liveParticipants, knownNames) {
+    val defaultLocale = Locale.getDefault()
+    val rosterParticipants = remember(
+        lines,
+        friends,
+        nearby,
+        contacts,
+        mutedIds,
+        selfId,
+        liveParticipants,
+        knownNames,
+        defaultLocale,
+    ) {
         buildGroupRosterParticipants(
             lines = lines,
             friends = friends,
@@ -3770,6 +3786,7 @@ internal fun GroupRosterStateCollector(
             selfId = selfId,
             liveParticipants = liveParticipants,
             knownNames = knownNames,
+            locale = defaultLocale,
         )
     }
     content(rosterParticipants)

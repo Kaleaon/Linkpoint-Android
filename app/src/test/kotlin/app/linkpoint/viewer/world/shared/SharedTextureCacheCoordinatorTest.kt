@@ -2889,4 +2889,273 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `non-compact SRGB lookup does not receive resident compact RGB565 entry and preserves compact handle`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val uploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        uploads += Triple(id, colorSpace, allowCompactRgb565)
+                        return super.upload(id, data, entry, colorSpace, allowCompactRgb565)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val id = UUID.randomUUID()
+            pool.putTexture(id, sampleTexture(32))
+
+            coordinator.beginFrameBudget()
+            val compactHandle = coordinator.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertNotNull(compactHandle)
+            assertSame(compactHandle, coordinator.peekResident(id, TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertNull(coordinator.peekResident(id, TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertTrue(coordinator.isResidentFull(id, TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertFalse(coordinator.isResidentFull(id, TextureColorSpace.SRGB, allowCompactRgb565 = false))
+
+            // Non-compact caller (e.g., terrain detail or spot projector) must not receive the compact entry.
+            val fullPrecisionHandle = coordinator.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            assertNotNull(fullPrecisionHandle)
+            assertFalse("Non-compact caller must receive a distinct full-precision handle", compactHandle === fullPrecisionHandle)
+            assertSame(fullPrecisionHandle, coordinator.peekResident(id, TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertSame(fullPrecisionHandle, coordinator.peekResident(id, TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertTrue(coordinator.isResidentFull(id, TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertEquals(
+                listOf(
+                    Triple(id, TextureColorSpace.SRGB, true),
+                    Triple(id, TextureColorSpace.SRGB, false),
+                ),
+                uploads,
+            )
+            assertTrue("Uploading non-compact variant must not destroy existing compact handle", backend.destroyEvents.isEmpty())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `forceLinearColorSpace isolates GLES non-compact data maps from resident compact diffuse entries`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val uploads = ArrayList<Pair<UUID, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        uploads += id to allowCompactRgb565
+                        return super.upload(id, data, entry, colorSpace, allowCompactRgb565)
+                    }
+                }
+            val glesCoordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    forceLinearColorSpace = true,
+                )
+
+            val id = UUID.randomUUID()
+            pool.putTexture(id, sampleTexture(32))
+
+            glesCoordinator.beginFrameBudget()
+            val diffuseHandle = glesCoordinator.get(id, allowCompactRgb565 = true)
+            assertNotNull(diffuseHandle)
+            assertNull(glesCoordinator.peekResident(id, allowCompactRgb565 = false))
+
+            val mrOrWaterHandle = glesCoordinator.get(id, allowCompactRgb565 = false)
+            assertNotNull(mrOrWaterHandle)
+            assertFalse("GLES non-compact lookup must not reuse RGB565 diffuse handle", diffuseHandle === mrOrWaterHandle)
+            assertSame(mrOrWaterHandle, glesCoordinator.peekResident(id, allowCompactRgb565 = false))
+            assertEquals(listOf(id to true, id to false), uploads)
+            assertTrue(backend.destroyEvents.isEmpty())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `compact caller reuses already-resident full-precision entry without duplicate upload`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val uploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        uploads += Triple(id, colorSpace, allowCompactRgb565)
+                        return super.upload(id, data, entry, colorSpace, allowCompactRgb565)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val id = UUID.randomUUID()
+            pool.putTexture(id, sampleTexture(32))
+
+            coordinator.beginFrameBudget()
+            val fullPrecisionHandle = coordinator.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            assertNotNull(fullPrecisionHandle)
+
+            val compactLookupHandle = coordinator.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertSame("Compact caller must reuse resident full-precision entry", fullPrecisionHandle, compactLookupHandle)
+            assertSame(fullPrecisionHandle, coordinator.peekResident(id, TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertTrue(coordinator.isResidentFull(id, TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertEquals(listOf(Triple(id, TextureColorSpace.SRGB, false)), uploads)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `touch and LRU eviction manage compact and non-compact variants independently and track residentFullIds`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    initialBudgetBytes = oneTexBytes * 3L,
+                )
+
+            val dualId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            val incomingId = UUID.randomUUID()
+            pool.putTexture(dualId, texData)
+            pool.putTexture(otherId, texData)
+            pool.putTexture(incomingId, texData)
+
+            // Frame 1: upload compact and non-compact variants of dualId.
+            coordinator.beginFrameBudget()
+            val compactDual = coordinator.get(dualId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            val nonCompactDual = coordinator.get(dualId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            assertNotNull(compactDual)
+            assertNotNull(nonCompactDual)
+            assertFalse(compactDual === nonCompactDual)
+            assertEquals(oneTexBytes * 2L, coordinator.textureBytesUsed)
+
+            // Frame 2: upload otherId, then touch(dualId) so both variants of dualId are newer than otherId.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(otherId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            coordinator.beginFrameBudget()
+            coordinator.touch(dualId)
+
+            // Frame 3: uploading incomingId must evict otherId (not dualId's touched variants).
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(incomingId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertNull("Untouched otherId should be evicted before touched dualId variants", coordinator.peekAnyResident(otherId))
+            assertNotNull(coordinator.peekResident(dualId, TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertTrue(coordinator.isResidentFull(dualId))
+
+            // Shrink budget to 2 textures: evicts oldest of dualId's two variants while keeping the other resident.
+            coordinator.beginFrameBudget()
+            coordinator.applyBudgetBytes(oneTexBytes * 2L)
+            assertTrue("residentFullIds must stay true while one variant of dualId remains resident", coordinator.isResidentFull(dualId))
+            assertNotNull(coordinator.peekAnyResident(dualId))
+
+            // Aggressive trim evicts all remaining variants and clears residentFullIds.
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertNull(coordinator.peekAnyResident(dualId))
+            assertFalse("residentFullIds must be cleared once all variants are evicted", coordinator.isResidentFull(dualId))
+            assertFalse(coordinator.isResidentFull(dualId, TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertFalse(coordinator.isResidentFull(dualId, TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertEquals(0L, coordinator.textureBytesUsed)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `pruneCompletedHints retains non-compact hint until non-compact variant is resident full`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val id = UUID.randomUUID()
+            pool.putTexture(id, sampleTexture(16))
+
+            coordinator.recordHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            assertTrue(coordinator.hasQueuedHints(id))
+
+            // Uploading compact variant must not prune a queued non-compact hint.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true))
+            assertTrue("Non-compact hint must remain queued when only compact variant is resident", coordinator.hasQueuedHints(id))
+
+            // Uploading non-compact variant satisfies and prunes the hint.
+            assertNotNull(coordinator.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertFalse("Non-compact hint must be pruned once non-compact variant is resident full", coordinator.hasQueuedHints(id))
+
+            // Conversely, a compact hint is pruned when a non-compact variant becomes resident full.
+            val id2 = UUID.randomUUID()
+            pool.putTexture(id2, sampleTexture(16))
+            coordinator.recordHint(id2, TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertTrue(coordinator.hasQueuedHints(id2))
+            assertNotNull(coordinator.get(id2, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            assertFalse("Compact hint must be pruned when non-compact variant satisfies it", coordinator.hasQueuedHints(id2))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

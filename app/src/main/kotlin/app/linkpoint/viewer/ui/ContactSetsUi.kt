@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -827,8 +830,13 @@ internal fun ContactSetsManagerContent(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    val sortedFriends = remember(friends) {
-                        friends.sortedBy { (it.name ?: "~").lowercase() }
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                    val defaultLocale = Locale.getDefault()
+                    val sortedFriends = remember(friends, activeLocaleTags, defaultLocale) {
+                        friends.sortedWith(
+                            compareBy<Friend, String?>(LocaleFormatters.nullableBlankLastComparator(locale = defaultLocale)) { it.name }
+                                .thenBy { it.id },
+                        )
                     }
                     LazyColumn(
                         modifier = Modifier

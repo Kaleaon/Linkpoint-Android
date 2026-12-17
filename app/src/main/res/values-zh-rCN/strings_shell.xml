@@ -546,8 +546,10 @@
     <string name="shell_login_before_logging_in_read_the">在登录之前,请阅读%1$s在其网站上公布的《服务条款》。</string>
     <string name="shell_login_biometric_cancelled">已取消生物识别解锁。请手动输入密码或重试。</string>
     <string name="shell_login_biometric_failed">生物识别解锁失败：%1$s</string>
+    <string name="shell_login_biometric_not_found">未找到此账号的已保存密码。请手动输入密码。</string>
     <string name="shell_login_biometric_subtitle">验证您的身份以填充 %1$s 的已保存密码</string>
     <string name="shell_login_biometric_title">解锁已保存的账号</string>
+    <string name="shell_login_biometric_unavailable">生物识别解锁不可用。请手动输入密码。</string>
     <string name="shell_login_blocker_accept_grid_tos">请接受 %1$s 的服务条款以登录。</string>
     <string name="shell_login_blocker_accept_tos">请接受网格的服务条款以登录。</string>
     <string name="shell_login_blocker_enter_mfa_code">请输入身份验证器应用中的验证码以验证并登录。</string>
