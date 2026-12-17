@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -81,11 +78,14 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -98,15 +98,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS }
-
-private val offlineChatTimeFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
 
 /**
  * Strictly read-only Offline Companion Hub hosted inside [LoginScreen]'s `StartupOverlay.OFFLINE_HUB`.
@@ -205,14 +199,11 @@ internal fun OfflineCompanionHubScreen(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("offline_hub_account_selector"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 8.dp,
             ) {
                 for (account in accountOptions) {
                     ThemedHudChip(
@@ -229,14 +220,11 @@ internal fun OfflineCompanionHubScreen(
             }
         }
 
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .selectableGroup()
                 .testTag("offline_hub_tabs"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalSpacing = 8.dp,
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.offline_hub_tab_chat_logs),
@@ -527,13 +515,11 @@ private fun OfflineChatLogsTab(
         )
 
         if (window.channels.size > 1) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("offline_hub_chat_channels"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalSpacing = 6.dp,
             ) {
                 for ((key, label) in window.channels) {
                     val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
@@ -611,10 +597,9 @@ private fun OfflineChatLogsTab(
                     items = window.records,
                     key = { rec -> "${rec.timestampMs}_${rec.channelKey}_${rec.senderName}_${rec.message.hashCode()}" },
                 ) { rec ->
-                    val tsLabel = remember(rec.timestampMs) {
-                        Instant.ofEpochMilli(rec.timestampMs)
-                            .atZone(ZoneId.systemDefault())
-                            .format(offlineChatTimeFormatter)
+                    val locale = Locale.getDefault()
+                    val tsLabel = remember(rec.timestampMs, locale) {
+                        LocaleFormatters.formatLocalizedDateTime(rec.timestampMs, locale = locale)
                     }
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -1105,7 +1090,7 @@ private fun OfflineOutfitCard(
                 }
                 if (entry.isPinned) {
                     Surface(
-                        shape = CircleShape,
+                        shape = LocalLinkpointLook.current.badgeShape,
                         color = cs.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)

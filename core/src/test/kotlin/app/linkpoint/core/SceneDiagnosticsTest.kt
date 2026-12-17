@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
@@ -11,6 +12,8 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.ScreenCoverageMetrics
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MeshFace
@@ -101,6 +104,79 @@ class SceneDiagnosticsTest {
                 isMouselook = false,
             ),
         )
+    }
+
+    @Test
+    fun `attachment point classifies exact 14 head-region slots and excludes non-head and HUD slots`() {
+        val expectedHeadRegionIds = setOf(2, 11, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 51, 52)
+        assertEquals(14, expectedHeadRegionIds.size)
+        for (id in expectedHeadRegionIds) {
+            assertTrue("Expected attachment point $id to be head-region", AttachmentPoint.isHeadRegion(id))
+            assertFalse("Head-region point $id must not be HUD", AttachmentPoint.isHud(id))
+        }
+        // Non-head body points: chest, hands, feet, spine, pelvis, arms, legs, neck (39), avatar center (40), etc.
+        val sampleNonHeadIds = listOf(0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 39, 40, 41, 42, 43, 44, 45, 46, 53, 54, 55)
+        for (id in sampleNonHeadIds) {
+            assertFalse("Expected non-head attachment point $id to be false", AttachmentPoint.isHeadRegion(id))
+        }
+        // HUD slots (31..38) must never be classified as head-region.
+        for (hudId in 31..38) {
+            assertTrue(AttachmentPoint.isHud(hudId))
+            assertFalse("Expected HUD slot $hudId not to be head-region", AttachmentPoint.isHeadRegion(hudId))
+        }
+        val allMatched = AttachmentPoint.ALL.filter { AttachmentPoint.isHeadRegion(it.id) }.map { it.id }.toSet()
+        assertEquals(expectedHeadRegionIds, allMatched)
+    }
+
+    @Test
+    fun `mouselook visibility modes gate self avatar, head-region vs body attachments, other avatars, and isolation`() {
+        val hideAll = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_ALL)
+        val hideHead = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val showAll = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.SHOW_ALL)
+
+        assertTrue(hideAll.hideSelfInMouselook)
+        assertTrue(hideHead.hideSelfInMouselook)
+        assertFalse(showAll.hideSelfInMouselook)
+
+        // Self avatar in Mouselook
+        assertFalse(hideAll.shouldDrawObject(1L, isAvatar = true, isSelfAvatar = true, isAttachment = false, isSelfAttachment = false, isMesh = false, isSculpt = false, isPrim = false, isMouselook = true))
+        assertTrue(hideHead.shouldDrawObject(1L, isAvatar = true, isSelfAvatar = true, isAttachment = false, isSelfAttachment = false, isMesh = false, isSculpt = false, isPrim = false, isMouselook = true))
+        assertTrue(showAll.shouldDrawObject(1L, isAvatar = true, isSelfAvatar = true, isAttachment = false, isSelfAttachment = false, isMesh = false, isSculpt = false, isPrim = false, isMouselook = true))
+
+        // Self head-region attachments (e.g., Skull = 2, Jaw = 47, Tongue = 52)
+        for (headSlot in AttachmentPoint.HEAD_REGION_IDS) {
+            assertFalse(hideAll.shouldDrawObject(2L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = headSlot))
+            assertFalse(hideHead.shouldDrawObject(2L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = headSlot))
+            assertTrue(showAll.shouldDrawObject(2L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = headSlot))
+            // Outside Mouselook, head-region attachments remain visible in all modes.
+            assertTrue(hideHead.shouldDrawObject(2L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = false, attachmentPoint = headSlot))
+        }
+
+        // Non-head self body attachments (Right Hand = 6, Chest = 1, Neck = 39, Avatar Center = 40)
+        for (bodySlot in listOf(1, 5, 6, 10, 19, 26, 39, 40)) {
+            assertFalse(hideAll.shouldDrawObject(3L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = bodySlot))
+            assertTrue(hideHead.shouldDrawObject(3L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = bodySlot))
+            assertTrue(showAll.shouldDrawObject(3L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = bodySlot))
+        }
+
+        // Other avatars and their head attachments are never hidden by Mouselook self visibility
+        assertTrue(hideAll.shouldDrawObject(4L, isAvatar = true, isSelfAvatar = false, isAttachment = false, isSelfAttachment = false, isMesh = false, isSculpt = false, isPrim = false, isMouselook = true))
+        assertTrue(hideHead.shouldDrawObject(5L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = false, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = 2))
+
+        // isolatedLocalId overrides HIDE_HEAD_ONLY even for head-region self attachments
+        val isolatedHead = hideHead.copy(isolatedLocalId = 2L)
+        assertTrue(isolatedHead.shouldDrawObject(2L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = 2))
+        assertFalse(isolatedHead.shouldDrawObject(3L, isAvatar = false, isSelfAvatar = false, isAttachment = true, isSelfAttachment = true, isMesh = true, isSculpt = false, isPrim = false, isMouselook = true, attachmentPoint = 6))
+
+        // Classic system avatar face hiding in HIDE_HEAD_ONLY Mouselook
+        assertTrue(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
+        assertTrue(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.EYES_BAKED, isMouselook = true))
+        assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.UPPER_BAKED, isMouselook = true))
+        assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.LOWER_BAKED, isMouselook = true))
+        assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = false))
+        assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = false, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
+        assertFalse(showAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
+        assertFalse(hideAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
     }
 
     @Test

@@ -2,6 +2,14 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.NavChrome
@@ -118,4 +126,127 @@ object LinkpointUiAudio {
     ) {
         performAudio(if (checked) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF)
     }
+}
+
+/**
+ * Indicates that an enclosing modal, sheet, or overlay host is actively emitting
+ * [UiInteractionSound.DRAWER_OPEN] / [UiInteractionSound.DRAWER_CLOSE] transition audio, so
+ * nested [ThemedToolPanel] close buttons suppress their default [UiInteractionSound.BUTTON_TAP].
+ */
+val LocalModalTransitionAudioActive = staticCompositionLocalOf { false }
+
+/**
+ * Optional one-shot close-cue trigger exposed by an enclosing modal, sheet, or overlay host so
+ * nested close buttons (such as [ThemedToolPanel]'s X button inside an untitled
+ * [ThemedBottomSheet]) emit [UiInteractionSound.DRAWER_CLOSE] once before invoking their close
+ * callback without double-firing if the host's dismiss handler also runs.
+ */
+val LocalModalTransitionCloseAudio = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * Per-overlay-lifecycle coordinator tracking one-shot [UiInteractionSound.DRAWER_OPEN] and
+ * [UiInteractionSound.DRAWER_CLOSE] transition cues.
+ *
+ * - Emits [UiInteractionSound.DRAWER_OPEN] at most once per overlay lifecycle (preserving
+ *   [openCueEmitted] across configuration changes when created via
+ *   [rememberModalTransitionAudioController]).
+ * - Emits [UiInteractionSound.DRAWER_CLOSE] at most once on user-initiated dismissal when
+ *   [canDismiss] is `true`. Programmatic removal from composition never emits a close cue.
+ */
+class ModalTransitionAudioController(
+    private val performAudio: (UiInteractionSound) -> Unit,
+    initialEnabled: Boolean = true,
+    initialCanDismiss: Boolean = true,
+    initialOpenEmitted: Boolean = false,
+) {
+    var enabled: Boolean = initialEnabled
+    var canDismiss: Boolean = initialCanDismiss
+
+    var openCueEmitted: Boolean = initialOpenEmitted
+        private set
+
+    var closeCueEmitted: Boolean = false
+        private set
+
+    fun emitOpenOnce() {
+        if (enabled && !openCueEmitted) {
+            openCueEmitted = true
+            performAudio(UiInteractionSound.DRAWER_OPEN)
+        }
+    }
+
+    fun emitCloseOnce() {
+        if (enabled && canDismiss && !closeCueEmitted) {
+            closeCueEmitted = true
+            performAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+    }
+
+    /**
+     * Emits [UiInteractionSound.DRAWER_CLOSE] at most once when [enabled] is `true`, even if
+     * backdrop/Back dismissal is guarded by [canDismiss] (used by explicit header close actions).
+     */
+    fun emitCloseOnceUnconditionally() {
+        if (enabled && !closeCueEmitted) {
+            closeCueEmitted = true
+            performAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+    }
+
+    fun reset() {
+        openCueEmitted = false
+        closeCueEmitted = false
+    }
+}
+
+/**
+ * Remembers a [ModalTransitionAudioController] scoped to [lifecycleKey], preserving
+ * [ModalTransitionAudioController.openCueEmitted] across configuration changes via
+ * [rememberSaveable] and optionally emitting [UiInteractionSound.DRAWER_OPEN] once on entry.
+ */
+@Composable
+fun rememberModalTransitionAudioController(
+    playTransitionSound: Boolean = true,
+    canDismiss: Boolean = true,
+    lifecycleKey: Any? = Unit,
+    autoEmitOpen: Boolean = true,
+): ModalTransitionAudioController {
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    var savedOpenEmitted by rememberSaveable(lifecycleKey) { mutableStateOf(false) }
+    val controller = remember(lifecycleKey) {
+        ModalTransitionAudioController(
+            performAudio = { cue -> currentPerformUiAudio(cue) },
+            initialEnabled = playTransitionSound,
+            initialCanDismiss = canDismiss,
+            initialOpenEmitted = savedOpenEmitted,
+        )
+    }
+    controller.enabled = playTransitionSound
+    controller.canDismiss = canDismiss
+    if (autoEmitOpen) {
+        LaunchedEffect(lifecycleKey, playTransitionSound) {
+            if (playTransitionSound && !controller.openCueEmitted) {
+                controller.emitOpenOnce()
+                savedOpenEmitted = controller.openCueEmitted
+            }
+        }
+    }
+    return controller
+}
+
+/**
+ * Exposes [LocalModalTransitionAudioActive] and [LocalModalTransitionCloseAudio] from a host's
+ * [ModalTransitionAudioController] to all nested overlay content.
+ */
+@Composable
+fun ProvideModalTransitionAudioScope(
+    controller: ModalTransitionAudioController,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalModalTransitionAudioActive provides controller.enabled,
+        LocalModalTransitionCloseAudio provides if (controller.enabled) controller::emitCloseOnce else null,
+        content = content,
+    )
 }
