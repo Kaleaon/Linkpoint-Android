@@ -12,8 +12,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
@@ -62,15 +60,24 @@ internal class CapabilityAssetCache<T>(
     maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
     private val decode: (ByteArray) -> T,
 ) {
-    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
-    val maxPriorityConcurrent: Int = maxPriorityConcurrent.coerceAtLeast(1)
-    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+    private val gate = DynamicConcurrencyGate(maxConcurrent)
+    private val priorityGate = DynamicConcurrencyGate(maxPriorityConcurrent)
+
+    @Volatile
+    private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+
+    val maxConcurrent: Int
+        get() = gate.maxPermits
+
+    val maxPriorityConcurrent: Int
+        get() = priorityGate.maxPermits
+
+    val maxResponseBytes: Int
+        get() = _maxResponseBytes
 
     @Volatile
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
-    private val gate = Semaphore(this.maxConcurrent)
-    private val priorityGate = Semaphore(this.maxPriorityConcurrent)
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
     private val completionCounter = AtomicLong(0L)
     private val _completionRevision = MutableStateFlow(0L)
@@ -118,6 +125,20 @@ internal class CapabilityAssetCache<T>(
                 lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
             }
         }
+    }
+
+    /**
+     * Update normal and priority concurrency ceilings and the HTTP response size cap at runtime
+     * without cancelling or failing in-flight downloads.
+     */
+    fun updateLimits(
+        maxConcurrent: Int = this.maxConcurrent,
+        maxPriorityConcurrent: Int = this.maxPriorityConcurrent,
+        maxResponseBytes: Int = this.maxResponseBytes,
+    ) {
+        gate.updateLimit(maxConcurrent)
+        priorityGate.updateLimit(maxPriorityConcurrent)
+        _maxResponseBytes = maxResponseBytes.coerceAtLeast(1)
     }
 
     /**
@@ -206,18 +227,19 @@ internal class CapabilityAssetCache<T>(
                             throw IOException("No capability for $label $id")
                         }
                         val expectedDirGen = diskCache?.dirGeneration()
+                        val responseLimit = maxResponseBytes
                         val r = http.get(
                             capabilityAssetUrl(activeCap, queryParam, id),
                             headers,
                             timeoutMs,
-                            maxResponseBytes = maxResponseBytes,
+                            maxResponseBytes = responseLimit,
                         )
                         if (generation.get() != reqGen) {
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
-                        if (r.body.size > maxResponseBytes) {
-                            throw IOException("$label $id exceeds $maxResponseBytes byte limit (${r.body.size} bytes)")
+                        if (r.body.size > responseLimit) {
+                            throw IOException("$label $id exceeds $responseLimit byte limit (${r.body.size} bytes)")
                         }
                         diskCache?.takeIf { it.enabled }?.let { dc ->
                             withContext(ioDispatcher) {

@@ -73,7 +73,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -140,6 +139,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -1395,21 +1395,13 @@ fun AccessibleModalOverlayHost(
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
-    val performUiAudio = rememberUiAudioPerformer()
-    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (playTransitionSound && !openCueEmitted) {
-            openCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-        }
-    }
-    var closeCueEmitted by remember { mutableStateOf(false) }
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+    )
     val handleDismiss: () -> Unit = {
         if (currentCanDismiss) {
-            if (playTransitionSound && !closeCueEmitted) {
-                closeCueEmitted = true
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-            }
+            transitionAudio.emitCloseOnce()
             currentOnDismiss()
         }
     }
@@ -1427,43 +1419,46 @@ fun AccessibleModalOverlayHost(
             decorFitsSystemWindows = false,
         ),
     ) {
-        NonModalPanelFocusEffect(
-            panelFocusRequester = headerFocusRequester,
-            restoreFocusRequester = restoreFocusRequester,
-            focusKey = focusKey,
-        )
-
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .imePadding()
-                .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
-                .accessibleOverlayPane(paneTitle)
-                .onPreviewKeyEvent { keyEvent ->
-                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
-                        handleDismiss()
-                        true
-                    } else {
-                        false
-                    }
-                },
-            contentAlignment = contentAlignment,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(scrimColor)
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            if (currentCanDismiss) {
-                                handleDismiss()
-                            }
-                        }
-                    }
-                    .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
+        SyncDialogWindowSystemBars()
+        ProvideModalTransitionAudioScope(transitionAudio) {
+            NonModalPanelFocusEffect(
+                panelFocusRequester = headerFocusRequester,
+                restoreFocusRequester = restoreFocusRequester,
+                focusKey = focusKey,
             )
 
-            content(headerFocusRequester, handleDismiss)
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
+                    .accessibleOverlayPane(paneTitle)
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
+                            handleDismiss()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                contentAlignment = contentAlignment,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(scrimColor)
+                        .pointerInput(Unit) {
+                            detectTapGestures {
+                                if (currentCanDismiss) {
+                                    handleDismiss()
+                                }
+                            }
+                        }
+                        .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
+                )
+
+                content(headerFocusRequester, handleDismiss)
+            }
         }
     }
 }
@@ -2874,7 +2869,6 @@ fun ThemedUndoRedoHeaderActions(
     modifier: Modifier = Modifier,
 ) {
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -2882,7 +2876,6 @@ fun ThemedUndoRedoHeaderActions(
         ThemedIconButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onUndo()
             },
             enabled = canUndo,
@@ -2901,7 +2894,6 @@ fun ThemedUndoRedoHeaderActions(
         ThemedIconButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onRedo()
             },
             enabled = canRedo,
