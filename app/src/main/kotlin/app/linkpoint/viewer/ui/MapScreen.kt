@@ -110,6 +110,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -3472,7 +3473,7 @@ internal fun WorldMapTile(
                         .align(Alignment.TopStart)
                         .padding(4.dp)
                         .background(
-                            mapPalette.overlayScrim.copy(alpha = 0.78f),
+                            mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
                             MaterialTheme.shapes.extraSmall,
                         )
                         .padding(horizontal = 4.dp, vertical = 1.dp),
@@ -3880,7 +3881,7 @@ internal fun MiniMapView(
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = mapPalette.overlayScrim.copy(alpha = 0.78f),
+                    color = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
