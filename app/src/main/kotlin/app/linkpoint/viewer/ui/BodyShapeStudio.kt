@@ -697,7 +697,11 @@ private fun BodyShapeActionRow(
                 .testTag("shape_sync_grid"),
         ) {
             if (isSyncInProgress) {
-                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                CrystalLoader(
+                    modifier = Modifier.size(16.dp),
+                    variant = CrystalLoaderVariant.Inline,
+                    bounded = true,
+                )
             } else {
                 Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
             }
@@ -731,7 +735,11 @@ private fun BodyShapeStatusBanner(
                 .testTag("shape_hydrating_status")
                 .linkpointPoliteStatus(hydratingText, mergeDescendants = true),
         ) {
-            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+            CrystalLoader(
+                modifier = Modifier.size(16.dp),
+                variant = CrystalLoaderVariant.Inline,
+                bounded = true,
+            )
             Text(
                 text = hydratingText,
                 style = MaterialTheme.typography.labelMedium,
@@ -766,6 +774,7 @@ private fun BodyShapeStatusBanner(
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
                         variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
                     )
                     Text(
                         text = progressText,
@@ -942,9 +951,13 @@ fun BodyShapeStudioSheet(
     }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val requestClose = {
+        // Read live state at click time, not the composition snapshot:
+        // the discard guard must reflect the draft as it stands when
+        // the resident taps close, even if a recomposition is pending.
         when {
-            syncState.isActive -> Unit
-            editorState.hasDirtyLayerInSlot(WearableType.SHAPE) -> showDiscardConfirm = true
+            host.session.appearanceSyncState.value.isActive -> Unit
+            host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
+                showDiscardConfirm = true
             else -> onClose()
         }
     }
