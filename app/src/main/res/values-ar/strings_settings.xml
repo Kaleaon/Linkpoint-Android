@@ -1190,6 +1190,9 @@
     <string name="theme_studio_color_picker_hex_label">اللون الست عشري</string>
     <string name="theme_studio_color_picker_hue">درجة اللون</string>
     <string name="theme_studio_color_picker_saturation">التشبع</string>
+    <string name="theme_studio_contrast_err_bg">لون الخطر على الخلفية</string>
+    <string name="theme_studio_contrast_err_surf">لون الخطر على السطح</string>
+    <string name="theme_studio_contrast_err_surf2">لون الخطر على السطح البارز</string>
     <string name="theme_studio_contrast_ink2_bg">النص الخافت على الخلفية</string>
     <string name="theme_studio_contrast_ink2_surf">النص الخافت على السطح</string>
     <string name="theme_studio_contrast_ink2_surf2">النص الخافت على السطح البارز</string>
@@ -1206,6 +1209,9 @@
     <string name="theme_studio_contrast_muted_bg">نص الطابع الزمني على الخلفية</string>
     <string name="theme_studio_contrast_muted_surf">نص الطابع الزمني على السطح</string>
     <string name="theme_studio_contrast_muted_surf2">نص الطابع الزمني على السطح البارز</string>
+    <string name="theme_studio_contrast_ok_bg">لون النجاح على الخلفية</string>
+    <string name="theme_studio_contrast_ok_surf">لون النجاح على السطح</string>
+    <string name="theme_studio_contrast_ok_surf2">لون النجاح على السطح البارز</string>
     <string name="theme_studio_contrast_onerr_err">نص الخطر على لون الخطر</string>
     <string name="theme_studio_contrast_onok_ok">نص النجاح على لون النجاح</string>
     <string name="theme_studio_contrast_onwarn_warn">نص التحذير على لون التحذير</string>
@@ -1215,6 +1221,9 @@
     <string name="theme_studio_contrast_sec2_surf">لون التمييز على السطح</string>
     <string name="theme_studio_contrast_sec_bg">اللون الثانوي على الخلفية</string>
     <string name="theme_studio_contrast_sec_surf">اللون الثانوي على السطح</string>
+    <string name="theme_studio_contrast_warn_bg">لون التحذير على الخلفية</string>
+    <string name="theme_studio_contrast_warn_surf">لون التحذير على السطح</string>
+    <string name="theme_studio_contrast_warn_surf2">لون التحذير على السطح البارز</string>
     <string name="theme_studio_dismiss_error">تجاهل الخطأ</string>
     <string name="theme_studio_error_empty_input">الملف فارغ أو يحتوي على محتوى غير صالح.</string>
     <string name="theme_studio_error_export_failed">فشل التصدير: %1$s</string>

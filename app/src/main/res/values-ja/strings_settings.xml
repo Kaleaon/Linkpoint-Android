@@ -1100,6 +1100,9 @@
     <string name="theme_studio_color_picker_hex_label">16進カラーコード</string>
     <string name="theme_studio_color_picker_hue">色相</string>
     <string name="theme_studio_color_picker_saturation">彩度</string>
+    <string name="theme_studio_contrast_err_bg">背景上の危険</string>
+    <string name="theme_studio_contrast_err_surf">サーフェス上の危険</string>
+    <string name="theme_studio_contrast_err_surf2">浮き出しサーフェス上の危険</string>
     <string name="theme_studio_contrast_ink2_bg">背景上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf">サーフェス上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf2">浮き出しサーフェス上の控えめなテキスト</string>
@@ -1116,6 +1119,9 @@
     <string name="theme_studio_contrast_muted_bg">背景上のタイムスタンプ文字</string>
     <string name="theme_studio_contrast_muted_surf">サーフェス上のタイムスタンプ文字</string>
     <string name="theme_studio_contrast_muted_surf2">浮き出しサーフェス上のタイムスタンプ文字</string>
+    <string name="theme_studio_contrast_ok_bg">背景上の成功</string>
+    <string name="theme_studio_contrast_ok_surf">サーフェス上の成功</string>
+    <string name="theme_studio_contrast_ok_surf2">浮き出しサーフェス上の成功</string>
     <string name="theme_studio_contrast_onerr_err">危険背景上の危険テキスト</string>
     <string name="theme_studio_contrast_onok_ok">成功背景上の成功テキスト</string>
     <string name="theme_studio_contrast_onwarn_warn">警告背景上の警告テキスト</string>
@@ -1125,6 +1131,9 @@
     <string name="theme_studio_contrast_sec2_surf">サーフェス上のアクセント</string>
     <string name="theme_studio_contrast_sec_bg">背景上のセカンダリ</string>
     <string name="theme_studio_contrast_sec_surf">サーフェス上のセカンダリ</string>
+    <string name="theme_studio_contrast_warn_bg">背景上の警告</string>
+    <string name="theme_studio_contrast_warn_surf">サーフェス上の警告</string>
+    <string name="theme_studio_contrast_warn_surf2">浮き出しサーフェス上の警告</string>
     <string name="theme_studio_dismiss_error">エラーを閉じる</string>
     <string name="theme_studio_error_empty_input">ファイルが空か、内容が無効です。</string>
     <string name="theme_studio_error_export_failed">エクスポートに失敗しました: %1$s</string>

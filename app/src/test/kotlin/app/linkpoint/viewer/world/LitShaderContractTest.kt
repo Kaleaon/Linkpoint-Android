@@ -46,6 +46,7 @@ class LitShaderContractTest {
         LitShaderSpec("prim_lit.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_mask.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
+        LitShaderSpec("prim_lit_blend_2pass.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
     )
 
     private val primMaterials = listOf(
@@ -61,6 +62,7 @@ class LitShaderContractTest {
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_blend",
+        "prim_lit_blend_2pass",
         "terrain",
         "prim_mirror",
     )

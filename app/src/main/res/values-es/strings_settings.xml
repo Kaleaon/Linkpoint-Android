@@ -1136,6 +1136,9 @@
     <string name="theme_studio_color_picker_hex_label">Color hexadecimal</string>
     <string name="theme_studio_color_picker_hue">Tono</string>
     <string name="theme_studio_color_picker_saturation">Saturación</string>
+    <string name="theme_studio_contrast_err_bg">Peligro sobre fondo</string>
+    <string name="theme_studio_contrast_err_surf">Peligro sobre superficie</string>
+    <string name="theme_studio_contrast_err_surf2">Peligro sobre superficie elevada</string>
     <string name="theme_studio_contrast_ink2_bg">Texto atenuado sobre fondo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto atenuado sobre superficie</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto atenuado sobre superficie elevada</string>
@@ -1152,6 +1155,9 @@
     <string name="theme_studio_contrast_muted_bg">Texto de marca de tiempo sobre fondo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de marca de tiempo sobre superficie</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de marca de tiempo sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ok_bg">Éxito sobre fondo</string>
+    <string name="theme_studio_contrast_ok_surf">Éxito sobre superficie</string>
+    <string name="theme_studio_contrast_ok_surf2">Éxito sobre superficie elevada</string>
     <string name="theme_studio_contrast_onerr_err">Texto de peligro sobre peligro</string>
     <string name="theme_studio_contrast_onok_ok">Texto de éxito sobre éxito</string>
     <string name="theme_studio_contrast_onwarn_warn">Texto de advertencia sobre advertencia</string>
@@ -1161,6 +1167,9 @@
     <string name="theme_studio_contrast_sec2_surf">Acento sobre superficie</string>
     <string name="theme_studio_contrast_sec_bg">Secundario sobre fondo</string>
     <string name="theme_studio_contrast_sec_surf">Secundario sobre superficie</string>
+    <string name="theme_studio_contrast_warn_bg">Advertencia sobre fondo</string>
+    <string name="theme_studio_contrast_warn_surf">Advertencia sobre superficie</string>
+    <string name="theme_studio_contrast_warn_surf2">Advertencia sobre superficie elevada</string>
     <string name="theme_studio_dismiss_error">Descartar error</string>
     <string name="theme_studio_error_empty_input">El archivo está vacío o su contenido no es válido.</string>
     <string name="theme_studio_error_export_failed">Error al exportar: %1$s</string>

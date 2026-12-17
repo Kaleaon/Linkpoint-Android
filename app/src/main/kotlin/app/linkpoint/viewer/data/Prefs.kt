@@ -2974,6 +2974,7 @@ class Prefs(
     fun importSettingsBackup(
         document: SettingsBackupDocument,
         selectedCategories: Set<SettingsCategory>,
+        syncActiveGridCacheKey: Boolean = true,
     ): SettingsImportResult {
         val validatedEntries = LinkedHashMap<String, TypedPrefValue>()
         val appliedCategories = LinkedHashSet<SettingsCategory>()
@@ -3049,6 +3050,9 @@ class Prefs(
                 }
             }
         }
+        if (syncActiveGridCacheKey && SettingsCategory.GRIDS_NAVIGATION in appliedCategories) {
+            activeGridCacheKey = canonicalGridCacheKey(gridKey)
+        }
         return SettingsImportResult(
             appliedCategories = appliedCategories,
             appliedEntryCount = appliedEntryCount,
@@ -3065,6 +3069,7 @@ class Prefs(
      */
     fun resetSettingsCategories(
         categories: Set<SettingsCategory>,
+        syncActiveGridCacheKey: Boolean = true,
     ): SettingsRollbackSnapshot {
         val rollback = SettingsRollbackSnapshot(
             categories = categories.toSet(),
@@ -3092,6 +3097,9 @@ class Prefs(
         if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories) {
             localeSp.edit { remove(KEY_APP_LANGUAGE_TAG) }
         }
+        if (syncActiveGridCacheKey && SettingsCategory.GRIDS_NAVIGATION in categories) {
+            activeGridCacheKey = canonicalGridCacheKey(gridKey)
+        }
         return rollback
     }
 
@@ -3100,7 +3108,10 @@ class Prefs(
      * added to [SettingsRollbackSnapshot.categories] since the snapshot was taken and writing
      * back every previously stored key-value pair. Excluded keys are never touched.
      */
-    fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
+    fun restoreSettingsRollback(
+        snapshot: SettingsRollbackSnapshot,
+        syncActiveGridCacheKey: Boolean = true,
+    ) {
         val keysToRemove = LinkedHashSet<String>()
         for (cat in snapshot.categories) {
             keysToRemove.addAll(PrefsKeyRegistry.exactKeysFor(cat))
@@ -3138,6 +3149,9 @@ class Prefs(
                     remove(KEY_APP_LANGUAGE_TAG)
                 }
             }
+        }
+        if (syncActiveGridCacheKey && SettingsCategory.GRIDS_NAVIGATION in snapshot.categories) {
+            activeGridCacheKey = canonicalGridCacheKey(gridKey)
         }
     }
 

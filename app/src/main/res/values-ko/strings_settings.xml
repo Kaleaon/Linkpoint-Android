@@ -1100,6 +1100,9 @@
     <string name="theme_studio_color_picker_hex_label">16진수 색상</string>
     <string name="theme_studio_color_picker_hue">색조</string>
     <string name="theme_studio_color_picker_saturation">채도</string>
+    <string name="theme_studio_contrast_err_bg">배경 위의 위험</string>
+    <string name="theme_studio_contrast_err_surf">표면 위의 위험</string>
+    <string name="theme_studio_contrast_err_surf2">강조 표면 위의 위험</string>
     <string name="theme_studio_contrast_ink2_bg">배경 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf">표면 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf2">강조 표면 위의 흐린 텍스트</string>
@@ -1116,6 +1119,9 @@
     <string name="theme_studio_contrast_muted_bg">배경 위의 타임스탬프 텍스트</string>
     <string name="theme_studio_contrast_muted_surf">표면 위의 타임스탬프 텍스트</string>
     <string name="theme_studio_contrast_muted_surf2">강조 표면 위의 타임스탬프 텍스트</string>
+    <string name="theme_studio_contrast_ok_bg">배경 위의 성공</string>
+    <string name="theme_studio_contrast_ok_surf">표면 위의 성공</string>
+    <string name="theme_studio_contrast_ok_surf2">강조 표면 위의 성공</string>
     <string name="theme_studio_contrast_onerr_err">위험 배경 위의 위험 텍스트</string>
     <string name="theme_studio_contrast_onok_ok">성공 배경 위의 성공 텍스트</string>
     <string name="theme_studio_contrast_onwarn_warn">경고 배경 위의 경고 텍스트</string>
@@ -1125,6 +1131,9 @@
     <string name="theme_studio_contrast_sec2_surf">표면 위의 강조 색상</string>
     <string name="theme_studio_contrast_sec_bg">배경 위의 보조 색상</string>
     <string name="theme_studio_contrast_sec_surf">표면 위의 보조 색상</string>
+    <string name="theme_studio_contrast_warn_bg">배경 위의 경고</string>
+    <string name="theme_studio_contrast_warn_surf">표면 위의 경고</string>
+    <string name="theme_studio_contrast_warn_surf2">강조 표면 위의 경고</string>
     <string name="theme_studio_dismiss_error">오류 닫기</string>
     <string name="theme_studio_error_empty_input">파일이 비어 있거나 내용이 올바르지 않습니다.</string>
     <string name="theme_studio_error_export_failed">내보내기 실패: %1$s</string>

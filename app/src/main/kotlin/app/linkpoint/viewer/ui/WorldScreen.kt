@@ -1542,7 +1542,16 @@ fun WorldScreen(
                             selectedPick = null
                             sharedMediaTarget = null
                             activeTool = ActiveWorldTool.NONE
-                            quickBuyTarget = hit
+                            val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
+                            if (resolvedHit.obj.localId != hit.obj.localId) {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.requestObjectProperties(
+                                        resolvedHit.obj.localId,
+                                        resolvedHit.fullId ?: resolvedHit.obj.fullId,
+                                    )
+                                }
+                            }
+                            quickBuyTarget = resolvedHit
                         },
                         onOpenContents = {
                             sharedMediaTarget = null
@@ -1756,16 +1765,21 @@ fun WorldScreen(
                 }
 
                 ClickAction.BUY -> {
-                    if (targetId == null) {
-                        quickTouchBanner = hit to "Unable to buy $label"
+                    val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
+                    val resolvedTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId
+                    if (resolvedTargetId == null) {
+                        quickTouchBanner = resolvedHit to "Unable to buy $label"
                     } else {
+                        if (resolvedHit.obj.localId != liveObj.localId) {
+                            host.session.requestObjectProperties(resolvedHit.obj.localId, resolvedTargetId)
+                        }
                         quickTouchBanner = null
                         selectedPick = null
                         sharedMediaTarget = null
                         hudMenuOpen = false
                         hudEditLayoutMode = false
                         activeTool = ActiveWorldTool.NONE
-                        quickBuyTarget = hit
+                        quickBuyTarget = resolvedHit
                     }
                 }
 
@@ -5492,8 +5506,15 @@ fun WorldScreen(
                             isHud = target.isHud,
                         )
                     }
-                    quickBuyTarget?.let { buyHit ->
+                    quickBuyTarget?.let { rawBuyHit ->
                         val objectProperties by host.session.objectProperties.collectAsState()
+                        val rawBuyTargetId = rawBuyHit.fullId ?: rawBuyHit.obj.fullId
+                        val liveBuyObj = if (!rawBuyHit.isAvatar && rawBuyTargetId != null) {
+                            host.session.scene.findByFullId(rawBuyTargetId) ?: rawBuyHit.obj
+                        } else {
+                            rawBuyHit.obj
+                        }
+                        val buyHit = resolveLinksetRootHit(host.session.scene, rawBuyHit, liveBuyObj)
                         val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
                         val buyProps = buyTargetId?.let { objectProperties[it] }
                             ?: host.session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
