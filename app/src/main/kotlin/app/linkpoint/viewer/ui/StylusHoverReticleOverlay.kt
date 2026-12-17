@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -131,6 +132,9 @@ internal fun StylusHoverReticleOverlay(
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .offset { IntOffset(chipX.roundToInt(), chipY.roundToInt()) }
+                    // Transient hover label: keep it out of the TalkBack tree
+                    // (the chip testTag in this chain stays findable in tests).
+                    .clearAndSetSemantics {}
                     .testTag("stylus_hover_label"),
             ) {
                 Text(
