@@ -1071,6 +1071,7 @@
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
     <string name="world_quick_prefs_land_owners">Propietarios de terreno</string>
     <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
+    <string name="world_quick_prefs_presence_auto_response">Respuesta automática</string>
     <string name="world_quick_prefs_privacy_section">Privacidad</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Activo automáticamente durante la grabación de pantalla</string>
     <string name="world_quick_prefs_privacy_shield_summary">Oculta el saldo en L$, el nombre de la región, las etiquetas, el texto flotante y las alertas</string>

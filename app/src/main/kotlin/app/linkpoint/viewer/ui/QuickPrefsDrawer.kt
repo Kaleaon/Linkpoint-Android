@@ -39,6 +39,7 @@ import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -167,7 +168,7 @@ fun QuickPrefsDrawer(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Presence quick bar
-            ThemedSectionTitle("Presence")
+            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -176,7 +177,7 @@ fun QuickPrefsDrawer(
                     ThemedChip(
                         selected = presenceCfg.status == status,
                         onClick = { host.setPresenceStatus(status) },
-                        label = { Text(status.shortLabel) },
+                        label = { Text(status.localizedShortLabel()) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_presence_${status.name.lowercase()}"),
@@ -186,7 +187,7 @@ fun QuickPrefsDrawer(
             ThemedChip(
                 selected = presenceCfg.autoResponseEnabled,
                 onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
-                label = { Text("Auto-Response") },
+                label = { Text(stringResource(R.string.world_quick_prefs_presence_auto_response)) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_prefs_presence_auto_response"),
