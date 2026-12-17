@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -156,7 +157,7 @@ internal fun buildImThreadSummaries(
     val byPeer = LinkedHashMap<UUID, ImThreadSummary>()
     val grouped = ims.groupBy { it.sessionId }.values
         .mapNotNull { thread ->
-            val last = thread.lastOrNull() ?: return@mapNotNull null
+            val last = thread.maxByOrNull { it.timestampMs } ?: return@mapNotNull null
             val peerEntry = thread.lastOrNull { !it.outgoing && it.fromId != null && it.fromId != selfId }
                 ?: thread.lastOrNull { it.fromId != null && it.fromId != selfId }
                 ?: last
@@ -1269,7 +1270,7 @@ internal fun ImComposeResidentSheet(
                         .testTag("im_compose_resident_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
-                        Surface(
+                        ThemedClickableSurface(
                             onClick = {
                                 onSelectResident(suggestion.agentId, suggestion.name)
                             },

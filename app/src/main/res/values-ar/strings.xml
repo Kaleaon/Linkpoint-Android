@@ -169,7 +169,7 @@
     <string name="group_land_accounting_panel_title">محاسبة L$ للمجموعة</string>
     <string name="group_land_accounting_period_current">الأسبوع الحالي</string>
     <string name="group_land_accounting_period_weeks_ago">قبل %1$d أسبوع</string>
-    <string name="group_land_accounting_planning_empty">لم يتم تحميل ملخص تخطيط لهذه الفترة.</string>
+    <string name="group_land_accounting_planning_empty">لم يتم تحميل ملخص التخطيط لهذه الفترة.</string>
     <string name="group_land_accounting_prev_period_cd">الفترة السابقة</string>
     <string name="group_land_accounting_projected_stipend">العائد المتوقع</string>
     <string name="group_land_accounting_sales_empty">لا توجد معاملات لهذه الفترة.</string>
@@ -316,10 +316,10 @@
         <item quantity="other">البحث في %1$d عضو…</item>
     </plurals>
     <string name="group_search_placeholder">تصفية المجموعات…</string>
-    <string name="group_search_reset_action">مسح الفلتر</string>
-    <string name="group_sort_alphabetical">أبجديًا</string>
+    <string name="group_search_reset_action">مسح التصفية</string>
+    <string name="group_sort_alphabetical">أبجدي</string>
     <string name="group_sort_recent_activity">النشاط الأخير</string>
-    <string name="group_sort_unread_first">غير المقروءة أولاً</string>
+    <string name="group_sort_unread_first">غير المقروء أولاً</string>
     <string name="group_tab_bans">المحظورون</string>
     <string name="group_tab_land_and_money">الأراضي و L$</string>
     <string name="group_tab_members">الأعضاء</string>
@@ -503,6 +503,7 @@
     <string name="inventory_multi_select_done">طريقة اختيار المخرج</string>
     <string name="inventory_multi_select_select_all">اختيار جميع</string>
     <string name="inventory_multi_select_toggle">البنود المختارة</string>
+    <string name="inventory_picker_root_my_inventory">مخزوني</string>
     <string name="inventory_properties_acquired">مقتضب</string>
     <string name="inventory_properties_asset_uuid">UUID للأصل</string>
     <string name="inventory_properties_copied_uuid">تم نسخ %1$s إلى الحافظة.</string>
@@ -578,10 +579,16 @@
     <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
     <string name="inventory_share_picker_folder_confirm_title">مشاركة المجلد؟</string>
     <string name="inventory_share_picker_folder_fallback">مجلد</string>
+    <string name="inventory_share_picker_folder_load_failed">تعذر تحميل محتويات المجلد. حاول مرة أخرى.</string>
     <string name="inventory_share_picker_folder_share_cd">مشاركة المجلد %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">اختر مقيماً آخر لتلقي عروض المخزون.</string>
+    <string name="inventory_share_picker_item_confirm_action">مشاركة العنصر</string>
+    <string name="inventory_share_picker_item_confirm_body">إرسال \"%1$s\" إلى %2$s؟</string>
+    <string name="inventory_share_picker_item_confirm_title">مشاركة العنصر؟</string>
+    <string name="inventory_share_picker_item_share_cd">مشاركة العنصر %1$s</string>
     <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
     <string name="inventory_share_picker_search_hint">البحث في عناصر المخزون أو المجلدات…</string>
+    <string name="inventory_share_picker_sending">جارٍ إرسال \"%1$s\" إلى %2$s…</string>
     <string name="inventory_share_picker_title">مشاركة مع %1$s</string>
     <string name="inventory_share_search_placeholder">الأصدقاء القدامى أو قريبين…</string>
     <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>
@@ -644,6 +651,9 @@
     <string name="my_environments_subtitle">طبّق أصول EEP المحفوظة للسماء والماء ودورة اليوم من المخزون</string>
     <string name="my_environments_title">بيئاتي</string>
     <string name="my_environments_use_shared">استخدام البيئة المشتركة</string>
+    <string name="notecard_action_open">فتح</string>
+    <string name="notecard_action_preview">معاينة</string>
+    <string name="notecard_action_teleport">انتقال فوري</string>
     <string name="notecard_asset_type_animation">رسوم متحركة</string>
     <string name="notecard_asset_type_body_part">جزء جسم</string>
     <string name="notecard_asset_type_calling_card">بطاقة اتصال</string>
@@ -660,6 +670,12 @@
     <string name="notecard_asset_type_settings">إعدادات</string>
     <string name="notecard_asset_type_sound">صوت</string>
     <string name="notecard_asset_type_texture">نسيج</string>
+    <string name="notecard_attach_picker_attach">إرفاق</string>
+    <string name="notecard_attach_picker_back_cd">الانتقال إلى المجلد الأعلى</string>
+    <string name="notecard_attach_picker_empty">لا توجد عناصر في هذا المجلد.</string>
+    <string name="notecard_attach_picker_no_matches">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="notecard_attach_picker_search_label">البحث في المخزون</string>
+    <string name="notecard_attach_picker_title">إرفاق عنصر من المخزون</string>
     <string name="notecard_close_cd">إغلاق بطاقة الملاحظات</string>
     <string name="notecard_copied_item">تم النسخ</string>
     <string name="notecard_copy_all">نسخ الكل</string>
@@ -687,6 +703,7 @@
     <string name="notecard_copy_retry">إعادة المحاولة</string>
     <string name="notecard_copy_unknown_error">خطأ غير معروف</string>
     <string name="notecard_copying_item">جارٍ النسخ…</string>
+    <string name="notecard_editor_attach_item">إرفاق عنصر</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="zero">يحتوي على %1$d عنصر مضمن — يُحفظ عند الحفظ.</item>
         <item quantity="one">يحتوي على عنصر مضمن واحد (%1$d) — يُحفظ عند الحفظ.</item>
@@ -703,6 +720,8 @@
         <item quantity="many">يحتوي على %1$d عنصرًا مضمنًا — تُحفظ عند الحفظ: %2$s</item>
         <item quantity="other">يحتوي على %1$d عنصر مضمن — تُحفظ عند الحفظ: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">إزالة</string>
+    <string name="notecard_editor_remove_item_cd">إزالة %1$s</string>
     <string name="notecard_embedded_items_header">العناصر المضمنة (%1$d)</string>
     <string name="notecard_embedded_slurls_header">وجهات SLurl المضمنة</string>
     <string name="notecard_empty_body">بطاقة الملاحظات هذه فارغة.</string>
@@ -793,11 +812,18 @@
     <string name="phototools_mode_photo">وضع الصورة</string>
     <string name="phototools_mode_video">وضع الفيديو</string>
     <string name="phototools_offscreen_disabled_battery_saver">وتُعَبَّل درجة الملوِّثات والبوكه في حين تُمكَّن مُنعِدَة بُتَرِيَة، وتُعَوَّلُ الأُسْتُوَلَة، والعزلةَ الفاطرية، والطقس الديناميكية ما زالت نشطة.</string>
-    <string name="phototools_offscreen_disabled_es2">ويحتاج تصنيف الكولور وبوكه إلى OpenGL ES 3.0+. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_offscreen_disabled_es2">يتطلب تدرج الألوان وتأثير البوكيه OpenGL ES 3.0+. تظل خلفيات الاستوديو وعزل الصورة الرمزية والطقس الديناميكي نشطة.</string>
     <string name="phototools_status_capturing_2d">ألتقطت رصاصة 2D…</string>
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
     <string name="phototools_status_upload_failed">تم تفريغها: %1$s</string>
+    <string name="phototools_video_block_battery_saver">تم تعطيل تسجيل الفيديو أثناء تفعيل وضع توفير البطارية</string>
+    <string name="phototools_video_block_conserve_budget">تم تعطيل تسجيل الفيديو أثناء عمل محرك العرض في وضع التوفير</string>
+    <string name="phototools_video_block_constrained_device">تم تعطيل تسجيل الفيديو على الأجهزة محدودة الموارد</string>
+    <string name="phototools_video_block_gpu_overloaded">تم تعطيل تسجيل الفيديو أثناء زيادة الحمل على معالج الرسوميات</string>
+    <string name="phototools_video_block_insufficient_storage">لا توجد مساحة تخزين مؤقت كافية لبدء تسجيل الفيديو</string>
+    <string name="phototools_video_block_low_graphics_preset">تم تعطيل تسجيل الفيديو مع إعداد الرسوميات المنخفض</string>
+    <string name="phototools_video_block_thermal_throttling">تم تعطيل تسجيل الفيديو أثناء تقييد الأداء بسبب ارتفاع حرارة الجهاز</string>
     <string name="phototools_video_fps_note">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث</string>
     <string name="phototools_video_record">تسجيل مقطع</string>
     <string name="phototools_video_share_chooser">مشاركة مقطع الفيديو</string>
@@ -846,6 +872,10 @@
     <string name="qs_tile_away_label">بعيد في Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint مشغول</string>
     <string name="qs_tile_content_description">%1$s، %2$s</string>
+    <string name="qs_tile_privacy_shield_label">درع الخصوصية</string>
+    <string name="qs_tile_privacy_shield_off">متوقف</string>
+    <string name="qs_tile_privacy_shield_on">محمي</string>
+    <string name="qs_tile_privacy_shield_recording">تلقائي (تسجيل)</string>
     <string name="qs_tile_voice_mic_live">الميكروفون نشط</string>
     <string name="qs_tile_voice_mute_label">صوت Linkpoint</string>
     <string name="qs_tile_voice_off">الصوت متوقف</string>
@@ -952,6 +982,7 @@
         <item quantity="many">تمت استعادة %1$d إعدادًا</item>
         <item quantity="other">تمت استعادة %1$d إعداد</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">ملف النسخ الاحتياطي كبير جدًا (الحد الأقصى %1$d ميجابايت).</string>
     <string name="settings_backup_security_note">لا يتم أبدًا تصدير كلمات المرور المحفوظة أو بصمات أجهزة المصادقة متعددة العوامل أو رموز MCP أو معرفات الجهاز أو علامات شروط الخدمة أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>

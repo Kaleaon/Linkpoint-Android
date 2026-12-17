@@ -145,7 +145,7 @@
     <string name="group_edit_info_title">Editar %1$s</string>
     <string name="group_eject_confirm_action">Miembro de emergencia</string>
     <string name="group_eject_confirm_body">Esto eliminará %1$s de %2$s inmediatamente.</string>
-    <string name="group_eject_confirm_title">¿Eject %1$s?</string>
+    <string name="group_eject_confirm_title">¿Expulsar a %1$s?</string>
     <string name="group_eject_failed">No podía expulsar a un miembro del grupo.</string>
     <string name="group_enrollment_invite_only">Invitar sólo</string>
     <string name="group_enrollment_open">Inscripción abierta</string>
@@ -169,7 +169,7 @@
     <string name="group_land_accounting_panel_title">Contabilidad de L$ del grupo</string>
     <string name="group_land_accounting_period_current">Semana actual</string>
     <string name="group_land_accounting_period_weeks_ago">Hace %1$d sem.</string>
-    <string name="group_land_accounting_planning_empty">No se cargó ningún resumen de planificación para este período.</string>
+    <string name="group_land_accounting_planning_empty">No se ha cargado ningún resumen de planificación para este período.</string>
     <string name="group_land_accounting_prev_period_cd">Período anterior</string>
     <string name="group_land_accounting_projected_stipend">Reparto previsto</string>
     <string name="group_land_accounting_sales_empty">No hay transacciones para este período.</string>
@@ -182,12 +182,12 @@
     <string name="group_land_apply_button">Aplicar</string>
     <string name="group_land_area_sqm">%1$s m²</string>
     <string name="group_land_contribution_invalid">Introduce un número entero de metros cuadrados (0 o más).</string>
-    <string name="group_land_contribution_offline">Sin conexión con el simulador. Vuelve a conectarte antes de actualizar tu contribución.</string>
+    <string name="group_land_contribution_offline">No conectado al simulador. Vuelve a conectarte antes de actualizar tu contribución.</string>
     <string name="group_land_contribution_saved">Actualización de contribución enviada al simulador.</string>
     <string name="group_land_metric_available">Disponible</string>
     <string name="group_land_metric_contributed">Contribuido</string>
     <string name="group_land_metric_in_use">En uso</string>
-    <string name="group_land_offline_error">Sin conexión con el simulador. Vuelve a conectarte y toca Actualizar para intentarlo de nuevo.</string>
+    <string name="group_land_offline_error">No conectado al simulador. Vuelve a conectarte y pulsa Actualizar para intentarlo de nuevo.</string>
     <string name="group_land_parcels_empty">Este grupo no posee parcelas.</string>
     <string name="group_land_parcels_loading">Cargando parcelas del grupo…</string>
     <string name="group_land_parcels_panel_title">Parcelas del grupo</string>
@@ -298,7 +298,7 @@
         <item quantity="other">Buscar miembros de %1$d…</item>
     </plurals>
     <string name="group_search_placeholder">Filtrar grupos…</string>
-    <string name="group_search_reset_action">Limpiar filtro</string>
+    <string name="group_search_reset_action">Borrar filtro</string>
     <string name="group_sort_alphabetical">Alfabético</string>
     <string name="group_sort_recent_activity">Actividad reciente</string>
     <string name="group_sort_unread_first">No leídos primero</string>
@@ -455,6 +455,7 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_picker_root_my_inventory">Mi inventario</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_asset_uuid">UUID del recurso</string>
     <string name="inventory_properties_copied_uuid">Se copió %1$s al portapapeles.</string>
@@ -530,10 +531,16 @@
     <string name="inventory_share_picker_folder_confirm_body">¿Enviar la carpeta \"%1$s\" y su contenido a %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">¿Compartir carpeta?</string>
     <string name="inventory_share_picker_folder_fallback">Carpeta</string>
+    <string name="inventory_share_picker_folder_load_failed">No se pudo cargar el contenido de la carpeta. Inténtalo de nuevo.</string>
     <string name="inventory_share_picker_folder_share_cd">Compartir carpeta %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Elige a otro residente para recibir ofertas de inventario.</string>
+    <string name="inventory_share_picker_item_confirm_action">Compartir artículo</string>
+    <string name="inventory_share_picker_item_confirm_body">¿Enviar \"%1$s\" a %2$s?</string>
+    <string name="inventory_share_picker_item_confirm_title">¿Compartir artículo?</string>
+    <string name="inventory_share_picker_item_share_cd">Compartir artículo %1$s</string>
     <string name="inventory_share_picker_open_cd">Compartir inventario con %1$s</string>
     <string name="inventory_share_picker_search_hint">Buscar elementos o carpetas del inventario…</string>
+    <string name="inventory_share_picker_sending">Enviando \"%1$s\" a %2$s…</string>
     <string name="inventory_share_picker_title">Compartir con %1$s</string>
     <string name="inventory_share_search_placeholder">Filtrar amigos o cerca…</string>
     <string name="inventory_share_subtree_load_failed">No se pudo cargar todo el contenido de las subcarpetas. Inténtalo de nuevo antes de compartir.</string>
@@ -596,6 +603,9 @@
     <string name="my_environments_subtitle">Aplica recursos EEP de cielo, agua y ciclo diurno guardados en tu inventario</string>
     <string name="my_environments_title">Mis entornos</string>
     <string name="my_environments_use_shared">Usar entorno compartido</string>
+    <string name="notecard_action_open">Abrir</string>
+    <string name="notecard_action_preview">Vista previa</string>
+    <string name="notecard_action_teleport">Teletransportar</string>
     <string name="notecard_asset_type_animation">Animación</string>
     <string name="notecard_asset_type_body_part">Parte del cuerpo</string>
     <string name="notecard_asset_type_calling_card">Tarjeta de presentación</string>
@@ -612,6 +622,12 @@
     <string name="notecard_asset_type_settings">Ajustes</string>
     <string name="notecard_asset_type_sound">Sonido</string>
     <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_attach_picker_attach">Adjuntar</string>
+    <string name="notecard_attach_picker_back_cd">Subir a la carpeta superior</string>
+    <string name="notecard_attach_picker_empty">No hay elementos en esta carpeta.</string>
+    <string name="notecard_attach_picker_no_matches">No se encontraron elementos coincidentes.</string>
+    <string name="notecard_attach_picker_search_label">Buscar en el inventario</string>
+    <string name="notecard_attach_picker_title">Adjuntar elemento del inventario</string>
     <string name="notecard_close_cd">Cerrar nota</string>
     <string name="notecard_copied_item">Copiado</string>
     <string name="notecard_copy_all">Copiar todo</string>
@@ -633,6 +649,7 @@
     <string name="notecard_copy_retry">Reintentar</string>
     <string name="notecard_copy_unknown_error">Error desconocido</string>
     <string name="notecard_copying_item">Copiando…</string>
+    <string name="notecard_editor_attach_item">Adjuntar elemento</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Contiene %1$d elemento incrustado — se conserva al guardar.</item>
         <item quantity="many">Contiene %1$d elementos incrustados — se conservan al guardar.</item>
@@ -643,6 +660,8 @@
         <item quantity="many">Contiene %1$d elementos incrustados — se conservan al guardar: %2$s</item>
         <item quantity="other">Contiene %1$d elementos incrustados — se conservan al guardar: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Quitar</string>
+    <string name="notecard_editor_remove_item_cd">Quitar %1$s</string>
     <string name="notecard_embedded_items_header">Elementos incrustados (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Destinos SLurl incrustados</string>
     <string name="notecard_empty_body">Esta nota está vacía.</string>
@@ -738,6 +757,13 @@
     <string name="phototools_status_saved_2d">Guardado %1$s en Imágenes/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot falló</string>
     <string name="phototools_status_upload_failed">Descarga fallada: %1$s</string>
+    <string name="phototools_video_block_battery_saver">La grabación de video está desactivada mientras el ahorro de batería está activo</string>
+    <string name="phototools_video_block_conserve_budget">La grabación de video está desactivada mientras el renderizador está en modo de ahorro</string>
+    <string name="phototools_video_block_constrained_device">La grabación de video está desactivada en dispositivos con recursos limitados</string>
+    <string name="phototools_video_block_gpu_overloaded">La grabación de video está desactivada mientras la GPU está sobrecargada</string>
+    <string name="phototools_video_block_insufficient_storage">No hay suficiente espacio libre en caché para iniciar la grabación de video</string>
+    <string name="phototools_video_block_low_graphics_preset">La grabación de video está desactivada con el perfil gráfico Bajo</string>
+    <string name="phototools_video_block_thermal_throttling">La grabación de video está desactivada mientras el dispositivo reduce el rendimiento por calor</string>
     <string name="phototools_video_fps_note">MP4 H.264 sin HUD · 30 fps máx.</string>
     <string name="phototools_video_record">Grabar clip</string>
     <string name="phototools_video_share_chooser">Compartir clip de video</string>
@@ -783,6 +809,10 @@
     <string name="qs_tile_away_label">Ausente en Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint Ocupado</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Escudo de privacidad</string>
+    <string name="qs_tile_privacy_shield_off">Desactivado</string>
+    <string name="qs_tile_privacy_shield_on">Protegido</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Grabando)</string>
     <string name="qs_tile_voice_mic_live">Micrófono activo</string>
     <string name="qs_tile_voice_mute_label">Voz Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desactivada</string>
@@ -880,6 +910,7 @@
         <item quantity="many">Se restauraron %1$d ajustes</item>
         <item quantity="other">Se restauraron %1$d ajustes</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">El archivo de copia de seguridad es demasiado grande (máximo %1$d MB).</string>
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo y los indicadores de TdS nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
