@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -3225,6 +3226,34 @@ class GlesWorldRenderer(
         }
 
         val cubemap = cubemapPoseOverride
+        val frameEffectsBudget = resolveEffectsBudget()
+        val frameBeaconCuller = if (cubemap != null) null else frustumCuller
+        val frameBeaconPose = cubemap ?: lastCameraPose
+        val frameCategoryBeacons =
+            if (effectiveFilter.hasActiveCategoryBeacons) {
+                val effectiveBeaconRangeMeters =
+                    minOf(effectiveFilter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
+                categoryBeaconCollector.collect(
+                    scene = session.scene,
+                    cameraPosX = frameBeaconPose.eye.x,
+                    cameraPosY = frameBeaconPose.eye.y,
+                    cameraPosZ = frameBeaconPose.eye.z,
+                    cameraLookAtX = frameBeaconPose.center.x,
+                    cameraLookAtY = frameBeaconPose.center.y,
+                    cameraLookAtZ = frameBeaconPose.center.z,
+                    enabledCategoryMask = effectiveFilter.enabledBeaconCategoryMask,
+                    maxRangeMeters = effectiveBeaconRangeMeters,
+                    maxBeacons = frameEffectsBudget.maxCategoryBeacons,
+                    refreshIntervalNs = frameEffectsBudget.categoryBeaconRefreshIntervalNs,
+                    nowNanos = lastFrameNanos,
+                    frustumCuller = frameBeaconCuller,
+                    columnHeightMeters = CATEGORY_BEACON_HEIGHT_METERS,
+                    columnHalfWidthMeters = effectiveFilter.beaconWidthMeters,
+                )
+            } else {
+                categoryBeaconCollector.clear()
+                emptyList()
+            }
         if (cubemap != null) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
@@ -3251,6 +3280,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = true,
+                categoryBeacons = frameCategoryBeacons,
             )
         } else if (stereoPreviewEnabled && viewportWidth >= 2) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -3283,6 +3313,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = true,
+                categoryBeacons = frameCategoryBeacons,
             )
             renderWorldViewport(
                 halfW,
@@ -3301,6 +3332,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = true,
+                categoryBeacons = frameCategoryBeacons,
             )
         } else {
             if (lastStereoEyes != null) {
@@ -3405,6 +3437,7 @@ class GlesWorldRenderer(
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
                 directToneMap = !usePostComposite,
+                categoryBeacons = frameCategoryBeacons,
             )
             if (usePostComposite) {
                 post.finishAndComposite(
@@ -3454,6 +3487,7 @@ class GlesWorldRenderer(
         effectiveFilter: RenderDebugFilter,
         studioOverride: Boolean,
         directToneMap: Boolean,
+        categoryBeacons: List<CategoryBeacon>,
     ) {
         GLES20.glViewport(vx, vy, vw, vh)
         viewCamPos[0] = pose.eye.x
@@ -3597,31 +3631,6 @@ class GlesWorldRenderer(
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
-        val effectiveBeaconRangeMeters =
-            minOf(effectiveFilter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
-        val categoryBeacons =
-            if (effectiveFilter.hasActiveCategoryBeacons) {
-                categoryBeaconCollector.collect(
-                    scene = session.scene,
-                    cameraPosX = viewCamPos[0],
-                    cameraPosY = viewCamPos[1],
-                    cameraPosZ = viewCamPos[2],
-                    cameraLookAtX = pose.center.x,
-                    cameraLookAtY = pose.center.y,
-                    cameraLookAtZ = pose.center.z,
-                    enabledCategoryMask = effectiveFilter.enabledBeaconCategoryMask,
-                    maxRangeMeters = effectiveBeaconRangeMeters,
-                    maxBeacons = effectsBudget.maxCategoryBeacons,
-                    refreshIntervalNs = effectsBudget.categoryBeaconRefreshIntervalNs,
-                    nowNanos = lastFrameNanos,
-                    frustumCuller = activeBeaconCuller,
-                    columnHeightMeters = CATEGORY_BEACON_HEIGHT_METERS,
-                    columnHalfWidthMeters = effectiveFilter.beaconWidthMeters,
-                )
-            } else {
-                categoryBeaconCollector.clear()
-                emptyList()
-            }
         if (particleBatches.isNotEmpty() || activeBeacon != null || categoryBeacons.isNotEmpty()) {
             val rx = viewMat[0]
             val ry = viewMat[4]
