@@ -1707,6 +1707,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             override suspend fun deleteItem(itemId: String): Boolean = true
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
             override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String = ""
+            override suspend fun createLinks(folderId: String, links: List<app.linkpoint.core.inventory.AisLinkRequest>): List<String?> = links.map { "" }
         }
         val repo = InventoryRepository(emptyIdAis, UdpInventoryDataSource())
         val invFlow = MutableStateFlow(InventoryState(items = mapOf(cofId to emptyList()), loaded = setOf(cofId)))

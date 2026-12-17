@@ -481,6 +481,7 @@
     <string name="settings_graphics_badge_battery_saver">موفر البطارية</string>
     <string name="settings_graphics_badge_constrained_tier">فئة محدودة</string>
     <string name="settings_graphics_badge_filament_only">Filament فقط</string>
+    <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف التوهج</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">فعّل التوهج / Bloom أعلاه لتطبيق شدة التوهج</string>
@@ -510,6 +511,10 @@
     <string name="settings_graphics_keep_world_bg">إبقاء العالم ثلاثي الأبعاد جاهزًا في الخلفية</string>
     <string name="settings_graphics_openxr_stereo">وضع OpenXR / ستيريو ثنائي العين</string>
     <string name="settings_graphics_panel_title">الرسومات والجودة</string>
+    <string name="settings_graphics_pbr_materials_summary_off">متوقف — يستخدم مواد وتضاريس منتشرة تقليدية قياسية</string>
+    <string name="settings_graphics_pbr_materials_summary_on">نشط — يعرض مواد glTF 2.0 PBR وطبقات تضاريس PBR</string>
+    <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">معطل تلقائيا على %1$s (يتطلب Vulkan 1.2+) — يستخدم مواد وتضاريس قياسية بدون PBR</string>
+    <string name="settings_graphics_pbr_materials_title">مواد وتضاريس PBR</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم أشعة الشمس وشفق السماء والتوهج مؤقتاً حتى إيقاف موفر البطارية.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
@@ -1017,6 +1022,9 @@
     <string name="settings_parcel_script_info_toggle_show">معلومات السكربتات</string>
     <string name="settings_parcel_script_info_unavailable">معلومات سكربتات القطعة غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="settings_parcel_terraform_mode_tab">فرشاة تشكيل الأرض</string>
+    <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
+    <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>
+    <string name="settings_privacy_system_search_title">فهرسة بحث النظام</string>
     <string name="settings_reduce_motion">خفض الطلب</string>
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">علامــة مــن الممكــن - الماركــة الزيتيــة والتحسيــن المتحركــة إلى أطار ثابتة على الفور</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.env.ParsedEnvironmentSettings
+import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
@@ -513,6 +514,51 @@ object InventoryActionLogic {
     ): String = resolveOutfitActionResult(result) { ok ->
         OutfitActionFeedback.Text(successMessage(ok))
     }.resolve(context)
+
+    /**
+     * Resolves user-facing failure details for a [BulkInventoryResult] into deduplicated [OutfitActionFeedback] items.
+     *
+     * Maps typed [BulkInventoryResult.outfitFailures] through [resolveOutfitActionResult] so localized resources are
+     * used when available, and falls back to non-blank [BulkInventoryResult.errors] when no outfit failures are present.
+     */
+    fun resolveBulkFailureDetails(result: BulkInventoryResult): List<OutfitActionFeedback> {
+        val outfitFailures = result.outfitFailures.filterNot { it.isSuccess }
+        if (outfitFailures.isNotEmpty()) {
+            return outfitFailures
+                .map { failure ->
+                    resolveOutfitActionResult(failure) { ok ->
+                        OutfitActionFeedback.Text(ok.toUserMessage())
+                    }
+                }
+                .distinct()
+        }
+        return result.errors
+            .filter { it.isNotBlank() }
+            .distinct()
+            .map(OutfitActionFeedback::Text)
+    }
+
+    /**
+     * Formats user-facing failure details for a [BulkInventoryResult] using localized string resources when typed
+     * [BulkInventoryResult.outfitFailures] are present, falling back to [BulkInventoryResult.errors] otherwise.
+     */
+    fun formatBulkFailureDetails(
+        context: Context,
+        result: BulkInventoryResult,
+    ): List<String> {
+        val outfitFailures = result.outfitFailures.filterNot { it.isSuccess }
+        if (outfitFailures.isNotEmpty()) {
+            return outfitFailures
+                .map { failure ->
+                    formatOutfitActionResult(context, failure) { ok -> ok.toUserMessage() }
+                }
+                .filter { it.isNotBlank() }
+                .distinct()
+        }
+        return result.errors
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
 
     /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
     fun formatSaveOutfitResult(result: SaveOutfitResult): String = when (result) {

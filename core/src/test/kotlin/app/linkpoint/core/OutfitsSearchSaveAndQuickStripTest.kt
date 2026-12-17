@@ -9,6 +9,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.computeOutfitLinkDiff
 import app.linkpoint.core.net.EndpointPolicy
@@ -847,6 +848,113 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
+    fun updateCurrentOutfitInPlaceAbortsWithoutDeletingLinksWhenCofFetchFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val calls = CopyOnWriteArrayList<RecordedCall>()
+            val shapeTarget = UUID.randomUUID()
+            val attachmentTarget = UUID.randomUUID()
+            val hudTarget = UUID.randomUUID()
+            val gestureTarget = UUID.randomUUID()
+
+            val existingShapeLink = testItem(
+                parentId = activeOutfitId,
+                name = "Shape",
+                assetType = 24,
+                invType = 18,
+                assetId = shapeTarget,
+            )
+            val existingAttachmentLink = testItem(
+                parentId = activeOutfitId,
+                name = "Mesh Hair",
+                assetType = 24,
+                invType = 6,
+                assetId = attachmentTarget,
+            )
+            val existingHudLink = testItem(
+                parentId = activeOutfitId,
+                name = "AO HUD",
+                assetType = 24,
+                invType = 6,
+                assetId = hudTarget,
+            )
+            val existingGestureLink = testItem(
+                parentId = activeOutfitId,
+                name = "Wave Gesture",
+                assetType = 24,
+                invType = 21,
+                assetId = gestureTarget,
+            )
+
+            val http = testHttp(
+                calls = calls,
+                folderItems = mapOf(
+                    activeOutfitId to listOf(
+                        existingShapeLink,
+                        existingAttachmentLink,
+                        existingHudLink,
+                        existingGestureLink,
+                    ),
+                ),
+                failFetchFolder = { fid, _ -> fid == cofId },
+            )
+            val session = createTestViewerSession(http, scope)
+            session.inventoryHttpFetchRetryBaseDelayMs = 0L
+            try {
+                val sessionId = UUID.randomUUID()
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = listOf(Triple(shapeTarget, UUID.randomUUID(), WearableType.SHAPE.code)),
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn SHAPE") { WearableType.SHAPE in it }
+                session.fetchInventoryFolders(listOf(activeOutfitId))
+                assertTrue(activeOutfitId in session.inventory.value.loaded)
+                assertFalse(cofId in session.inventory.value.loaded)
+
+                val notices = session.notices.recordIn(scope)
+                calls.clear()
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected OutfitActionResult.Failed on COF 503, got $res", res is OutfitActionResult.Failed)
+                val _ = notices.awaitState(what = "ViewerNotice.Error on COF 503") { list ->
+                    list.any { it is ViewerNotice.Error }
+                }
+                assertTrue(
+                    "Must NOT send any DELETE requests when COF fails to load",
+                    calls.none { it.method == "DELETE" },
+                )
+                assertTrue(
+                    "Must NOT send any AIS mutations when COF fails to load",
+                    calls.none { it.url.contains("/ais/") },
+                )
+                assertTrue(
+                    "Must NOT delete links via UDP when COF fails to load",
+                    sim.packets.none { it.first == Msg.RemoveInventoryItem },
+                )
+                assertEquals(
+                    "Existing outfit folder links must remain untouched",
+                    setOf(existingShapeLink.id, existingAttachmentLink.id, existingHudLink.id, existingGestureLink.id),
+                    session.inventory.value.items[activeOutfitId].orEmpty().map { it.id }.toSet(),
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun updateCurrentOutfitInPlacePreservesPartialVersionsAndReportsCountsOnPartialBatchFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -960,7 +1068,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
-    fun updateCurrentOutfitInPlaceCompletesOnUdpOnlyGridWithUnconfirmedLinkIds(): Unit = runBlocking {
+    fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksOnUdpOnlyGridWhenRefreshCannotVerify(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -977,6 +1085,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
 
                 val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.udpLinkReplyTimeoutMs = 150L
                 session.udpFolderFetchTimeoutMs = 150L
                 session.connect(testLogin(sim).copy(seedCapability = ""))
                 session.applyFetchedInventoryBatchForTest(
@@ -989,20 +1098,22 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val res = session.updateCurrentOutfitInPlace(activeOutfitId)
 
-                assertTrue("Expected Success on UDP-only grid, got $res", res is OutfitActionResult.Success)
-                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
-                assertFalse("Target outfit folder must be marked unloaded when UDP refresh times out", activeOutfitId in session.inventory.value.loaded)
+                assertTrue("Expected Failed on UDP-only grid when folder refresh cannot verify unconfirmed link, got $res", res is OutfitActionResult.Failed)
+                assertFalse("Target outfit folder must be marked unloaded when UDP refresh fails", activeOutfitId in session.inventory.value.loaded)
                 assertEquals(
                     "Existing cached items must be preserved when refresh fails",
                     listOf(existingShapeLink.id, existingOldShirtLink.id),
                     session.inventory.value.items[activeOutfitId]?.map { it.id },
                 )
-                sim.awaitCondition(what = "UDP LinkInventoryItem and RemoveInventoryItem") { f ->
-                    f.packets.any { it.first == Msg.LinkInventoryItem } &&
-                        f.packets.any { it.first == Msg.RemoveInventoryItem }
+                sim.awaitCondition(what = "UDP LinkInventoryItem") { f ->
+                    f.packets.any { it.first == Msg.LinkInventoryItem }
                 }
                 assertEquals(1, sim.packets.count { it.first == Msg.LinkInventoryItem })
-                assertEquals(1, sim.packets.count { it.first == Msg.RemoveInventoryItem })
+                assertEquals(
+                    "Stale links must not be removed when unconfirmed UDP replacement link could not be verified",
+                    0,
+                    sim.packets.count { it.first == Msg.RemoveInventoryItem },
+                )
                 assertTrue("No HTTP AIS calls should occur on UDP-only grid", calls.isEmpty())
             } finally {
                 scope.cancel()
