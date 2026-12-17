@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.graphics.scale
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.util.LocaleCollation
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
@@ -272,7 +273,10 @@ class OutfitLookbookStore(
      * Loads read-only offline outfit entries for [accountScope] combining cached metadata, pinned
      * status, and local WebP thumbnails, sorted with pinned favorites first.
      */
-    fun loadOfflineOutfits(accountScope: String): List<OfflineOutfitEntry> {
+    fun loadOfflineOutfits(
+        accountScope: String,
+        locale: Locale = Locale.getDefault(),
+    ): List<OfflineOutfitEntry> {
         val scope = sanitizeScope(accountScope)
         val pinnedIds = prefs.loadPinnedOutfitIds(scope)
         val metadataList = prefs.loadCachedOutfitMetadata(scope)
@@ -293,7 +297,7 @@ class OutfitLookbookStore(
                 hasThumbnail = id in thumbnailIds,
             )
         }
-        return sortOfflineOutfitsWithPinnedFirst(entries)
+        return sortOfflineOutfitsWithPinnedFirst(entries, locale = locale)
     }
 
     /** Deletes the thumbnail file, pinned favorite entry, and cached metadata for [folderId]. */
@@ -360,15 +364,15 @@ class OutfitLookbookStore(
 
         /**
          * Sorts offline outfit entries with pinned favorites first, then named outfits
-         * alphabetically (case-insensitive), then unnamed fallback entries by UUID.
+         * alphabetically (locale-collated, blank/null last), then unnamed fallback entries by UUID.
          */
         fun sortOfflineOutfitsWithPinnedFirst(
             entries: List<OfflineOutfitEntry>,
+            locale: Locale = Locale.getDefault(),
         ): List<OfflineOutfitEntry> = entries.sortedWith(
             compareByDescending<OfflineOutfitEntry> { it.isPinned }
                 .thenByDescending { it.hasThumbnail }
-                .thenBy { it.name.isNullOrBlank() }
-                .thenBy { it.name?.lowercase(Locale.ROOT).orEmpty() }
+                .thenBy(LocaleCollation.nullableBlankLastComparator(locale = locale)) { it.name }
                 .thenBy { it.folderId.toString() },
         )
 

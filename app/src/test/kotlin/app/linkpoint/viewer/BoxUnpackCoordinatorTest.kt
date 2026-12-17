@@ -959,4 +959,226 @@ class BoxUnpackCoordinatorTest {
             assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
         }
     }
+
+    @Test
+    fun resetDuringRezPollingReturnsMatchedBoxOnceWhenConnected() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 903L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        gateway.onRez = {
+            gateway.sceneObjects += rezzedObj
+            gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                objectId = rezzedFullId,
+                name = "Rez Poll Cancelled Box",
+                ownerId = selfId,
+            )
+            Vec3(128f, 128f, 30f)
+        }
+
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(sampleBoxItem("Rez Poll Cancelled Box", ownerMask = 0x00082000L))
+        // Advance partway through the first rez poll delay (100ms) so rezInventoryItem has run
+        // and the coroutine is suspended inside delay(timing.rezPollDelayMs).
+        advanceTimeBy(50L)
+        assertTrue(coordinator.isBusy())
+        assertTrue(gateway.takeCalls.isEmpty())
+
+        coordinator.reset()
+        advanceUntilIdle()
+
+        assertEquals(
+            "Cancelling during rez polling while connected must return the matched box once via takeObject",
+            listOf(903L),
+            gateway.takeCalls,
+        )
+        assertTrue(
+            "Must skip source folder refresh when the rezzed box matched and was returned",
+            gateway.fetchHistory.isEmpty(),
+        )
+        assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+        assertFalse(coordinator.isBusy())
+    }
+
+    @Test
+    fun resetDuringRezPollingRefreshesNoCopySourceFolderWhenConnectedWithoutMatchedBox() = runTest {
+        val linkFolderId = UUID.fromString("88888888-8888-4888-8888-888888888888")
+        val targetFolderId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        val targetItemId = UUID.randomUUID()
+        val targetItem = InventoryItem(
+            id = targetItemId,
+            parentId = targetFolderId,
+            name = "No-Copy Poll Cancelled Box",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = 0x00082000L, // no-copy
+        )
+        val linkItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = linkFolderId,
+            name = "No-Copy Poll Cancelled Box",
+            assetType = 24, // AT_LINK
+            invType = 6,
+            description = "",
+            assetId = targetItemId,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        gateway.onResolveInventoryItem = { candidate ->
+            if (candidate.id == linkItem.id) targetItem else candidate
+        }
+        gateway.onFetchFolder = { _, _ ->
+            throw IllegalStateException("Transient refresh failure")
+        }
+
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(linkItem)
+        advanceTimeBy(50L)
+        assertTrue(coordinator.isBusy())
+
+        coordinator.reset()
+        advanceUntilIdle()
+
+        assertTrue("No box matched so takeObject must not be called", gateway.takeCalls.isEmpty())
+        assertEquals(
+            "Cancelling during rez polling without a matched no-copy box must force-refresh the resolved parent folder",
+            listOf(targetFolderId to true),
+            gateway.fetchHistory,
+        )
+        assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+        assertFalse(coordinator.isBusy())
+    }
+
+    @Test
+    fun resetDuringRezPollingSkipsFolderRefreshForUnresolvedAtLinkZeroParentOrCopyable() = runTest {
+        val unresolvedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            name = "Unresolved Link Poll Box",
+            assetType = 24, // AT_LINK
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = 0x00082000L,
+        )
+        val zeroParentNoCopy = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID(0L, 0L),
+            name = "Zero Parent Poll Box",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = 0x00082000L,
+        )
+        val copyableBox = sampleBoxItem("Copyable Poll Box", ownerMask = InventoryItem.PERM_COPY)
+
+        for (candidate in listOf(unresolvedLink, zeroParentNoCopy, copyableBox)) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val coordinator = BoxUnpackCoordinator(
+                scope = this,
+                gateway = gateway,
+                timing = testTiming(),
+            )
+
+            coordinator.unpackBoxItem(candidate)
+            advanceTimeBy(50L)
+            assertTrue(coordinator.isBusy())
+
+            coordinator.reset()
+            advanceUntilIdle()
+
+            assertTrue("Must not call takeObject for ${candidate.name}", gateway.takeCalls.isEmpty())
+            assertTrue(
+                "Must skip fetchInventoryFolder on cancellation for ${candidate.name}",
+                gateway.fetchHistory.isEmpty(),
+            )
+            assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+            assertFalse(coordinator.isBusy())
+        }
+    }
+
+    @Test
+    fun resetDuringRezPollingSkipsTakeAndFolderRefreshWhenDisconnected() = runTest {
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 904L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val noCopyBox = sampleBoxItem("Disconnected Poll Box", ownerMask = 0x00082000L)
+
+        // Case 1: matched box present in sceneSnapshot while disconnected.
+        run {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            gateway.onRez = {
+                gateway.sceneObjects += rezzedObj
+                gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                    objectId = rezzedFullId,
+                    name = noCopyBox.name,
+                    ownerId = selfId,
+                )
+                Vec3(128f, 128f, 30f)
+            }
+            val coordinator = BoxUnpackCoordinator(
+                scope = this,
+                gateway = gateway,
+                timing = testTiming(),
+            )
+
+            coordinator.unpackBoxItem(noCopyBox)
+            advanceTimeBy(50L)
+            assertTrue(coordinator.isBusy())
+
+            gateway.connected = false
+            coordinator.reset()
+            advanceUntilIdle()
+
+            assertTrue("Disconnected reset must skip takeObject", gateway.takeCalls.isEmpty())
+            assertTrue("Disconnected reset must skip fetchInventoryFolder", gateway.fetchHistory.isEmpty())
+            assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+            assertFalse(coordinator.isBusy())
+        }
+
+        // Case 2: no matched box present for no-copy item while disconnected.
+        run {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val coordinator = BoxUnpackCoordinator(
+                scope = this,
+                gateway = gateway,
+                timing = testTiming(),
+            )
+
+            coordinator.unpackBoxItem(noCopyBox)
+            advanceTimeBy(50L)
+            assertTrue(coordinator.isBusy())
+
+            gateway.connected = false
+            coordinator.reset()
+            advanceUntilIdle()
+
+            assertTrue("Disconnected reset must skip takeObject", gateway.takeCalls.isEmpty())
+            assertTrue("Disconnected reset must skip fetchInventoryFolder", gateway.fetchHistory.isEmpty())
+            assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+            assertFalse(coordinator.isBusy())
+        }
+    }
 }
