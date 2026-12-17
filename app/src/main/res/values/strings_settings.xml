@@ -153,6 +153,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
     <string name="settings_brand_header_title">Linkpoint Settings</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s cache usage</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -165,6 +166,7 @@
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
     <string name="settings_cache_confirm_switch_root_message">Moving caches to %1$s clears active streaming buffers and deletes the previous cache root directory.</string>
     <string name="settings_cache_confirm_switch_root_title">Switch Cache Location &amp; Wipe Old Root?</string>
+    <string name="settings_cache_grid_share_cd">%1$s cache share</string>
     <string name="settings_cache_limit_error_gb">Enter 0.25 to 100 GB</string>
     <string name="settings_cache_limit_error_mb">Enter 256 to 102400 MB</string>
     <string name="settings_cache_settings_apply">Apply</string>

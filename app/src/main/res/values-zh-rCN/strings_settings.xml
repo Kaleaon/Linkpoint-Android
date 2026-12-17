@@ -145,6 +145,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
     <string name="settings_brand_header_title">Linkpoint 设置</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s 缓存使用量</string>
     <string name="settings_cache_cached_grids_active_badge">当前</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -156,6 +157,7 @@
     <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
     <string name="settings_cache_confirm_switch_root_message">将缓存移动到 %1$s 清除活性流缓冲并删除之前的缓存根目录.</string>
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
+    <string name="settings_cache_grid_share_cd">%1$s 缓存占比</string>
     <string name="settings_cache_limit_error_gb">输入0.25至100GB</string>
     <string name="settings_cache_limit_error_mb">输入 256 至 102400 MB</string>
     <string name="settings_cache_settings_apply">应用</string>

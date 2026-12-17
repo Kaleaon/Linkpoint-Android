@@ -581,4 +581,88 @@ class ReconnectContinuityAndClassifierTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun groupSessionReadinessTracksInFlightChatSessionRequestAndClearsOnDisconnect() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val seedUrl = "http://127.0.0.1/caps/seed"
+        val chatCapUrl = "http://127.0.0.1/caps/chat-session"
+        val groupGate = java.util.concurrent.atomic.AtomicReference(CompletableDeferred<Unit>())
+        val http = object : Http {
+            val requests = CopyOnWriteArrayList<Pair<String, UUID>>()
+            val signal = TestSignal()
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == seedUrl) {
+                    return HttpResponse(200, Llsd.toXml(mapOf("ChatSessionRequest" to chatCapUrl)).toByteArray())
+                }
+                if (url == chatCapUrl) {
+                    val parsed = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val method = parsed["method"]?.toString().orEmpty()
+                    val sid = parsed["session-id"] as? UUID ?: UUID(0, 0)
+                    requests += (method to sid)
+                    signal.signal()
+                    groupGate.get().await()
+                    return HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val groupId = UUID.randomUUID()
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
+
+            assertFalse(session.isGroupSessionReady(groupId))
+            session.startGroupSession(groupId)
+            http.signal.awaitCondition(what = "ChatSessionRequest in flight") {
+                http.requests.any { it.first == "start session" && it.second == groupId }
+            }
+            assertFalse(
+                "Group session must not be marked ready while ChatSessionRequest is in flight",
+                session.isGroupSessionReady(groupId),
+            )
+
+            // Release HTTP response -> group transitions to ready.
+            val _ = groupGate.get().complete(Unit)
+            val _ = session.readyGroupSessions.awaitState(what = "group session ready") { groupId in it }
+            assertTrue(session.isGroupSessionReady(groupId))
+
+            // Disconnect clears readiness so stale state cannot leak to the next circuit.
+            session.triggerTransientDisconnectForTesting()
+            assertFalse("Teardown must clear per-group readiness", session.isGroupSessionReady(groupId))
+            assertTrue(session.readyGroupSessions.value.isEmpty())
+
+            // Reconnect with a fresh gated ChatSessionRequest and verify stale readiness from
+            // the prior circuit is not restored while the replayed request is still in flight.
+            groupGate.set(CompletableDeferred())
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            val _ = session.capabilitiesSettled.awaitState(what = "second capabilities settled") { it }
+            assertFalse(session.isGroupSessionReady(groupId))
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
 }

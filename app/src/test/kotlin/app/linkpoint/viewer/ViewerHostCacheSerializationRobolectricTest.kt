@@ -975,6 +975,67 @@ class ViewerHostCacheSerializationRobolectricTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
+    fun clearSoundBucketAndClearAllCachesDeleteStagedOggFilesAndZeroCacheOverviewImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            host.caches.setDiskSpacePolicy(host.caches.diskSpacePolicy().copy(autoPurgeEnabled = false))
+            switchOnIoBlocking(host, Grid.AGNI)
+
+            // 1. Clear CacheBucket.SOUNDS: staged .ogg files are deleted before caches.overview() runs.
+            val agniSoundStage = File(host.caches.rootDirectory(), "sound_stage").apply { mkdirs() }
+            val agniOgg1 = File(agniSoundStage, "${UUID.randomUUID()}.ogg").apply { writeBytes(ByteArray(256) { 1 }) }
+            val agniOgg2 = File(agniSoundStage, "${UUID.randomUUID()}.ogg").apply { writeBytes(ByteArray(128) { 2 }) }
+            assertEquals(384L, host.soundController.stagedBytesUsed())
+
+            host.clearCacheBucket(CacheBucket.SOUNDS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertFalse("First staged .ogg must be deleted by clearCacheBucket(SOUNDS)", agniOgg1.exists())
+            assertFalse("Second staged .ogg must be deleted by clearCacheBucket(SOUNDS)", agniOgg2.exists())
+            assertEquals(0L, host.soundController.stagedBytesUsed())
+            assertEquals(
+                "cacheOverview must report 0 bytes for SOUNDS immediately after clearCacheBucket(SOUNDS)",
+                0L,
+                host.cacheOverview.value.buckets.first { it.bucket == CacheBucket.SOUNDS }.bytesUsed,
+            )
+
+            // Switching grids immediately afterward must not leave orphaned .ogg files behind.
+            switchOnIoBlocking(host, Grid.OSGRID)
+            assertTrue(
+                "AGNI sound_stage must remain empty after grid switch",
+                agniSoundStage.listFiles().orEmpty().isEmpty(),
+            )
+
+            // 2. Clear active grid via clearAllCaches(): staged .ogg files are deleted and overview is zero.
+            val osgridSoundStage = File(host.caches.rootDirectory(), "sound_stage").apply { mkdirs() }
+            val osgridOgg = File(osgridSoundStage, "${UUID.randomUUID()}.ogg").apply { writeBytes(ByteArray(512) { 3 }) }
+            assertEquals(512L, host.soundController.stagedBytesUsed())
+
+            host.clearAllCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertFalse("Staged .ogg must be deleted by clearAllCaches()", osgridOgg.exists())
+            assertEquals(0L, host.soundController.stagedBytesUsed())
+            assertEquals(
+                "cacheOverview must report 0 bytes for SOUNDS immediately after clearAllCaches()",
+                0L,
+                host.cacheOverview.value.buckets.first { it.bucket == CacheBucket.SOUNDS }.bytesUsed,
+            )
+        } finally {
+            switchOnIoBlocking(host, Grid.AGNI)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
     fun startupWithExternalCachePreferenceSyncsExternalLocationOverview() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val originalPref = app.host.prefs.cacheLocationExternal
