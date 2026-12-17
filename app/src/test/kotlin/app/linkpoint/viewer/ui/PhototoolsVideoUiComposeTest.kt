@@ -15,10 +15,12 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.SavedVideoClip
+import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -133,5 +135,56 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_res_720p").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_res_1080p").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_video_audio_world").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsNotEnabled()
+    }
+
+    @Test
+    fun worldAudioAndMuteToggleUpdatesSelectionCaptionAndDisablesWhileRecording() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var audioMode by mutableStateOf(VideoAudioMode.WORLD_AUDIO)
+        var videoState by mutableStateOf(VideoRecordingSnapshot())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                    captureMode = PhototoolsCaptureMode.VIDEO,
+                    videoRecordingSupported = true,
+                    videoRecordingState = videoState,
+                    selectedVideoAudioMode = audioMode,
+                    onSelectVideoAudioMode = { audioMode = it },
+                )
+            }
+        }
+
+        // Default is World Audio with World Audio caption
+        composeRule.onNodeWithTag("phototools_video_audio_world").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_caption")
+            .assertTextEquals("HUD-free H.264 MP4 · 30 fps max · World Audio")
+
+        // Tap Mute -> mode and caption update
+        composeRule.onNodeWithTag("phototools_video_audio_mute").performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoAudioMode.MUTE, audioMode)
+        composeRule.onNodeWithTag("phototools_video_caption")
+            .assertTextEquals("HUD-free H.264 MP4 · 30 fps max · Muted")
+
+        // Tap World Audio -> switches back
+        composeRule.onNodeWithTag("phototools_video_audio_world").performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoAudioMode.WORLD_AUDIO, audioMode)
+        assertTrue(audioMode == VideoAudioMode.WORLD_AUDIO)
+        composeRule.onNodeWithTag("phototools_video_caption")
+            .assertTextEquals("HUD-free H.264 MP4 · 30 fps max · World Audio")
+
+        // While recording, audio toggle chips are disabled
+        videoState = videoState.copy(state = VideoRecordingState.RECORDING)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_video_audio_world").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsNotEnabled()
     }
 }

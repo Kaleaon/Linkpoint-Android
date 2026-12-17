@@ -263,6 +263,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
+import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
@@ -454,6 +455,7 @@ fun WorldScreen(
                 detectedGlesMajor = glesMajor,
                 detectedGlesMinor = glesMinor,
                 detectedVulkanCapability = vulkanCapability,
+                audioPcmTapProvider = host.worldAudioPcmTapProvider,
             ).also { (engine, _) ->
                 engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                     host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -927,6 +929,9 @@ fun WorldScreen(
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
     var selectedVideoResolution by rememberSaveable {
         mutableStateOf(VideoResolution.defaultForTier(deviceTier))
+    }
+    var selectedVideoAudioMode by rememberSaveable {
+        mutableStateOf(VideoAudioMode.WORLD_AUDIO)
     }
     LaunchedEffect(deviceTier) {
         val clampedSnapshot = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
@@ -5131,11 +5136,14 @@ fun WorldScreen(
                                                 videoRecordingState = videoRecordingState,
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
+                                                selectedVideoAudioMode = selectedVideoAudioMode,
+                                                onSelectVideoAudioMode = { selectedVideoAudioMode = it },
                                                 onStartVideoRecording = {
                                                     performHaptic(HapticEffect.CHIP_TAP)
                                                     val started = renderer.startVideoRecording(
                                                         resolution = selectedVideoResolution,
                                                         metadata = currentSnapshotMetadata(),
+                                                        audioMode = selectedVideoAudioMode,
                                                     )
                                                     if (!started) {
                                                         performHaptic(HapticEffect.REJECT)
