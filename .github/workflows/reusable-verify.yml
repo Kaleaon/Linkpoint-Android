@@ -196,7 +196,7 @@ jobs:
             GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:core:test :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -228,6 +228,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
             --results-dir core/build/test-results/test \
+            --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
             --step-outcome "$STEP_OUTCOME"
 
@@ -239,6 +240,8 @@ jobs:
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
+            core/build/test-results/settingsTest/**/*.xml
+            core/build/reports/tests/settingsTest/**
             mockgrid/build/test-results/test/**/*.xml
             mockgrid/build/reports/tests/test/**
           if-no-files-found: ignore
