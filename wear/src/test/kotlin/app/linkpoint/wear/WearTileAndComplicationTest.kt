@@ -1,0 +1,201 @@
+package app.linkpoint.wear
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.wear.protolayout.DeviceParametersBuilders
+import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.LongTextComplicationData
+import androidx.wear.watchface.complications.data.RangedValueComplicationData
+import androidx.wear.watchface.complications.data.ShortTextComplicationData
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearPresenceSnapshot
+import app.linkpoint.wear.complication.buildLinkpointComplicationData
+import app.linkpoint.wear.data.WearPresenceDataMapCodec
+import app.linkpoint.wear.data.WearPresenceStore
+import app.linkpoint.wear.tile.ACTION_REQUEST_SYNC
+import app.linkpoint.wear.tile.ACTION_TOGGLE_AWAY
+import app.linkpoint.wear.tile.ACTION_TOGGLE_VOICE_MUTE
+import app.linkpoint.wear.tile.buildLinkpointTileLayout
+import app.linkpoint.wear.tile.mapWearTileModel
+import app.linkpoint.wear.tile.resolveTileCommand
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class WearTileAndComplicationTest {
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        WearPresenceStore.resetForTesting()
+    }
+
+    @After
+    fun tearDown() {
+        WearPresenceStore.resetForTesting()
+    }
+
+    @Test
+    fun `wear DataMap codec round-trips presence snapshot`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 8,
+            unreadImCount = 2,
+            voiceActive = true,
+            voiceMuted = true,
+            presenceStatus = PresenceStatus.AWAY,
+            updatedAtMs = 123_456L,
+        )
+
+        val decoded = WearPresenceDataMapCodec.fromDataMap(WearPresenceDataMapCodec.toDataMap(snapshot))
+        assertEquals(snapshot, decoded)
+    }
+
+    @Test
+    fun `store persists snapshot and dispatches tile and complication refreshes on change`() {
+        var tileRefreshes = 0
+        var complicationRefreshes = 0
+        WearPresenceStore.tileUpdateDispatcher = { tileRefreshes++ }
+        WearPresenceStore.complicationUpdateDispatcher = { complicationRefreshes++ }
+
+        val connected = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Morris",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+        )
+        WearPresenceStore.update(context, connected)
+        assertEquals(1, tileRefreshes)
+        assertEquals(1, complicationRefreshes)
+        assertEquals(connected, WearPresenceStore.read(context))
+
+        // Duplicate update does not trigger redundant refreshes.
+        WearPresenceStore.update(context, connected)
+        assertEquals(1, tileRefreshes)
+        assertEquals(1, complicationRefreshes)
+    }
+
+    @Test
+    fun `tile model and layout build cleanly for connected, disconnected, and muted states on round and square viewports`() {
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+        val squareParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(210)
+            .setScreenHeightDp(210)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_RECT)
+            .build()
+
+        val states = listOf(
+            WearPresenceSnapshot.OFFLINE,
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 6,
+                unreadImCount = 0,
+                voiceActive = true,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Sandboxes",
+                onlineFriendsCount = 2,
+                unreadImCount = 3,
+                voiceActive = true,
+                voiceMuted = true,
+                presenceStatus = PresenceStatus.AWAY,
+            ),
+        )
+
+        for (snapshot in states) {
+            val model = mapWearTileModel(snapshot)
+            assertNotNull(buildLinkpointTileLayout(context, model, roundParams))
+            assertNotNull(buildLinkpointTileLayout(context, model, squareParams))
+        }
+
+        val mutedModel = mapWearTileModel(states[2])
+        assertTrue(mutedModel.connected)
+        assertTrue(mutedModel.voiceMuted)
+        assertTrue(mutedModel.isAway)
+        assertEquals(R.string.wear_voice_muted, mutedModel.voiceActionLabelRes)
+        assertEquals(R.string.wear_action_online, mutedModel.awayActionLabelRes)
+
+        assertEquals(WearCommand.ToggleVoiceMute, resolveTileCommand(ACTION_TOGGLE_VOICE_MUTE))
+        assertEquals(WearCommand.ToggleAway, resolveTileCommand(ACTION_TOGGLE_AWAY))
+        assertEquals(WearCommand.RequestSync, resolveTileCommand(ACTION_REQUEST_SYNC))
+        assertNull(resolveTileCommand("unknown"))
+    }
+
+    @Test
+    fun `complication exposes unread IMs, online friends, and offline fallback across supported types`() {
+        val now = Instant.ofEpochSecond(1_700_000_000L)
+
+        // Disconnected -> offline fallback
+        val offlineShort = buildLinkpointComplicationData(
+            context,
+            ComplicationType.SHORT_TEXT,
+            WearPresenceSnapshot.OFFLINE,
+        ) as ShortTextComplicationData
+        assertEquals("Off", offlineShort.text.getTextAt(context.resources, now).toString())
+
+        // Connected with 0 unread IMs -> online friends count
+        val friendsSnapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 7,
+            unreadImCount = 0,
+        )
+        val friendsShort = buildLinkpointComplicationData(
+            context,
+            ComplicationType.SHORT_TEXT,
+            friendsSnapshot,
+        ) as ShortTextComplicationData
+        assertEquals("7", friendsShort.text.getTextAt(context.resources, now).toString())
+
+        val friendsLong = buildLinkpointComplicationData(
+            context,
+            ComplicationType.LONG_TEXT,
+            friendsSnapshot,
+        ) as LongTextComplicationData
+        assertEquals("7 friends online", friendsLong.text.getTextAt(context.resources, now).toString())
+
+        // Connected with unread IMs -> unread IM count takes priority
+        val unreadSnapshot = friendsSnapshot.copy(unreadImCount = 4)
+        val unreadShort = buildLinkpointComplicationData(
+            context,
+            ComplicationType.SHORT_TEXT,
+            unreadSnapshot,
+        ) as ShortTextComplicationData
+        assertEquals("4 IM", unreadShort.text.getTextAt(context.resources, now).toString())
+
+        val unreadRanged = buildLinkpointComplicationData(
+            context,
+            ComplicationType.RANGED_VALUE,
+            unreadSnapshot,
+        ) as RangedValueComplicationData
+        assertEquals(4f, unreadRanged.value, 0.01f)
+
+        // Unsupported complication type returns null cleanly
+        assertNull(buildLinkpointComplicationData(context, ComplicationType.PHOTO_IMAGE, unreadSnapshot))
+        assertFalse(WearPresenceSnapshot.OFFLINE.connected)
+    }
+}

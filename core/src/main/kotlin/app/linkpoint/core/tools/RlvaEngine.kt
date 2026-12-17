@@ -467,6 +467,30 @@ class RlvaEngine(
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
 
+    /**
+     * True if worn HUDs may be displayed (`@showhud=n` hides all worn HUDs).
+     * Allocation-free fast path for per-frame render checks.
+     */
+    fun canShowHud(): Boolean {
+        if (!enabled || byObject.isEmpty()) return true
+        for (set in byObject.values) {
+            if ("showhud" in set) return false
+        }
+        return true
+    }
+
+    /**
+     * True if the user may touch/interact with the worn HUD identified by [hudObjectId].
+     * Blocked while `@showhud=n` is active, or while `@touchhud=n` / `@touchall=n` is active
+     * without a matching `@touchhud:<uuid>=add` exception.
+     */
+    fun canTouchHud(hudObjectId: UUID? = null): Boolean {
+        if (!enabled) return true
+        if (!canShowHud()) return false
+        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
+        return hudObjectId != null && hasException("touchhud", hudObjectId.toString())
+    }
+
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && byObject[objectId]?.contains("detach") == true
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Behavioral simulation tests for .github/workflows/publish.yml release job scripts."""
+"""Behavioral simulation tests for .github/workflows/publish.yml workflow scripts."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import stat
 import subprocess
 import tempfile
@@ -19,7 +21,9 @@ FAKE_GH_SCRIPT = """#!/usr/bin/env python3
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
+from urllib.parse import parse_qs, urlsplit
 
 state_path = Path(os.environ["FAKE_GH_STATE"])
 state = json.loads(state_path.read_text(encoding="utf-8"))
@@ -31,18 +35,110 @@ def save() -> None:
     state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
+def emit_json(payload_text: str, jq_expr: str | None) -> None:
+    if jq_expr is not None:
+        proc = subprocess.run(
+            ["jq", "-r", jq_expr],
+            input=payload_text,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stderr)
+            sys.exit(proc.returncode)
+        sys.stdout.write(proc.stdout)
+    else:
+        print(payload_text)
+
+
 if len(args) >= 2 and args[0] == "api":
-    endpoint = args[1]
-    if endpoint.startswith("repos/") and "/releases" in endpoint:
+    paginate = False
+    slurp = False
+    jq_expr = None
+    endpoint = None
+    i = 1
+    while i < len(args):
+        arg = args[i]
+        if arg == "--paginate":
+            paginate = True
+        elif arg == "--slurp":
+            slurp = True
+        elif arg == "--jq" and i + 1 < len(args):
+            jq_expr = args[i + 1]
+            i += 1
+        elif arg.startswith("--jq="):
+            jq_expr = arg.split("=", 1)[1]
+        elif not arg.startswith("-") and endpoint is None:
+            endpoint = arg
+        i += 1
+
+    if endpoint is None:
+        save()
+        sys.stderr.write(f"Missing api endpoint: {args}\\n")
+        sys.exit(1)
+
+    parsed = urlsplit(endpoint)
+    path = parsed.path
+    query = parse_qs(parsed.query)
+
+    if path.startswith("repos/") and path.endswith("/releases"):
+        raw_per_page = query.get("per_page", ["30"])[0]
+        try:
+            per_page = int(raw_per_page)
+        except ValueError:
+            per_page = 30
+        per_page = max(1, min(per_page, 100))
+
         releases_list = []
         for tag, rel in state.get("releases", {}).items():
             releases_list.append({
                 "tag_name": tag,
                 "draft": bool(rel.get("isDraft", False)),
             })
+
         save()
-        print(json.dumps(releases_list))
+        if paginate:
+            pages = [
+                releases_list[idx:idx + per_page]
+                for idx in range(0, len(releases_list), per_page)
+            ]
+            if not pages:
+                pages = [[]]
+            if slurp:
+                payload_text = json.dumps(pages)
+            else:
+                payload_text = "\\n".join(json.dumps(page) for page in pages)
+        else:
+            payload_text = json.dumps(releases_list[:per_page])
+
+        emit_json(payload_text, jq_expr)
         sys.exit(0)
+
+    if path.startswith("repos/") and "/commits/" in path:
+        ref = path.split("/commits/", 1)[1]
+        commits = state.get("commits", {})
+        if ref not in commits:
+            save()
+            sys.stderr.write(f"commit not found: {ref}\\n")
+            sys.exit(1)
+        commit_val = commits[ref]
+        payload = commit_val if isinstance(commit_val, dict) else {"sha": commit_val}
+        save()
+        emit_json(json.dumps(payload), jq_expr)
+        sys.exit(0)
+
+    if path.startswith("repos/") and "/compare/" in path:
+        spec = path.split("/compare/", 1)[1]
+        compares = state.get("compare", {})
+        if spec not in compares:
+            save()
+            sys.stderr.write(f"compare not found: {spec}\\n")
+            sys.exit(1)
+        save()
+        emit_json(json.dumps(compares[spec]), jq_expr)
+        sys.exit(0)
+
     save()
     sys.stderr.write(f"Unsupported api endpoint: {endpoint}\\n")
     sys.exit(1)
@@ -142,13 +238,35 @@ sys.exit(1)
 """
 
 
-def _load_publish_release_steps() -> dict[str, str]:
+def _load_publish_job_steps(job_name: str) -> dict[str, str]:
     ruby_script = (
         'require "yaml"; require "json"; '
         'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
-        'steps = wf.fetch("jobs").fetch("release").fetch("steps"); '
+        'steps = wf.fetch("jobs").fetch(ARGV[1]).fetch("steps"); '
         'out = {}; '
         'steps.each { |s| out[s["id"] || s["name"]] = s["run"] if s.is_a?(Hash) && s["run"] }; '
+        'puts JSON.generate(out)'
+    )
+    proc = subprocess.run(
+        ["ruby", "-e", ruby_script, str(PUBLISH_YML), job_name],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+def _load_all_publish_run_steps() -> dict[str, dict[str, str]]:
+    ruby_script = (
+        'require "yaml"; require "json"; '
+        'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+        'out = {}; '
+        'wf.fetch("jobs").each do |job_name, job| '
+        '  next unless job.is_a?(Hash) && job["steps"].is_a?(Array); '
+        '  job_steps = {}; '
+        '  job["steps"].each { |s| job_steps[s["id"] || s["name"]] = s["run"] if s.is_a?(Hash) && s["run"] }; '
+        '  out[job_name] = job_steps unless job_steps.empty?; '
+        'end; '
         'puts JSON.generate(out)'
     )
     proc = subprocess.run(
@@ -158,6 +276,10 @@ def _load_publish_release_steps() -> dict[str, str]:
         check=True,
     )
     return json.loads(proc.stdout)
+
+
+def _load_publish_release_steps() -> dict[str, str]:
+    return _load_publish_job_steps("release")
 
 
 def _parse_github_output(path: Path) -> dict[str, str]:
@@ -186,6 +308,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls._scripts = _load_publish_release_steps()
+        cls._check_changes_scripts = _load_publish_job_steps("check-changes")
 
     def _setup_workspace(
         self,
@@ -240,13 +363,16 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         step_key: str,
         workdir: Path,
         env: dict[str, str],
+        *,
+        job: str = "release",
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-        out_file = workdir / f"github_output_{step_key.replace(' ', '_')}.txt"
+        scripts = self._scripts if job == "release" else self._check_changes_scripts
+        out_file = workdir / f"github_output_{job}_{step_key.replace(' ', '_')}.txt"
         out_file.write_text("", encoding="utf-8")
         step_env = env.copy()
         step_env["GITHUB_OUTPUT"] = str(out_file)
         proc = subprocess.run(
-            ["bash", "-c", self._scripts[step_key]],
+            ["bash", "-c", scripts[step_key]],
             cwd=workdir,
             env=step_env,
             capture_output=True,
@@ -454,6 +580,152 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         guard_proc2, guard_out2 = self._run_step("release-guard", workdir2, env2)
         self.assertEqual(guard_proc2.returncode, 0, msg=guard_proc2.stderr)
         self.assertEqual(guard_out2["is_latest"], "false")
+
+    def test_release_guard_paginates_past_first_100_releases(self) -> None:
+        # Place 100 drafts on page 1 and the highest published release on page 2.
+        releases: dict[str, dict] = {
+            f"v2.0.0.{i}": {"isDraft": True, "isLatest": False, "assets": []}
+            for i in range(500, 600)
+        }
+        releases["v2.0.0.120"] = {"isDraft": False, "isLatest": False, "assets": []}
+        releases["v2.0.0.350"] = {"isDraft": False, "isLatest": True, "assets": []}
+
+        # Current run 300 is older than page-2 published release v2.0.0.350 -> is_latest=false.
+        workdir, _, base_env = self._setup_workspace(
+            run_number=300,
+            initial_state={"latest_tag": "v2.0.0.350", "releases": releases},
+        )
+        metadata = self._run_metadata(workdir, base_env)
+        env = self._env_with_metadata(base_env, metadata, 300)
+        guard_proc, guard_out = self._run_step("release-guard", workdir, env)
+        self.assertEqual(guard_proc.returncode, 0, msg=guard_proc.stderr)
+        self.assertEqual(guard_out["should_publish"], "true")
+        self.assertEqual(guard_out["is_latest"], "false")
+        self.assertIn("latest published tag: v2.0.0.350, latest run: 350", guard_proc.stdout)
+
+        # Current run 360 is newer than page-2 published release v2.0.0.350 -> is_latest=true.
+        workdir2, _, base_env2 = self._setup_workspace(
+            run_number=360,
+            initial_state={"latest_tag": "v2.0.0.350", "releases": releases},
+        )
+        metadata2 = self._run_metadata(workdir2, base_env2)
+        env2 = self._env_with_metadata(base_env2, metadata2, 360)
+        guard_proc2, guard_out2 = self._run_step("release-guard", workdir2, env2)
+        self.assertEqual(guard_proc2.returncode, 0, msg=guard_proc2.stderr)
+        self.assertEqual(guard_out2["should_publish"], "true")
+        self.assertEqual(guard_out2["is_latest"], "true")
+        self.assertIn("latest published tag: v2.0.0.350, latest run: 350", guard_proc2.stdout)
+
+    def test_check_changes_paginates_past_first_100_releases(self) -> None:
+        # Page 1 has 100 older releases; page 2 has the newest published release v2.0.0.250.
+        releases: dict[str, dict] = {
+            f"v2.0.0.{i}": {"isDraft": False, "isLatest": False, "assets": []}
+            for i in range(1, 101)
+        }
+        releases["v2.0.0.250"] = {"isDraft": False, "isLatest": True, "assets": []}
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        prev_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+        # Same commit as page-2 v2.0.0.250 -> should_publish=false.
+        workdir, _, base_env = self._setup_workspace(
+            run_number=251,
+            initial_state={
+                "releases": releases,
+                "commits": {"v2.0.0.250": head_sha},
+            },
+        )
+        env = base_env.copy()
+        env.update({"EVENT_NAME": "schedule", "HEAD_SHA": head_sha})
+        proc, out = self._run_step("check", workdir, env, job="check-changes")
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["should_publish"], "false")
+        self.assertIn("Latest release tag: v2.0.0.250", proc.stdout)
+
+        # Non-docs change since page-2 v2.0.0.250 -> should_publish=true.
+        workdir2, _, base_env2 = self._setup_workspace(
+            run_number=251,
+            initial_state={
+                "releases": releases,
+                "commits": {"v2.0.0.250": prev_sha},
+                "compare": {
+                    f"{prev_sha}...{head_sha}": {
+                        "status": "ahead",
+                        "files": [{"filename": "app/src/main/kotlin/App.kt"}],
+                    }
+                },
+            },
+        )
+        env2 = base_env2.copy()
+        env2.update({"EVENT_NAME": "schedule", "HEAD_SHA": head_sha})
+        proc2, out2 = self._run_step("check", workdir2, env2, job="check-changes")
+        self.assertEqual(proc2.returncode, 0, msg=f"{proc2.stdout}\n{proc2.stderr}")
+        self.assertEqual(out2["should_publish"], "true")
+        self.assertIn("Latest release tag: v2.0.0.250", proc2.stdout)
+
+    def test_zero_releases_handles_empty_slurped_pages(self) -> None:
+        workdir, _, base_env = self._setup_workspace(
+            run_number=105,
+            initial_state={"releases": {}},
+        )
+        check_env = base_env.copy()
+        check_env.update({
+            "EVENT_NAME": "schedule",
+            "HEAD_SHA": "cccccccccccccccccccccccccccccccccccccccc",
+        })
+        check_proc, check_out = self._run_step("check", workdir, check_env, job="check-changes")
+        self.assertEqual(check_proc.returncode, 0, msg=f"{check_proc.stdout}\n{check_proc.stderr}")
+        self.assertEqual(check_out["should_publish"], "true")
+
+        metadata = self._run_metadata(workdir, base_env)
+        guard_env = self._env_with_metadata(base_env, metadata, 105)
+        guard_proc, guard_out = self._run_step("release-guard", workdir, guard_env)
+        self.assertEqual(guard_proc.returncode, 0, msg=f"{guard_proc.stdout}\n{guard_proc.stderr}")
+        self.assertEqual(guard_out["should_publish"], "true")
+        self.assertEqual(guard_out["is_latest"], "true")
+
+    def test_all_publish_workflow_releases_api_calls_use_paginate_and_slurp(self) -> None:
+        all_jobs = _load_all_publish_run_steps()
+        releases_api_calls: list[tuple[str, str, list[str]]] = []
+
+        for job_name, steps in all_jobs.items():
+            for step_name, run_script in steps.items():
+                normalized = re.sub(r"\\\n\s*", " ", run_script)
+                for line in normalized.splitlines():
+                    if "gh api" not in line or "/releases" not in line:
+                        continue
+                    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+                    lexer.whitespace_split = True
+                    tokens = list(lexer)
+                    segments: list[list[str]] = [[]]
+                    for tok in tokens:
+                        if tok in {"|", "||", "&", "&&", ";"}:
+                            segments.append([])
+                        else:
+                            segments[-1].append(tok)
+                    for seg_tokens in segments:
+                        for idx in range(len(seg_tokens) - 1):
+                            if seg_tokens[idx] == "gh" and seg_tokens[idx + 1] == "api":
+                                cmd_tokens = seg_tokens[idx:]
+                                if any(re.search(r"/releases(?:$|\?)", t) for t in cmd_tokens):
+                                    releases_api_calls.append((job_name, step_name, cmd_tokens))
+                                break
+
+        self.assertGreaterEqual(
+            len(releases_api_calls),
+            2,
+            msg=f"Expected at least 2 gh api /releases calls in publish.yml, found: {releases_api_calls}",
+        )
+        for job_name, step_name, cmd_tokens in releases_api_calls:
+            self.assertIn(
+                "--paginate",
+                cmd_tokens,
+                msg=f"{job_name}/{step_name}: gh api /releases call missing --paginate: {cmd_tokens}",
+            )
+            self.assertIn(
+                "--slurp",
+                cmd_tokens,
+                msg=f"{job_name}/{step_name}: gh api /releases call missing --slurp: {cmd_tokens}",
+            )
 
 
 if __name__ == "__main__":
