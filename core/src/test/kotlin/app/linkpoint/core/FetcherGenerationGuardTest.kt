@@ -15,10 +15,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -157,35 +159,40 @@ class FetcherGenerationGuardTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val stop = AtomicBoolean(false)
         try {
             val fetcher = SoundFetcher(http = http, scope = scope, capability = { activeCap.get() })
-            val stop = AtomicBoolean(false)
 
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         if (iter % 2 == 0) {
                             fetcher.request(id)
                         } else {
                             try {
                                 val _ = fetcher.fetch(id)
-                            } catch (_: CancellationException) {
+                            } catch (e: CancellationException) {
+                                if (!isActive) throw e
                                 // Expected when clear() interleaves.
                             }
                         }
                         val _ = fetcher.peek(id)
                         iter++
+                        yield()
                     }
                 }
             }
             val clearer = launch(Dispatchers.IO) {
-                repeat(40) {
-                    fetcher.clear()
-                    Thread.yield()
+                try {
+                    repeat(40) {
+                        fetcher.clear()
+                        yield()
+                    }
+                } finally {
+                    stop.set(true)
                 }
-                stop.set(true)
             }
 
             withTimeout(10_000) {
@@ -202,6 +209,7 @@ class FetcherGenerationGuardTest {
                 assertEquals(22050, sound.info.sampleRate)
             }
         } finally {
+            stop.set(true)
             scope.cancel()
         }
     }
@@ -316,6 +324,7 @@ class FetcherGenerationGuardTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val stop = AtomicBoolean(false)
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -327,30 +336,34 @@ class FetcherGenerationGuardTest {
                 sizeOf = { it.length.toLong() },
             ) { bytes -> bytes.toString(Charsets.UTF_8) }
 
-            val stop = AtomicBoolean(false)
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         val deferred = cache.request(id)
                         if (deferred != null) {
                             try {
                                 val _ = deferred.await()
-                            } catch (_: CancellationException) {
+                            } catch (e: CancellationException) {
+                                if (!isActive) throw e
                                 // Expected on concurrent clear().
                             }
                         }
                         iter++
+                        yield()
                     }
                 }
             }
             val clearer = launch(Dispatchers.IO) {
-                repeat(50) {
-                    cache.clear()
-                    Thread.yield()
+                try {
+                    repeat(50) {
+                        cache.clear()
+                        yield()
+                    }
+                } finally {
+                    stop.set(true)
                 }
-                stop.set(true)
             }
 
             withTimeout(10_000) {
@@ -366,6 +379,7 @@ class FetcherGenerationGuardTest {
                 assertEquals("grid-b", value)
             }
         } finally {
+            stop.set(true)
             scope.cancel()
         }
     }
@@ -549,14 +563,14 @@ class FetcherGenerationGuardTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val stop = AtomicBoolean(false)
         try {
             val fetcher = TextureFetcher(http = http, scope = scope, capability = { activeCap.get() })
-            val stop = AtomicBoolean(false)
 
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         when (iter % 3) {
                             0 -> {
@@ -572,15 +586,19 @@ class FetcherGenerationGuardTest {
                             }
                         }
                         iter++
+                        yield()
                     }
                 }
             }
             val clearer = launch(Dispatchers.IO) {
-                repeat(40) {
-                    fetcher.clear()
-                    Thread.yield()
+                try {
+                    repeat(40) {
+                        fetcher.clear()
+                        yield()
+                    }
+                } finally {
+                    stop.set(true)
                 }
-                stop.set(true)
             }
 
             withTimeout(10_000) {
@@ -605,6 +623,7 @@ class FetcherGenerationGuardTest {
                 assertEquals("Grid B texture must be 128x128, not stale Grid A 61x61", 128, tex!!.width)
             }
         } finally {
+            stop.set(true)
             scope.cancel()
         }
     }
@@ -804,14 +823,14 @@ class FetcherGenerationGuardTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val stop = AtomicBoolean(false)
         try {
             val fetcher = MeshFetcher(http = http, scope = scope, capability = { activeCap.get() })
-            val stop = AtomicBoolean(false)
 
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         when (iter % 4) {
                             0 -> {
@@ -819,7 +838,8 @@ class FetcherGenerationGuardTest {
                                 if (d != null) {
                                     try {
                                         val _ = d.await()
-                                    } catch (_: CancellationException) {
+                                    } catch (e: CancellationException) {
+                                        if (!isActive) throw e
                                         // Expected on clear().
                                     }
                                 }
@@ -838,15 +858,19 @@ class FetcherGenerationGuardTest {
                             }
                         }
                         iter++
+                        yield()
                     }
                 }
             }
             val clearer = launch(Dispatchers.IO) {
-                repeat(40) {
-                    fetcher.clear()
-                    Thread.yield()
+                try {
+                    repeat(40) {
+                        fetcher.clear()
+                        yield()
+                    }
+                } finally {
+                    stop.set(true)
                 }
-                stop.set(true)
             }
 
             withTimeout(10_000) {
@@ -869,6 +893,7 @@ class FetcherGenerationGuardTest {
                 assertEquals("Grid B mesh must have 3 triangles, not stale Grid A 2", 3, mesh.faces.single().indices.size / 3)
             }
         } finally {
+            stop.set(true)
             scope.cancel()
         }
     }
