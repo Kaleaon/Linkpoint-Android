@@ -174,8 +174,8 @@ class LocalHandoffSourceServer(
             val _ = runCatching { advertiser.unregister() }
             withContext(NonCancellable) {
                 val released = runCatching { onReleaseRequested() }.getOrDefault(false)
-                writeResponse(client, if (released) RESPONSE_OK_RELEASED else RESPONSE_ERR_LOGOUT_FAILED)
                 shutdown()
+                writeResponse(client, if (released) RESPONSE_OK_RELEASED else RESPONSE_ERR_LOGOUT_FAILED)
             }
         } catch (_: Exception) {
             // Best-effort close on malformed or dropped peer connection.

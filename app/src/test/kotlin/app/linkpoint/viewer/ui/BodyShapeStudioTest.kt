@@ -11,7 +11,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
@@ -2712,6 +2714,275 @@ class BodyShapeStudioTest {
         } finally {
             setSessionStateFlow(host.session, "_state", previousState)
             setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+        }
+    }
+
+    @Test
+    fun composeSaveAsCopyReconcilesDraftAndSelectionEvenWhenBakeFails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shapeItemId = UUID.fromString("ffffffff-1111-4111-8111-111111111101")
+        val shirtLayer0Id = UUID.fromString("ffffffff-1111-4111-8111-111111111102")
+        val shirtLayer1Id = UUID.fromString("ffffffff-1111-4111-8111-111111111103")
+        val copiedShirtId = UUID.fromString("ffffffff-1111-4111-8111-111111111104")
+        val shirtTexId = UUID.fromString("ffffffff-1111-4111-8111-111111111105")
+        val copiedWorn = WornWearable(
+            wearableType = WearableType.SHIRT,
+            itemId = copiedShirtId,
+            assetId = UUID.randomUUID(),
+            name = "Base Tee (Copy)",
+        )
+        val initialWornMap = mapOf(
+            WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shapeItemId, UUID.randomUUID(), "My Shape")),
+            WearableType.SHIRT to listOf(
+                WornWearable(WearableType.SHIRT, shirtLayer0Id, UUID.randomUUID(), "Base Tee"),
+                WornWearable(WearableType.SHIRT, shirtLayer1Id, UUID.randomUUID(), "Over Shirt"),
+            ),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", initialWornMap)
+            // Seed a stale Failed state beforehand to verify clearAppearanceSyncStatus runs before save.
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Failed("Stale sync failure"),
+            )
+
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt0 = LLWearable.createDefault(WearableType.SHIRT, "Base Tee")
+            val baseShirt1 = LLWearable.createDefault(WearableType.SHIRT, "Over Shirt")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt0, shirtLayer0Id)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt1, shirtLayer1Id)
+            val editedShirt0 = baseShirt0.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
+            val editedShirt1 = baseShirt1.withTexture(
+                AvatarTextureSlots.UPPER_SHIRT,
+                UUID.fromString("ffffffff-1111-4111-8111-111111111106"),
+            )
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt0,
+                host.appearanceDraft.state.value.params,
+                shirtLayer0Id,
+            )
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt1,
+                host.appearanceDraft.state.value.params,
+                shirtLayer1Id,
+            )
+
+            var syncStateBeforeCopyAction: AppearanceSyncState? = null
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        saveWearableAsCopyAction = { _, _, _, _, _ ->
+                            syncStateBeforeCopyAction = host.session.appearanceSyncState.value
+                            // Mirror ViewerSession.saveWearableAsCopy: fail SSA bake while still returning newWorn.
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed("Bake timed out", retryable = true),
+                            )
+                            copiedWorn
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_layer_shirt_0").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Stale sync status must be cleared before saveWearableAsCopyAction runs",
+                AppearanceSyncState.Idle,
+                syncStateBeforeCopyAction,
+            )
+
+            val afterCopy = host.appearanceDraft.state.value
+            assertFalse("Replaced item dirty flag must be cleared on bake failure", afterCopy.isSlotDirty(WearableType.SHIRT, shirtLayer0Id))
+            assertFalse("Newly worn copy must be clean after save", afterCopy.isSlotDirty(WearableType.SHIRT, copiedShirtId))
+            assertEquals("Base Tee (Copy)", afterCopy.activeWearableFor(WearableType.SHIRT, copiedShirtId)?.name)
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText("Bake timed out", substring = true)[0].assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeCopySaveAndTexturePickRespectOfflineAndBusyGuards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shirtItemId = UUID.fromString("ffffffff-2222-4222-8222-222222222201")
+        val shirtTexId = UUID.fromString("ffffffff-2222-4222-8222-222222222202")
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Test Shirt")),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
+            // Keep SHIRT loaded + dirty so offline Robolectric does not replace the draft via fetchWornWearable.
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                baseShirt.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId),
+                host.appearanceDraft.state.value.params,
+                shirtItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to SHIRT while connected and idle: Save As Copy and texture Pick are enabled.
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled()
+
+            val pickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_SHIRT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(pickTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(pickTag).assertIsEnabled()
+
+            // Active Uploading sync disables texture Pick button.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Uploading("Saving wearable"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag(pickTag).assertIsNotEnabled()
+
+            // Returning to Idle re-enables texture Pick button.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(pickTag).assertIsEnabled()
+
+            // Scroll back to Save As Copy, open dialog, and verify disconnecting disables confirm & copy buttons.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_save_as_copy"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsEnabled()
+
+            setSessionStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsNotEnabled()
+
+            val _ = composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsNotEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSlidersDisableDuringActiveSyncAndReEnableWhenIdle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val sliderTag = "shape_slider_${heightSpec.id}"
+
+        val previousState = host.session.state.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(sliderTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(sliderTag).assertIsEnabled()
+
+            // Active Baking sync disables BodyShapeStudio sliders.
+            composeRule.mainClock.autoAdvance = false
+            setSessionStateFlow<AppearanceSyncState>(
+                host.session,
+                "_appearanceSyncState",
+                AppearanceSyncState.Baking("Baking appearance"),
+            )
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            val _ = composeRule.onNodeWithTag(sliderTag).assertIsNotEnabled()
+
+            // Returning to Idle re-enables sliders.
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(sliderTag).assertIsEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            setSessionStateFlow(host.session, "_state", previousState)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
         }

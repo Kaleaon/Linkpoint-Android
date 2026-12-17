@@ -2,8 +2,11 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
@@ -14,6 +17,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -383,5 +387,110 @@ class ReflectionProbeRenderingTest {
         assertEquals("localProbeNoSh", fallbackRebuild.reflections)
         assertEquals(skyShSunset[0], fallbackRebuild.sh[0], 1e-6f)
         assertFalse(state.isUsingLocalProbeSh)
+    }
+
+    @Test
+    fun planarMirrorPassScopeUnbindsBeforePanoramaAndStereoRenderCallbacks() {
+        val panoramaEvents = mutableListOf<String>()
+        PlanarMirrorPassScope.renderPanoramaPass(
+            unbindPlanarMirror = { panoramaEvents += "unbindPlanarMirror" },
+            renderPanoramaView = { panoramaEvents += "renderPanoramaView" },
+        )
+        assertEquals(
+            listOf("unbindPlanarMirror", "renderPanoramaView"),
+            panoramaEvents,
+        )
+
+        val stereoEvents = mutableListOf<String>()
+        PlanarMirrorPassScope.renderStereoPass(
+            unbindPlanarMirror = { stereoEvents += "unbindPlanarMirror" },
+            renderStereoEyes = {
+                stereoEvents += "renderLeftEye"
+                stereoEvents += "renderRightEye"
+            },
+        )
+        assertEquals(
+            listOf("unbindPlanarMirror", "renderLeftEye", "renderRightEye"),
+            stereoEvents,
+        )
+    }
+
+    @Test
+    fun planarMirrorUnbindIsIdempotentAndResetsTrackingToTriggerFreshMonoRedraw() {
+        val bindingState = PlanarMirrorBindingState<String>()
+        val identity = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
+        val mirrorLocalId = 4001L
+        val pose = CameraPose(
+            eye = Vec3(128f, 124f, 26f),
+            center = Vec3(128f, 130f, 26f),
+            up = Vec3(0f, 0f, 1f),
+        )
+
+        // Bind a mono planar mirror frame.
+        assertTrue(
+            "Initial mono mirror bind should report a state change",
+            bindingState.update(
+                texture = "mirrorTex",
+                mirrorMatrix = identity,
+                activeMirrorLocalId = mirrorLocalId,
+            ),
+        )
+        assertTrue(bindingState.hasBoundMirror)
+
+        var planarMirrorWasActive = true
+        var planarMirrorLastLocalId: Long? = mirrorLocalId
+        var planarMirrorFramesSinceRedraw = 1
+        var gpuUnbindWrites = 0
+
+        fun unbindForNonMonoPass() {
+            if (bindingState.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null)) {
+                gpuUnbindWrites++
+            }
+            planarMirrorWasActive = false
+            planarMirrorLastLocalId = null
+            planarMirrorFramesSinceRedraw = 0
+        }
+
+        // First panorama/stereo unbind clears binding and writes once; repeated unbinds are no-ops.
+        PlanarMirrorPassScope.renderPanoramaPass(
+            unbindPlanarMirror = { unbindForNonMonoPass() },
+            renderPanoramaView = { assertFalse(bindingState.hasBoundMirror) },
+        )
+        assertEquals(1, gpuUnbindWrites)
+        assertFalse(bindingState.hasBoundMirror)
+        assertFalse(planarMirrorWasActive)
+        assertNull(planarMirrorLastLocalId)
+        assertEquals(0, planarMirrorFramesSinceRedraw)
+
+        // Subsequent panorama faces / stereo frames skip redundant GPU writes.
+        repeat(5) {
+            PlanarMirrorPassScope.renderStereoPass(
+                unbindPlanarMirror = { unbindForNonMonoPass() },
+                renderStereoEyes = { assertFalse(bindingState.hasBoundMirror) },
+            )
+        }
+        assertEquals("Repeated unbind calls must be idempotent", 1, gpuUnbindWrites)
+
+        // Returning to mono mode with the same stationary pose and an intact target must redraw
+        // immediately because planarMirrorWasActive was reset to false.
+        assertTrue(
+            "Resetting planarMirrorWasActive to false must force a fresh mono redraw even when target stays allocated",
+            FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = planarMirrorWasActive,
+                framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
+                previousMirrorLocalId = planarMirrorLastLocalId,
+                currentMirrorLocalId = mirrorLocalId,
+                previousPose = pose,
+                currentPose = pose,
+                structuralVersionChanged = false,
+                moderateLoad = false,
+            ),
+        )
     }
 }

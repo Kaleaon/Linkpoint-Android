@@ -770,4 +770,89 @@ class FilamentVulkanBackendTest {
         assertEquals(Engine.Backend.VULKAN, FilamentEngineConfigFactory.toFilamentBackend(FilamentBackendApi.VULKAN))
         assertEquals(Engine.Backend.OPENGL, FilamentEngineConfigFactory.toFilamentBackend(FilamentBackendApi.OPENGL_ES))
     }
+
+    @Test
+    fun `vulkan below 1_2 auto disables PBR while 1_2 plus and non vulkan devices honor user preference`() {
+        assertEquals(Triple(1, 2, 0), RenderBackendProbe.decodeVulkanVersion(RenderBackendProbe.VULKAN_1_2_VERSION))
+
+        val vk10 = vulkanCapability(major = 1, minor = 0, patch = 0)
+        val vk112SamsungA53 = vulkanCapability(
+            major = 1,
+            minor = 1,
+            patch = 2,
+            gpuRenderer = "Mali-G68",
+            deviceModel = "SM-A536B",
+            board = "s5e8825",
+        )
+        val vk12 = vulkanCapability(major = 1, minor = 2, patch = 0)
+        val vk13 = vulkanCapability(major = 1, minor = 3, patch = 250)
+        val noVulkan = VulkanCapabilityInfo(supported = false, major = 0, minor = 0, patch = 0)
+
+        assertFalse(vk10.isVulkan12OrHigher)
+        assertTrue(vk10.isVulkanBelow12)
+        assertTrue(RenderBackendProbe.isPbrAutoDisabledForVulkan(vk10))
+        assertFalse(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = true, vulkanCapability = vk10))
+
+        assertFalse(vk112SamsungA53.isVulkan12OrHigher)
+        assertTrue(vk112SamsungA53.isVulkanBelow12)
+        assertEquals("Vulkan 1.1.2", vk112SamsungA53.versionLabel)
+        assertTrue(RenderBackendProbe.isPbrAutoDisabledForVulkan(vk112SamsungA53))
+        assertFalse(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = true, vulkanCapability = vk112SamsungA53))
+        assertFalse(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = false, vulkanCapability = vk112SamsungA53))
+
+        assertTrue(vk12.isVulkan12OrHigher)
+        assertFalse(vk12.isVulkanBelow12)
+        assertFalse(RenderBackendProbe.isPbrAutoDisabledForVulkan(vk12))
+        assertTrue(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = true, vulkanCapability = vk12))
+        assertFalse(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = false, vulkanCapability = vk12))
+
+        assertTrue(vk13.isVulkan12OrHigher)
+        assertFalse(vk13.isVulkanBelow12)
+        assertTrue(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = true, vulkanCapability = vk13))
+        assertFalse(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = false, vulkanCapability = vk13))
+
+        // Devices without Vulkan run on OpenGL ES and must not trigger the Vulkan < 1.2 auto-disable.
+        assertFalse(noVulkan.isVulkan12OrHigher)
+        assertFalse(noVulkan.isVulkanBelow12)
+        assertFalse(RenderBackendProbe.isPbrAutoDisabledForVulkan(noVulkan))
+        assertTrue(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = true, vulkanCapability = noVulkan))
+        assertFalse(RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled = false, vulkanCapability = noVulkan))
+
+        val statusVk112 = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vk112SamsungA53,
+        )
+        assertTrue(statusVk112.pbrAutoDisabledForVulkan)
+        assertFalse(statusVk112.effectivePbrEnabled(userEnabled = true))
+
+        val statusVk12 = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vk12,
+        )
+        assertFalse(statusVk12.pbrAutoDisabledForVulkan)
+        assertTrue(statusVk12.effectivePbrEnabled(userEnabled = true))
+        assertFalse(statusVk12.effectivePbrEnabled(userEnabled = false))
+    }
+
+    @Test
+    fun `pbrMaterialsEnabled preference persists and is registered in PrefsKeyRegistry`() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+        assertTrue(prefs.pbrMaterialsEnabled)
+        prefs.pbrMaterialsEnabled = false
+        assertFalse(prefs.pbrMaterialsEnabled)
+        prefs.pbrMaterialsEnabled = true
+        assertTrue(prefs.pbrMaterialsEnabled)
+
+        assertTrue(
+            "pbr_materials_enabled must be registered in PrefsKeyRegistry",
+            PrefsKeyRegistry.EXACT_KEYS.any { it.key == "pbr_materials_enabled" },
+        )
+    }
 }

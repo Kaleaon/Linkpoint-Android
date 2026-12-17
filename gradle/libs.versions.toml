@@ -14,6 +14,8 @@ serialization = "1.13.0"
 composeBom = "2025.06.01"  # dependabot-hold: dependency="androidx.compose:compose-bom" max="2025.06.01" sdk="compileSdk 37.1" reason="2026.12.00 requires compileSdk 37.1 (AAR metadata); bump together with compileSdk"
 activityCompose = "1.10.1"
 androidxCore = "1.19.0"
+androidxAppsearch = "1.1.0"
+coreTelecom = "1.1.0"
 biometric = "1.1.0"
 credentials = "1.6.0"
 fragment = "1.5.4"
@@ -55,6 +57,11 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-core = { module = "androidx.core:core", version.ref = "androidxCore" }
+androidx-appsearch = { module = "androidx.appsearch:appsearch", version.ref = "androidxAppsearch" }
+androidx-appsearch-platform-storage = { module = "androidx.appsearch:appsearch-platform-storage", version.ref = "androidxAppsearch" }
+androidx-appsearch-local-storage = { module = "androidx.appsearch:appsearch-local-storage", version.ref = "androidxAppsearch" }
+androidx-appsearch-compiler = { module = "androidx.appsearch:appsearch-compiler", version.ref = "androidxAppsearch" }
+androidx-core-telecom = { module = "androidx.core:core-telecom", version.ref = "coreTelecom" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }

@@ -36,18 +36,26 @@ class RefractionPass(
     scene: Scene,
     camera: Camera,
     textureDestroyer: FilamentTextureDestroyer? = null,
+    guardBandEnabled: Boolean = false,
 ) {
     private val view: View = engine.createView()
-    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer)
+    private val target = OffscreenRenderTarget2D(engine, view, textureDestroyer, sampleableDepth = true)
+    private var appliedGuardBandEnabled: Boolean = false
 
     /** The colour texture the pass renders into, or null before the first permitted [render]. */
     val texture: Texture? get() = target.texture
+
+    /** The sampleable `DEPTH24` texture paired with [texture], or null when unavailable. */
+    val depthTexture: Texture? get() = target.depthTexture
 
     /** True once an offscreen target is currently allocated (after the first permitted [render]). */
     val isReady: Boolean get() = target.isReady
 
     /** True once [resize] has recorded a valid positive viewport dimension. */
     val hasViewportSize: Boolean get() = target.hasViewportSize
+
+    /** Whether Filament guard bands are currently enabled on this pass's [View]. */
+    val isGuardBandEnabled: Boolean get() = appliedGuardBandEnabled
 
     init {
         view.scene = scene
@@ -60,6 +68,7 @@ class RefractionPass(
         // layer changes.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         // Post-processing OFF (linear scene-referred offscreen HDR contract):
         // this View renders linear scene-referred radiance directly into a
         // half-res R11F_G11F_B10F target (falling back to RGBA8 on unsupported
@@ -72,6 +81,21 @@ class RefractionPass(
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.
         view.isShadowingEnabled = false
+        if (guardBandEnabled) {
+            setGuardBandEnabled(true)
+        }
+    }
+
+    /**
+     * Synchronize Filament [View.GuardBandOptions] with the main scene [View] so High/Ultra
+     * presets keep screen-space refraction framing aligned with `getNormalizedViewportCoord()`.
+     */
+    fun setGuardBandEnabled(enabled: Boolean) {
+        if (appliedGuardBandEnabled == enabled) return
+        appliedGuardBandEnabled = enabled
+        val guardBand = View.GuardBandOptions()
+        guardBand.enabled = enabled
+        view.guardBandOptions = guardBand
     }
 
     /**
@@ -154,5 +178,22 @@ internal object WaterRefractionPassScope {
             bindMonoRefraction()
         }
         renderMainView()
+    }
+}
+
+/**
+ * Tracks the active main-view guard-band state so mono and lazily created stereoscopic
+ * [RefractionPass] instances stay synchronized with `view.guardBandOptions`, and notifies
+ * callers to invalidate cached offscreen targets whenever the setting toggles.
+ */
+internal class RefractionGuardBandSync {
+    var enabled: Boolean = false
+        private set
+
+    /** Updates [enabled] and returns `true` when the guard-band state changed. */
+    fun update(guardBandEnabled: Boolean): Boolean {
+        val changed = enabled != guardBandEnabled
+        enabled = guardBandEnabled
+        return changed
     }
 }

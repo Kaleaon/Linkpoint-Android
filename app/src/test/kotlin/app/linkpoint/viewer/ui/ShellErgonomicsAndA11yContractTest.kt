@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ShadowPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,6 +66,64 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals("99", formatShellBadgeCount(99))
         assertEquals("99+", formatShellBadgeCount(100))
         assertEquals("99+", formatShellBadgeCount(420))
+    }
+
+    @Test
+    fun resolvePackRailBaseWidth_preservesStandardsContractsAndScalesDesktopSideDocksWithinBounds() {
+        // LCARS declares a 76dp direct rail contract which must be preserved verbatim.
+        assertEquals(76.dp, resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars")))
+
+        // Synthetic standards contract (<= 148dp) is preserved directly while respecting the min width floor.
+        val directContract = LpLayoutModel.geometryFor("lcars").copy(dockRailWidthDp = 96)
+        assertEquals(96.dp, resolvePackRailBaseWidth(directContract))
+
+        // Desktop side-dock budgets (> 148dp) scale proportionally into [68dp, 120dp].
+        val desktopBudget = LpLayoutModel.geometryFor("polished_glass").copy(dockRailWidthDp = 300)
+        assertEquals(100.dp, resolvePackRailBaseWidth(desktopBudget))
+
+        // Every registered pack geometry resolves within [SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]
+        // and stays within adaptive rail caps across font scales and viewport widths.
+        assertTrue("Expected at least 21 pack geometries", LpLayoutModel.GEOMETRY.size >= 21)
+        for ((key, geometry) in LpLayoutModel.GEOMETRY) {
+            val baseWidth = resolvePackRailBaseWidth(geometry)
+            assertTrue(
+                "Pack $key base rail width $baseWidth must be >= $SHELL_PACK_RAIL_MIN_WIDTH",
+                baseWidth >= SHELL_PACK_RAIL_MIN_WIDTH,
+            )
+            assertTrue(
+                "Pack $key base rail width $baseWidth must be <= $SHELL_PACK_RAIL_MAX_BASE_WIDTH",
+                baseWidth <= SHELL_PACK_RAIL_MAX_BASE_WIDTH,
+            )
+            for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+                for (viewportWidth in listOf(400.dp, 840.dp, 1280.dp)) {
+                    val adaptive =
+                        computeAdaptiveRailWidth(
+                            baseWidth = baseWidth,
+                            fontScale = fontScale,
+                            windowWidthDp = viewportWidth,
+                        )
+                    assertTrue(
+                        "Pack $key adaptive rail width $adaptive must be <= $SHELL_ADAPTIVE_RAIL_MAX_WIDTH",
+                        adaptive <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+                    )
+                    assertTrue(
+                        "Pack $key adaptive rail width $adaptive must be <= 35% of $viewportWidth",
+                        adaptive <= viewportWidth * SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION + 0.5.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveShellChromeElevation_andRuleWidth_respectShadowPolicyAndBorderTokens() {
+        assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.NONE, 6.dp))
+        assertEquals(0.dp, resolveShellChromeElevation(ShadowPolicy.BEVEL, 6.dp))
+        assertEquals(6.dp, resolveShellChromeElevation(ShadowPolicy.ELEVATED, 6.dp))
+
+        assertEquals(2.dp, resolveShellRuleWidth(2.dp))
+        assertEquals(1.dp, resolveShellRuleWidth(0.dp, fallback = 1.dp))
+        assertEquals(1.5.dp, resolveShellRuleWidth(0.dp, fallback = 1.5.dp))
     }
 
     @Test
@@ -194,7 +255,12 @@ class ShellErgonomicsAndA11yContractTest {
                 "internal data class ShellChromeState",
                 "val layout: LayoutPack",
                 "val look: ResolvedLook",
+                "val packGeometry: LpPackGeometry",
                 "val destinationBadges: Map<NavDestination, Int> = emptyMap()",
+                "internal fun resolvePackRailBaseWidth(",
+                "internal fun rememberPackRailWidth(",
+                "internal fun resolveShellChromeElevation(",
+                "internal fun resolveShellRuleWidth(",
                 "internal fun ShellTabBadge(",
                 "MaterialTheme.colorScheme",
                 "pluralStringResource(R.plurals.shell_tab_unread_count",
@@ -242,8 +308,11 @@ class ShellErgonomicsAndA11yContractTest {
         val requiredRootWiring =
             listOf(
                 "rememberChatUnreadCount(session = session, selectedDestination = destination)",
+                "host.layoutState.collectAsState()",
+                "LpLayoutModel.geometryFor(",
                 "layout = LocalLinkpointLayout.current",
                 "look = LocalLinkpointLook.current",
+                "packGeometry =",
             )
         for (token in requiredRootWiring) {
             assertTrue("Root.kt must contain $token", rootSrc.contains(token))
@@ -294,11 +363,39 @@ class ShellErgonomicsAndA11yContractTest {
         assertEquals("Expected all 21 layout-pack shells", 21, allShellBodies.size)
 
         val hardcodedLabelRegex = Regex("""\b(t|tab|selectedTab)\.label\b""")
-        val requiredShellTokens = listOf("state: ShellChromeState", "navIndicatorShape", "spacingUnit", "listSpacing")
+        val hardcodedBaseWidthRegex = Regex("""baseWidth\s*=\s*\d+(\.\d+)?\.dp""")
+        val hardcodedAdaptiveRailRegex = Regex("""rememberAdaptiveRailWidth\(\s*\d+(\.\d+)?\.dp""")
+        val requiredShellTokens =
+            listOf(
+                "state: ShellChromeState",
+                "navIndicatorShape",
+                "spacingUnit",
+                "listSpacing",
+                "packGeometry",
+                "dockBarHeightDp",
+                "panelGapDp",
+                "shellChatDropTarget(",
+            )
         for ((sig, body) in allShellBodies) {
             for (token in requiredShellTokens) {
                 assertTrue("$sig must reference $token", body.contains(token))
             }
+            assertTrue(
+                "$sig must apply look.panelBorder or layout.borderWidth on chrome frames",
+                "panelBorder" in body || "borderWidth" in body,
+            )
+            assertTrue(
+                "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
+                "cardElevation" in body || "shadowPolicy" in body,
+            )
+            assertNull(
+                "$sig must not hardcode literal baseWidth Dp on ScrollableShellRail",
+                hardcodedBaseWidthRegex.find(body),
+            )
+            assertNull(
+                "$sig must not pass hardcoded literal Dp to rememberAdaptiveRailWidth",
+                hardcodedAdaptiveRailRegex.find(body),
+            )
             assertTrue(
                 "$sig must mount ShellTopBarFrame(host = state.host",
                 Regex("""ShellTopBarFrame\(\s*host\s*=\s*state\.host""").containsMatchIn(body),

@@ -4,7 +4,11 @@ import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.MAX_SPOT_SHADOWS
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.scene.SPOT_SHADOW_DETAIL_MIN
+import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_DEFAULT
+import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MAX
+import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MIN
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.resolveSpotShadowMapSize
 import app.linkpoint.core.scene.selectSpotShadowLights
 import app.linkpoint.core.scene.spotShadowPriority
 import org.junit.Assert.*
@@ -167,5 +171,113 @@ class SpotShadowTest {
         assertTrue(p.isFinite())
         // 0.001f is not exactly 0.001 in float32, so allow a small slack.
         assertEquals(25_000_000.0, p.toDouble(), 10.0)
+    }
+
+    // ---- spotlight shadow map size scaling ----
+
+    @Test fun spotShadowMapSizeScalesAndStaysPowerOfTwo() {
+        fun isPowerOfTwoAtLeastEight(n: Int): Boolean = n >= 8 && (n and (n - 1)) == 0
+
+        // High-end full detail gets 1024, default detail (2) gets 512, reduced scale shrinks to 256.
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_MAX,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_DEFAULT,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 2,
+                shadowResolutionScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_DEFAULT,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 0.5f,
+            ),
+        )
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_MIN,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 2,
+                shadowResolutionScale = 0.5f,
+            ),
+        )
+
+        // Standard tier caps at 512 and shrinks to 256 under reduced scale.
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_DEFAULT,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.STANDARD,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.5f,
+            ),
+        )
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_MIN,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.STANDARD,
+                shadowDetail = 2,
+                shadowResolutionScale = 0.5f,
+            ),
+        )
+
+        // Constrained tier, GPU overload, and battery saver always cap to 256.
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_MIN,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.CONSTRAINED,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.5f,
+            ),
+        )
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_MIN,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.5f,
+                gpuOverloaded = true,
+            ),
+        )
+        assertEquals(
+            SPOT_SHADOW_MAP_SIZE_MIN,
+            resolveSpotShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.5f,
+                batterySaverEnabled = true,
+            ),
+        )
+
+        // Exhaustive power-of-two >= 8 and non-finite input safety check.
+        val scales = listOf(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, -1f, 0f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 4.0f)
+        for (tier in DeviceTier.entries) {
+            for (detail in 0..3) {
+                for (scale in scales) {
+                    for (overload in listOf(false, true)) {
+                        for (battery in listOf(false, true)) {
+                            val size = resolveSpotShadowMapSize(
+                                deviceTier = tier,
+                                shadowDetail = detail,
+                                shadowResolutionScale = scale,
+                                gpuOverloaded = overload,
+                                batterySaverEnabled = battery,
+                            )
+                            assertTrue("Invalid spot shadow mapSize=$size", isPowerOfTwoAtLeastEight(size))
+                            assertTrue(size in SPOT_SHADOW_MAP_SIZE_MIN..SPOT_SHADOW_MAP_SIZE_MAX)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

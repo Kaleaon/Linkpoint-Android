@@ -21,6 +21,7 @@ class LightSyncGate {
     private var lastMaxLightRangeMeters = Float.NaN
     private var lastAllowProjectorPrefetch = false
     private var lastEffectiveSpotShadowDetail = -1
+    private var lastSpotShadowMapSize = -1
     private var lastEffectiveBatterySaver = false
     private var lastGpuOverloaded = false
 
@@ -47,6 +48,7 @@ class LightSyncGate {
         gpuOverloaded: Boolean,
         hasActiveFades: Boolean,
         allowPendingProjectorRetry: Boolean,
+        spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
     ): Boolean {
         if (!synced || hasActiveFades) return true
         if (hasPendingProjectorTextures && allowPendingProjectorRetry) return true
@@ -61,6 +63,7 @@ class LightSyncGate {
             maxLightRangeMeters != lastMaxLightRangeMeters ||
             allowProjectorPrefetch != lastAllowProjectorPrefetch ||
             effectiveSpotShadowDetail != lastEffectiveSpotShadowDetail ||
+            spotShadowMapSize != lastSpotShadowMapSize ||
             effectiveBatterySaver != lastEffectiveBatterySaver ||
             gpuOverloaded != lastGpuOverloaded
     }
@@ -81,6 +84,7 @@ class LightSyncGate {
         effectiveBatterySaver: Boolean,
         gpuOverloaded: Boolean,
         hasPendingProjectorTextures: Boolean,
+        spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
     ) {
         synced = true
         lastSceneVersion = sceneVersion
@@ -94,6 +98,7 @@ class LightSyncGate {
         lastMaxLightRangeMeters = maxLightRangeMeters
         lastAllowProjectorPrefetch = allowProjectorPrefetch
         lastEffectiveSpotShadowDetail = effectiveSpotShadowDetail
+        lastSpotShadowMapSize = spotShadowMapSize
         lastEffectiveBatterySaver = effectiveBatterySaver
         lastGpuOverloaded = gpuOverloaded
         this.hasPendingProjectorTextures = hasPendingProjectorTextures

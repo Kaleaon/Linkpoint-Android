@@ -68,8 +68,7 @@ class MapSearchTeleportProtocolTest {
 
     @Test
     fun regionHealthVerdictNeedsFreshHeldMapBlock() {
-        fun block(access: Int, name: String = "Ahern") =
-            MapBlockInfo(1000, 1000, name, access = access, regionFlags = 0L, waterHeight = 20, agents = 5, mapImageId = Messages.NULL_UUID)
+        fun block(access: Int, name: String = "Ahern") = MapBlockInfo(1000, 1000, name, access = access, regionFlags = 0L, waterHeight = 20, agents = 5, mapImageId = Messages.NULL_UUID)
         val now = 1_000_000L
         // No held data, or no fetch timestamp: unknown, no badge.
         assertEquals(MapTiles.RegionHealth.UNKNOWN, MapTiles.regionHealth(null, now, now))

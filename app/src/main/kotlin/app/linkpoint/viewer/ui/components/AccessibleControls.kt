@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -1719,10 +1718,12 @@ fun ThemedSwitchRow(
     invertAudioCue: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = look.tileShape
+    val rowVerticalPadding = look.densityTokens.rowVerticalPadding
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
@@ -1739,7 +1740,7 @@ fun ThemedSwitchRow(
                         LinkpointUiAudio.performToggle(performUiAudio, if (invertAudioCue) !next else next)
                     },
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1788,10 +1789,12 @@ fun ThemedCheckboxRow(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = look.tileShape
+    val rowVerticalPadding = look.densityTokens.rowVerticalPadding
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
@@ -1808,7 +1811,7 @@ fun ThemedCheckboxRow(
                         LinkpointUiAudio.performToggle(performUiAudio, next)
                     },
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SkinCheckboxIndicator(
@@ -1851,9 +1854,11 @@ fun ThemedRadioRow(
     titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = look.tileShape
+    val rowVerticalPadding = look.densityTokens.rowVerticalPadding
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
@@ -1872,7 +1877,7 @@ fun ThemedRadioRow(
                         onClick()
                     },
                 )
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2816,6 +2821,7 @@ fun ThemedLabeledSlider(
         }
 
         if (onResetToBaseline != null) {
+            val resetButtonShape = LocalLinkpointLook.current.buttonShape
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
@@ -2827,8 +2833,8 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .border(BorderStroke(1.dp, cs.outlineVariant), CircleShape)
-                    .background(cs.surfaceContainerHigh, CircleShape)
+                    .border(BorderStroke(1.dp, cs.outlineVariant), resetButtonShape)
+                    .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
         } else if (numericInputConfig != null) {
