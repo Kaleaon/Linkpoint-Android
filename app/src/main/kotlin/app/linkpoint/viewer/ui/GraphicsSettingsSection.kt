@@ -1201,7 +1201,7 @@ internal fun GraphicsSettingsPanel(
                 }
                 ThemedLabeledSlider(
                     label = "Atmospheric Fog Density",
-                    summary = "Scales height-aware atmospheric haze and directional sun inscatter",
+                    summary = "Scales atmospheric distance haze (plus height falloff and sun inscatter on GLES)",
                     value = auroraSettings.fogDensityMultiplier,
                     onValueChange = host::setAuroraFogDensityMultiplier,
                     valueRange = 0f..2f,
