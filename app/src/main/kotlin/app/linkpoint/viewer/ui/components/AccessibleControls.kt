@@ -134,12 +134,15 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.subtleContainerTint
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -718,7 +721,7 @@ object AccessibleControlsDefaults {
     ): MasterAudioMuteColors {
         val rawContainer = when {
             !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = 0.88f)
-            !muted -> primaryContainer.copy(alpha = 0.25f)
+            !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
             tonalFloating -> surface.copy(alpha = 0.82f)
             else -> surfaceContainer
         }
@@ -2097,7 +2100,7 @@ fun ThemedInlineStatusBanner(
     val look = LocalLinkpointLook.current
     val (containerColor, borderColor, contentColor) = when (tone) {
         StatusBadgeTone.ERROR -> Triple(
-            cs.errorContainer.copy(alpha = 0.45f),
+            cs.subtleContainerTint(ContainerTone.ERROR),
             cs.error.copy(alpha = 0.6f),
             cs.error,
         )
@@ -2115,7 +2118,7 @@ fun ThemedInlineStatusBanner(
         )
 
         StatusBadgeTone.PRIMARY -> Triple(
-            cs.primaryContainer.copy(alpha = 0.25f),
+            cs.subtleContainerTint(ContainerTone.PRIMARY),
             cs.primary.copy(alpha = 0.5f),
             cs.primary,
         )

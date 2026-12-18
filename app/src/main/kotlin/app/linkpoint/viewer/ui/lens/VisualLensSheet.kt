@@ -46,7 +46,9 @@ import app.linkpoint.viewer.lens.VisualLensFallbackReason
 import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensSourceKind
 import app.linkpoint.viewer.lens.VisualLensTranslationState
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -519,7 +521,7 @@ private fun VisualLensTranslationFeedback(
         is VisualLensTranslationState.ModelDownloadRequired -> {
             Surface(
                 shape = look.cardShape,
-                color = cs.secondaryContainer.copy(alpha = 0.45f),
+                color = cs.subtleContainerTint(ContainerTone.SECONDARY),
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()

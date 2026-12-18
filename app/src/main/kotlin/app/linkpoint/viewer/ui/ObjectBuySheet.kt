@@ -60,7 +60,9 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -463,7 +465,7 @@ fun ObjectBuySheet(
                 when {
                     contents == null && contentsError != null -> {
                         Surface(
-                            color = cs.errorContainer.copy(alpha = 0.25f),
+                            color = cs.subtleContainerTint(ContainerTone.ERROR),
                             shape = MaterialTheme.shapes.medium,
                             border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
                             modifier = Modifier
@@ -622,7 +624,7 @@ fun ObjectBuySheet(
 
                 if (balance == null && balanceError != null) {
                     Surface(
-                        color = cs.errorContainer.copy(alpha = 0.25f),
+                        color = cs.subtleContainerTint(ContainerTone.ERROR),
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
                         modifier = Modifier

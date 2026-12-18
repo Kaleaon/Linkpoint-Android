@@ -50,6 +50,8 @@ import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -325,7 +327,7 @@ fun SellLandModal(
             if (showFreePublicWarning) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.errorContainer.copy(alpha = 0.35f),
+                    color = cs.subtleContainerTint(ContainerTone.ERROR),
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .fillMaxWidth()

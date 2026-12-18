@@ -104,11 +104,13 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
@@ -2710,7 +2712,7 @@ internal fun ConferenceConversationView(
                                 .testTag("conference_message_row_${line.id}"),
                             containerColor = when {
                                 isKeywordMatch -> keywordAlertStyle.bubbleSurface
-                                line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                line.outgoing -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
                                 else -> null
                             },
                             border = when {
@@ -4636,7 +4638,7 @@ private fun QueuedChatBubble(
         QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
     }
     val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBg = if (isFailed) cs.subtleContainerTint(ContainerTone.ERROR) else lp.warn.copy(alpha = 0.12f)
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
     val locale = Locale.getDefault()
     val time = remember(queued.enqueuedAtMs, locale) {

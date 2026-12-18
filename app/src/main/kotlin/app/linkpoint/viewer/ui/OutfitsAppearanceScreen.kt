@@ -114,7 +114,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -3412,7 +3414,7 @@ internal fun AppearanceEditorTab(
                         if (wearableLoadFailed) {
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = cs.errorContainer.copy(alpha = 0.35f),
+                                color = cs.subtleContainerTint(ContainerTone.ERROR),
                                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
@@ -4401,7 +4403,7 @@ private fun AppearanceEditorSyncStatusBanner(
         activeSyncError != null -> {
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.35f),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {

@@ -296,7 +296,7 @@ fun TeleportModalSheetContent(
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
             shape = MaterialTheme.shapes.medium,
-            color = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f),
+            color = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
             tonalElevation = 6.dp,
             shadowElevation = 6.dp,

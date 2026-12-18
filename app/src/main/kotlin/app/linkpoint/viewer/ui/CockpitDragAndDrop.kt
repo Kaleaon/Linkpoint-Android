@@ -536,9 +536,9 @@ internal fun CockpitDropZoneOverlay(
     val look = LocalLinkpointLook.current
     val accentColor = if (accepted) cs.primary else cs.error
     val containerColor = if (accepted) {
-        cs.primaryContainer.copy(alpha = 0.94f)
+        cs.primaryContainer.copy(alpha = 0.94f) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
     } else {
-        cs.errorContainer.copy(alpha = 0.94f)
+        cs.errorContainer.copy(alpha = 0.94f) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
     }
     val contentColor = if (accepted) cs.onPrimaryContainer else cs.onErrorContainer
 

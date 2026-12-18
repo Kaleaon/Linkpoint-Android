@@ -327,9 +327,10 @@ internal fun ProfileScreen(
 
             feedbackMessage?.let { msg ->
                 item(key = "profile_feedback") {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.secondaryContainer,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.secondaryContainer,
+                        contentColor = cs.onSecondaryContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
