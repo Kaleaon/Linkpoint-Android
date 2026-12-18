@@ -756,13 +756,16 @@ fun GestureEditorDialog(
         if (debounceMs > 0L) {
             delay(debounceMs)
         }
-        projectedAnimations = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+        val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_ANIMATION,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
         )
-        hasLoadedAnimations = true
+        withContext(Dispatchers.Main.immediate) {
+            projectedAnimations = projected
+            hasLoadedAnimations = true
+        }
     }
 
     var projectedSounds by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
@@ -776,13 +779,16 @@ fun GestureEditorDialog(
         if (debounceMs > 0L) {
             delay(debounceMs)
         }
-        projectedSounds = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+        val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_SOUND,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
         )
-        hasLoadedSounds = true
+        withContext(Dispatchers.Main.immediate) {
+            projectedSounds = projected
+            hasLoadedSounds = true
+        }
     }
 
     var animationPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
@@ -932,6 +938,7 @@ internal fun GestureEditorDialogContent(
     onReloadAnimations: (() -> Unit)? = null,
     onReloadSounds: (() -> Unit)? = null,
     textFieldModifier: () -> Modifier = { Modifier },
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1431,6 +1438,7 @@ internal fun GestureEditorDialogContent(
             onReloadAnimations = onReloadAnimations,
             onReloadSounds = onReloadSounds,
             textFieldModifier = textFieldModifier,
+            filterDispatcher = filterDispatcher,
             onConfirm = { newStep ->
                 steps = if (req.editIndex != null) {
                     GestureEditorLogic.updateStep(steps, req.editIndex, newStep)
@@ -1601,6 +1609,7 @@ private fun GestureStepEditorDialog(
     onReloadAnimations: (() -> Unit)?,
     onReloadSounds: (() -> Unit)?,
     textFieldModifier: () -> Modifier,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onConfirm: (GestureStep) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1636,14 +1645,17 @@ private fun GestureStepEditorDialog(
                 if (debounceMs > 0L) {
                     delay(debounceMs)
                 }
-                candidates = GestureEditorLogic.filterPickerItemsOffMainThread(
+                val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_ANIMATION,
                     query = searchQuery,
-                    dispatcher = Dispatchers.Default,
+                    dispatcher = filterDispatcher,
                     locale = defaultLocale,
                 )
-                hasFilteredCandidates = true
+                withContext(Dispatchers.Main.immediate) {
+                    candidates = filtered
+                    hasFilteredCandidates = true
+                }
             }
             ThemedDialog(
                 title = if (isEditing) {
@@ -1781,14 +1793,17 @@ private fun GestureStepEditorDialog(
                 if (debounceMs > 0L) {
                     delay(debounceMs)
                 }
-                candidates = GestureEditorLogic.filterPickerItemsOffMainThread(
+                val filtered = GestureEditorLogic.filterPickerItemsOffMainThread(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_SOUND,
                     query = searchQuery,
-                    dispatcher = Dispatchers.Default,
+                    dispatcher = filterDispatcher,
                     locale = defaultLocale,
                 )
-                hasFilteredCandidates = true
+                withContext(Dispatchers.Main.immediate) {
+                    candidates = filtered
+                    hasFilteredCandidates = true
+                }
             }
             ThemedDialog(
                 title = if (isEditing) {

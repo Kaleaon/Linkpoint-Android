@@ -31,6 +31,10 @@ import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.asCoroutineDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,9 +43,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.time.Duration
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -49,6 +55,16 @@ class GestureEditorComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val pickerFilterExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, PICKER_FILTER_THREAD_NAME).apply { isDaemon = true }
+    }
+    private val pickerFilterDispatcher = pickerFilterExecutor.asCoroutineDispatcher()
+
+    @After
+    fun tearDownPickerFilterDispatcher() {
+        pickerFilterDispatcher.close()
+    }
 
     @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
@@ -90,6 +106,7 @@ class GestureEditorComposeRobolectricTest {
                         savedAsset = asset
                     },
                     onDismiss = {},
+                    filterDispatcher = pickerFilterDispatcher,
                 )
             }
         }
@@ -108,7 +125,10 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        waitForPickerCondition("animation picker item to load") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${animItem.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${animItem.id}")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -120,7 +140,10 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        waitForPickerCondition("sound picker item to load") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${soundItem.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${soundItem.id}")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -579,6 +602,7 @@ class GestureEditorComposeRobolectricTest {
                     onPreview = { _, _ -> },
                     onSave = { _, _, _, _ -> },
                     onDismiss = {},
+                    filterDispatcher = pickerFilterDispatcher,
                 )
             }
         }
@@ -750,6 +774,16 @@ class GestureEditorComposeRobolectricTest {
             assetId = UUID.randomUUID(),
         )
 
+        val recordedFilterThreads = CopyOnWriteArrayList<String>()
+        val recordingFilterDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                pickerFilterDispatcher.dispatch(context) {
+                    val _ = recordedFilterThreads.add(Thread.currentThread().name)
+                    block.run()
+                }
+            }
+        }
+
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GestureEditorDialogContent(
@@ -760,6 +794,7 @@ class GestureEditorComposeRobolectricTest {
                     onPreview = { _, _ -> },
                     onSave = { _, _, _, _ -> },
                     onDismiss = {},
+                    filterDispatcher = recordingFilterDispatcher,
                 )
             }
         }
@@ -813,34 +848,30 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
             .performScrollTo()
             .assertTextContains("Steps (1/64)")
+        assertTrue(
+            "Expected picker filtering to execute off the main thread on $PICKER_FILTER_THREAD_NAME, " +
+                "saw $recordedFilterThreads",
+            recordedFilterThreads.isNotEmpty() &&
+                recordedFilterThreads.all { it == PICKER_FILTER_THREAD_NAME },
+        )
     }
 
     /**
-     * Waits for an async step-picker condition, pumping both virtual clocks between checks.
-     *
-     * Two different clocks gate the picker result, and neither advances on its own here:
-     * the query-coalescing `delay(...)` in the picker's LaunchedEffect is scheduled on the
-     * Compose test clock (75 ms once a previous result exists), while the
-     * Dispatchers.Default filter result and the nested Dialog's recomposition resume
-     * through the Android main looper, which Robolectric pauses. `waitForIdle()` stops as
-     * soon as composition is idle -- before the coalescing delay elapses -- and real time
-     * passing does not move either virtual clock, so each condition check advances the
-     * test clock past the coalescing delay and idles the paused looper forward by the
-     * same step, letting the delay fire, the off-main-thread filter run, and its posted
-     * resume plus Dialog recomposition land.
+     * Waits for an async step-picker condition, pumping the Compose test clock and paused
+     * Robolectric main looper one frame per poll so coalescing delays (75 ms for typed
+     * queries) fire and off-main-thread filter results resume without thrashing multiple
+     * frames of the unbounded loading animation per iteration.
      *
      * The clock is pumped manually with auto-advance off, following the pattern the
-     * profile async-load tests use: with auto-advance on, `waitUntil` also advances a
-     * frame per check on top of the manual pump, so virtual time races far ahead of
-     * the real Dispatchers.Default thread the result depends on, and a loaded CI
-     * runner can starve that thread for the whole budget while the picker sits in
-     * its initial (empty-candidates) state. Snapshot apply notifications are sent
-     * explicitly so a candidates write that resumes off the main thread still
-     * invalidates the Dialog composition before the condition is re-checked.
-     * Compose's `waitUntil` supplies the real-time 10s bound and yields between
-     * checks; on timeout the message names which picker surfaces were present so a
-     * future failure distinguishes "dialog never opened" from "filter never
-     * returned" (loading) from "items filtered out" (empty).
+     * profile async-load tests use: advancing one 16 ms frame per poll lets 0 ms initial
+     * loads land in 1-2 frames and 75 ms debounced searches fire within ~5 polls without
+     * burning CPU on 7+ software-rendered loading frames every 10 ms. Snapshot apply
+     * notifications are sent explicitly so a candidates write that resumes off the main
+     * thread invalidates the nested Dialog composition before the condition is re-checked.
+     * Compose's `waitUntil` supplies the real-time 10s bound and yields between checks; on
+     * timeout the message names which picker surfaces were present so a future failure
+     * distinguishes "dialog never opened" from "filter never returned" (loading) from
+     * "items filtered out" (empty).
      */
     private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
         composeRule.mainClock.autoAdvance = false
@@ -850,12 +881,9 @@ class GestureEditorComposeRobolectricTest {
                     true
                 } else {
                     Snapshot.sendApplyNotifications()
-                    composeRule.mainClock.advanceTimeBy(100L)
-                    val shadowLooper = Shadows.shadowOf(Looper.getMainLooper())
-                    shadowLooper.idleFor(Duration.ofMillis(100L))
-                    shadowLooper.idle()
-                    Snapshot.sendApplyNotifications()
                     composeRule.mainClock.advanceTimeByFrame()
+                    Shadows.shadowOf(Looper.getMainLooper()).idle()
+                    Snapshot.sendApplyNotifications()
                     condition()
                 }
             }
@@ -878,5 +906,9 @@ class GestureEditorComposeRobolectricTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    private companion object {
+        const val PICKER_FILTER_THREAD_NAME = "gesture-picker-test-bg"
     }
 }
