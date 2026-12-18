@@ -163,6 +163,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1387,7 +1388,9 @@ private fun RootDestinationBody(
             }
 
             NavDestination.OBJECTS -> {
-                Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) {
+                    AreaSearchPanel(host = host)
+                }
             }
 
             NavDestination.PARCEL -> {

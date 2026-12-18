@@ -465,6 +465,7 @@ internal class GlesPostBloomPass(
         grade: ResolvedCinematicGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT),
         cameraNear: Float = 0.25f,
         cameraFar: Float = 512f,
+        cameraTargetDistanceMeters: Float? = null,
     ) {
         if (!activeOffscreen) return
         activeOffscreen = false
@@ -482,6 +483,7 @@ internal class GlesPostBloomPass(
                 batterySaverEnabled = false,
                 cameraNear = cameraNear,
                 cameraFar = cameraFar,
+                cameraTargetDistanceMeters = cameraTargetDistanceMeters,
             )
         val halfW = (fboWidth / 2).coerceAtLeast(1)
         val halfH = (fboHeight / 2).coerceAtLeast(1)
@@ -1066,10 +1068,16 @@ internal class GlesPostBloomPass(
             batterySaverEnabled: Boolean = false,
             cameraNear: Float = 0.25f,
             cameraFar: Float = 512f,
+            cameraTargetDistanceMeters: Float? = null,
         ): GlesPostProcessUniforms {
             val offscreen = isEs3 && !fboBroken && !batterySaverEnabled && (frame.bloomEnabled || grade.active)
             val bloomActive = offscreen && frame.bloomEnabled
             val dofActive = offscreen && grade.dofEnabled && depthTexAvailable
+            val resolvedFocusDistanceMeters = if (dofActive) {
+                CinematicLook.resolveLiveDofFocusDistanceMeters(grade, cameraTargetDistanceMeters)
+            } else {
+                grade.dofFocusDistanceMeters
+            }
             val threeWay = CinematicLook.threeWayWeights(grade)
             return GlesPostProcessUniforms(
                 offscreenEnabled = offscreen,
@@ -1088,7 +1096,7 @@ internal class GlesPostBloomPass(
                 highlightsBalance = threeWay.highlights,
                 threeWayRanges = threeWay.ranges,
                 dofActive = dofActive,
-                dofFocusDistanceMeters = grade.dofFocusDistanceMeters,
+                dofFocusDistanceMeters = resolvedFocusDistanceMeters,
                 dofCocScale = grade.dofCocScale,
                 cameraNear = cameraNear.coerceAtLeast(0.05f),
                 cameraFar = cameraFar.coerceAtLeast(cameraNear + 1f),

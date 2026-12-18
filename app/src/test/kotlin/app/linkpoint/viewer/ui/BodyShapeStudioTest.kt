@@ -529,6 +529,30 @@ class BodyShapeStudioTest {
         )
         assertEquals(0.25f, scene.avatarAppearance(selfId)!!.hoverHeight.z, 1e-4f)
 
+        // User drags wearable Shape Hover slider while +0.25m Grid Hover Offset is active:
+        // SceneStore.hoverHeight must remain pure Grid Hover (+0.25m) while visualParams[IDX_HOVER] carries Shape Hover.
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val hoverEditedParams = VisualParams.writeSlider(editedParams, hoverSpec, 0.75f)
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = hoverEditedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = hoverSpec,
+        )
+        val afterHoverSlider = scene.avatarAppearance(selfId)!!
+        assertEquals(
+            "Dragging Shape Hover slider must not overwrite SceneStore.hoverHeight",
+            0.25f,
+            afterHoverSlider.hoverHeight.z,
+            1e-4f,
+        )
+        assertEquals(
+            VisualParams.hoverHeightZ(hoverEditedParams),
+            VisualParams.decode(afterHoverSlider.visualParams).shapeHoverZ,
+            1e-4f,
+        )
+
         // Reset Neutral (editedSpec = null, neutral params) must preserve active +0.25m Grid Hover Offset.
         applyShapePreviewToSceneStore(
             scene = scene,
@@ -3418,6 +3442,110 @@ class BodyShapeStudioTest {
         } finally {
             setSessionStateFlow(host.session, "_state", previousState)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioShowsNoPreviewNoteOnlyOnClassicMorphSliders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val noPreviewNote = app.getString(R.string.settings_outfits_appearance_classic_morph_no_preview)
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Default Body category contains only active sliders -> no classic-morph note.
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+
+            // Searching for an unmapped classic-morph-only slider displays the note.
+            composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Eyelash Length")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Eyelash Length (Eyes)").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(1)
+
+            // Searching for an active slider keeps the note absent.
+            composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Height")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Height (Body)").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeAppearanceEditorTabShowsNoPreviewNoteOnlyOnClassicMorphSlidersAndPreservesHoverSummary() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val noPreviewNote = app.getString(R.string.settings_outfits_appearance_classic_morph_no_preview)
+        val hoverSummary = app.getString(R.string.appearance_wearable_shape_hover_summary)
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baselineWearable = LLWearable.createDefault(WearableType.SHAPE, "Test Shape")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baselineWearable)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val listNode = composeRule.onNodeWithTag("appearance_editor_list")
+
+            // Default Body category: Hover preserves its summary and no classic-morph note appears.
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_slider_${VisualParams.PARAM_ID_HOVER}"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(hoverSummary).assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+
+            // Switch to Eyes category: exactly 2 classic-morph-only sliders (Eyelash Length, Eye Pop) show the note.
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_shape_category_row")
+                .performScrollToNode(hasTestTag("appearance_shape_cat_chip_Eyes"))
+            val _ = composeRule.onNodeWithTag("appearance_shape_cat_chip_Eyes").performClick()
+            composeRule.waitForIdle()
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_slider_518"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(2)
+
+            // Switch back to Body category: note disappears on active sliders.
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_shape_category_row")
+                .performScrollToNode(hasTestTag("appearance_shape_cat_chip_Body"))
+            val _ = composeRule.onNodeWithTag("appearance_shape_cat_chip_Body").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+        } finally {
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }
