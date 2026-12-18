@@ -12,17 +12,16 @@ import app.linkpoint.core.scene.StudioLightState
  * thermal cap and the user maximum then read as fractions/multiples of
  * that. Radius is the resolver's falloff distance.
  */
-internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUniform =
-    GlesLightUniform(
-        x = resolved.position.x,
-        y = resolved.position.y,
-        z = resolved.position.z,
-        radius = resolved.falloffMeters,
-        r = resolved.colorR,
-        g = resolved.colorG,
-        b = resolved.colorB,
-        intensity = resolved.intensityCandela / StudioLightState.DEFAULT_INTENSITY_CANDELA,
-    )
+internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUniform = GlesLightUniform(
+    x = resolved.position.x,
+    y = resolved.position.y,
+    z = resolved.position.z,
+    radius = resolved.falloffMeters,
+    r = resolved.colorR,
+    g = resolved.colorG,
+    b = resolved.colorB,
+    intensity = resolved.intensityCandela / StudioLightState.DEFAULT_INTENSITY_CANDELA,
+)
 
 /**
  * Merge the studio light into the budgeted prim-light selection. The
