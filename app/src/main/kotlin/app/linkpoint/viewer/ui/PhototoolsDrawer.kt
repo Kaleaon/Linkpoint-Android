@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -111,6 +112,7 @@ import kotlin.math.roundToInt
 enum class PhototoolsCaptureMode {
     PHOTO,
     VIDEO,
+    LENS,
 }
 
 enum class PhototoolsTab(
@@ -196,6 +198,7 @@ fun PhototoolsDrawer(
     onCapture2d: () -> Unit = {},
     onUploadSnapshotToSl: () -> Unit = {},
     onCapture360: () -> Unit = {},
+    onOpenVisualLens: () -> Unit = {},
     onOpenEepEditor: () -> Unit = {},
     onHideHud: () -> Unit = {},
     onCameraChanged: () -> Unit = {},
@@ -460,110 +463,25 @@ fun PhototoolsDrawer(
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ThemedChip(
-                            selected = captureMode == PhototoolsCaptureMode.PHOTO,
-                            enabled = !videoRecordingState.isRecording && !videoRecordingState.isBusy,
-                            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
-                            label = { Text(stringResource(R.string.phototools_mode_photo)) },
-                            modifier = Modifier.testTag("phototools_mode_photo"),
-                        )
-                        ThemedChip(
-                            selected = captureMode == PhototoolsCaptureMode.VIDEO,
-                            enabled = !capturing,
-                            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
-                            label = { Text(stringResource(R.string.phototools_mode_video)) },
-                            modifier = Modifier.testTag("phototools_mode_video"),
-                        )
-                    }
-                    if (captureMode == PhototoolsCaptureMode.PHOTO) {
-                        PhototoolsSnapshotFormatAndResolutionRow(
-                            allowedSnapshotFormats = allowedSnapshotFormats,
-                            effectiveSnapshotFormat = effectiveSnapshotFormat,
-                            onSelectFormat = onSelectFormat,
-                            allowedSnapshotResolutions = allowedSnapshotResolutions,
-                            effectiveSnapshotResolution = effectiveSnapshotResolution,
-                            onSelectResolution = onSelectResolution,
-                        )
-                    } else {
-                        ThemedFlowActionRow(
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                allowedVideoResolutions.forEach { res ->
-                                    ThemedChip(
-                                        selected = effectiveVideoResolution == res,
-                                        enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
-                                        onClick = { onSelectVideoResolution(res) },
-                                        label = { Text(res.label) },
-                                        modifier = Modifier.testTag("phototools_video_res_${res.key}"),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ThemedChip(
-                                    selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
-                                    enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
-                                    onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
-                                    label = { Text(stringResource(R.string.phototools_video_audio_world)) },
-                                    modifier = Modifier.testTag("phototools_video_audio_world"),
-                                )
-                                ThemedChip(
-                                    selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
-                                    enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
-                                    onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
-                                    label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
-                                    modifier = Modifier.testTag("phototools_video_audio_mute"),
-                                )
-                            }
-                        }
-                        if (!videoRecordingSupported) {
-                            Text(
-                                text = stringResource(R.string.phototools_video_unsupported),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("phototools_video_unsupported"),
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(
-                                    if (selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO) {
-                                        R.string.phototools_video_fps_note
-                                    } else {
-                                        R.string.phototools_video_fps_note_muted
-                                    },
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("phototools_video_caption"),
-                            )
-                        }
-                        val savedClip = videoRecordingState.lastSavedClip
-                        if (savedClip != null && !videoRecordingState.isRecording && !videoRecordingState.isBusy) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.phototools_video_share_clip),
-                                icon = Icons.Filled.Share,
-                                onClick = { onShareVideoClip(savedClip) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("phototools_video_share"),
-                            )
-                        }
-                    }
+                    PhototoolsCaptureModeSection(
+                        captureMode = captureMode,
+                        capturing = capturing,
+                        onSelectCaptureMode = onSelectCaptureMode,
+                        allowedSnapshotFormats = allowedSnapshotFormats,
+                        effectiveSnapshotFormat = effectiveSnapshotFormat,
+                        onSelectFormat = onSelectFormat,
+                        allowedSnapshotResolutions = allowedSnapshotResolutions,
+                        effectiveSnapshotResolution = effectiveSnapshotResolution,
+                        onSelectResolution = onSelectResolution,
+                        videoRecordingSupported = videoRecordingSupported,
+                        videoRecordingState = videoRecordingState,
+                        allowedVideoResolutions = allowedVideoResolutions,
+                        effectiveVideoResolution = effectiveVideoResolution,
+                        onSelectVideoResolution = onSelectVideoResolution,
+                        selectedVideoAudioMode = selectedVideoAudioMode,
+                        onSelectVideoAudioMode = onSelectVideoAudioMode,
+                        onShareVideoClip = onShareVideoClip,
+                    )
                 }
 
                 PhototoolsTab.ENVIRONMENT -> {
@@ -1650,133 +1568,152 @@ fun PhototoolsDrawer(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            if (captureMode == PhototoolsCaptureMode.PHOTO) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedHudChip(
-                        label =
-                        stringResource(
-                            if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                        ),
-                        icon = Icons.Filled.CameraAlt,
-                        active = true,
-                        onClick = { if (!capturing) onCapture2d() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_capture_2d"),
-                    )
-                    ThemedHudChip(
-                        label =
-                        stringResource(
-                            if (capturing) {
-                                R.string.phototools_action_stitching
-                            } else {
-                                R.string.phototools_action_360_pano
-                            },
-                        ),
-                        icon = Icons.Filled.PanoramaPhotosphere,
-                        active = true,
-                        accent = cs.tertiary,
-                        onClick = { if (!capturing) onCapture360() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_capture_360"),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedHudChip(
-                        label =
-                        stringResource(
-                            if (capturing) {
-                                R.string.snapshot_preview_capturing
-                            } else {
-                                R.string.phototools_action_upload_sl
-                            },
-                        ),
-                        icon = Icons.Filled.CloudUpload,
-                        onClick = { if (!capturing) onUploadSnapshotToSl() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_upload_sl"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.phototools_action_hide_hud),
-                        icon = Icons.Filled.VisibilityOff,
-                        onClick = onHideHud,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_hide_hud"),
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val recordLabel = when {
-                        videoRecordingState.isBusy -> stringResource(R.string.phototools_video_stopping)
-                        videoRecordingState.isRecording -> stringResource(R.string.phototools_video_stop)
-                        else -> stringResource(R.string.phototools_video_record)
-                    }
-                    ThemedHudChip(
-                        label = recordLabel,
-                        icon = if (videoRecordingState.isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                        checked = videoRecordingState.isRecording,
-                        enabled = videoRecordingSupported && !videoRecordingState.isBusy,
-                        accent = if (videoRecordingState.isRecording) cs.error else cs.primary,
-                        onClick = {
-                            if (videoRecordingState.isRecording) {
-                                onStopVideoRecording()
-                            } else if (!videoRecordingState.isBusy) {
-                                onStartVideoRecording()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_video_record_toggle"),
-                    )
-                    Surface(
-                        shape = LocalLinkpointLook.current.badgeShape,
-                        color = if (videoRecordingState.isRecording) {
-                            cs.errorContainer.copy(alpha = 0.35f)
-                        } else {
-                            cs.surfaceVariant.copy(alpha = 0.65f)
-                        },
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (videoRecordingState.isRecording) cs.error else cs.outlineVariant,
-                        ),
+            when (captureMode) {
+                PhototoolsCaptureMode.PHOTO -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (videoRecordingState.isRecording) cs.error else cs.onSurfaceVariant,
+                        ThemedHudChip(
+                            label =
+                            stringResource(
+                                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                            ),
+                            icon = Icons.Filled.CameraAlt,
+                            active = true,
+                            onClick = { if (!capturing) onCapture2d() },
                             modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .linkpointPoliteStatus()
-                                .testTag("phototools_video_timer"),
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_capture_2d"),
+                        )
+                        ThemedHudChip(
+                            label =
+                            stringResource(
+                                if (capturing) {
+                                    R.string.phototools_action_stitching
+                                } else {
+                                    R.string.phototools_action_360_pano
+                                },
+                            ),
+                            icon = Icons.Filled.PanoramaPhotosphere,
+                            active = true,
+                            accent = cs.tertiary,
+                            onClick = { if (!capturing) onCapture360() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_capture_360"),
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedHudChip(
+                            label =
+                            stringResource(
+                                if (capturing) {
+                                    R.string.snapshot_preview_capturing
+                                } else {
+                                    R.string.phototools_action_upload_sl
+                                },
+                            ),
+                            icon = Icons.Filled.CloudUpload,
+                            onClick = { if (!capturing) onUploadSnapshotToSl() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_upload_sl"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.phototools_action_hide_hud),
+                            icon = Icons.Filled.VisibilityOff,
+                            onClick = onHideHud,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_hide_hud"),
+                        )
+                    }
+                }
+
+                PhototoolsCaptureMode.LENS -> {
                     ThemedHudChip(
-                        label = stringResource(R.string.phototools_action_hide_hud),
-                        icon = Icons.Filled.VisibilityOff,
-                        onClick = onHideHud,
+                        label = stringResource(R.string.phototools_lens_capture),
+                        icon = Icons.Filled.DocumentScanner,
+                        active = true,
+                        accent = cs.primary,
+                        enabled = !capturing,
+                        onClick = { if (!capturing) onOpenVisualLens() },
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_hide_hud"),
+                            .testTag("phototools_lens_capture"),
                     )
+                }
+
+                PhototoolsCaptureMode.VIDEO -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val recordLabel = when {
+                            videoRecordingState.isBusy -> stringResource(R.string.phototools_video_stopping)
+                            videoRecordingState.isRecording -> stringResource(R.string.phototools_video_stop)
+                            else -> stringResource(R.string.phototools_video_record)
+                        }
+                        ThemedHudChip(
+                            label = recordLabel,
+                            icon = if (videoRecordingState.isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                            checked = videoRecordingState.isRecording,
+                            enabled = videoRecordingSupported && !videoRecordingState.isBusy,
+                            accent = if (videoRecordingState.isRecording) cs.error else cs.primary,
+                            onClick = {
+                                if (videoRecordingState.isRecording) {
+                                    onStopVideoRecording()
+                                } else if (!videoRecordingState.isBusy) {
+                                    onStartVideoRecording()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_video_record_toggle"),
+                        )
+                        Surface(
+                            shape = LocalLinkpointLook.current.badgeShape,
+                            color = if (videoRecordingState.isRecording) {
+                                cs.errorContainer.copy(alpha = 0.35f)
+                            } else {
+                                cs.surfaceVariant.copy(alpha = 0.65f)
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (videoRecordingState.isRecording) cs.error else cs.outlineVariant,
+                            ),
+                        ) {
+                            Text(
+                                text = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (videoRecordingState.isRecording) cs.error else cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .linkpointPoliteStatus()
+                                    .testTag("phototools_video_timer"),
+                            )
+                        }
+                        ThemedHudChip(
+                            label = stringResource(R.string.phototools_action_hide_hud),
+                            icon = Icons.Filled.VisibilityOff,
+                            onClick = onHideHud,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_hide_hud"),
+                        )
+                    }
                 }
             }
         }
@@ -1786,6 +1723,153 @@ fun PhototoolsDrawer(
 private fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
     return if (rounded > 0) "+$rounded°" else "$rounded°"
+}
+
+@Composable
+private fun PhototoolsCaptureModeSection(
+    captureMode: PhototoolsCaptureMode,
+    capturing: Boolean,
+    onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    allowedSnapshotResolutions: List<SnapshotResolution>,
+    effectiveSnapshotResolution: SnapshotResolution,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+    videoRecordingSupported: Boolean,
+    videoRecordingState: VideoRecordingSnapshot,
+    allowedVideoResolutions: List<VideoResolution>,
+    effectiveVideoResolution: VideoResolution,
+    onSelectVideoResolution: (VideoResolution) -> Unit,
+    selectedVideoAudioMode: VideoAudioMode,
+    onSelectVideoAudioMode: (VideoAudioMode) -> Unit,
+    onShareVideoClip: (SavedVideoClip) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.PHOTO,
+            enabled = !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
+            label = { Text(stringResource(R.string.phototools_mode_photo)) },
+            modifier = Modifier.testTag("phototools_mode_photo"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.VIDEO,
+            enabled = !capturing,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
+            label = { Text(stringResource(R.string.phototools_mode_video)) },
+            modifier = Modifier.testTag("phototools_mode_video"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.LENS,
+            enabled = !capturing && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
+            label = { Text(stringResource(R.string.phototools_mode_lens)) },
+            modifier = Modifier.testTag("phototools_mode_lens"),
+        )
+    }
+    when (captureMode) {
+        PhototoolsCaptureMode.PHOTO -> {
+            PhototoolsSnapshotFormatAndResolutionRow(
+                allowedSnapshotFormats = allowedSnapshotFormats,
+                effectiveSnapshotFormat = effectiveSnapshotFormat,
+                onSelectFormat = onSelectFormat,
+                allowedSnapshotResolutions = allowedSnapshotResolutions,
+                effectiveSnapshotResolution = effectiveSnapshotResolution,
+                onSelectResolution = onSelectResolution,
+            )
+        }
+
+        PhototoolsCaptureMode.LENS -> {
+            Text(
+                text = stringResource(R.string.phototools_lens_caption),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_lens_caption"),
+            )
+        }
+
+        PhototoolsCaptureMode.VIDEO -> {
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+            ) {
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    allowedVideoResolutions.forEach { res ->
+                        ThemedChip(
+                            selected = effectiveVideoResolution == res,
+                            enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                            onClick = { onSelectVideoResolution(res) },
+                            label = { Text(res.label) },
+                            modifier = Modifier.testTag("phototools_video_res_${res.key}"),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedChip(
+                        selected = selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO,
+                        enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                        onClick = { onSelectVideoAudioMode(VideoAudioMode.WORLD_AUDIO) },
+                        label = { Text(stringResource(R.string.phototools_video_audio_world)) },
+                        modifier = Modifier.testTag("phototools_video_audio_world"),
+                    )
+                    ThemedChip(
+                        selected = selectedVideoAudioMode == VideoAudioMode.MUTE,
+                        enabled = videoRecordingSupported && !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                        onClick = { onSelectVideoAudioMode(VideoAudioMode.MUTE) },
+                        label = { Text(stringResource(R.string.phototools_video_audio_mute)) },
+                        modifier = Modifier.testTag("phototools_video_audio_mute"),
+                    )
+                }
+            }
+            if (!videoRecordingSupported) {
+                Text(
+                    text = stringResource(R.string.phototools_video_unsupported),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("phototools_video_unsupported"),
+                )
+            } else {
+                Text(
+                    text = stringResource(
+                        if (selectedVideoAudioMode == VideoAudioMode.WORLD_AUDIO) {
+                            R.string.phototools_video_fps_note
+                        } else {
+                            R.string.phototools_video_fps_note_muted
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("phototools_video_caption"),
+                )
+            }
+            val savedClip = videoRecordingState.lastSavedClip
+            if (savedClip != null && !videoRecordingState.isRecording && !videoRecordingState.isBusy) {
+                ThemedHudChip(
+                    label = stringResource(R.string.phototools_video_share_clip),
+                    icon = Icons.Filled.Share,
+                    onClick = { onShareVideoClip(savedClip) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_video_share"),
+                )
+            }
+        }
+    }
 }
 
 internal fun resolveCameraPresetName(
