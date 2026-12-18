@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="zero">لا يوجد أصدقاء متصلون (%1$d)</item>
+        <item quantity="one">صديق واحد متصل (%1$d)</item>
+        <item quantity="two">صديقان متصلان (%1$d)</item>
+        <item quantity="few">%1$d أصدقاء متصلون</item>
+        <item quantity="many">%1$d صديقًا متصلًا</item>
+        <item quantity="other">%1$d صديق متصل</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="zero">لا يوجد أصدقاء متصلون (%1$d)</item>
+        <item quantity="one">صديق واحد متصل (%1$d)</item>
+        <item quantity="two">صديقان متصلان (%1$d)</item>
+        <item quantity="few">%1$d أصدقاء متصلون</item>
+        <item quantity="many">%1$d صديقًا متصلًا</item>
+        <item quantity="other">%1$d صديق متصل</item>
+    </plurals>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="zero">لا توجد رسائل فورية غير مقروءة (%1$d)</item>
+        <item quantity="one">رسالة فورية واحدة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان فوريتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل فورية غير مقروءة</item>
+        <item quantity="many">%1$d رسالة فورية غير مقروءة</item>
+        <item quantity="other">%1$d رسالة فورية غير مقروءة</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="zero">لا توجد رسائل فورية غير مقروءة (%1$d)</item>
+        <item quantity="one">رسالة فورية واحدة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان فوريتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل فورية غير مقروءة</item>
+        <item quantity="many">%1$d رسالة فورية غير مقروءة</item>
+        <item quantity="other">%1$d رسالة فورية غير مقروءة</item>
+    </plurals>
+    <plurals name="wear_friends_count">
+        <item quantity="zero">%1$d صديق</item>
+        <item quantity="one">صديق واحد (%1$d)</item>
+        <item quantity="two">صديقان (%1$d)</item>
+        <item quantity="few">%1$d أصدقاء</item>
+        <item quantity="many">%1$d صديقًا</item>
+        <item quantity="other">%1$d صديق</item>
+    </plurals>
+    <string name="wear_action_away">غائب</string>
+    <string name="wear_action_busy">مشغول</string>
+    <string name="wear_action_cancel">إلغاء</string>
+    <string name="wear_action_confirm_tp">انتقال فوري</string>
+    <string name="wear_action_mute">كتم الميكروفون</string>
+    <string name="wear_action_online">متصل</string>
+    <string name="wear_action_sync">مزامنة الهاتف</string>
+    <string name="wear_action_teleport_home">الانتقال إلى المنزل</string>
+    <string name="wear_action_unmute">إلغاء كتم الميكروفون</string>
+    <string name="wear_complication_friends_title">الأصدقاء</string>
+    <string name="wear_complication_im_short">%1$d رسالة</string>
+    <string name="wear_complication_im_title">الرسائل</string>
+    <string name="wear_complication_label">حالة Linkpoint</string>
+    <string name="wear_complication_offline_cd">Linkpoint غير متصل</string>
+    <string name="wear_complication_offline_long">Linkpoint غير متصل</string>
+    <string name="wear_complication_offline_short">متوقف</string>
+    <string name="wear_presence_away">غائب</string>
+    <string name="wear_presence_busy">مشغول</string>
+    <string name="wear_presence_offline">غير متصل</string>
+    <string name="wear_presence_online">متصل</string>
+    <string name="wear_status_disconnected_hint">اتصل عبر الهاتف للتحكم بالجلسة</string>
+    <string name="wear_teleport_confirm_body">هل تريد مغادرة المنطقة الحالية والانتقال إلى المنزل؟</string>
+    <string name="wear_teleport_confirm_title">الانتقال إلى المنزل؟</string>
+    <string name="wear_tile_description">راقب حالة Second Life وبدّل كتم الصوت أو حالة الغياب.</string>
+    <string name="wear_tile_label">حضور Linkpoint</string>
+    <string name="wear_unread_im_count">%1$d رسالة</string>
+    <string name="wear_voice_live">الميكروفون نشط</string>
+    <string name="wear_voice_muted">مكتوم</string>
+    <string name="wear_voice_off">الصوت متوقف</string>
+</resources>

@@ -1279,8 +1279,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             }
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
-        val launched = runCatching { ringtonePickerLauncher.launch(intent) }
-        if (launched.isFailure) {
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingPickerChannelName = null
         }
     }
@@ -1309,8 +1308,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             }
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
-        val launched = runCatching { ringtonePickerLauncher.launch(intent) }
-        if (launched.isFailure) {
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingSpecialPickerKey = null
         }
     }
@@ -1342,8 +1340,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             }
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
-        val launched = runCatching { ringtonePickerLauncher.launch(intent) }
-        if (launched.isFailure) {
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingSpecialPickerKey = null
         }
     }
