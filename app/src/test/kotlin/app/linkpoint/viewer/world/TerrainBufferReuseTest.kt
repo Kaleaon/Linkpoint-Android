@@ -36,9 +36,10 @@ class TerrainBufferReuseTest {
         for ((cx, cy) in coords) {
             val bounds = TerrainChunkGrid.chunkBounds(cx, cy)
             val reference = TerrainChunkGrid.buildChunkMesh(heights, cx, cy)
-            val pos = FloatArray(bounds.vertexCount * 3)
-            val nrm = FloatArray(bounds.vertexCount * 3)
-            val uv = FloatArray(bounds.vertexCount * 2)
+            val vertCount = TerrainChunkGrid.chunkVertexCount(bounds.width, bounds.height)
+            val pos = FloatArray(vertCount * 3)
+            val nrm = FloatArray(vertCount * 3)
+            val uv = FloatArray(vertCount * 2)
             TerrainChunkGrid.fillChunkVertices(heights, cx, cy, pos, nrm, uv)
 
             assertArrayEquals("positions mismatch for chunk ($cx, $cy)", reference.positions, pos, 0f)

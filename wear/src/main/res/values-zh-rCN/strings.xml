@@ -24,6 +24,11 @@
     <string name="wear_action_sync">同步手机</string>
     <string name="wear_action_teleport_home">传送回家</string>
     <string name="wear_action_unmute">取消静音</string>
+    <string name="wear_command_error_failed">指令发送失败</string>
+    <string name="wear_command_error_no_phone">未连接手机</string>
+    <string name="wear_command_sending">正在发送…</string>
+    <string name="wear_command_sent">已发送至手机</string>
+    <string name="wear_command_tap_to_retry">点击重试</string>
     <string name="wear_complication_friends_title">好友</string>
     <string name="wear_complication_im_short">%1$d 私聊</string>
     <string name="wear_complication_im_title">私聊</string>

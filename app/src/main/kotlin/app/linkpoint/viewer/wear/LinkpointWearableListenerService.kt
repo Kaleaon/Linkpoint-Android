@@ -117,6 +117,19 @@ internal object WearCommandCoordinator {
             }
         }
     }
+
+    fun onCompanionCapabilityChanged(
+        context: Context,
+        capabilityName: String,
+        hasConnectedWatch: Boolean,
+    ) {
+        if (capabilityName != WearPresencePublisher.WEAR_COMPANION_CAPABILITY) return
+        if (hasConnectedWatch) {
+            WearPresencePublisher.markWatchConnected(context = context, forceSync = true)
+        } else {
+            WearPresencePublisher.markWatchDisconnected()
+        }
+    }
 }
 
 /**
@@ -126,10 +139,10 @@ internal object WearCommandCoordinator {
 class LinkpointWearableListenerService : WearableListenerService() {
     override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
         super.onCapabilityChanged(capabilityInfo)
-        if (capabilityInfo.name != WEAR_COMPANION_CAPABILITY) return
-        WearPresencePublisher.onWatchConnectivityChanged(
+        WearCommandCoordinator.onCompanionCapabilityChanged(
             context = this,
-            connected = capabilityInfo.nodes.isNotEmpty(),
+            capabilityName = capabilityInfo.name,
+            hasConnectedWatch = capabilityInfo.nodes.isNotEmpty(),
         )
     }
 
@@ -156,8 +169,4 @@ class LinkpointWearableListenerService : WearableListenerService() {
     }
 
     private fun resolveViewerHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
-
-    companion object {
-        internal const val WEAR_COMPANION_CAPABILITY: String = "linkpoint_wear_companion"
-    }
 }
