@@ -767,124 +767,144 @@ internal fun ChangeThumbnailSheet(
 
     // 3. Explicit Two-Step NewFileAgentInventory Fee Confirmation Dialog
     pendingUpload?.let { upload ->
-        val fee = upload.quote.uploadPrice
-        val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, upload.quote)
-        val remaining = AssetUploadLogic.remainingBalance(balanceLinden, upload.quote)
-        val canConfirm = !busy && shortfall == 0
-        ThemedDialog(
-            title = stringResource(R.string.thumbnail_upload_confirm_title),
-            onDismissRequest = {
+        ChangeThumbnailFeeConfirmDialog(
+            targetName = target.name,
+            upload = upload,
+            balanceLinden = balanceLinden,
+            busy = busy,
+            onDismiss = {
                 if (!busy) pendingUpload = null
             },
-            modifier = Modifier.testTag("change_thumbnail_fee_confirm_dialog"),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val preview = remember(upload.previewBitmap) {
-                    upload.previewBitmap.takeIf { !it.isRecycled }?.asImageBitmap()
-                }
-                if (preview != null) {
-                    Image(
-                        bitmap = preview,
-                        contentDescription = target.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(160.dp)
-                            .aspectRatio(4f / 3f)
-                            .clip(MaterialTheme.shapes.medium),
-                    )
-                }
-                Text(
-                    text = if (fee > 0) {
-                        stringResource(R.string.thumbnail_upload_confirm_body_fee, fee)
-                    } else {
-                        stringResource(R.string.thumbnail_upload_confirm_body_free)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                if (balanceLinden != null && remaining != null) {
-                    Text(
-                        text = if (shortfall > 0) {
-                            stringResource(R.string.thumbnail_upload_confirm_insufficient, shortfall)
+            onConfirm = {
+                busy = true
+                inlineStatus = ctx.getString(R.string.thumbnail_upload_uploading)
+                inlineIsError = false
+                scope.launch {
+                    try {
+                        val uploaded = if (onConfirmUpload != null) {
+                            onConfirmUpload(upload.quote, upload.j2cBytes)
                         } else {
-                            stringResource(R.string.thumbnail_upload_confirm_balance, balanceLinden!!, remaining)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    ThemedButton(
-                        onClick = { pendingUpload = null },
-                        enabled = !busy,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("change_thumbnail_fee_cancel"),
-                    ) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            busy = true
-                            inlineStatus = ctx.getString(R.string.thumbnail_upload_uploading)
-                            inlineIsError = false
-                            scope.launch {
-                                try {
-                                    val uploaded = if (onConfirmUpload != null) {
-                                        onConfirmUpload(upload.quote, upload.j2cBytes)
-                                    } else {
-                                        host.session.confirmAssetUpload(upload.quote, upload.j2cBytes)
-                                    }
-                                    val synced = persistSyncedThumbnail(uploaded.assetId, upload.previewBitmap)
-                                    pendingUpload = null
-                                    if (synced) {
-                                        onStatusMessage(
-                                            ctx.getString(R.string.thumbnail_status_synced, target.name),
-                                            false,
-                                        )
-                                        onDismiss()
-                                    } else {
-                                        inlineStatus = ctx.getString(R.string.thumbnail_status_ais_unavailable)
-                                        inlineIsError = true
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    pendingUpload = null
-                                    val reason = e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(R.string.phototools_error_unknown)
-                                    inlineStatus = ctx.getString(
-                                        R.string.thumbnail_status_update_failed,
-                                        target.name,
-                                        reason,
-                                    )
-                                    inlineIsError = true
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        },
-                        enabled = canConfirm,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("change_thumbnail_fee_confirm"),
-                    ) {
-                        Text(
-                            text = if (fee > 0) {
-                                stringResource(R.string.thumbnail_upload_confirm_btn_fee, fee)
-                            } else {
-                                stringResource(R.string.thumbnail_upload_confirm_btn_free)
-                            },
+                            host.session.confirmAssetUpload(upload.quote, upload.j2cBytes)
+                        }
+                        val synced = persistSyncedThumbnail(uploaded.assetId, upload.previewBitmap)
+                        pendingUpload = null
+                        if (synced) {
+                            onStatusMessage(
+                                ctx.getString(R.string.thumbnail_status_synced, target.name),
+                                false,
+                            )
+                            onDismiss()
+                        } else {
+                            inlineStatus = ctx.getString(R.string.thumbnail_status_ais_unavailable)
+                            inlineIsError = true
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        pendingUpload = null
+                        val reason = e.message?.takeIf { it.isNotBlank() }
+                            ?: ctx.getString(R.string.phototools_error_unknown)
+                        inlineStatus = ctx.getString(
+                            R.string.thumbnail_status_update_failed,
+                            target.name,
+                            reason,
                         )
+                        inlineIsError = true
+                    } finally {
+                        busy = false
                     }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ChangeThumbnailFeeConfirmDialog(
+    targetName: String,
+    upload: PendingThumbnailUpload,
+    balanceLinden: Int?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val fee = upload.quote.uploadPrice
+    val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, upload.quote)
+    val remaining = AssetUploadLogic.remainingBalance(balanceLinden, upload.quote)
+    val canConfirm = !busy && shortfall == 0
+    ThemedDialog(
+        title = stringResource(R.string.thumbnail_upload_confirm_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("change_thumbnail_fee_confirm_dialog"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val preview = remember(upload.previewBitmap) {
+                upload.previewBitmap.takeIf { !it.isRecycled }?.asImageBitmap()
+            }
+            if (preview != null) {
+                Image(
+                    bitmap = preview,
+                    contentDescription = targetName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(160.dp)
+                        .aspectRatio(4f / 3f)
+                        .clip(MaterialTheme.shapes.medium),
+                )
+            }
+            Text(
+                text = if (fee > 0) {
+                    stringResource(R.string.thumbnail_upload_confirm_body_fee, fee)
+                } else {
+                    stringResource(R.string.thumbnail_upload_confirm_body_free)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+            )
+            if (balanceLinden != null && remaining != null) {
+                Text(
+                    text = if (shortfall > 0) {
+                        stringResource(R.string.thumbnail_upload_confirm_insufficient, shortfall)
+                    } else {
+                        stringResource(R.string.thumbnail_upload_confirm_balance, balanceLinden, remaining)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    enabled = !busy,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("change_thumbnail_fee_cancel"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                ThemedButton(
+                    onClick = onConfirm,
+                    enabled = canConfirm,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("change_thumbnail_fee_confirm"),
+                ) {
+                    Text(
+                        text = if (fee > 0) {
+                            stringResource(R.string.thumbnail_upload_confirm_btn_fee, fee)
+                        } else {
+                            stringResource(R.string.thumbnail_upload_confirm_btn_free)
+                        },
+                    )
                 }
             }
         }
