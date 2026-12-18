@@ -869,8 +869,15 @@
     <string name="world_build_studio_shininess_medium">Medium</string>
     <string name="world_build_studio_shininess_none">None</string>
     <string name="world_build_studio_size_copied">Copied size</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Lock size aspect ratio</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Unlocked</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Locked</string>
     <string name="world_build_studio_size_pasted">Pasted size</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Proportional scaling locked</string>
+    <string name="world_build_studio_size_ratio_locked_status">Size aspect ratio locked</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Size aspect ratio unlocked</string>
     <string name="world_build_studio_size_section">Size (m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Unlock size aspect ratio</string>
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
@@ -1840,6 +1847,10 @@
     <string name="world_touch_cockpit_external_display_fallback">External Display</string>
     <string name="world_touch_cockpit_hud_free_badge">HUD-Free Projection</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD Projection On</string>
+    <string name="world_touch_cockpit_orbit_down">Orbit Down</string>
+    <string name="world_touch_cockpit_orbit_left">Orbit Left</string>
+    <string name="world_touch_cockpit_orbit_right">Orbit Right</string>
+    <string name="world_touch_cockpit_orbit_up">Orbit Up</string>
     <string name="world_touch_cockpit_preset_behind">Behind</string>
     <string name="world_touch_cockpit_preset_front">Front</string>
     <string name="world_touch_cockpit_preset_overhead">Overhead</string>

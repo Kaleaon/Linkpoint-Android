@@ -1030,8 +1030,89 @@ class WorldRenderer(
         )
     }
 
+    private fun evaluateReplayBufferPolicy(availableStorageBytes: Long? = null): app.linkpoint.core.scene.ReplayBufferDecision {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
+            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
+        return VideoRecordingPolicy.evaluateReplay(
+            deviceTier = deviceTier,
+            graphicsPresetLevel = currentGraphicsPreset().level,
+            powerPolicy = videoPowerPolicy,
+            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            availableStorageBytes = availableStorageBytes,
+        )
+    }
+
     override fun stopVideoRecording(reason: VideoStopReason) {
         videoRecorder?.stop(reason)
+    }
+
+    override fun armReplayBuffer(
+        resolution: VideoResolution,
+        windowSeconds: Int,
+        audioMode: VideoAudioMode,
+    ): Boolean {
+        if (destroyed) return false
+        val decision = evaluateReplayBufferPolicy(
+            availableStorageBytes = ViewportVideoRecorder.defaultAvailableDiskBytes(context, context.cacheDir),
+        )
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Instant Replay is currently unavailable"
+            _videoRecordingState.value = _videoRecordingState.value.copy(
+                state = VideoRecordingState.ERROR,
+                lastStopReason = stopReason,
+                lastBlockReason = blockReason,
+                errorMessage = message,
+            )
+            return false
+        }
+        val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        val requestedCap = tierClampedResolution.toPolicyCap()
+        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
+        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
+            tierClampedResolution
+        } else {
+            policyClampedResolution
+        }
+        val effectiveBitrateBps = minOf(
+            decision.resolveBitrateBps(requestedCap),
+            effectiveResolution.bitrateBps,
+        )
+        val recorder = videoRecorder ?: ViewportVideoRecorder(
+            context = context,
+            engine = engine,
+            deviceTier = deviceTier,
+            _state = _videoRecordingState,
+            audioTapProvider = audioPcmTapProvider,
+        ).also { videoRecorder = it }
+        return recorder.armReplayBuffer(
+            resolution = effectiveResolution,
+            bitrateBps = effectiveBitrateBps,
+            windowSeconds = decision.clampWindowSeconds(windowSeconds),
+            maxBufferBytes = decision.maxBufferBytes,
+            lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+            audioMode = audioMode,
+        )
+    }
+
+    override fun disarmReplayBuffer(reason: VideoStopReason) {
+        videoRecorder?.disarmReplayBuffer(reason)
+    }
+
+    override fun saveReplayClip(metadata: SnapshotMetadata?): Boolean {
+        if (destroyed) return false
+        val recorder = videoRecorder ?: return false
+        val decision = evaluateReplayBufferPolicy()
+        return recorder.saveReplayClip(
+            metadata = metadata,
+            minFreeStorageBytes = decision.minFreeStorageBytes,
+        )
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
@@ -1070,6 +1151,7 @@ class WorldRenderer(
         val animeshRootLocalId: Long? = null,
         val ownerAvatarLocalId: Long? = null,
         val riggedSkin: LlMesh.MeshSkin? = null,
+        val jointBounds: MeshSkinner.JointBounds? = null,
         val cpuSkinningFaces: List<MeshFace>? = null,
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
@@ -1082,7 +1164,7 @@ class WorldRenderer(
         val meshAssetId: String? = null,
         val meshLod: String? = null,
         val geometryKind: String = "Prim",
-        val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+        var localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
         var cullingLocalHalfExtents: Vec3 = localHalfExtents,
         val isolatedMaterialKey: Long = 0L,
         var mirrorLocalId: Long = 0L,
@@ -1201,6 +1283,7 @@ class WorldRenderer(
     private var flexiFrameCounter = 0L
     private val texAnimDrawnIds = ArrayList<Long>()
     private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    private val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
@@ -1594,6 +1677,7 @@ class WorldRenderer(
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
     private var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
     private var appliedSsctLightDirection: FloatArray? = null
     private var appliedViewDithering: FilamentDithering? = null
@@ -2752,6 +2836,9 @@ class WorldRenderer(
                 targetFps = decision.targetFps.roundToInt(),
             )
         }
+        if (syncResult.preferPowerEfficiencyChanged || syncResult.vsyncDirty) {
+            performanceHintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+        }
     }
 
     private fun applySurfaceFrameRate(surface: Surface?, decision: VSyncDecision) = surfaceFrameRateApplier.apply(surface, decision)
@@ -3897,21 +3984,44 @@ class WorldRenderer(
             val activeRecorder = videoRecorder
             val currentVideoState = activeRecorder?.state?.value?.state
             if (activeRecorder != null &&
-                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
+                (
+                    currentVideoState == VideoRecordingState.RECORDING ||
+                        currentVideoState == VideoRecordingState.ARMED_REPLAY ||
+                        currentVideoState == VideoRecordingState.STARTING
+                    )
             ) {
                 val powerState = displayPowerMonitor.telemetry.value.powerState
-                val liveDecision = evaluateVideoRecordingPolicy()
                 val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
-                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
-                    decision = liveDecision,
-                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
-                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
-                    availableStorageBytes = sampledFreeBytes,
-                    isSevereThermal = powerState.isSevereThermal,
-                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
-                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
-                    activeBitrateBps = activeRecorder.activeBitrateBps,
-                )
+                val stopTrigger = if (currentVideoState == VideoRecordingState.ARMED_REPLAY) {
+                    val liveReplayDecision = evaluateReplayBufferPolicy()
+                    val trigger = VideoRecordingPolicy.evaluateActiveReplayDisarmReason(
+                        decision = liveReplayDecision,
+                        availableStorageBytes = sampledFreeBytes,
+                        isSevereThermal = powerState.isSevereThermal,
+                        lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                        activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                        activeBitrateBps = activeRecorder.activeBitrateBps,
+                        activeBufferMaxBytes = activeRecorder.activeReplayBufferMaxBytes,
+                    )
+                    if (trigger != null && liveReplayDecision.blockReason != null) {
+                        _videoRecordingState.value = _videoRecordingState.value.copy(
+                            lastBlockReason = liveReplayDecision.blockReason,
+                        )
+                    }
+                    trigger
+                } else {
+                    val liveDecision = evaluateVideoRecordingPolicy()
+                    VideoRecordingPolicy.evaluateActiveStopReason(
+                        decision = liveDecision,
+                        activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                        elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                        availableStorageBytes = sampledFreeBytes,
+                        isSevereThermal = powerState.isSevereThermal,
+                        lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                        activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                        activeBitrateBps = activeRecorder.activeBitrateBps,
+                    )
+                }
                 if (stopTrigger != null) {
                     activeRecorder.stop(stopTrigger.toVideoStopReason())
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
@@ -4173,6 +4283,7 @@ class WorldRenderer(
             avatarEyeHeight = eyeHeight,
             avatarHeadingRad = avatarHeadingRad,
         )
+        val _ = cameraRig.stepCameraRail(dt)
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
@@ -4916,8 +5027,12 @@ class WorldRenderer(
                         avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                     }
                     val boneCount = if (useGpuAvatar) AvatarBodyMesh.SKIN.jointNames.size else 0
+                    val hasInitialBounds = useGpuAvatar &&
+                        avatarRenderer.evaluateInitialAvatarBodyBounds(o.localId, o.scale.z, initialPosedBoundsScratch)
                     buildDrawn(
                         o, sig, faces, ownsFaces = !useGpuAvatar, ownerAvatarLocalId = o.localId,
+                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                        initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
                         castShadows = castShadows,
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
@@ -5595,14 +5710,14 @@ class WorldRenderer(
         )
     }
 
-    /** Push `alt_inverse_bind_matrix` joint position overrides from drawn rigged meshes into [avatarRenderer]. */
+    /** Push `alt_inverse_bind_matrix` joint position overrides and `pelvis_offset` shifts from drawn rigged meshes into [avatarRenderer]. */
     private fun syncAvatarJointOverrides() {
         val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
             val skin = d.riggedSkin ?: continue
-            if (skin.altInverseBind == null) continue
+            if (!skin.hasSkeletonOverrides) continue
             when {
                 d.isAnimesh -> {
                     val animeshRootId = d.animeshRootLocalId ?: localId
@@ -5928,6 +6043,17 @@ class WorldRenderer(
                 avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
             } ?: return null
             val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
+            val jointBounds = decoded.jointBounds
+            val hasInitialBounds = useGpu &&
+                avatarRenderer.evaluateInitialRiggedBounds(
+                    ownerAvatarLocalId = ownerAvatar?.localId,
+                    objectLocalId = poseOwnerId,
+                    isAnimesh = isAnimesh,
+                    fallbackScaleZ = fallbackScaleZ,
+                    skin = decoded.skin!!,
+                    jointBounds = jointBounds,
+                    outBounds = initialPosedBoundsScratch,
+                )
             val built = buildDrawn(
                 o, sig, faces,
                 ownsFaces = !useGpu,
@@ -5936,6 +6062,8 @@ class WorldRenderer(
                 animeshRootLocalId = animeshRoot?.localId,
                 ownerAvatarLocalId = ownerAvatar?.localId,
                 riggedSkin = decoded.skin,
+                jointBounds = jointBounds,
+                initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                 cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
@@ -8372,6 +8500,8 @@ class WorldRenderer(
         animeshRootLocalId: Long? = null,
         ownerAvatarLocalId: Long? = null,
         riggedSkin: LlMesh.MeshSkin? = null,
+        jointBounds: MeshSkinner.JointBounds? = null,
+        initialPosedBounds: FloatArray? = null,
         cpuSkinningFaces: List<MeshFace>? = null,
         baseFlexMesh: List<MeshFace>? = null,
         isGpuSkinned: Boolean = false,
@@ -8422,24 +8552,16 @@ class WorldRenderer(
             maxY = maxOf(maxY, ctr[1] + h[1])
             maxZ = maxOf(maxZ, ctr[2] + h[2])
         }
-        // Capture true unexpanded local half-extents before expanding Filament's GPU-skinned culling box.
-        val rawLocalHalfExtents = Vec3(
-            ((maxX - minX) * 0.5f).coerceAtLeast(0.02f),
-            ((maxY - minY) * 0.5f).coerceAtLeast(0.02f),
-            ((maxZ - minZ) * 0.5f).coerceAtLeast(0.02f),
+        val (rawLocalHalfExtents, localBoundingBox) = resolveInitialDrawnBounds(
+            minX = minX,
+            minY = minY,
+            minZ = minZ,
+            maxX = maxX,
+            maxY = maxY,
+            maxZ = maxZ,
+            isGpuSkinnedRigged = isGpuSkinned && (isRiggedAttachment || isAnimesh || o.isAvatar),
+            initialPosedBounds = initialPosedBounds,
         )
-        if (isGpuSkinned && (isRiggedAttachment || isAnimesh || o.isAvatar)) {
-            // GPU-skinned vertices are stored in bind-pose space before bindShape + skeletal pose
-            // transforms (pelvis height, seated offsets, gestures). Expand local bounds to cover
-            // the posed avatar envelope so Filament never frustum-culls rigged parts mid-motion.
-            minX = minOf(minX, -2.2f)
-            minY = minOf(minY, -2.2f)
-            minZ = minOf(minZ, -2.5f)
-            maxX = maxOf(maxX, 2.2f)
-            maxY = maxOf(maxY, 2.2f)
-            maxZ = maxOf(maxZ, 2.5f)
-        }
-        val localBoundingBox = Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2)
         val cullingLocalHalfExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, localBoundingBox)
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
@@ -8509,6 +8631,7 @@ class WorldRenderer(
             animeshRootLocalId = animeshRootLocalId,
             ownerAvatarLocalId = ownerAvatarLocalId,
             riggedSkin = riggedSkin,
+            jointBounds = jointBounds,
             cpuSkinningFaces = cpuSkinningFaces,
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
@@ -10423,13 +10546,16 @@ class WorldRenderer(
         syncAnisotropy()
         val powerPolicy = currentPowerLoadPolicy()
         val effectiveTier = currentGraphicsPreset().level
+        val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
             deviceTier = deviceTier,
             powerPolicy = powerPolicy,
+            dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            fsrUpscalingActive = appliedDynamicResolutionFsrActive,
+            motionVectorsSupported = motionVectorsSupported,
         )
-        val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -10505,17 +10631,10 @@ class WorldRenderer(
         )
         view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
-        val taa = View.TemporalAntiAliasingOptions()
-        taa.enabled = resolvedAa.taaEnabled
-        if (resolvedAa.taaEnabled) {
-            taa.feedback = resolvedAa.taaFeedback
-            // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
-            // (1.0f = off, > 1.0f = active TAA upscaling).
-            taa.upscaling = resolvedAa.taaUpscalingFactor
-        } else {
-            taa.upscaling = WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
+        if (FilamentRenderPolicy.shouldUpdateTaaOptions(appliedResolvedTaaOptions, resolvedAa.taaPlan)) {
+            appliedResolvedTaaOptions = resolvedAa.taaPlan
+            applyTemporalAntiAliasingOptions(resolvedAa.taaPlan)
         }
-        view.temporalAntiAliasingOptions = taa
 
         val motionVectors = View.MotionVectorsOptions()
         motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled
@@ -10551,6 +10670,21 @@ class WorldRenderer(
         syncRefractionGuardBand(profile.guardBandEnabled)
 
         terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
+    }
+
+    private fun applyTemporalAntiAliasingOptions(plan: FilamentTaaQualityPlan) {
+        val taa = View.TemporalAntiAliasingOptions()
+        taa.enabled = plan.enabled
+        taa.feedback = plan.feedback
+        // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
+        // (1.0f = off, > 1.0f = active TAA upscaling).
+        taa.upscaling = plan.upscaling
+        taa.preventFlickering = plan.preventFlickering
+        taa.boxType = plan.boxType.toFilamentBoxType()
+        taa.varianceGamma = plan.varianceGamma
+        taa.depthDisocclusion = plan.depthDisocclusion
+        taa.sharpness = plan.sharpness
+        view.temporalAntiAliasingOptions = taa
     }
 
     private fun applyAmbientOcclusionOptions(
@@ -11815,6 +11949,48 @@ internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Bool
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
 
+internal fun resolveInitialDrawnBounds(
+    minX: Float,
+    minY: Float,
+    minZ: Float,
+    maxX: Float,
+    maxY: Float,
+    maxZ: Float,
+    isGpuSkinnedRigged: Boolean,
+    initialPosedBounds: FloatArray?,
+): Pair<Vec3, Box> {
+    if (isGpuSkinnedRigged && initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+        val cx = initialPosedBounds[0]
+        val cy = initialPosedBounds[1]
+        val cz = initialPosedBounds[2]
+        val hx = initialPosedBounds[3]
+        val hy = initialPosedBounds[4]
+        val hz = initialPosedBounds[5]
+        if (cx.isFinite() && cy.isFinite() && cz.isFinite() &&
+            hx.isFinite() && hy.isFinite() && hz.isFinite()
+        ) {
+            val safeHx = hx.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            val safeHy = hy.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            val safeHz = hz.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            return Vec3(safeHx, safeHy, safeHz) to Box(cx, cy, cz, safeHx, safeHy, safeHz)
+        }
+    }
+    val rawHalfExtents = Vec3(
+        ((maxX - minX) * 0.5f).coerceAtLeast(0.02f),
+        ((maxY - minY) * 0.5f).coerceAtLeast(0.02f),
+        ((maxZ - minZ) * 0.5f).coerceAtLeast(0.02f),
+    )
+    val localBox = Box(
+        (minX + maxX) / 2f,
+        (minY + maxY) / 2f,
+        (minZ + maxZ) / 2f,
+        ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
+        ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
+        ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+    )
+    return rawHalfExtents to localBox
+}
+
 internal fun cullingLocalHalfExtentsFromBox(
     rawLocalHalfExtents: Vec3,
     localBoundingBox: Box,
@@ -12305,7 +12481,23 @@ internal data class ResolvedWorldViewAntiAliasing(
     val taaFeedback: Float = WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
     val msaaEnabled: Boolean,
     val msaaSampleCount: Int,
-)
+    val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+) {
+    val taaPreventFlickering: Boolean
+        get() = taaPlan.preventFlickering
+
+    val taaBoxType: FilamentTaaBoxType
+        get() = taaPlan.boxType
+
+    val taaVarianceGamma: Float
+        get() = taaPlan.varianceGamma
+
+    val taaDepthDisocclusion: Boolean
+        get() = taaPlan.depthDisocclusion
+
+    val taaSharpness: Float
+        get() = taaPlan.sharpness
+}
 
 /**
  * Resolve Filament `View` anti-aliasing options (`FXAA`, `TAA`, `MSAA`) for [WorldRenderer]
@@ -12320,25 +12512,54 @@ internal fun resolveWorldViewAntiAliasing(
         !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
     val taaEnabled = !throttled && profile.taaEnabled
     val taaMotionVectorsEnabled = taaEnabled && profile.taaMotionVectorsEnabled
-    val taaFeedback = if (taaMotionVectorsEnabled) {
-        profile.taaFeedback
+    val taaPlan = if (taaEnabled) {
+        val basePlan = if (profile.taaPlan.enabled) {
+            profile.taaPlan
+        } else {
+            FilamentTaaQualityPlan(
+                enabled = true,
+                feedback = profile.taaFeedback,
+                upscaling = profile.taaUpscalingFactor,
+                preventFlickering = true,
+                boxType = FilamentTaaBoxType.AABB_VARIANCE,
+                varianceGamma = FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA,
+                depthDisocclusion = false,
+                sharpness = if (profile.taaUpscalingFactor > WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR) {
+                    FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS
+                } else {
+                    FilamentRenderPolicy.TAA_NATIVE_SHARPNESS
+                },
+            )
+        }
+        val effectiveFeedback = if (taaMotionVectorsEnabled) {
+            basePlan.feedback
+        } else {
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+        }
+        basePlan.copy(
+            enabled = true,
+            feedback = effectiveFeedback,
+            upscaling = profile.taaUpscalingFactor,
+        )
     } else {
-        WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+        FilamentTaaQualityPlan.DISABLED
     }
     val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
     return ResolvedWorldViewAntiAliasing(
         fxaaEnabled = profile.fxaaEnabled,
-        taaEnabled = taaEnabled,
-        taaUpscalingFactor = if (taaEnabled) {
-            profile.taaUpscalingFactor
-        } else {
-            WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
-        },
+        taaEnabled = taaPlan.enabled,
+        taaUpscalingFactor = taaPlan.upscaling,
         taaMotionVectorsEnabled = taaMotionVectorsEnabled,
-        taaFeedback = taaFeedback,
+        taaFeedback = taaPlan.feedback,
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
+        taaPlan = taaPlan,
     )
+}
+
+internal fun FilamentTaaBoxType.toFilamentBoxType(): View.TemporalAntiAliasingOptions.BoxType = when (this) {
+    FilamentTaaBoxType.AABB -> View.TemporalAntiAliasingOptions.BoxType.AABB
+    FilamentTaaBoxType.AABB_VARIANCE -> View.TemporalAntiAliasingOptions.BoxType.AABB_VARIANCE
 }
 
 private fun FilamentQualityLevel.toFilamentViewQualityLevel(): View.QualityLevel = when (this) {

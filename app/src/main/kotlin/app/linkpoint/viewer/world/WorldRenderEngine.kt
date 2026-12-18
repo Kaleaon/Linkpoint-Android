@@ -286,6 +286,16 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
 
+    fun armReplayBuffer(
+        resolution: VideoResolution,
+        windowSeconds: Int = app.linkpoint.core.scene.VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS,
+        audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+    ): Boolean = false
+
+    fun disarmReplayBuffer(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
+
+    fun saveReplayClip(metadata: SnapshotMetadata? = null): Boolean = false
+
     val wornHuds: List<HudOption>
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
