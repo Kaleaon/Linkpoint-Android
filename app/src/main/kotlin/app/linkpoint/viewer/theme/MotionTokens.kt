@@ -189,7 +189,7 @@ object MotionResolver {
     /** Returns zero-duration collapsed motion tokens for the given requested profile. */
     fun collapsedFor(motionProfile: MotionProfile): ResolvedMotionTokens = ResolvedMotionTokens(
         requestedProfile = motionProfile,
-        effectiveProfile = MotionProfile.STANDARD,
+        effectiveProfile = MotionProfile.REDUCED,
         isExpressiveActive = false,
         isMotionCollapsed = true,
         settleDurationMs = 0,
@@ -215,7 +215,7 @@ object MotionResolver {
         powerOrThermalSuspended: Boolean = false,
         expressiveAllowed: Boolean = true,
     ): ResolvedMotionTokens {
-        if (reducedMotion || powerOrThermalSuspended) {
+        if (reducedMotion || powerOrThermalSuspended || motionProfile == MotionProfile.REDUCED) {
             return collapsedFor(motionProfile)
         }
         val expressiveActive = motionProfile == MotionProfile.EXPRESSIVE && expressiveAllowed
