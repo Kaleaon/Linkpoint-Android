@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawShadowState
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.buildGlesSunShadowLightView
+import app.linkpoint.viewer.world.gles.isTerrainChunkInGlesSunShadowVolume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +16,7 @@ import org.junit.Test
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Pure-Kotlin unit tests and 1,500-item mixed draw-list regression benchmark for
@@ -452,6 +456,64 @@ class GlesDrawShadowStateTest {
         val identicalItems = List(50) { items.first() }
         val identicalRun = runOptimizedDrawLoop(identicalItems, prog, GlesDrawShadowState())
         assertEquals("Only the first of 50 identical items should upload the 20 uniforms", 20, identicalRun.uniformUploads)
+    }
+
+    @Test
+    fun terrainChunkSunShadowVolumeCullsChunksOutsideShadowBoxAndRetainsIntersectingChunks() {
+        val lightView = FloatArray(16)
+        // Overhead sun centered on the region midpoint (128, 128, 25).
+        buildGlesSunShadowLightView(
+            focusX = 128f,
+            focusY = 128f,
+            focusZ = 25f,
+            dirX = 0f,
+            dirY = 0f,
+            dirZ = 1f,
+            shadowSize = 1024,
+            outLightView = lightView,
+        )
+        val halfFlat = Vec3(16f, 16f, 1e-4f)
+
+        // Chunk directly under focus is inside the +/-48m shadow volume.
+        assertTrue(isTerrainChunkInGlesSunShadowVolume(Vec3(112f, 112f, 22f), halfFlat, lightView))
+        assertTrue(isTerrainChunkInGlesSunShadowVolume(Vec3(144f, 144f, 22f), halfFlat, lightView))
+
+        // Far corner chunks are completely outside the +/-48m shadow volume.
+        assertFalse(isTerrainChunkInGlesSunShadowVolume(Vec3(16f, 16f, 22f), halfFlat, lightView))
+        assertFalse(isTerrainChunkInGlesSunShadowVolume(Vec3(240f, 240f, 22f), halfFlat, lightView))
+
+        var retainedCount = 0
+        for (cy in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+            for (cx in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                val center = Vec3(cx * 32f + 16f, cy * 32f + 16f, 22f)
+                if (isTerrainChunkInGlesSunShadowVolume(center, halfFlat, lightView)) {
+                    retainedCount++
+                }
+            }
+        }
+        assertTrue(
+            "Expected sun shadow volume culling to retain 9..20 of 64 chunks, retained $retainedCount",
+            retainedCount in 9..20,
+        )
+
+        // Grazing sun angle still retains flat chunk at focus.
+        val grazingDirLen = sqrt(0.95f * 0.95f + 0.1f * 0.1f)
+        buildGlesSunShadowLightView(
+            focusX = 128f,
+            focusY = 128f,
+            focusZ = 22f,
+            dirX = 0.95f / grazingDirLen,
+            dirY = 0f,
+            dirZ = 0.1f / grazingDirLen,
+            shadowSize = 1024,
+            outLightView = lightView,
+        )
+        assertTrue(isTerrainChunkInGlesSunShadowVolume(Vec3(112f, 112f, 22f), halfFlat, lightView))
+
+        // Non-finite bounds and undersized lightView conservatively return true.
+        assertTrue(isTerrainChunkInGlesSunShadowVolume(Vec3(Float.NaN, 128f, 22f), halfFlat, lightView))
+        assertTrue(isTerrainChunkInGlesSunShadowVolume(Vec3(16f, 16f, 22f), Vec3(Float.NaN, 16f, 1f), lightView))
+        assertTrue(isTerrainChunkInGlesSunShadowVolume(Vec3(16f, 16f, 22f), halfFlat, FloatArray(4)))
     }
 
     private data class DrawLoopMetrics(
