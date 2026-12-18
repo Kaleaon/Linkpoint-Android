@@ -102,6 +102,7 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
+import app.linkpoint.viewer.security.BiometricUnlockAttemptGuard
 import app.linkpoint.viewer.security.BiometricUnlockBannerRole
 import app.linkpoint.viewer.security.BiometricUnlockFeedback
 import app.linkpoint.viewer.security.BiometricUnlockFeedbackPolicy
@@ -188,7 +189,6 @@ fun LoginScreen(host: ViewerHost) {
     val appLanguageTag by host.appLanguageTag.collectAsState()
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val savedReports by host.bugReporter.reports.collectAsState()
-
     val customGrids by host.customGrids.collectAsState()
     val savedAccounts by host.savedAccounts.collectAsState()
     val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsState()
@@ -220,7 +220,7 @@ fun LoginScreen(host: ViewerHost) {
                 capability = BiometricGate.capability(context),
             )
             mutableStateOf(
-                if (gateDecision is GateDecision.RequirePrompt) "" else prefs.savedPassword(gridKey, name),
+                if (gateDecision.blocksCredentialRelease) "" else prefs.savedPassword(gridKey, name),
             )
         }
     }
@@ -307,13 +307,11 @@ fun LoginScreen(host: ViewerHost) {
     }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
-
     LaunchedEffect(working) {
         if (working) {
             pendingRemoveAccount = null
         }
     }
-
     val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
         launchCredentialManagerLogin(
             host = host,
@@ -345,12 +343,10 @@ fun LoginScreen(host: ViewerHost) {
             },
         )
     }
-
     val resetBiometricFeedback: (BiometricUnlockResetEvent) -> Unit = { event ->
         biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(biometricUnlockFeedback, event)
         biometricUnlockError = null
     }
-
     val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, String?) -> Unit = { outcome, detail ->
         val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
         biometricUnlockFeedback = feedback
@@ -358,26 +354,35 @@ fun LoginScreen(host: ViewerHost) {
         if (feedback?.shouldClearSavedPasswordAvailability == true) hasSavedPasswordForAccount = false
         if (feedback?.shouldFocusPasswordField == true) requestPasswordFocusSafely(passwordFocusRequester)
     }
-
+    val unlockGuard = remember { BiometricUnlockAttemptGuard() }
+    val currentAccountKey by rememberUpdatedState("$gridKey|$name")
     val requestSavedAccountUnlock: (String, String) -> Unit = { targetGridKey, targetName ->
-        resetBiometricFeedback(BiometricUnlockResetEvent.UNLOCK_STARTED)
-        launchSavedAccountUnlock(
-            prefs = prefs,
-            context = context,
-            biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
-            targetGridKey = targetGridKey,
-            targetName = targetName,
-            onOutcome = applyBiometricUnlockFeedback,
-            onUnlocked = { targetKey, stored ->
-                unlockedAccountKey = targetKey
-                password = stored
-                passwordEditedManually = false
-                biometricUnlockFeedback = null
-                biometricUnlockError = null
-            },
-        )
+        val attempt = unlockGuard.begin("$targetGridKey|$targetName")
+        if (attempt != null) {
+            resetBiometricFeedback(BiometricUnlockResetEvent.UNLOCK_STARTED)
+            launchSavedAccountUnlock(
+                prefs = prefs,
+                context = context,
+                biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
+                targetGridKey = targetGridKey,
+                targetName = targetName,
+                onOutcome = { outcome, detail ->
+                    if (unlockGuard.complete(attempt, currentAccountKey)) {
+                        applyBiometricUnlockFeedback(outcome, detail)
+                    }
+                },
+                onUnlocked = { targetKey, stored ->
+                    if (unlockGuard.complete(attempt, currentAccountKey)) {
+                        unlockedAccountKey = targetKey
+                        password = stored
+                        passwordEditedManually = false
+                        biometricUnlockFeedback = null
+                        biometricUnlockError = null
+                    }
+                },
+            )
+        }
     }
-
     LaunchedEffect(gridKey, name, biometricAccountUnlockEnabled) {
         val update = computeAccountSyncUpdate(
             host, prefs, context, gridKey, name, lastAccountKey,
@@ -397,7 +402,6 @@ fun LoginScreen(host: ViewerHost) {
         selectedDest = update.selectedDest
         if (update.clearBiometricError) resetBiometricFeedback(BiometricUnlockResetEvent.ACCOUNT_OR_GRID_CHANGED)
     }
-
     LoginAutoPromptAndDeepLinkEffects(
         host = host,
         prefs = prefs,
@@ -436,16 +440,13 @@ fun LoginScreen(host: ViewerHost) {
         passwordEditedManually = passwordEditedManually,
         unlockedAccountKey = unlockedAccountKey,
     )
-
     LaunchedEffect(ui) {
         if ((ui as? LoginUi.NeedsMfa)?.rejectedCode == true) mfa = ""
     }
-
     val hasOfflineData = rememberHasOfflineCompanionData(
         host, prefs, savedAccounts, gridKey, name, customGrids,
         cachedFavoritesRevision, hostRecentTeleports, outfitThumbnailRevision,
     )
-
     val navigateStartupOverlayBack = rememberStartupOverlayBackHandler(
         startupOverlay = startupOverlay,
         openedDiagnosticsDirectly = openedDiagnosticsDirectly,
@@ -454,7 +455,6 @@ fun LoginScreen(host: ViewerHost) {
         onClearOpenedFromDeveloperSettings = { openedFromDeveloperSettings = false },
         onOverlayChange = { startupOverlay = it },
     )
-
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
             host = host,
@@ -506,7 +506,6 @@ fun LoginScreen(host: ViewerHost) {
         )
         return
     }
-
     val applySlurlDestination: (SlurlDestination?, Boolean) -> Unit = { dest, onlyIfGridDiffers ->
         selectedDest = dest
         dest?.let { parsed ->
@@ -2049,7 +2048,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
                 enabled = biometricAccountUnlockEnabled,
                 hasSavedCredential = true,
                 capability = BiometricGate.capability(context),
-            ) is GateDecision.RequirePrompt
+            ).blocksCredentialRelease
     if (savedPasswordLocked) {
         ThemedButton(
             onClick = { onRequestBiometricUnlock(gridKey, name) },
@@ -3209,9 +3208,9 @@ private fun launchSavedAccountUnlock(
         capability = BiometricGate.capability(context),
     )
     when (decision) {
-        GateDecision.AllowDirectly,
-        is GateDecision.FallbackUnavailable,
-        -> {
+        is GateDecision.FallbackUnavailable -> onOutcome(BiometricUnlockOutcome.UNAVAILABLE, null)
+
+        GateDecision.AllowDirectly -> {
             val stored = prefs.savedPassword(targetGridKey, targetName)
             if (stored.isNotEmpty()) {
                 onUnlocked(targetKey, stored)
@@ -3512,7 +3511,7 @@ private fun computeOfflineHubConnectOutcome(
     val alreadyUnlocked = unlockedAccountKey == targetAccountKey
     val effectiveTos = !LoginMfaUiLogic.requiresTermsAcceptance(targetGrid.key) ||
         prefs.tosAccepted(targetGrid.key)
-    val needsBiometricPrompt = gateDecision is GateDecision.RequirePrompt && !alreadyUnlocked
+    val needsBiometricPrompt = gateDecision.blocksCredentialRelease && !alreadyUnlocked
     val resolvedPassword = when {
         needsBiometricPrompt -> ""
         hasStoredCred -> prefs.savedPassword(targetGrid.key, account.residentName)
@@ -3595,7 +3594,7 @@ private fun computeSavedAccountSelectionOutcome(
         selectedFavoriteName = selectedFavoriteName,
         customStartMode = customStartMode,
         customStartInput = customStartInput,
-        requireBiometricPrompt = chipGateDecision is GateDecision.RequirePrompt && unlockedAccountKey != accountKey,
+        requireBiometricPrompt = chipGateDecision.blocksCredentialRelease && unlockedAccountKey != accountKey,
     )
 }
 
@@ -4034,7 +4033,7 @@ private fun computeAccountSyncUpdate(
     )
     if (nextCredFilled != currentAccountKey) {
         if (hasStored) {
-            if (decision is GateDecision.RequirePrompt && nextUnlocked != currentAccountKey) {
+            if (decision.blocksCredentialRelease && nextUnlocked != currentAccountKey) {
                 if (!nextEdited) nextPassword = ""
             } else {
                 val stored = prefs.savedPassword(gridKey, name)
