@@ -360,6 +360,31 @@ private fun ConnectingScreen(
     }
 }
 
+private suspend fun showViewerErrorNotice(
+    context: android.content.Context,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    notice: ViewerNotice.Error,
+) {
+    val message = localizedTeleportFailureNotice(
+        context = context,
+        reasonCode = notice.reasonCode,
+        fallbackText = notice.typedReason.formatLocalized(context),
+    )
+    if (notice.reasonCode == ViewerNotice.REASON_BROKEN_OUTFIT_LINKS) {
+        val snackResult = snack.showSnackbar(
+            message = message,
+            actionLabel = context.getString(R.string.link_manager_action_clean_up),
+            duration = SnackbarDuration.Long,
+        )
+        if (snackResult == SnackbarResult.ActionPerformed) {
+            host.openLinkManagerBrokenLinks()
+        }
+    } else {
+        val _ = snack.showSnackbar(message)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Main(
@@ -504,27 +529,7 @@ private fun Main(
                     context.getString(R.string.shell_root_disconnected_reason, n.typedReason.formatLocalized(context)),
                 )
 
-                is ViewerNotice.Error -> {
-                    if (session.teleportSession.value == null) {
-                        val message = localizedTeleportFailureNotice(
-                            context = context,
-                            reasonCode = n.reasonCode,
-                            fallbackText = n.typedReason.formatLocalized(context),
-                        )
-                        if (n.reasonCode == ViewerNotice.REASON_BROKEN_OUTFIT_LINKS) {
-                            val snackResult = snack.showSnackbar(
-                                message = message,
-                                actionLabel = context.getString(R.string.link_manager_action_clean_up),
-                                duration = SnackbarDuration.Long,
-                            )
-                            if (snackResult == SnackbarResult.ActionPerformed) {
-                                host.openLinkManagerBrokenLinks()
-                            }
-                        } else {
-                            val _ = snack.showSnackbar(message)
-                        }
-                    }
-                }
+                is ViewerNotice.Error -> if (session.teleportSession.value == null) showViewerErrorNotice(context, snack, host, n)
             }
         }
     }

@@ -1569,7 +1569,7 @@ class AutoBugReporter(
         text: String,
     ) {
         try {
-            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            val cm = ctx.getSystemService(ClipboardManager::class.java) ?: return
             val clip =
                 SensitiveClipboard.newPlainText(
                     label = label,
@@ -1658,7 +1658,7 @@ class AutoBugReporter(
         // here; ingest each launch's exit history exactly once.
         if (!previousExitInspected.compareAndSet(false, true)) return
         try {
-            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val am = ctx.getSystemService(ActivityManager::class.java) ?: return
             val reasons = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)
             val records =
                 reasons.map { info ->

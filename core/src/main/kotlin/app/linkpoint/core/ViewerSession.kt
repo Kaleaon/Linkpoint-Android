@@ -402,6 +402,7 @@ class ViewerSession(
      */
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
+    private val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -1544,6 +1545,26 @@ class ViewerSession(
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val scriptDebugStore = ScriptDebugStore()
+    private val _scriptDebugState = MutableStateFlow(ScriptDebugState())
+
+    /** Bounded session-scoped LSL runtime errors and `DEBUG_CHANNEL` (`chatType == 6`) messages. */
+    val scriptDebugState: StateFlow<ScriptDebugState> = _scriptDebugState
+
+    /** Marks all script debug entries (or entries for [objectId]) as read. */
+    fun markScriptDebugRead(objectId: UUID? = null) {
+        _scriptDebugState.value = scriptDebugStore.markRead(objectId)
+    }
+
+    /** Clears all script debug entries for [objectId]. */
+    fun clearScriptDebugObject(objectId: UUID) {
+        _scriptDebugState.value = scriptDebugStore.clearObject(objectId)
+    }
+
+    /** Clears all script debug entries across the current session. */
+    fun clearAllScriptDebug() {
+        _scriptDebugState.value = scriptDebugStore.clearAll()
+    }
     private val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
     /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
@@ -2590,6 +2611,7 @@ class ViewerSession(
         clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
+        _scriptDebugState.value = scriptDebugStore.clearAll()
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
@@ -6415,6 +6437,45 @@ class ViewerSession(
                 if (m.sourceType == 2 && m.chatType == 8 &&
                     lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
                 ) {
+                    return
+                }
+                if (m.chatType == ChatType.DEBUG_MSG) {
+                    val nowMs = clock()
+                    val pos = Vec3(
+                        m.position.getOrElse(0) { 0f },
+                        m.position.getOrElse(1) { 0f },
+                        m.position.getOrElse(2) { 0f },
+                    )
+                    val resolvedName = m.fromName.trim().ifEmpty {
+                        names[m.sourceId]?.trim()?.ifEmpty { null } ?: "Object"
+                    }
+                    val ownerUuid = m.ownerId.takeIf { it != MuteListCodec.NULL_UUID }
+                    _scriptDebugState.value = scriptDebugStore.record(
+                        ScriptDebugEntry(
+                            id = nextId(),
+                            objectId = m.sourceId,
+                            objectName = resolvedName,
+                            ownerId = ownerUuid,
+                            position = pos,
+                            message = m.message,
+                            timestampMs = nowMs,
+                        ),
+                    )
+                    if (mirrorScriptDebugToLocalChat()) {
+                        addChat(
+                            ChatEntry(
+                                nextId(),
+                                if (m.sourceType == 0) ChatKind.SYSTEM else ChatKind.OBJECT_IM,
+                                m.sourceId.takeIf { m.sourceType != 0 },
+                                resolvedName,
+                                m.message,
+                                m.chatType,
+                                null,
+                                false,
+                                nowMs,
+                            ),
+                        )
+                    }
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
@@ -22333,6 +22394,10 @@ class ViewerSession(
         _experiencePermissions.update { list ->
             list.filterNot { p -> isMuted(p.objectId, p.objectName) || isMuted(p.ownerId, p.ownerName) }
         }
+        _scriptDebugState.value = scriptDebugStore.purgeMuted { objectId, objectName, ownerId ->
+            isMuted(objectId, objectName, MuteFlags.TEXT_CHAT) ||
+                (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
+        }
     }
 
     /** Block / mute a resident, object, or group and persist to the simulator mute list. */
@@ -29547,6 +29612,7 @@ class ViewerSession(
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
+        _scriptDebugState.value = scriptDebugStore.clearAll()
         _experiencePermissions.value = emptyList()
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
