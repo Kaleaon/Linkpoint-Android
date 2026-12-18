@@ -514,7 +514,7 @@ fun InventoryScreen(
         if (inventoryLocked) {
             RlvaLockedScreenPlaceholder(
                 title = stringResource(R.string.more_inventory_label),
-                message = "Inventory is locked by an active RLVa restriction (@showinv).",
+                message = stringResource(R.string.world_rlva_inventory_locked_message),
                 onEmergencyClear = { host.session.clearRlvaRestrictions() },
                 onDisableRlva = { host.setRlvaEnabled(false) },
                 modifier = Modifier.testTag("inventory_rlva_locked"),
@@ -614,7 +614,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "Could not $actionLabel"
+                    error = e.toUserFacingError(ctx, fallbackMessage = "Could not $actionLabel")
                 } finally {
                     mutationBusy = false
                 }
@@ -725,7 +725,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: defaultLoadError
+                    error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
                     canRetryInventoryLoad = true
                     lastFailedRefreshFolderId = folderId
                 } finally {
@@ -985,7 +985,7 @@ private fun launchBulkInventoryOperation(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.message ?: "Could not complete $verb"
+                val msg = e.toUserFacingError(ctx, fallbackMessage = "Could not complete $verb")
                 error = msg
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
@@ -1033,6 +1033,7 @@ private fun InventoryLoadingEffects(
     defaultLoadError: String,
 ) {
     with(uiState) {
+        val ctx = LocalContext.current
         // Keep current navigation path valid with full parent ancestry if a folder was moved or deleted.
         LaunchedEffect(inv.folders, path) {
             val reconciled = InventoryActionLogic.reconcileNavigationPath(inv, path)
@@ -1138,7 +1139,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: defaultLoadError
+                error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
                 canRetryInventoryLoad = true
                 lastFailedRefreshFolderId = current
             } finally {
@@ -1170,7 +1171,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.message ?: "Could not load notecard."
+                notecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
             } finally {
                 notecardLoading = false
             }
@@ -1194,7 +1195,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+                editingNotecardError = e.toUserFacingError(ctx, fallbackMessage = "Could not load notecard.")
             } finally {
                 editingNotecardLoading = false
             }
@@ -1259,7 +1260,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: defaultLoadError
+                error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
                 canRetryInventoryLoad = true
                 lastFailedRefreshFolderId = targetFolderId
             } finally {
@@ -2199,8 +2200,13 @@ private fun InventorySearchAndStatusSection(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, LocaleFormatters.isolateBidi(folderName))
+                            e.toUserFacingError(
+                                ctx,
+                                fallbackMessage = ctx.getString(
+                                    R.string.social_info_remove_folder_failed_fallback,
+                                    LocaleFormatters.isolateBidi(folderName),
+                                ),
+                            )
                         }
                     }
                 },
@@ -2730,8 +2736,13 @@ private fun InventoryContextualActionSheetHost(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, LocaleFormatters.isolateBidi(folder.name))
+                            e.toUserFacingError(
+                                ctx,
+                                fallbackMessage = ctx.getString(
+                                    R.string.social_info_remove_folder_failed_fallback,
+                                    LocaleFormatters.isolateBidi(folder.name),
+                                ),
+                            )
                         }
                     }
                 },
@@ -2947,7 +2958,7 @@ private fun InventoryContextualActionSheetHost(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            outfitNotice = e.message ?: "Could not apply Settings asset."
+                            outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Could not apply Settings asset.")
                         }
                     }
                 },
@@ -3035,7 +3046,7 @@ private fun InventoryOrganizeDialogsHost(
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        outfitNotice = e.message ?: "Parcel EEP update failed."
+                                        outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Parcel EEP update failed.")
                                     }
                                 }
                             }
@@ -3076,7 +3087,7 @@ private fun InventoryOrganizeDialogsHost(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        subtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                        subtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = subtreeLoadFailedMsg)
                     } finally {
                         subtreeLoadInProgress = false
                     }
@@ -3110,7 +3121,7 @@ private fun InventoryOrganizeDialogsHost(
                                 val _ = host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
                                 outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
                             } catch (e: Exception) {
-                                error = e.message ?: shareFailedMsg
+                                error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
                             }
                         }
 
@@ -3126,7 +3137,7 @@ private fun InventoryOrganizeDialogsHost(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    error = e.message ?: shareFailedMsg
+                                    error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
                                 }
                             }
                         }
@@ -3163,7 +3174,9 @@ private fun InventoryOrganizeDialogsHost(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            propertiesFeedback = AsyncActionFeedback.Error(e.message ?: saveFailedMsg)
+                            propertiesFeedback = AsyncActionFeedback.Error(
+                                e.toUserFacingError(ctx, fallbackMessage = saveFailedMsg),
+                            )
                         }
                     }
                 },
@@ -3843,7 +3856,7 @@ private fun InventoryBulkActionDialogsHost(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        bulkSubtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                        bulkSubtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = subtreeLoadFailedMsg)
                     } finally {
                         bulkSubtreeLoadInProgress = false
                     }
@@ -5470,7 +5483,6 @@ internal fun InventoryActionBottomSheet(
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
-    val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -6153,7 +6165,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.playGestureItem(resolved) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.toUserFacingError(sheetCtx, fallbackResId = R.string.core_error_offline)) }
                                         },
                                 )
                                 SafeListItem(
@@ -6164,7 +6176,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.activateGesture(resolved) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.toUserFacingError(sheetCtx, fallbackResId = R.string.core_error_offline)) }
                                         },
                                 )
                             }
@@ -6202,7 +6214,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.deactivateGesture(targetId) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.toUserFacingError(sheetCtx, fallbackResId = R.string.core_error_offline)) }
                                         }
                                         .testTag("inventory_sheet_deactivate_gesture"),
                                 )
@@ -6382,65 +6394,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (target is InventoryTarget.Item &&
-                    InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
-                        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
-                            .testTag("inventory_sheet_copy_clipboard"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                        supportingContent = {
-                            Text(
-                                if (inventoryClipboard.size == 1) {
-                                    inventoryClipboard.single().name
-                                } else {
-                                    stringResource(
-                                        R.string.inventory_clipboard_count,
-                                        inventoryClipboard.size,
-                                    )
-                                },
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste"),
-                    )
-                }
-
-                if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
-                ) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                        supportingContent = {
-                            Text(
-                                if (inventoryClipboard.size == 1) {
-                                    inventoryClipboard.single().name
-                                } else {
-                                    stringResource(
-                                        R.string.inventory_clipboard_count,
-                                        inventoryClipboard.size,
-                                    )
-                                },
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
-                            .testTag("inventory_sheet_paste_as_link"),
-                    )
-                }
+                InventoryClipboardActionSection(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    onCopyToClipboard = onCopyToClipboard,
+                    onPasteIntoFolder = onPasteIntoFolder,
+                    onPasteLinkIntoFolder = onPasteLinkIntoFolder,
+                )
 
                 if (caps.canRestoreFromTrash) {
                     SafeListItem(
@@ -6747,6 +6708,78 @@ private fun InventoryChangeThumbnailActionRow(
 }
 
 @Composable
+private fun InventoryClipboardActionSection(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onCopyToClipboard: (InventoryItem) -> Unit,
+    onPasteIntoFolder: (InventoryFolder) -> Unit,
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
+) {
+    val inventoryClipboard by host.inventoryClipboard.collectAsState()
+
+    if (target is InventoryTarget.Item &&
+        InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+                .testTag("inventory_sheet_copy_clipboard"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+            supportingContent = {
+                Text(
+                    if (inventoryClipboard.size == 1) {
+                        inventoryClipboard.single().name
+                    } else {
+                        stringResource(
+                            R.string.inventory_clipboard_count,
+                            inventoryClipboard.size,
+                        )
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+            supportingContent = {
+                Text(
+                    if (inventoryClipboard.size == 1) {
+                        inventoryClipboard.single().name
+                    } else {
+                        stringResource(
+                            R.string.inventory_clipboard_count,
+                            inventoryClipboard.size,
+                        )
+                    },
+                )
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste_as_link"),
+        )
+    }
+}
+
+@Composable
 private fun InventoryDestinationFolderPickerDialog(
     title: String,
     inv: InventoryState,
@@ -6918,7 +6951,7 @@ fun GroupsScreen(host: ViewerHost) {
                 if (err is CancellationException || err is IllegalStateException) {
                     throw err
                 }
-                val msg = err.message?.trim()?.takeIf { it.isNotEmpty() } ?: failureFallback
+                val msg = err.toUserFacingError(ctx, fallbackMessage = failureFallback)
                 showMemberSnackbar(msg)
             }
         }
@@ -7440,7 +7473,7 @@ private fun GroupDetailView(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: noticeLoadFailedMsg
+            errorMsg = e.toUserFacingError(ctx, fallbackMessage = noticeLoadFailedMsg)
             false
         }
         if (!dispatched) {
@@ -8665,8 +8698,10 @@ private fun LazyListScope.groupDetailMembersItems(
                                     throw err
                                 }
                                 failed = true
-                                val msg = err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.group_member_teleport_offer_failed)
+                                val msg = err.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.group_member_teleport_offer_failed,
+                                )
                                 showMemberSnackbar(msg)
                             }
                     }
@@ -8689,8 +8724,10 @@ private fun LazyListScope.groupDetailMembersItems(
                                     throw err
                                 }
                                 failed = true
-                                val msg = err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.group_member_friend_request_failed)
+                                val msg = err.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.group_member_friend_request_failed,
+                                )
                                 showMemberSnackbar(msg)
                             }
                     }
@@ -9110,6 +9147,7 @@ private fun GroupsDialogsHost(
     onClearSelectedGroup: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     modals.confirmLeave?.let { grp ->
         ThemedDialog(
             title = stringResource(R.string.social_info_leave_group, LocaleFormatters.isolateBidi(grp.name)),
@@ -9240,7 +9278,7 @@ private fun GroupsDialogsHost(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
-                    errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: deleteRoleFailedMsg
+                    errorMsg = e.toUserFacingError(ctx, fallbackMessage = deleteRoleFailedMsg)
                     false
                 }
                 when {
@@ -9291,7 +9329,7 @@ private fun GroupsDialogsHost(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
-                    errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: assignRolesFailedMsg
+                    errorMsg = e.toUserFacingError(ctx, fallbackMessage = assignRolesFailedMsg)
                     false
                 }
                 when {
@@ -9817,6 +9855,7 @@ internal fun PostGroupNoticeDialogContent(
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     ThemedDialog(
@@ -9836,7 +9875,7 @@ internal fun PostGroupNoticeDialogContent(
                         onSendNotice(subject, body, selectedItem).fold(
                             onSuccess = { onDismiss() },
                             onFailure = { error ->
-                                validationError = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: sendFailedMsg
+                                validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
                             },
                         )
                     }
@@ -10008,6 +10047,7 @@ private fun InviteGroupMemberDialog(
     var submitError by remember { mutableStateOf<String?>(null) }
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val inviteFailedMsg = stringResource(R.string.group_invite_failed)
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
     val candidates = remember(friends, nearby, gridSearch.people, searchQuery) {
@@ -10059,7 +10099,7 @@ private fun InviteGroupMemberDialog(
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
-                        submitError = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: inviteFailedMsg
+                        submitError = e.toUserFacingError(ctx, fallbackMessage = inviteFailedMsg)
                         false
                     }
                     if (succeeded) {

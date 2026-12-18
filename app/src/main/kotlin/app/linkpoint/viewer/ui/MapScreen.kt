@@ -587,8 +587,8 @@ fun MapScreen(host: ViewerHost) {
     }
     if (worldMapLocked) {
         RlvaLockedScreenPlaceholder(
-            title = "World Map",
-            message = "World Map access is currently restricted by an active RLVa command (@showworldmap).",
+            title = stringResource(R.string.world_rlva_world_map_locked_title),
+            message = stringResource(R.string.world_rlva_world_map_locked_message),
             onEmergencyClear = {
                 host.session.rlva.clearAll()
                 host.session.setRlvaEnabled(rlvaEnabled)
@@ -628,8 +628,8 @@ fun MapScreen(host: ViewerHost) {
     }
     if (hideLocation) {
         RlvaLockedScreenPlaceholder(
-            title = "Location Hidden",
-            message = "Region location details are currently restricted by an active RLVa command (@showloc).",
+            title = stringResource(R.string.world_rlva_location_locked_title),
+            message = stringResource(R.string.world_rlva_location_locked_message),
             onEmergencyClear = {
                 host.session.rlva.clearAll()
                 host.session.setRlvaEnabled(rlvaEnabled)
@@ -832,7 +832,7 @@ fun MapScreen(host: ViewerHost) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        searchError = e.message ?: "Region search failed"
+                        searchError = e.toUserFacingError(context)
                         searchResults = emptyList()
                     } finally {
                         isSearching = false
@@ -999,6 +999,12 @@ fun MapScreen(host: ViewerHost) {
                     disconnectedMessage = disconnectedMsg,
                     fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
                     onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                    errorMapper = { err ->
+                        err.toUserFacingError(
+                            context = context,
+                            fallbackResId = R.string.world_map_teleport_failed,
+                        )
+                    },
                 )
             }
         }
@@ -1143,6 +1149,7 @@ internal suspend fun handleMapTeleportRequest(
     disconnectedMessage: String,
     fallbackErrorMessage: String,
     onDisconnected: (String) -> Unit,
+    errorMapper: (Throwable) -> String = { fallbackErrorMessage },
     performTeleport: suspend (SlurlDestination) -> Unit = { target ->
         session.teleport(
             target.region,
@@ -1164,7 +1171,7 @@ internal suspend fun handleMapTeleportRequest(
         throw e
     } catch (e: Exception) {
         if (session.teleportSession.value == null) {
-            val reason = e.message?.takeIf { it.isNotBlank() } ?: fallbackErrorMessage
+            val reason = errorMapper(e).takeIf { it.isNotBlank() } ?: fallbackErrorMessage
             val attempt = session.startTeleportSession(
                 dest.region,
                 TeleportPresentationMode.BANNER_REMOTE,
@@ -3115,7 +3122,12 @@ private fun MapScreenDialogs(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                snack.showSnackbar(e.message?.takeIf { it.isNotBlank() } ?: landmarkUpdateFailedMsg)
+                                snack.showSnackbar(
+                                    e.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = landmarkUpdateFailedMsg,
+                                    ),
+                                )
                             } finally {
                                 isMutatingLandmark = false
                             }
@@ -3157,7 +3169,12 @@ private fun MapScreenDialogs(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                snack.showSnackbar(e.message?.takeIf { it.isNotBlank() } ?: landmarkDeleteFailedMsg)
+                                snack.showSnackbar(
+                                    e.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = landmarkDeleteFailedMsg,
+                                    ),
+                                )
                             } finally {
                                 isMutatingLandmark = false
                             }

@@ -397,7 +397,7 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         assertNotNull("Pre-session teleport error must populate teleportSession for recovery", tpState)
         assertEquals(TeleportPhase.FAILED, tpState?.phase)
         assertEquals("Morris", tpState?.destination)
-        assertEquals("Region lookup service unavailable", tpState?.error)
+        assertEquals("Teleport failed", tpState?.error)
 
         val _ = composeRule.onNodeWithTag("teleport_status_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Retry").assertIsDisplayed()

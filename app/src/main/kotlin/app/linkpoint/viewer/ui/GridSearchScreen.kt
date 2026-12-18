@@ -292,7 +292,7 @@ fun GridSearchScreen(host: ViewerHost) {
             } catch (err: IllegalStateException) {
                 throw err
             } catch (err: Exception) {
-                statusMessage = err.message ?: searchFailedMsg
+                statusMessage = err.toUserFacingError(ctx, fallbackMessage = searchFailedMsg)
             }
         }
     }

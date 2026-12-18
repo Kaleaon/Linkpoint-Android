@@ -374,6 +374,10 @@ fun ProfileExtrasDialog(
         },
         modifier = Modifier.testTag("profile_dialog"),
     ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "profile_reconnecting_banner")
+        }
+
         // Tab bar
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),

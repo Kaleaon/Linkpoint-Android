@@ -253,8 +253,7 @@ fun ObjectBuySheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            contentsError = e.message?.takeIf { it.isNotBlank() }
-                ?: resources.getString(R.string.world_object_buy_error_contents_timeout)
+            contentsError = e.toUserFacingError(context, fallbackResId = R.string.world_object_buy_error_contents_timeout)
             return@LaunchedEffect
         }
         val loaded = withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS) {
@@ -273,8 +272,7 @@ fun ObjectBuySheet(
             throw e
         } catch (e: Exception) {
             if (session.balance.value == null) {
-                balanceError = e.message?.takeIf { it.isNotBlank() }
-                    ?: resources.getString(R.string.world_object_buy_error_balance_timeout)
+                balanceError = e.toUserFacingError(context, fallbackResId = R.string.world_object_buy_error_balance_timeout)
             }
             return@LaunchedEffect
         }
@@ -798,7 +796,7 @@ fun ObjectBuySheet(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                feedbackError = e.message ?: resources.getString(R.string.commerce_object_buy_failed)
+                                feedbackError = e.toUserFacingError(context, fallbackResId = R.string.commerce_object_buy_failed)
                             } finally {
                                 submitting = false
                             }
