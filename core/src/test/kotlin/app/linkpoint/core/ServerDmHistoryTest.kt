@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1546,10 +1547,9 @@ class ServerDmHistoryTest {
             session.ensureServerDmThreadLoaded(peers[1])
             withTimeout(2_000L) { reloadedSignal.await() }
             // Wait for applyServerDmHistoryPage to finish publishing.
-            val _ = session.serverDmHistory.awaitState(
-                timeoutMs = 2_000L,
-                what = "evicted peer reload",
-            ) { peers[1] in it }
+            withTimeout(2_000L) {
+                val _ = session.serverDmHistory.first { peers[1] in it }
+            }
             assertEquals(1, postCount.get())
             assertEquals(listOf(DeviceTierDefaults.CONSTRAINED.serverDmPageLimit), requestedLimits)
             assertTrue(peers[1] in session.serverDmHistory.value)
@@ -1774,10 +1774,9 @@ class ServerDmHistoryTest {
 
             // Release the in-flight fetch and wait for it to finish.
             val _ = releaseInFlight.complete(Unit)
-            val _ = session.serverDmLoadingPeers.awaitState(
-                timeoutMs = 2_000L,
-                what = "in-flight fetch completion",
-            ) { protectedPeer !in it }
+            withTimeout(2_000L) {
+                val _ = session.serverDmLoadingPeers.first { protectedPeer !in it }
+            }
 
             // AGGRESSIVE clears all cached server DM history and companion maps while preserving live chat.
             session.trimNavigationCaches(MemoryTrimTier.AGGRESSIVE)
@@ -1791,10 +1790,9 @@ class ServerDmHistoryTest {
             // Reopening an evicted peer via ensureServerDmThreadLoaded must re-fetch cleanly from server.
             session.ensureServerDmThreadLoaded(peers[0])
             withTimeout(2_000L) { reloadCompleted.await() }
-            val _ = session.serverDmHistory.awaitState(
-                timeoutMs = 2_000L,
-                what = "reloaded peer history",
-            ) { peers[0] in it }
+            withTimeout(2_000L) {
+                val _ = session.serverDmHistory.first { peers[0] in it }
+            }
             assertTrue(peers[0] in session.serverDmHistory.value)
         } finally {
             scope.cancel()
