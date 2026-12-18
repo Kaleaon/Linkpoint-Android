@@ -100,6 +100,7 @@ string:world_world_action_uuid
 [values-es]
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
 string:experiences_maturity_general
 string:frame_rate_cap_auto
 string:group_land_area_sqm
@@ -140,6 +141,7 @@ string:world_world_objs_fps_mb
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original
@@ -193,6 +195,8 @@ string:blacklist_filter_permanent
 string:blacklist_scope_permanent
 string:chat_conference_roster
 string:commerce_grid_search_page_number
+string:dest_grid_console_info_count
+string:dest_grid_console_pause
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_post_notice_body
@@ -269,6 +273,8 @@ string:commerce_grid_search_region_chip
 string:commerce_grid_search_region_coords
 string:commerce_grid_search_teleport
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
+string:dest_grid_console_pause
 string:dest_guide_open_teleport
 string:dest_teleport_go
 string:frame_rate_cap_auto
@@ -353,6 +359,7 @@ plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
+string:dest_grid_console_info_count
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown

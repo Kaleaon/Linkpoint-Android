@@ -27,7 +27,9 @@
     <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
+    <string name="dest_grid_console_all_count">TODOS: %1$d</string>
     <string name="dest_grid_console_clear">LIVRE</string>
+    <string name="dest_grid_console_clear_filter">LIMPAR FILTRO</string>
     <string name="dest_grid_console_cleared_notice">Registros de telemetria do console limpos.</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">Cópia do registro do %1$d na prancheta</item>
@@ -39,10 +41,20 @@
     <string name="dest_grid_console_download_failed_notice">Falha ao exportar registros: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Registros exportados para %1$s</string>
     <string name="dest_grid_console_empty">Nenhum registro de telemetria registrado ainda.</string>
-    <string name="dest_grid_console_entries_count">ENTRADAS: %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">Todos os filtros de gravidade estão desativados. Ative um nível ou limpe os filtros para ver os registros em buffer.</string>
+    <string name="dest_grid_console_empty_filter_no_match">Nenhum registro em buffer corresponde aos filtros ativos de gravidade e busca.</string>
+    <string name="dest_grid_console_empty_query_no_match">Nenhum registro em buffer corresponde a \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERRO: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nenhuma entrada de telemetria de erro registrada.</string>
     <string name="dest_grid_console_filter_label">Filtrar registros de telemetria</string>
+    <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_pause">PAUSAR</string>
+    <string name="dest_grid_console_resume">RETOMAR</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">RETOMAR (+%1$d novo)</item>
+        <item quantity="many">RETOMAR (+%1$d novos)</item>
+        <item quantity="other">RETOMAR (+%1$d novos)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro de telemetria ao vivo (%1$d entrada)</item>
         <item quantity="many">Registro de telemetria ao vivo (%1$d entradas)</item>

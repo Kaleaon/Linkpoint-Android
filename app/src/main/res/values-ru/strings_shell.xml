@@ -29,7 +29,9 @@
     <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
     <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
+    <string name="dest_grid_console_all_count">ВСЕ: %1$d</string>
     <string name="dest_grid_console_clear">ОЧИСТИТЬ</string>
+    <string name="dest_grid_console_clear_filter">СБРОСИТЬ ФИЛЬТР</string>
     <string name="dest_grid_console_cleared_notice">Журнал телеметрии консоли очищен</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">Скопирована %1$d запись журнала в буфер обмена</item>
@@ -42,10 +44,21 @@
     <string name="dest_grid_console_download_failed_notice">Не удалось экспортировать журнал: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Журнал экспортирован в %1$s</string>
     <string name="dest_grid_console_empty">Записей телеметрии пока нет.</string>
-    <string name="dest_grid_console_entries_count">ЗАПИСЕЙ: %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">Все фильтры уровня важности отключены. Включите уровень или сбросьте фильтры, чтобы просмотреть буферизованные записи.</string>
+    <string name="dest_grid_console_empty_filter_no_match">Нет буферизованных записей, соответствующих активным фильтрам уровня и поиска.</string>
+    <string name="dest_grid_console_empty_query_no_match">Нет буферизованных записей, соответствующих \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ОШИБОК: %1$d</string>
     <string name="dest_grid_console_errors_empty">Записей об ошибках телеметрии нет.</string>
     <string name="dest_grid_console_filter_label">Фильтр журнала телеметрии</string>
+    <string name="dest_grid_console_info_count">ИНФО: %1$d</string>
+    <string name="dest_grid_console_pause">ПАУЗА</string>
+    <string name="dest_grid_console_resume">ПРОДОЛЖИТЬ</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">ПРОДОЛЖИТЬ (+%1$d новая)</item>
+        <item quantity="few">ПРОДОЛЖИТЬ (+%1$d новые)</item>
+        <item quantity="many">ПРОДОЛЖИТЬ (+%1$d новых)</item>
+        <item quantity="other">ПРОДОЛЖИТЬ (+%1$d новых)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Живой журнал телеметрии (%1$d запись)</item>
         <item quantity="few">Живой журнал телеметрии (%1$d записи)</item>
