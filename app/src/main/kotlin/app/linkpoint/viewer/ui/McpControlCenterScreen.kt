@@ -196,8 +196,10 @@ fun McpControlCenterScreen(
                 border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
                 accentBarColor = if (killEngaged) cs.error else null,
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(

@@ -471,6 +471,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · وحدة تحكم %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">الاهتزاز اللمسي نشط · تحكم SL (%1$s)</string>
     <string name="settings_controls_subtitle_haptics_off">الاهتزاز اللمسي متوقف · تحكم SL (%1$s)</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">تفعيل شاشة تشخيص ثلاثية الأبعاد (HUD)</string>
     <string name="settings_dev_activate_file_log_export">تفعيل تصدير ملف السجل إلى التنزيلات</string>
     <string name="settings_dev_activate_perf_overlay">تفعيل طبقة مراقب الأداء</string>
@@ -1167,6 +1169,8 @@
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>
     <string name="settings_panel_state_expanded">موسع</string>
+    <string name="settings_parcel_admin_access_gates_apply">تطبيق إعدادات الوصول</string>
+    <string name="settings_parcel_admin_access_gates_title">بوابات التحقق من الحساب</string>
     <string name="settings_parcel_admin_access_pass_apply">تطبيق الوصول والتصاريح</string>
     <string name="settings_parcel_admin_access_pass_confirmed">تم تطبيق إعدادات وصول القطعة والتصاريح (تم التأكيد من المحاكي).</string>
     <string name="settings_parcel_admin_access_pass_title">وصول المجموعة والتصاريح</string>
@@ -1179,6 +1183,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">يَبْدو a ثانية الحياةِ مُحَوّلَ الأرضِ فرشّطَ على إحداثياتِ أباتارِكَ الحاليةِ.</string>
     <string name="settings_parcel_admin_apply_brush_here">تطبيق فرشاة %1$s هنا</string>
     <string name="settings_parcel_admin_apply_permissions">الطلبات</string>
+    <string name="settings_parcel_admin_audio_privacy_title">خصوصية الصوت والبث</string>
     <string name="settings_parcel_admin_auto_return_apply">تطبيق</string>
     <string name="settings_parcel_admin_auto_return_confirmed">تم تحديث مؤقت الإرجاع التلقائي للقطعة (بتأكيد المحاكي).</string>
     <string name="settings_parcel_admin_auto_return_invalid">أدخل 0 أو عدداً موجباً من الدقائق.</string>
@@ -1212,6 +1217,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">يُعيد جميع الكائنات على هذه القطعة المملوكة للمقيمين أو المجموعات المحددة (المحدد: %1$d) إلى مخازنهم. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">إرجاع كائنات المالكين المحددين؟</string>
     <string name="settings_parcel_admin_conflict_notice">حدّث المحاكي هذه القطعة بينما لديك تعديلات غير محفوظة.</string>
+    <string name="settings_parcel_admin_deny_age_summary">منع الحسابات غير المتحقق من عمرها من الدخول</string>
+    <string name="settings_parcel_admin_deny_age_title">رفض السكان غير المتحقق من عمرهم</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">يتطلب وجود معلومات دفع مسجلة لدخول هذه القطعة</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">رفض السكان دون معلومات دفع</string>
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
     <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
@@ -1234,6 +1243,11 @@
     <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتحرير هذا الطرد</string>
     <string name="settings_parcel_admin_object_owners_title">مالكو الكائنات</string>
     <string name="settings_parcel_admin_objects_section_title">كائنات القطعة والإرجاع التلقائي</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">لا تدعم هذه المنطقة إخفاء روابط بث الموسيقى أو الوسائط.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">يخفي عنوان الوسائط عن الزوار</string>
+    <string name="settings_parcel_admin_obscure_media_title">إخفاء رابط الوسائط</string>
+    <string name="settings_parcel_admin_obscure_music_summary">يخفي عنوان البث عن الزوار</string>
+    <string name="settings_parcel_admin_obscure_music_title">إخفاء رابط بث الموسيقى</string>
     <string name="settings_parcel_admin_open_shared_media">فتح الوسائط المشتركة</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">المجموعة · المجسمات: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">المجسمات: %1$d</string>
@@ -1267,9 +1281,13 @@
     <string name="settings_parcel_admin_saved_confirmed">(أ) الممتلكات المحتفظ بها في الطرود (يؤكدها المحفز).</string>
     <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحفز…</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
+    <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">إدارة القطعة</string>
     <string name="settings_parcel_admin_unban">إلغاء الحظر</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">يستخدم قناة صوتية خاصة بالقطعة بدلاً من صوت المقاطعة</string>
+    <string name="settings_parcel_admin_voice_restrict_title">قصر الصوت التفاعلي على هذه القطعة</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات الطرد من المنطقة…</string>
     <string name="settings_parcel_bounds_area">المساحة المحددة: %1$s م²</string>
     <string name="settings_parcel_bounds_area_none">المساحة المحددة: —</string>

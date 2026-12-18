@@ -443,6 +443,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Геймпад %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Тактильный отклик включён · Управление SL: %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Тактильный отклик выключен · Управление SL: %1$s</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">Включить 3D-диагностический HUD</string>
     <string name="settings_dev_activate_file_log_export">Включить экспорт лог-файлов в «Загрузки»</string>
     <string name="settings_dev_activate_perf_overlay">Включить оверлей монитора производительности</string>
@@ -1107,6 +1109,8 @@
     <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
     <string name="settings_panel_state_collapsed">Свёрнуто</string>
     <string name="settings_panel_state_expanded">Развёрнуто</string>
+    <string name="settings_parcel_admin_access_gates_apply">Применить настройки доступа</string>
+    <string name="settings_parcel_admin_access_gates_title">Проверки учётной записи</string>
     <string name="settings_parcel_admin_access_pass_apply">Применить доступ и пропуска</string>
     <string name="settings_parcel_admin_access_pass_confirmed">Настройки доступа и пропусков участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_access_pass_title">Групповой доступ и пропуска</string>
@@ -1119,6 +1123,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Применяет кисть ландшафта Second Life ModifyLand в текущих координатах вашего аватара.</string>
     <string name="settings_parcel_admin_apply_brush_here">Применить кисть «%1$s» здесь</string>
     <string name="settings_parcel_admin_apply_permissions">Применить права</string>
+    <string name="settings_parcel_admin_audio_privacy_title">Конфиденциальность аудио и потоков</string>
     <string name="settings_parcel_admin_auto_return_apply">Применить</string>
     <string name="settings_parcel_admin_auto_return_confirmed">Таймер автовозврата участка обновлён (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Введите 0 или положительное число минут.</string>
@@ -1152,6 +1157,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Возвращает все объекты выбранных жителей или групп на этом участке (выбрано: %1$d) в их инвентари. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Вернуть объекты выбранных владельцев?</string>
     <string name="settings_parcel_admin_conflict_notice">Симулятор обновил этот участок, пока у вас есть несохранённые изменения.</string>
+    <string name="settings_parcel_admin_deny_age_summary">Запрещает вход учётным записям без подтверждения возраста</string>
+    <string name="settings_parcel_admin_deny_age_title">Запретить вход без подтверждения возраста</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">Требует указанные платёжные данные для входа на этот участок</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">Запретить вход жителям без платёжных данных</string>
     <string name="settings_parcel_admin_description">Описание</string>
     <string name="settings_parcel_admin_details_section_title">Сведения об участке</string>
     <string name="settings_parcel_admin_discard_and_load_new">Сбросить и загрузить новый участок</string>
@@ -1174,6 +1183,11 @@
     <string name="settings_parcel_admin_not_authorized">У вас нет прав на редактирование этого участка.</string>
     <string name="settings_parcel_admin_object_owners_title">Владельцы объектов</string>
     <string name="settings_parcel_admin_objects_section_title">Объекты участка и автовозврат</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">Этот регион не поддерживает скрытие URL музыкальных или медиапотоков.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">Скрывает адрес медиапотока от посетителей</string>
+    <string name="settings_parcel_admin_obscure_media_title">Скрыть URL медиа</string>
+    <string name="settings_parcel_admin_obscure_music_summary">Скрывает адрес потока от посетителей</string>
+    <string name="settings_parcel_admin_obscure_music_title">Скрыть URL музыкального потока</string>
     <string name="settings_parcel_admin_open_shared_media">Открыть общие медиа</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Группа · Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Примы: %1$d</string>
@@ -1207,9 +1221,13 @@
     <string name="settings_parcel_admin_saved_confirmed">Свойства участка сохранены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_saving_changes">Ожидание подтверждения симулятора…</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
+    <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Управление участком</string>
     <string name="settings_parcel_admin_unban">Разблокировать</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">Использует приватный голосовой канал участка вместо голосового канала владения</string>
+    <string name="settings_parcel_admin_voice_restrict_title">Ограничить голос этим участком</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Ожидание данных участка от региона…</string>
     <string name="settings_parcel_bounds_area">Выбранная площадь: %1$s м²</string>
     <string name="settings_parcel_bounds_area_none">Выбранная площадь: —</string>

@@ -1440,7 +1440,7 @@ fun BuildStudioSheet(
                 modifier = Modifier.fillMaxWidth().testTag("build_multiselect_bar"),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -3379,7 +3379,7 @@ private fun BuildStudioAddItemDialog(
                                     }
                                 },
                         ) {
-                            Column(Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding)) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                 Text(
                                     invItem.name,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -4388,7 +4388,7 @@ internal fun BuildStudioContentsTab(
             modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -4995,7 +4995,7 @@ private fun BuildStudioStatusBanner(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
+                .padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -5297,7 +5297,7 @@ private fun BuildStudioTextureTab(
                 modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
+                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -5887,7 +5887,7 @@ private fun BuildStudioPbrSection(
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -6160,7 +6160,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { metallic = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.MetallicFactor(metallic)) },
         modifier = Modifier.testTag("build_pbr_metallic"),
     )
@@ -6170,7 +6170,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { roughness = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.RoughnessFactor(roughness)) },
         modifier = Modifier.testTag("build_pbr_roughness"),
     )
@@ -6245,7 +6245,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { alphaCutoff = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.AlphaCutoff(alphaCutoff)) },
         modifier = Modifier.testTag("build_pbr_alpha_cutoff"),
     )
@@ -6391,7 +6391,7 @@ internal fun PbrColorCard(
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -6499,7 +6499,7 @@ private fun PbrTextureSlotRow(
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

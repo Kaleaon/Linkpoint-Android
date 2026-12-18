@@ -441,7 +441,7 @@ object LookResolver {
             rowVerticalPadding = 6.dp,
             listSpacing = 6.dp,
             screenPadding = 8.dp,
-            cardPadding = 10.dp,
+            cardPadding = 8.dp,
             sectionSpacing = 12.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
@@ -455,7 +455,7 @@ object LookResolver {
             rowVerticalPadding = 10.dp,
             listSpacing = 10.dp,
             screenPadding = 12.dp,
-            cardPadding = 14.dp,
+            cardPadding = 12.dp,
             sectionSpacing = 16.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
@@ -469,7 +469,7 @@ object LookResolver {
             rowVerticalPadding = 14.dp,
             listSpacing = 14.dp,
             screenPadding = 16.dp,
-            cardPadding = 18.dp,
+            cardPadding = 16.dp,
             sectionSpacing = 20.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )

@@ -1406,11 +1406,11 @@ fun ThemedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.cardContentPadding
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val resolvedContentPadding = contentPadding ?: look.densityTokens.cardContentPadding
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = containerColor ?: look.cardSurface
     val resolvedContent = contentColor ?: look.cardContentColor
@@ -1652,8 +1652,9 @@ fun ResponsiveLazyColumn(
     content: LazyListScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val resolvedContentPadding = contentPadding ?: look.densityTokens.screenContentPadding
-    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(look.densityTokens.listSpacing)
+    val densityTokens = look.densityTokens
+    val resolvedContentPadding = contentPadding ?: densityTokens.screenContentPadding
+    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)

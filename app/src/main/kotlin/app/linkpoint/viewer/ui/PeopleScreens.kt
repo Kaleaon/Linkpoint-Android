@@ -764,10 +764,18 @@ fun AutoPilotStatusBanner(
                 Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
                 val label = when (autoPilot) {
                     is AutoPilotState.Following ->
-                        "Following ${autoPilot.targetName} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_following_status,
+                            autoPilot.targetName,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     is AutoPilotState.WalkingTo ->
-                        "Walking to ${autoPilot.label} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_walking_status,
+                            autoPilot.label,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     AutoPilotState.Idle -> ""
                 }
@@ -1513,17 +1521,15 @@ fun FriendsScreen(host: ViewerHost) {
                                     null -> "Status unknown"
                                 }
                                 ThemedCard(
-                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.cardShape)
                                         .semantics { selected = isSelected }
                                         .audioClickable(role = Role.Button) {
                                             if (conferenceSelectMode) {
                                                 if (f.id != host.session.selfId) {
-                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                        selectedConferenceIds - f.id
-                                                    } else {
-                                                        selectedConferenceIds + f.id
-                                                    }
+                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) selectedConferenceIds - f.id else selectedConferenceIds + f.id
                                                 }
                                             } else {
                                                 selectedFriendId = f.id

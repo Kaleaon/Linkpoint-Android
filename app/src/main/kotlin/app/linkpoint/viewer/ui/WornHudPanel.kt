@@ -400,7 +400,7 @@ internal fun WornHudPanel(
         if (detachedHuds.isNotEmpty()) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             Text(
-                text = "${stringResource(R.string.world_hud_detached_section).uppercase(Locale.ROOT)} (${detachedHuds.size})",
+                text = "${stringResource(R.string.world_hud_detached_section).uppercase(Locale.getDefault())} (${detachedHuds.size})",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurfaceVariant,

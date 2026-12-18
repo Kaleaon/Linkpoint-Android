@@ -255,7 +255,6 @@ fun ScriptCautionModal(
     val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)
     val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, isolatedObjectLabel, isolatedOwnerLabel)
     val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
 
     ThemedDialog(
         title = title,
@@ -303,7 +302,7 @@ fun ScriptCautionModal(
     ) {
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Surface(
                 shape = look.badgeShape,
@@ -355,10 +354,7 @@ fun ScriptCautionModal(
                 text = stringResource(R.string.shell_notification_center_requested, permsLabel),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.error,
-                modifier = Modifier.padding(
-                    horizontal = densityTokens.cardPadding,
-                    vertical = densityTokens.rowVerticalPadding,
-                ),
+                modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
             )
         }
     }
@@ -396,7 +392,6 @@ fun AlertToastHost(
     val privacyShield by host.privacyShieldState.collectAsState()
     if (toasts.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     val redactedTitle = stringResource(R.string.privacy_shield_redacted_notification_title)
     val redactedBody = stringResource(R.string.privacy_shield_redacted_notification_body)
 
@@ -413,13 +408,13 @@ fun AlertToastHost(
             .fillMaxWidth()
             .then(
                 if (applyTopInsetPadding) {
-                    Modifier.padding(densityTokens.screenContentPadding)
+                    Modifier.padding(LocalLinkpointLook.current.densityTokens.screenContentPadding)
                 } else {
                     Modifier
                 },
             )
             .testTag("alert_toast_host"),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         toasts.forEach { item ->
@@ -486,14 +481,9 @@ fun AlertToastHost(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = densityTokens.cardPadding,
-                            top = densityTokens.rowVerticalPadding,
-                            end = 6.dp,
-                            bottom = densityTokens.rowVerticalPadding,
-                        ),
+                        .padding(start = LocalLinkpointLook.current.densityTokens.cardPadding, top = LocalLinkpointLook.current.densityTokens.listSpacing, end = 6.dp, bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = toastIcon,
@@ -570,7 +560,6 @@ fun SimulatorAlertModalDialog(
     val active by host.activeModalAlert.collectAsState()
     val item = active ?: return
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
 
     val subtitleText = if (item.subtitle.isNotBlank()) {
         stringResource(R.string.shell_notification_center_from, LocaleFormatters.isolateBidi(item.subtitle))
@@ -605,7 +594,7 @@ fun SimulatorAlertModalDialog(
     ) {
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Surface(
@@ -649,7 +638,6 @@ fun LoadUrlCautionModal(
     val record by host.pendingWebLinkModal.collectAsState()
     val item = record ?: return
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current
     val validation = remember(item.url) { LoadUrlValidator.validate(item.url) }
     var launchError by remember(item.id, item.url) { mutableStateOf<String?>(null) }
@@ -731,7 +719,7 @@ fun LoadUrlCautionModal(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(densityTokens.cardContentPadding),
+                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
@@ -767,7 +755,7 @@ fun LoadUrlCautionModal(
                         text = stringResource(R.string.shell_notification_center_blocked_unsafe_link, validation.reason),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
-                            .padding(densityTokens.cardContentPadding)
+                            .padding(LocalLinkpointLook.current.densityTokens.cardPadding)
                             .testTag("load_url_rejected_reason"),
                     )
                 }
@@ -785,8 +773,8 @@ fun LoadUrlCautionModal(
                     .testTag("load_url_launch_error"),
             ) {
                 Column(
-                    modifier = Modifier.padding(densityTokens.cardContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = errMsg,
@@ -833,7 +821,6 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     val performUiAudio = rememberUiAudioPerformer()
     val notifications by host.session.notifications.collectAsState()
     val unreadCount by host.session.unreadNotificationCount.collectAsState()
@@ -904,7 +891,7 @@ fun NotificationCenterDrawer(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(densityTokens.screenContentPadding),
+                        .padding(LocalLinkpointLook.current.densityTokens.screenContentPadding),
                 ) {
                     // Header
                     Row(
@@ -1013,16 +1000,13 @@ fun NotificationCenterDrawer(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(
-                                    horizontal = densityTokens.cardPadding,
-                                    vertical = densityTokens.controlVerticalPadding,
-                                ),
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.DoNotDisturbOn,
@@ -1044,7 +1028,7 @@ fun NotificationCenterDrawer(
                         }
                     }
 
-                    Spacer(Modifier.height(densityTokens.listSpacing))
+                    Spacer(Modifier.height(10.dp))
 
                     // Horizontal filter chips
                     val filterTabShape = LocalLinkpointLook.current.badgeShape
@@ -1052,8 +1036,8 @@ fun NotificationCenterDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(bottom = densityTokens.listSpacing),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            .padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         NotificationFilterTab.entries.forEach { tab ->
                             val active = tab == selectedFilter
@@ -1077,10 +1061,7 @@ fun NotificationCenterDrawer(
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(
-                                        horizontal = densityTokens.controlHorizontalPadding,
-                                        vertical = densityTokens.controlVerticalPadding,
-                                    ),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.screenPadding, vertical = LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Text(
                                         text = tab.label,
@@ -1109,7 +1090,7 @@ fun NotificationCenterDrawer(
                     } else {
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             items(filtered, key = { it.id }) { item ->
                                 NotificationCard(
@@ -1142,7 +1123,6 @@ private fun NotificationCard(
     liveGroupNotices: List<GroupNotice>,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val cardBg = when {
         isCautionCard && item.isActive -> cs.errorContainer.copy(alpha = 0.45f)
@@ -1222,8 +1202,8 @@ private fun NotificationCard(
             .testTag("notification_card_${item.kind.name.lowercase()}"),
     ) {
         Row(
-            modifier = Modifier.padding(densityTokens.cardContentPadding),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {
             val icon = when (item.kind) {
@@ -1252,7 +1232,7 @@ private fun NotificationCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1337,12 +1317,12 @@ private fun NotificationCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(densityTokens.cardContentPadding),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.AttachFile,
@@ -1363,7 +1343,7 @@ private fun NotificationCard(
                             if (showGroupAttachmentActions) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     ThemedButton(
                                         onClick = {
@@ -1416,7 +1396,7 @@ private fun NotificationCard(
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(densityTokens.cardContentPadding)) {
+                        Column(modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding)) {
                             if (!itemHost.isNullOrBlank()) {
                                 Text(
                                     text = itemHost,
@@ -1467,7 +1447,7 @@ private fun NotificationCard(
                         NotificationKind.SCRIPT_PERMISSION -> if (livePermission != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 if (isCautionCard) {
                                     ThemedButton(
@@ -1570,8 +1550,8 @@ private fun NotificationCard(
                             )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedButton(
                                     onClick = { submitCardExperienceDecision(ExperiencePermissionDecision.ALLOW) },
@@ -1622,7 +1602,7 @@ private fun NotificationCard(
                         NotificationKind.WEB_LINK -> {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedButton(
                                     onClick = {
@@ -1651,7 +1631,7 @@ private fun NotificationCard(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedButton(
                                     onClick = {
@@ -1766,7 +1746,7 @@ private fun NotificationCard(
                             if (sessionUuid != null) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     ThemedButton(
                                         onClick = {

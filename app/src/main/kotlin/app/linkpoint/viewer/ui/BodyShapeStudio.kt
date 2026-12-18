@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
@@ -74,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1073,23 +1072,13 @@ fun BodyShapeStudioSheet(
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
         showBody = expanded,
         headerActions = {
-            ThemedIconButton(
-                onClick = toggleExpanded,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("shape_sheet_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                    contentDescription = stringResource(
-                        if (expanded) {
-                            R.string.settings_outfits_appearance_collapse_sheet
-                        } else {
-                            R.string.settings_outfits_appearance_expand_sheet
-                        },
-                    ),
-                )
-            }
+            ThemedToolPanelCollapseButton(
+                collapsed = !expanded,
+                onToggle = toggleExpanded,
+                testTag = "shape_sheet_toggle",
+                expandContentDescription = stringResource(R.string.settings_outfits_appearance_expand_sheet),
+                collapseContentDescription = stringResource(R.string.settings_outfits_appearance_collapse_sheet),
+            )
         },
         embeddedInSheet = embeddedInSheet,
         modifier = sheetModifier,

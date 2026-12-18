@@ -139,6 +139,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1827,8 +1828,16 @@ private fun OutfitsAndWornTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) { diagnosticsExpanded = !diagnosticsExpanded }
-                        .padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(if (diagnosticsExpanded) R.string.outfits_diagnostics_collapse_cd else R.string.outfits_diagnostics_expand_cd),
+                        ) { diagnosticsExpanded = !diagnosticsExpanded }
+                        .linkpointExpandableState(
+                            expanded = diagnosticsExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("outfits_diagnostics_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1852,13 +1861,7 @@ private fun OutfitsAndWornTab(
                     }
                     Icon(
                         imageVector = if (diagnosticsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = stringResource(
-                            if (diagnosticsExpanded) {
-                                R.string.outfits_diagnostics_collapse_cd
-                            } else {
-                                R.string.outfits_diagnostics_expand_cd
-                            },
-                        ),
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -2205,10 +2208,7 @@ private fun CurrentlyWornHeaderSection(
         } else {
             "Currently Worn ($totalCurrentlyWorn)"
         }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
         ThemedSectionTitle(wornTitle)
         SelfAvatarComplexitySummaryCard(
             report = selfComplexity,
@@ -2218,7 +2218,6 @@ private fun CurrentlyWornHeaderSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_arc_sort),
@@ -2264,15 +2263,12 @@ private fun WornAttachmentRowCard(
     onOpenActions: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
     Surface(
         shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
             .clickable(
                 role = Role.Button,
                 onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -2284,14 +2280,9 @@ private fun WornAttachmentRowCard(
             .testTag("cof_attachment_row_${entry.testTagId}"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = densityTokens.cardPadding,
-                    vertical = densityTokens.controlVerticalPadding,
-                ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2565,12 +2556,7 @@ private fun CurrentlyWornWearableRow(
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-                    vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-                ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2691,7 +2677,7 @@ internal fun SavedOutfitLookbookCard(
                 activeBadgeTestTag = "outfit_active_badge_${folder.id}",
             )
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -2699,7 +2685,18 @@ internal fun SavedOutfitLookbookCard(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button, onClick = onToggleExpand)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(
+                                if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
+                            ),
+                            onClick = onToggleExpand,
+                        )
+                        .linkpointExpandableState(
+                            expanded = isExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
                         .testTag("outfit_expand_${folder.id}"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -2714,10 +2711,7 @@ internal fun SavedOutfitLookbookCard(
                     )
                     Icon(
                         imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription =
-                        stringResource(
-                            if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
-                        ),
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -3289,7 +3283,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.screenPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             ) {
                                 Text(
                                     text = if (chipHasDirty) "$slotTitle •" else slotTitle,
@@ -3374,7 +3368,7 @@ internal fun AppearanceEditorTab(
                     modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
@@ -3425,7 +3419,7 @@ internal fun AppearanceEditorTab(
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
@@ -3887,7 +3881,7 @@ internal fun AppearanceEditorTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
@@ -4005,7 +3999,7 @@ internal fun AppearanceEditorTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
@@ -4064,7 +4058,7 @@ internal fun AppearanceEditorTab(
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 72.dp)
-                                        .padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                                 ) {
@@ -4344,7 +4338,6 @@ private fun AppearanceEditorSyncStatusBanner(
     onRetry: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.message
     val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
     when {
@@ -4359,10 +4352,7 @@ private fun AppearanceEditorSyncStatusBanner(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(
-                            horizontal = densityTokens.cardPadding,
-                            vertical = densityTokens.rowVerticalPadding,
-                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                         .linkpointPoliteStatus(
                             if (syncState is AppearanceSyncState.Uploading) {
                                 syncState.message
@@ -4372,7 +4362,7 @@ private fun AppearanceEditorSyncStatusBanner(
                             mergeDescendants = true,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
@@ -4400,12 +4390,9 @@ private fun AppearanceEditorSyncStatusBanner(
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(
-                        horizontal = densityTokens.cardPadding,
-                        vertical = densityTokens.controlVerticalPadding,
-                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -4456,12 +4443,9 @@ private fun AppearanceEditorSyncStatusBanner(
                 modifier = Modifier.fillMaxWidth().testTag("shape_disconnected_banner"),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(
-                        horizontal = densityTokens.cardPadding,
-                        vertical = densityTokens.controlVerticalPadding,
-                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -4490,13 +4474,10 @@ private fun AppearanceEditorSyncStatusBanner(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(
-                            horizontal = densityTokens.cardPadding,
-                            vertical = densityTokens.rowVerticalPadding,
-                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                         .linkpointPoliteStatus(syncState.message, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.CloudDone,

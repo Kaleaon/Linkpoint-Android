@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -480,145 +481,6 @@ class MotionAndDensityComposeRobolectricTest {
     }
 
     @Test
-    fun layoutDensityTokensScaleMonotonicallyWith48DpTouchFloor() {
-        val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
-        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
-        val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
-
-        assertTrue(
-            "screenPadding must scale COMPACT < STANDARD < COMFORTABLE",
-            compact.screenPadding < standard.screenPadding && standard.screenPadding < comfortable.screenPadding,
-        )
-        assertTrue(
-            "cardPadding must scale COMPACT < STANDARD < COMFORTABLE",
-            compact.cardPadding < standard.cardPadding && standard.cardPadding < comfortable.cardPadding,
-        )
-        assertTrue(
-            "sectionSpacing must scale COMPACT < STANDARD < COMFORTABLE",
-            compact.sectionSpacing < standard.sectionSpacing && standard.sectionSpacing < comfortable.sectionSpacing,
-        )
-        assertEquals(PaddingValues(compact.screenPadding), compact.screenContentPadding)
-        assertEquals(PaddingValues(standard.screenPadding), standard.screenContentPadding)
-        assertEquals(PaddingValues(comfortable.screenPadding), comfortable.screenContentPadding)
-        assertEquals(PaddingValues(compact.cardPadding), compact.cardContentPadding)
-        assertEquals(PaddingValues(standard.cardPadding), standard.cardContentPadding)
-        assertEquals(PaddingValues(comfortable.cardPadding), comfortable.cardContentPadding)
-        assertEquals(48.dp, compact.minTouchTarget)
-        assertEquals(48.dp, standard.minTouchTarget)
-        assertEquals(48.dp, comfortable.minTouchTarget)
-    }
-
-    @Test
-    fun sharedContainersApplyDensityDefaultsMonotonicallyAndHonorExplicitOverrides() {
-        var activePack by mutableStateOf(
-            LayoutPacks.DEFAULT.copy(key = "container_density_compact", densityProfile = DensityProfile.COMPACT),
-        )
-
-        composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = activePack,
-            ) {
-                Column(modifier = Modifier.width(360.dp)) {
-                    ResponsiveScreenContainer(
-                        modifier = Modifier.height(60.dp).testTag("rsc_default"),
-                        fillMaxHeight = false,
-                    ) {
-                        Box(Modifier.size(20.dp).testTag("rsc_default_child"))
-                    }
-                    ResponsiveScreenContainer(
-                        modifier = Modifier.height(40.dp).testTag("rsc_override"),
-                        fillMaxHeight = false,
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Box(Modifier.size(20.dp).testTag("rsc_override_child"))
-                    }
-                    ResponsiveLazyColumn(
-                        modifier = Modifier.height(120.dp).testTag("rlc_default"),
-                    ) {
-                        item(key = "d0") { Box(Modifier.size(20.dp).testTag("rlc_default_item_0")) }
-                        item(key = "d1") { Box(Modifier.size(20.dp).testTag("rlc_default_item_1")) }
-                    }
-                    ResponsiveLazyColumn(
-                        modifier = Modifier.height(60.dp).testTag("rlc_override"),
-                        contentPadding = PaddingValues(0.dp),
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        item(key = "o0") { Box(Modifier.size(20.dp).testTag("rlc_override_item_0")) }
-                        item(key = "o1") { Box(Modifier.size(20.dp).testTag("rlc_override_item_1")) }
-                    }
-                    ThemedCard(
-                        modifier = Modifier.testTag("card_default"),
-                    ) {
-                        Box(Modifier.size(20.dp).testTag("card_default_child"))
-                    }
-                    ThemedCard(
-                        onClick = {},
-                        modifier = Modifier.testTag("card_clickable"),
-                    ) {
-                        Text("Action")
-                    }
-                    ThemedCard(
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.testTag("card_override"),
-                    ) {
-                        Box(Modifier.size(20.dp).testTag("card_override_child"))
-                    }
-                }
-            }
-        }
-
-        composeRule.waitForIdle()
-        val compactRscChild = composeRule.onNodeWithTag("rsc_default_child").getUnclippedBoundsInRoot()
-        val compactRscOverrideChild = composeRule.onNodeWithTag("rsc_override_child").getUnclippedBoundsInRoot()
-        val compactRlc0 = composeRule.onNodeWithTag("rlc_default_item_0").getUnclippedBoundsInRoot()
-        val compactRlc1 = composeRule.onNodeWithTag("rlc_default_item_1").getUnclippedBoundsInRoot()
-        val compactRlcGap = compactRlc1.top - compactRlc0.bottom
-        val compactRlcOverride0 = composeRule.onNodeWithTag("rlc_override_item_0").getUnclippedBoundsInRoot()
-        val compactRlcOverride1 = composeRule.onNodeWithTag("rlc_override_item_1").getUnclippedBoundsInRoot()
-        val compactCardChild = composeRule.onNodeWithTag("card_default_child").getUnclippedBoundsInRoot()
-        val compactCardOverrideChild = composeRule.onNodeWithTag("card_override_child").getUnclippedBoundsInRoot()
-        val compactClickableCard = composeRule.onNodeWithTag("card_clickable").getUnclippedBoundsInRoot()
-
-        assertTrue("Compact clickable ThemedCard height >= 48dp", compactClickableCard.height >= 48.dp)
-        assertEquals(0.dp, compactRscOverrideChild.left)
-        assertEquals(0.dp, compactRlcOverride0.left)
-        assertEquals(0.dp, compactRlcOverride1.top - compactRlcOverride0.bottom)
-
-        // Switch to STANDARD
-        activePack = LayoutPacks.DEFAULT.copy(key = "container_density_standard", densityProfile = DensityProfile.STANDARD)
-        composeRule.waitForIdle()
-        val standardRscChild = composeRule.onNodeWithTag("rsc_default_child").getUnclippedBoundsInRoot()
-        val standardRscOverrideChild = composeRule.onNodeWithTag("rsc_override_child").getUnclippedBoundsInRoot()
-        val standardRlc0 = composeRule.onNodeWithTag("rlc_default_item_0").getUnclippedBoundsInRoot()
-        val standardRlc1 = composeRule.onNodeWithTag("rlc_default_item_1").getUnclippedBoundsInRoot()
-        val standardRlcGap = standardRlc1.top - standardRlc0.bottom
-        val standardCardChild = composeRule.onNodeWithTag("card_default_child").getUnclippedBoundsInRoot()
-        val standardCardOverrideChild = composeRule.onNodeWithTag("card_override_child").getUnclippedBoundsInRoot()
-
-        assertTrue("Standard ResponsiveScreenContainer padding > compact", standardRscChild.left > compactRscChild.left)
-        assertEquals("ResponsiveScreenContainer explicit 0.dp override preserved", compactRscOverrideChild.left, standardRscOverrideChild.left)
-        assertTrue("Standard ResponsiveLazyColumn padding > compact", standardRlc0.left > compactRlc0.left)
-        assertTrue("Standard ResponsiveLazyColumn list spacing > compact", standardRlcGap > compactRlcGap)
-        assertTrue("Standard ThemedCard padding > compact", standardCardChild.left > compactCardChild.left)
-        assertEquals("ThemedCard explicit 0.dp override preserved", compactCardOverrideChild.left, standardCardOverrideChild.left)
-
-        // Switch to COMFORTABLE
-        activePack = LayoutPacks.DEFAULT.copy(key = "container_density_comfortable", densityProfile = DensityProfile.COMFORTABLE)
-        composeRule.waitForIdle()
-        val comfortableRscChild = composeRule.onNodeWithTag("rsc_default_child").getUnclippedBoundsInRoot()
-        val comfortableRlc0 = composeRule.onNodeWithTag("rlc_default_item_0").getUnclippedBoundsInRoot()
-        val comfortableRlc1 = composeRule.onNodeWithTag("rlc_default_item_1").getUnclippedBoundsInRoot()
-        val comfortableRlcGap = comfortableRlc1.top - comfortableRlc0.bottom
-        val comfortableCardChild = composeRule.onNodeWithTag("card_default_child").getUnclippedBoundsInRoot()
-
-        assertTrue("Comfortable ResponsiveScreenContainer padding > standard", comfortableRscChild.left > standardRscChild.left)
-        assertTrue("Comfortable ResponsiveLazyColumn padding > standard", comfortableRlc0.left > standardRlc0.left)
-        assertTrue("Comfortable ResponsiveLazyColumn list spacing > standard", comfortableRlcGap > standardRlcGap)
-        assertTrue("Comfortable ThemedCard padding > standard", comfortableCardChild.left > standardCardChild.left)
-    }
-
-    @Test
     fun chamferedCornerShapeScalesProportionallyAcrossDensitiesAndClampsAtQuarterSize() {
         val shape = ChamferedCornerShape(8.dp)
         val size = Size(200f, 200f)
@@ -772,5 +634,163 @@ class MotionAndDensityComposeRobolectricTest {
                 assertTrue("${pack.key} dropdown item height >= 48dp", itemBounds.height >= 48.dp)
             }
         }
+    }
+
+    @Test
+    fun densityTokensScaleLayoutSpacingMonotonicallyWhilePreservingTouchTargetFloor() {
+        val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+        val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        assertTrue(
+            "screenPadding must scale strictly: ${compact.screenPadding} < ${standard.screenPadding} < ${comfortable.screenPadding}",
+            compact.screenPadding < standard.screenPadding && standard.screenPadding < comfortable.screenPadding,
+        )
+        assertTrue(
+            "cardPadding must scale strictly: ${compact.cardPadding} < ${standard.cardPadding} < ${comfortable.cardPadding}",
+            compact.cardPadding < standard.cardPadding && standard.cardPadding < comfortable.cardPadding,
+        )
+        assertTrue(
+            "sectionSpacing must scale strictly: ${compact.sectionSpacing} < ${standard.sectionSpacing} < ${comfortable.sectionSpacing}",
+            compact.sectionSpacing < standard.sectionSpacing && standard.sectionSpacing < comfortable.sectionSpacing,
+        )
+
+        for (tokens in listOf(compact, standard, comfortable)) {
+            assertEquals(PaddingValues(tokens.screenPadding), tokens.screenContentPadding)
+            assertEquals(PaddingValues(tokens.cardPadding), tokens.cardContentPadding)
+            assertEquals(48.dp, tokens.minTouchTarget)
+        }
+    }
+
+    @Test
+    fun sharedContainersApplyDensityAwareDefaultsHonorOverridesAndKeep48DpFloor() {
+        var activePack by mutableStateOf(
+            LayoutPacks.DEFAULT.copy(key = "container_density_compact", densityProfile = DensityProfile.COMPACT),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    ResponsiveScreenContainer(
+                        fillMaxHeight = false,
+                        modifier = Modifier.testTag("rsc_default"),
+                    ) {
+                        Box(Modifier.size(20.dp).testTag("rsc_default_child"))
+                    }
+                    ResponsiveScreenContainer(
+                        fillMaxHeight = false,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.testTag("rsc_override"),
+                    ) {
+                        Box(Modifier.size(20.dp).testTag("rsc_override_child"))
+                    }
+                    ResponsiveLazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(120.dp).testTag("rlc_default"),
+                    ) {
+                        item(key = "a") {
+                            Box(Modifier.fillMaxWidth().height(20.dp).testTag("rlc_default_item_0"))
+                        }
+                        item(key = "b") {
+                            Box(Modifier.fillMaxWidth().height(20.dp).testTag("rlc_default_item_1"))
+                        }
+                    }
+                    ResponsiveLazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(80.dp).testTag("rlc_override"),
+                        contentPadding = PaddingValues(0.dp),
+                        verticalArrangement = Arrangement.Top,
+                    ) {
+                        item(key = "a") {
+                            Box(Modifier.fillMaxWidth().height(20.dp).testTag("rlc_override_item_0"))
+                        }
+                        item(key = "b") {
+                            Box(Modifier.fillMaxWidth().height(20.dp).testTag("rlc_override_item_1"))
+                        }
+                    }
+                    ThemedCard(modifier = Modifier.fillMaxWidth().testTag("card_default")) {
+                        Box(Modifier.size(20.dp).testTag("card_default_child"))
+                    }
+                    ThemedCard(
+                        modifier = Modifier.fillMaxWidth().testTag("card_override"),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Box(Modifier.size(20.dp).testTag("card_override_child"))
+                    }
+                    ThemedCard(
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().testTag("card_clickable"),
+                    ) {
+                        Text("Action")
+                    }
+                }
+            }
+        }
+
+        data class ContainerMetrics(
+            val rscInset: Float,
+            val rscOverrideInset: Float,
+            val rlcInset: Float,
+            val rlcGap: Float,
+            val rlcOverrideInset: Float,
+            val rlcOverrideGap: Float,
+            val cardTopInset: Float,
+            val cardOverrideTopInset: Float,
+            val clickableCardHeight: Float,
+        )
+
+        fun capture(): ContainerMetrics {
+            composeRule.waitForIdle()
+            val rscRoot = composeRule.onNodeWithTag("rsc_default").getUnclippedBoundsInRoot()
+            val rscChild = composeRule.onNodeWithTag("rsc_default_child").getUnclippedBoundsInRoot()
+            val rscOvRoot = composeRule.onNodeWithTag("rsc_override").getUnclippedBoundsInRoot()
+            val rscOvChild = composeRule.onNodeWithTag("rsc_override_child").getUnclippedBoundsInRoot()
+            val rlcRoot = composeRule.onNodeWithTag("rlc_default").getUnclippedBoundsInRoot()
+            val rlc0 = composeRule.onNodeWithTag("rlc_default_item_0").getUnclippedBoundsInRoot()
+            val rlc1 = composeRule.onNodeWithTag("rlc_default_item_1").getUnclippedBoundsInRoot()
+            val rlcOvRoot = composeRule.onNodeWithTag("rlc_override").getUnclippedBoundsInRoot()
+            val rlcOv0 = composeRule.onNodeWithTag("rlc_override_item_0").getUnclippedBoundsInRoot()
+            val rlcOv1 = composeRule.onNodeWithTag("rlc_override_item_1").getUnclippedBoundsInRoot()
+            val cardRoot = composeRule.onNodeWithTag("card_default").getUnclippedBoundsInRoot()
+            val cardChild = composeRule.onNodeWithTag("card_default_child").getUnclippedBoundsInRoot()
+            val cardOvRoot = composeRule.onNodeWithTag("card_override").getUnclippedBoundsInRoot()
+            val cardOvChild = composeRule.onNodeWithTag("card_override_child").getUnclippedBoundsInRoot()
+            val clickableCard = composeRule.onNodeWithTag("card_clickable").getUnclippedBoundsInRoot()
+            return ContainerMetrics(
+                rscInset = (rscChild.left - rscRoot.left).value,
+                rscOverrideInset = (rscOvChild.left - rscOvRoot.left).value,
+                rlcInset = (rlc0.left - rlcRoot.left).value,
+                rlcGap = (rlc1.top - rlc0.bottom).value,
+                rlcOverrideInset = (rlcOv0.left - rlcOvRoot.left).value,
+                rlcOverrideGap = (rlcOv1.top - rlcOv0.bottom).value,
+                cardTopInset = (cardChild.top - cardRoot.top).value,
+                cardOverrideTopInset = (cardOvChild.top - cardOvRoot.top).value,
+                clickableCardHeight = clickableCard.height.value,
+            )
+        }
+
+        val compact = capture()
+        assertTrue("Compact clickable ThemedCard height >= 48dp", compact.clickableCardHeight >= 48f)
+
+        activePack = LayoutPacks.DEFAULT.copy(key = "container_density_standard", densityProfile = DensityProfile.STANDARD)
+        val standard = capture()
+
+        activePack = LayoutPacks.DEFAULT.copy(key = "container_density_comfortable", densityProfile = DensityProfile.COMFORTABLE)
+        val comfortable = capture()
+
+        assertTrue("ResponsiveScreenContainer default padding scales: ${compact.rscInset} < ${standard.rscInset} < ${comfortable.rscInset}", compact.rscInset < standard.rscInset && standard.rscInset < comfortable.rscInset)
+        assertEquals("ResponsiveScreenContainer explicit 0.dp override stays 0", 0f, compact.rscOverrideInset, 0.5f)
+        assertEquals("ResponsiveScreenContainer explicit 0.dp override stays stable", compact.rscOverrideInset, comfortable.rscOverrideInset, 0.5f)
+
+        assertTrue("ResponsiveLazyColumn default padding scales: ${compact.rlcInset} < ${standard.rlcInset} < ${comfortable.rlcInset}", compact.rlcInset < standard.rlcInset && standard.rlcInset < comfortable.rlcInset)
+        assertTrue("ResponsiveLazyColumn default listSpacing scales: ${compact.rlcGap} < ${standard.rlcGap} < ${comfortable.rlcGap}", compact.rlcGap < standard.rlcGap && standard.rlcGap < comfortable.rlcGap)
+        assertEquals("ResponsiveLazyColumn explicit 0.dp padding override stays 0", 0f, compact.rlcOverrideInset, 0.5f)
+        assertEquals("ResponsiveLazyColumn explicit Arrangement.Top override stays 0", 0f, compact.rlcOverrideGap, 0.5f)
+        assertEquals("ResponsiveLazyColumn explicit override stays stable", compact.rlcOverrideGap, comfortable.rlcOverrideGap, 0.5f)
+
+        assertTrue("ThemedCard default cardPadding scales: ${compact.cardTopInset} < ${standard.cardTopInset} < ${comfortable.cardTopInset}", compact.cardTopInset < standard.cardTopInset && standard.cardTopInset < comfortable.cardTopInset)
+        assertEquals("ThemedCard explicit 0.dp padding override stays 0", 0f, compact.cardOverrideTopInset, 0.5f)
+        assertEquals("ThemedCard explicit 0.dp padding override stays stable", compact.cardOverrideTopInset, comfortable.cardOverrideTopInset, 0.5f)
     }
 }

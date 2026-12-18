@@ -580,9 +580,7 @@ fun TransactionsScreen(
                     }
                 }
                 item(key = "balance_card") {
-                    ThemedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1077,11 +1075,13 @@ fun TransactionsScreen(
                 ThemedCard(
                     shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
                         text = formattedReceipt,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurface,
+                        modifier = Modifier.padding(12.dp),
                     )
                 }
             },
@@ -1384,8 +1384,10 @@ fun OfflineGridScreen(
                             resetTarget?.let { target ->
                                 ThemedCard(
                                     modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     Column(
+                                        modifier = Modifier.padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Text(
@@ -2080,10 +2082,8 @@ fun GridConsoleScreen(
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp),
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),

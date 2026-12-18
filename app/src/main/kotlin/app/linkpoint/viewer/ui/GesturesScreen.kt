@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -89,9 +88,8 @@ fun GesturesScreen(host: ViewerHost) {
     }
 
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 720.dp,
-        contentPadding = PaddingValues(0.dp),
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.world_gestures_title),
