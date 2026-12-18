@@ -1229,6 +1229,12 @@ class ViewerHost(
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
     val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
+    val autoBackupSettingsEnabled = MutableStateFlow(prefs.autoBackupSettingsEnabled)
+
+    fun setAutoBackupSettingsEnabled(enabled: Boolean) {
+        prefs.autoBackupSettingsEnabled = enabled
+        autoBackupSettingsEnabled.value = enabled
+    }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
         prefs.biometricPaymentConfirmEnabled = enabled

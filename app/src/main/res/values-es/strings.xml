@@ -1307,6 +1307,8 @@
     <string name="service_action_unmute_readout">Activar lectura</string>
     <string name="service_channel">Conexión</string>
     <string name="service_title">Linkpoint está conectado</string>
+    <string name="settings_backup_auto_backup_summary">Incluye preferencias no secretas del visor en la copia de seguridad automática cifrada de Android y la transferencia de dispositivos. Desactívalo para mantener los ajustes locales y conservar la exportación manual.</string>
+    <string name="settings_backup_auto_backup_title">Copia de seguridad automática de Android</string>
     <string name="settings_backup_cancel">Cancelar</string>
     <string name="settings_backup_cat_advanced_storage">Avanzado y almacenamiento</string>
     <string name="settings_backup_cat_advanced_storage_summary">Límites de caché y depósitos, modo desarrollador, informes de errores y configuración del servidor MCP</string>

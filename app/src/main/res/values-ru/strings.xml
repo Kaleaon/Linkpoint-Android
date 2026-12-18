@@ -1343,6 +1343,8 @@
     <string name="service_action_unmute_readout">Включить чтение</string>
     <string name="service_channel">Соединение</string>
     <string name="service_title">Linkpoint подключён</string>
+    <string name="settings_backup_auto_backup_summary">Включать несекретные настройки вьювера в зашифрованное авторезервирование Android и перенос на другое устройство. Отключите, чтобы хранить настройки локально, сохраняя ручной экспорт.</string>
+    <string name="settings_backup_auto_backup_title">Автоматическое резервирование настроек Android</string>
     <string name="settings_backup_cancel">Отмена</string>
     <string name="settings_backup_cat_advanced_storage">Дополнительно и хранилище</string>
     <string name="settings_backup_cat_advanced_storage_summary">Лимиты кэша и разделы, режим разработчика, отчёты об ошибках и настройки MCP-сервера</string>

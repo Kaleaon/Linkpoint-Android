@@ -1238,6 +1238,8 @@
     <string name="service_action_unmute_readout">読み上げミュート解除</string>
     <string name="service_channel">コネクション</string>
     <string name="service_title">Linkpoint は接続されます</string>
+    <string name="settings_backup_auto_backup_summary">機密ではないビューア設定を暗号化されたAndroid自動バックアップとデバイス転送に含めます。オフにすると設定を端末内に保持し、手動エクスポートのみ利用できます。</string>
+    <string name="settings_backup_auto_backup_title">Android設定の自動バックアップ</string>
     <string name="settings_backup_cancel">キャンセル</string>
     <string name="settings_backup_cat_advanced_storage">詳細とストレージ</string>
     <string name="settings_backup_cat_advanced_storage_summary">キャッシュ上限とバケット切替、開発者モード、バグ報告、MCPサーバー設定</string>

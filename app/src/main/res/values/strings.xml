@@ -1277,6 +1277,8 @@
     <string name="service_action_unmute_readout">Unmute Readout</string>
     <string name="service_channel">Connection</string>
     <string name="service_title">Linkpoint is connected</string>
+    <string name="settings_backup_auto_backup_summary">Include non-secret viewer preferences in encrypted Android Auto Backup and Device Transfer. Turn off to keep settings local while retaining manual export.</string>
+    <string name="settings_backup_auto_backup_title">Automatic Android settings backup</string>
     <string name="settings_backup_cancel">Cancel</string>
     <string name="settings_backup_cat_advanced_storage">Advanced &amp; Storage</string>
     <string name="settings_backup_cat_advanced_storage_summary">Cache limits and bucket toggles, developer mode, bug reporting, and MCP server settings</string>
