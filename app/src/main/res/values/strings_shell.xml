@@ -589,6 +589,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Before logging in, read the Terms of Service published by %1$s on its website.</string>
     <string name="shell_login_biometric_cancelled">Biometric unlock cancelled. Enter your password manually or try again.</string>
     <string name="shell_login_biometric_failed">Biometric unlock failed: %1$s</string>
+    <string name="shell_login_biometric_failed_generic">authentication could not be completed. Enter your password manually or try again.</string>
+    <string name="shell_login_biometric_failed_hardware">the biometric hardware is unavailable. Enter your password manually.</string>
+    <string name="shell_login_biometric_failed_lockout">too many attempts. Wait a moment, or enter your password manually.</string>
+    <string name="shell_login_biometric_failed_timeout">the prompt timed out. Try again, or enter your password manually.</string>
     <string name="shell_login_biometric_not_found">No saved password was found for this account. Enter your password manually.</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>

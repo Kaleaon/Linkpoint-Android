@@ -598,6 +598,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Antes de iniciar sesión, lea los Términos de servicio publicados por %1$s en su sitio web.</string>
     <string name="shell_login_biometric_cancelled">Desbloqueo biométrico cancelado. Introduce tu contraseña manualmente o inténtalo de nuevo.</string>
     <string name="shell_login_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
+    <string name="shell_login_biometric_failed_generic">no se pudo completar la autenticación. Introduce tu contraseña manualmente o inténtalo de nuevo.</string>
+    <string name="shell_login_biometric_failed_hardware">el hardware biométrico no está disponible. Introduce tu contraseña manualmente.</string>
+    <string name="shell_login_biometric_failed_lockout">demasiados intentos. Espera un momento o introduce tu contraseña manualmente.</string>
+    <string name="shell_login_biometric_failed_timeout">la solicitud caducó. Inténtalo de nuevo o introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_not_found">No se encontró una contraseña guardada para esta cuenta. Introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_subtitle">Verifica tu identidad para rellenar la contraseña guardada de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear cuenta guardada</string>

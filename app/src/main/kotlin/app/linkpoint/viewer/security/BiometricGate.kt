@@ -66,6 +66,19 @@ sealed interface BiometricAuthResult {
 }
 
 /**
+ * Localized reason category for a failed biometric prompt. The raw vendor
+ * errString in [BiometricAuthResult.Failed.message] is unlocalized system
+ * text: it stays available for diagnostics, but user-facing banners map
+ * the error code to one of these categories and show localized copy.
+ */
+enum class BiometricUnlockFailureReason {
+    LOCKOUT,
+    TIMEOUT,
+    HARDWARE_UNAVAILABLE,
+    GENERIC,
+}
+
+/**
  * Pure JVM-testable rules for L$ payment confirmation thresholds, saved-account unlock gating,
  * authenticator flags across Android API levels, and unenrolled-hardware fallback behavior.
  */
@@ -144,6 +157,24 @@ object BiometricGatePolicy {
     fun isCancellationErrorCode(errorCode: Int): Boolean = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
         errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
         errorCode == BiometricPrompt.ERROR_CANCELED
+
+    /** Maps a prompt error code to its localized [BiometricUnlockFailureReason]. */
+    fun failureReasonFor(errorCode: Int?): BiometricUnlockFailureReason = when (errorCode) {
+        BiometricPrompt.ERROR_LOCKOUT,
+        BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
+        -> BiometricUnlockFailureReason.LOCKOUT
+
+        BiometricPrompt.ERROR_TIMEOUT -> BiometricUnlockFailureReason.TIMEOUT
+
+        BiometricPrompt.ERROR_HW_UNAVAILABLE,
+        BiometricPrompt.ERROR_HW_NOT_PRESENT,
+        BiometricPrompt.ERROR_NO_BIOMETRICS,
+        BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
+        BiometricPrompt.ERROR_SECURITY_UPDATE_REQUIRED,
+        -> BiometricUnlockFailureReason.HARDWARE_UNAVAILABLE
+
+        else -> BiometricUnlockFailureReason.GENERIC
+    }
 }
 
 /**

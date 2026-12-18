@@ -598,6 +598,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_before_logging_in_read_the">Avant de vous connecter, lisez les Conditions d\'utilisation publiées par %1$s sur son site Web.</string>
     <string name="shell_login_biometric_cancelled">Déverrouillage biométrique annulé. Saisissez votre mot de passe manuellement ou réessayez.</string>
     <string name="shell_login_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
+    <string name="shell_login_biometric_failed_generic">l\'authentification n\'a pas pu être terminée. Saisissez votre mot de passe manuellement ou réessayez.</string>
+    <string name="shell_login_biometric_failed_hardware">le matériel biométrique est indisponible. Saisissez votre mot de passe manuellement.</string>
+    <string name="shell_login_biometric_failed_lockout">trop de tentatives. Attendez un instant ou saisissez votre mot de passe manuellement.</string>
+    <string name="shell_login_biometric_failed_timeout">la demande a expiré. Réessayez ou saisissez votre mot de passe manuellement.</string>
     <string name="shell_login_biometric_not_found">Aucun mot de passe enregistré n\'a été trouvé pour ce compte. Saisissez votre mot de passe manuellement.</string>
     <string name="shell_login_biometric_subtitle">Vérifiez votre identité pour renseigner le mot de passe enregistré de %1$s</string>
     <string name="shell_login_biometric_title">Déverrouiller le compte enregistré</string>
