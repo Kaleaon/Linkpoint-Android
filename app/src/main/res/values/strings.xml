@@ -1029,7 +1029,10 @@
     <string name="render_fallback_settings_action">Graphics Settings</string>
     <string name="render_fallback_title">Switched to OpenGL ES</string>
     <string name="service_action_disconnect">Disconnect</string>
+    <string name="service_action_mute_readout">Mute Readout</string>
     <string name="service_action_return">Return</string>
+    <string name="service_action_skip_readout">Skip Readout</string>
+    <string name="service_action_unmute_readout">Unmute Readout</string>
     <string name="service_channel">Connection</string>
     <string name="service_title">Linkpoint is connected</string>
     <string name="settings_backup_cancel">Cancel</string>
@@ -1140,6 +1143,27 @@
     <string name="snapshot_preview_uploading">Uploading snapshot to Photo Album…</string>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
+    <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>
+    <string name="sound_spoken_readout_channel_local_chat">Local Chat</string>
+    <string name="sound_spoken_readout_channel_private_im">Private IMs</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">Radar Alerts</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">Script Dialogs</string>
+    <string name="sound_spoken_readout_channels_title">Spoken Channels</string>
+    <string name="sound_spoken_readout_enable_summary">Speak incoming chat, IMs, radar alerts, and script dialogs aloud using on-device Text-to-Speech while ducking parcel media.</string>
+    <string name="sound_spoken_readout_enable_title">Enable Commute Spoken Readout</string>
+    <string name="sound_spoken_readout_headset_only_summary">Only speak when wired headphones, Bluetooth headset, or hearing aid audio is connected.</string>
+    <string name="sound_spoken_readout_headset_only_title">Headset &amp; Bluetooth Only</string>
+    <string name="sound_spoken_readout_mute_chip">Mute Readout</string>
+    <string name="sound_spoken_readout_panel_title">Commute Spoken Readout</string>
+    <string name="sound_spoken_readout_rate_label">Speech Rate</string>
+    <string name="sound_spoken_readout_skip_chip">Skip Utterance</string>
+    <string name="sound_spoken_readout_subtitle_active">Active · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">Muted</string>
+    <string name="sound_spoken_readout_subtitle_off">Off</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">Voice data for language \"%1$s\" is not installed on this device. Falling back to the default system voice.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">No on-device Text-to-Speech engine is available. Install or enable Speech Services in Android Settings to use Commute Spoken Readout.</string>
+    <string name="sound_spoken_readout_unmute_chip">Unmute Readout</string>
+    <string name="sound_spoken_readout_volume_label">Speech Volume</string>
     <string name="system_dialog_anonymous_resident">A resident</string>
     <string name="system_dialog_block_object">Block object</string>
     <string name="system_dialog_block_owner">Block owner</string>
@@ -1325,6 +1349,8 @@
     <string name="world_eep_editor_load_from_inventory">Load from Inventory</string>
     <string name="world_fire_button">Fire</string>
     <string name="world_fire_button_cd">Hold to fire</string>
+    <string name="world_quick_prefs_audio_spoken_readout">Commute Spoken Readout</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">Read incoming chat, IMs, and prompts aloud</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
 </resources>

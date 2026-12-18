@@ -1141,7 +1141,10 @@
     <string name="render_fallback_settings_action">إعدادات الرسوميات</string>
     <string name="render_fallback_title">تم التبديل إلى OpenGL ES</string>
     <string name="service_action_disconnect">قطع الاتصال</string>
+    <string name="service_action_mute_readout">كتم القراءة</string>
     <string name="service_action_return">عودة</string>
+    <string name="service_action_skip_readout">تخطي القراءة</string>
+    <string name="service_action_unmute_readout">إلغاء كتم القراءة</string>
     <string name="service_channel">الاتصال</string>
     <string name="service_title">Linkpoint متصل</string>
     <string name="settings_backup_cancel">إلغاء</string>
@@ -1264,6 +1267,27 @@
     <string name="snapshot_preview_uploading">تحميل طلقات سريعة إلى فوتو ألبوم…</string>
     <string name="sound_notif_channel_radar_alerts_desc">وصول ومغادرة الصور الرمزية المكتشفة بالرادار</string>
     <string name="sound_notif_channel_radar_alerts_title">حضور الرادار</string>
+    <string name="sound_spoken_readout_channel_group_chat">المجموعات والمؤتمرات</string>
+    <string name="sound_spoken_readout_channel_local_chat">الدردشة المحلية</string>
+    <string name="sound_spoken_readout_channel_private_im">الرسائل الخاصة</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">تنبيهات الرادار</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">حوارات السكربت</string>
+    <string name="sound_spoken_readout_channels_title">قنوات القراءة الصوتية</string>
+    <string name="sound_spoken_readout_enable_summary">قراءة الدردشة والرسائل وتنبيهات الرادار وحوارات السكربت بصوت عالٍ عبر تحويل النص إلى كلام على الجهاز مع خفض صوت وسائط القطعة.</string>
+    <string name="sound_spoken_readout_enable_title">تفعيل القراءة الصوتية أثناء التنقل</string>
+    <string name="sound_spoken_readout_headset_only_summary">التحدث فقط عند توصيل سماعات سلكية أو سماعة بلوتوث أو سماعة طبية.</string>
+    <string name="sound_spoken_readout_headset_only_title">سماعة الرأس والبلوتوث فقط</string>
+    <string name="sound_spoken_readout_mute_chip">كتم القراءة</string>
+    <string name="sound_spoken_readout_panel_title">القراءة الصوتية أثناء التنقل</string>
+    <string name="sound_spoken_readout_rate_label">سرعة الكلام</string>
+    <string name="sound_spoken_readout_skip_chip">تخطي العبارة</string>
+    <string name="sound_spoken_readout_subtitle_active">نشط · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">مكتوم</string>
+    <string name="sound_spoken_readout_subtitle_off">متوقف</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">بيانات الصوت للغة \"%1$s\" غير مثبتة على هذا الجهاز. سيتم استخدام صوت النظام الافتراضي.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">لا يتوفر محرك تحويل نص إلى كلام على هذا الجهاز. قم بتثبيت أو تفعيل خدمات الكلام في إعدادات Android لاستخدام القراءة الصوتية.</string>
+    <string name="sound_spoken_readout_unmute_chip">إلغاء كتم القراءة</string>
+    <string name="sound_spoken_readout_volume_label">مستوى صوت الكلام</string>
     <string name="system_dialog_anonymous_resident">أحد المقيمين</string>
     <string name="system_dialog_block_object">حظر الكائن</string>
     <string name="system_dialog_block_owner">حظر المالك</string>
@@ -1449,6 +1473,8 @@
     <string name="world_eep_editor_load_from_inventory">تحميل من المخزون</string>
     <string name="world_fire_button">أطلق النار</string>
     <string name="world_fire_button_cd">إحملْ النارَ</string>
+    <string name="world_quick_prefs_audio_spoken_readout">القراءة الصوتية أثناء التنقل</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">قراءة الدردشة والرسائل والتنبيهات الواردة بصوت عالٍ</string>
     <string name="world_release_keys_cd">الضوابط المجهزة بالكتاب</string>
     <string name="world_release_keys_chip">مفاتيح الإطلاق</string>
 </resources>

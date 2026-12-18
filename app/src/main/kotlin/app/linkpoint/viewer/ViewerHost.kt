@@ -185,6 +185,8 @@ import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
+import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
+import app.linkpoint.viewer.audio.AndroidSpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.HeadTrackingHub
@@ -194,6 +196,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -1592,6 +1595,25 @@ class ViewerHost(
 
     val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
 
+    /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
+    val spokenReadout = SpokenReadoutCoordinator(
+        engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+        audioFocusCoordinator = audioFocusCoordinator,
+        settingsProvider = { audioSettings.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+        isDoNotDisturb = { session.doNotDisturb.value },
+        mutedIdsProvider = { session.mutedIds.value },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        isHeadsetConnected = {
+            AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)
+        },
+        translationStatesProvider = { chatTranslationControllerRef?.messageStates?.value ?: emptyMap() },
+        detectedLanguagesProvider = { chatTranslationControllerRef?.conversationDetectedLanguages?.value ?: emptyMap() },
+        radarStringsProvider = { RadarAlertStrings.fromContext(LocalizedContextProvider.wrap(app)) },
+        canShowRadarNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
+        canShowRadarLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
+    )
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1630,6 +1652,16 @@ class ViewerHost(
         isInPictureInPictureMode = { isInPictureInPictureMode.value },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         experiencePermissions = session.experiencePermissions,
+        onSpokenAlert = spokenReadout::onAlertEvent,
+        shouldSpeakRadarPresence = { event ->
+            !RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = session.mutedIds.value,
+                chatRangeEnabled = radarAlertChatRange.value,
+                drawDistanceEnabled = radarAlertDrawDistance.value,
+                regionEnabled = radarAlertRegion.value,
+            )
+        },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2249,11 +2281,12 @@ class ViewerHost(
     /** True while the foreground incoming-call ringtone is actively playing. */
     val isIncomingCallRinging: StateFlow<Boolean> = incomingCallRingtone.isRinging
 
-    /** True when WebRTC voice is connecting/connected or an incoming call ringtone/focus is active. */
+    /** True when WebRTC voice is connecting/connected, Telecom voice is active, or an incoming call ringtone/focus is active. */
     internal fun isVoiceOrRingingActive(): Boolean {
         val vs = session.voice.state.value
         return vs == VoiceSessionState.CONNECTING ||
             vs == VoiceSessionState.CONNECTED ||
+            voiceTelecomCoordinator.hasActiveTelecomCall.value ||
             incomingCallRingtone.isRinging.value ||
             audioFocusCoordinator.isRingtoneFocusActive
     }
@@ -3513,6 +3546,7 @@ class ViewerHost(
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             systemAudioPolicyGate.stopObserving()
             uiSounds.release()
+            spokenReadout.release()
             notificationTonePreview.release()
             inventorySoundPreview.release()
             incomingCallRingtone.release()
@@ -3529,6 +3563,23 @@ class ViewerHost(
             session.state.collect { state ->
                 if (state != ConnectionState.CONNECTED) {
                     inventorySoundPreview.stop()
+                    spokenReadout.clearQueue()
+                }
+            }
+        }
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged(),
+                spokenReadout.state.map { it.isMuted }.distinctUntilChanged(),
+            ) { enabled, muted ->
+                enabled to muted
+            }.collect { (enabled, muted) ->
+                withContext(Dispatchers.Main) {
+                    val _ = ViewerService.syncSpokenReadout(
+                        context = app,
+                        active = enabled,
+                        muted = muted,
+                    )
                 }
             }
         }
@@ -4714,6 +4765,7 @@ class ViewerHost(
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
+                    spokenReadout.onVoiceOrRingtoneBecameActive()
                 }
                 val telecomPromotionPending = backgroundTelecomPromotionPending
                 val voiceEndedAfterTelecomAccept = telecomPromotionPending &&
@@ -4802,6 +4854,7 @@ class ViewerHost(
                             if (incoming != null) {
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
+                                spokenReadout.onVoiceOrRingtoneBecameActive()
                                 incomingCallRingtone.start(incoming.callId)
                             }
                         }
@@ -7595,7 +7648,17 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
+        prefs.spokenReadoutVolume = n.spokenReadoutVolume
+        prefs.spokenReadoutRate = n.spokenReadoutRate
+        prefs.spokenReadoutHeadsetOnly = n.spokenReadoutHeadsetOnly
+        prefs.spokenReadoutLocalChat = n.spokenReadoutLocalChat
+        prefs.spokenReadoutPrivateIm = n.spokenReadoutPrivateIm
+        prefs.spokenReadoutGroupChat = n.spokenReadoutGroupChat
+        prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
+        prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
+        spokenReadout.onSettingsChanged(n)
     }
 
     fun setPalette(key: String) {

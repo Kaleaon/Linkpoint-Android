@@ -1054,7 +1054,10 @@
     <string name="render_fallback_settings_action">Paramètres graphiques</string>
     <string name="render_fallback_title">Passé à OpenGL ES</string>
     <string name="service_action_disconnect">Déconnecter</string>
+    <string name="service_action_mute_readout">Couper la lecture</string>
     <string name="service_action_return">Retour</string>
+    <string name="service_action_skip_readout">Ignorer la lecture</string>
+    <string name="service_action_unmute_readout">Rétablir la lecture</string>
     <string name="service_channel">Connexion</string>
     <string name="service_title">Linkpoint est connecté</string>
     <string name="settings_backup_cancel">Annuler</string>
@@ -1168,6 +1171,27 @@
     <string name="snapshot_preview_uploading">Télécharger un instantané vers l\'album photo…</string>
     <string name="sound_notif_channel_radar_alerts_desc">Arrivées et départs d\'avatars détectés par le radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Présence radar</string>
+    <string name="sound_spoken_readout_channel_group_chat">Groupes et conférences</string>
+    <string name="sound_spoken_readout_channel_local_chat">Chat local</string>
+    <string name="sound_spoken_readout_channel_private_im">IM privés</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">Alertes radar</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">Dialogues de script</string>
+    <string name="sound_spoken_readout_channels_title">Canaux lus à voix haute</string>
+    <string name="sound_spoken_readout_enable_summary">Lit à voix haute le chat, les IM, les alertes radar et les dialogues de script via la synthèse vocale locale tout en baissant le média de parcelle.</string>
+    <string name="sound_spoken_readout_enable_title">Activer la lecture vocale en trajet</string>
+    <string name="sound_spoken_readout_headset_only_summary">Parler uniquement lorsqu\'un casque filaire, un casque Bluetooth ou une aide auditive est connecté.</string>
+    <string name="sound_spoken_readout_headset_only_title">Casque et Bluetooth uniquement</string>
+    <string name="sound_spoken_readout_mute_chip">Couper la lecture</string>
+    <string name="sound_spoken_readout_panel_title">Lecture vocale en trajet</string>
+    <string name="sound_spoken_readout_rate_label">Vitesse de parole</string>
+    <string name="sound_spoken_readout_skip_chip">Passer l\'énoncé</string>
+    <string name="sound_spoken_readout_subtitle_active">Actif · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">Muet</string>
+    <string name="sound_spoken_readout_subtitle_off">Désactivé</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">Les données vocales pour la langue \"%1$s\" ne sont pas installées sur cet appareil. Utilisation de la voix système par défaut.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">Aucun moteur de synthèse vocale n\'est disponible sur cet appareil. Installez ou activez les services vocaux dans les paramètres Android.</string>
+    <string name="sound_spoken_readout_unmute_chip">Rétablir la lecture</string>
+    <string name="sound_spoken_readout_volume_label">Volume vocal</string>
     <string name="system_dialog_anonymous_resident">Un résident</string>
     <string name="system_dialog_block_object">Bloquer l\'objet</string>
     <string name="system_dialog_block_owner">Bloquer le propriétaire</string>
@@ -1353,6 +1377,8 @@
     <string name="world_eep_editor_load_from_inventory">Charger depuis l\'inventaire</string>
     <string name="world_fire_button">Feu</string>
     <string name="world_fire_button_cd">Accrochez-vous au feu</string>
+    <string name="world_quick_prefs_audio_spoken_readout">Lecture vocale en trajet</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">Lire à voix haute les chats, IM et invitations</string>
     <string name="world_release_keys_cd">Release script-captured contrôles</string>
     <string name="world_release_keys_chip">Libérez les clés</string>
 </resources>

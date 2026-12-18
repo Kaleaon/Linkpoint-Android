@@ -996,7 +996,10 @@
     <string name="render_fallback_settings_action">그래픽 설정</string>
     <string name="render_fallback_title">OpenGL ES로 전환</string>
     <string name="service_action_disconnect">연결 해제</string>
+    <string name="service_action_mute_readout">읽기 음소거</string>
     <string name="service_action_return">돌아가기</string>
+    <string name="service_action_skip_readout">읽기 건너뛰기</string>
+    <string name="service_action_unmute_readout">읽기 음소거 해제</string>
     <string name="service_channel">연결</string>
     <string name="service_title">Linkpoint는 연결됩니다</string>
     <string name="settings_backup_cancel">취소</string>
@@ -1104,6 +1107,27 @@
     <string name="snapshot_preview_uploading">Photo Album에 snapshot 업로드 …</string>
     <string name="sound_notif_channel_radar_alerts_desc">레이더가 감지한 아바타 출입</string>
     <string name="sound_notif_channel_radar_alerts_title">레이더 감지 알림</string>
+    <string name="sound_spoken_readout_channel_group_chat">그룹 및 회의</string>
+    <string name="sound_spoken_readout_channel_local_chat">로컬 채팅</string>
+    <string name="sound_spoken_readout_channel_private_im">개인 IM</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">레이더 알림</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">스크립트 대화상자</string>
+    <string name="sound_spoken_readout_channels_title">음성 읽기 채널</string>
+    <string name="sound_spoken_readout_enable_summary">기기 TTS로 수신 채팅, IM, 레이더 알림 및 스크립트 대화상자를 읽어 주며 구획 미디어 볼륨을 자동으로 낮춥니다.</string>
+    <string name="sound_spoken_readout_enable_title">이동 중 음성 읽기 사용</string>
+    <string name="sound_spoken_readout_headset_only_summary">유선 이어폰, 블루투스 헤드셋 또는 보청기가 연결된 경우에만 읽습니다.</string>
+    <string name="sound_spoken_readout_headset_only_title">헤드셋 및 블루투스 전용</string>
+    <string name="sound_spoken_readout_mute_chip">읽기 음소거</string>
+    <string name="sound_spoken_readout_panel_title">이동 중 음성 읽기</string>
+    <string name="sound_spoken_readout_rate_label">말하기 속도</string>
+    <string name="sound_spoken_readout_skip_chip">현재 항목 건너뛰기</string>
+    <string name="sound_spoken_readout_subtitle_active">활성 · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">음소거됨</string>
+    <string name="sound_spoken_readout_subtitle_off">꺼짐</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">언어 \"%1$s\"의 음성 데이터가 이 기기에 설치되어 있지 않습니다. 기본 시스템 음성으로 대체합니다.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">기기에 사용 가능한 TTS 엔진이 없습니다. Android 설정에서 음성 서비스를 설치하거나 활성화하세요.</string>
+    <string name="sound_spoken_readout_unmute_chip">읽기 음소거 해제</string>
+    <string name="sound_spoken_readout_volume_label">음성 볼륨</string>
     <string name="system_dialog_anonymous_resident">한 주민</string>
     <string name="system_dialog_block_object">오브젝트 차단</string>
     <string name="system_dialog_block_owner">소유자 차단</string>
@@ -1289,6 +1313,8 @@
     <string name="world_eep_editor_load_from_inventory">인벤토리에서 불러오기</string>
     <string name="world_fire_button">은둔</string>
     <string name="world_fire_button_cd">불에 붙들기</string>
+    <string name="world_quick_prefs_audio_spoken_readout">이동 중 음성 읽기</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">수신 채팅, IM 및 알림을 음성으로 읽기</string>
     <string name="world_release_keys_cd">script-captured 컨트롤 릴리스</string>
     <string name="world_release_keys_chip">출시 키</string>
 </resources>

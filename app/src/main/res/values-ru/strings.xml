@@ -1083,7 +1083,10 @@
     <string name="render_fallback_settings_action">Настройки графики</string>
     <string name="render_fallback_title">Переключено на OpenGL ES</string>
     <string name="service_action_disconnect">Отключиться</string>
+    <string name="service_action_mute_readout">Заглушить чтение</string>
     <string name="service_action_return">Вернуться</string>
+    <string name="service_action_skip_readout">Пропустить чтение</string>
+    <string name="service_action_unmute_readout">Включить чтение</string>
     <string name="service_channel">Соединение</string>
     <string name="service_title">Linkpoint подключён</string>
     <string name="settings_backup_cancel">Отмена</string>
@@ -1200,6 +1203,27 @@
     <string name="snapshot_preview_uploading">Загрузка снимка в Фотоальбом…</string>
     <string name="sound_notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре</string>
     <string name="sound_notif_channel_radar_alerts_title">Присутствие на радаре</string>
+    <string name="sound_spoken_readout_channel_group_chat">Группы и конференции</string>
+    <string name="sound_spoken_readout_channel_local_chat">Локальный чат</string>
+    <string name="sound_spoken_readout_channel_private_im">Личные IM</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">Оповещения радара</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">Диалоги скриптов</string>
+    <string name="sound_spoken_readout_channels_title">Озвучиваемые каналы</string>
+    <string name="sound_spoken_readout_enable_summary">Озвучивает входящий чат, IM, оповещения радара и диалоги скриптов с помощью синтеза речи на устройстве, приглушая медиа участка.</string>
+    <string name="sound_spoken_readout_enable_title">Включить голосовое чтение в пути</string>
+    <string name="sound_spoken_readout_headset_only_summary">Озвучивать только при подключённых проводных наушниках, Bluetooth-гарнитуре или слуховом аппарате.</string>
+    <string name="sound_spoken_readout_headset_only_title">Только гарнитура и Bluetooth</string>
+    <string name="sound_spoken_readout_mute_chip">Заглушить чтение</string>
+    <string name="sound_spoken_readout_panel_title">Голосовое чтение в пути</string>
+    <string name="sound_spoken_readout_rate_label">Скорость речи</string>
+    <string name="sound_spoken_readout_skip_chip">Пропустить фразу</string>
+    <string name="sound_spoken_readout_subtitle_active">Активно · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">Без звука</string>
+    <string name="sound_spoken_readout_subtitle_off">Выкл.</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">Голосовые данные для языка «%1$s» не установлены на устройстве. Используется системный голос по умолчанию.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">На устройстве нет доступного движка синтеза речи. Установите или включите речевые службы в настройках Android.</string>
+    <string name="sound_spoken_readout_unmute_chip">Включить чтение</string>
+    <string name="sound_spoken_readout_volume_label">Громкость речи</string>
     <string name="system_dialog_anonymous_resident">Житель</string>
     <string name="system_dialog_block_object">Заблокировать объект</string>
     <string name="system_dialog_block_owner">Заблокировать владельца</string>
@@ -1385,6 +1409,8 @@
     <string name="world_eep_editor_load_from_inventory">Загрузить из инвентаря</string>
     <string name="world_fire_button">Огонь</string>
     <string name="world_fire_button_cd">Удерживайте для стрельбы</string>
+    <string name="world_quick_prefs_audio_spoken_readout">Голосовое чтение в пути</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">Озвучивать входящий чат, IM и запросы</string>
     <string name="world_release_keys_cd">Освободить управление, перехваченное скриптом</string>
     <string name="world_release_keys_chip">Освободить клавиши</string>
 </resources>

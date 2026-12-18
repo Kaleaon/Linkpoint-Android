@@ -1025,7 +1025,10 @@
     <string name="render_fallback_settings_action">Grafikeinstellungen</string>
     <string name="render_fallback_title">Umstieg auf OpenGL ES</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>
+    <string name="service_action_skip_readout">Vorlesen überspringen</string>
+    <string name="service_action_unmute_readout">Vorlesen einschalten</string>
     <string name="service_channel">Anschluss</string>
     <string name="service_title">Linkpoint ist verbunden</string>
     <string name="settings_backup_cancel">Abbrechen</string>
@@ -1136,6 +1139,27 @@
     <string name="snapshot_preview_uploading">Snapshot zum Fotoalbum hochladen…</string>
     <string name="sound_notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar-Präsenz</string>
+    <string name="sound_spoken_readout_channel_group_chat">Gruppen &amp; Konferenzen</string>
+    <string name="sound_spoken_readout_channel_local_chat">Lokaler Chat</string>
+    <string name="sound_spoken_readout_channel_private_im">Private IMs</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">Radar-Warnungen</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">Skript-Dialoge</string>
+    <string name="sound_spoken_readout_channels_title">Vorlese-Kanäle</string>
+    <string name="sound_spoken_readout_enable_summary">Eingehenden Chat, IMs, Radar-Warnungen und Skript-Dialoge per Sprachausgabe vorlesen und Parzellen-Medien dabei absenken.</string>
+    <string name="sound_spoken_readout_enable_title">Pendler-Vorlesen aktivieren</string>
+    <string name="sound_spoken_readout_headset_only_summary">Nur sprechen, wenn kabelgebundene Kopfhörer, ein Bluetooth-Headset oder Hörgeräte verbunden sind.</string>
+    <string name="sound_spoken_readout_headset_only_title">Nur Headset &amp; Bluetooth</string>
+    <string name="sound_spoken_readout_mute_chip">Vorlesen stumm</string>
+    <string name="sound_spoken_readout_panel_title">Pendler-Vorlesen</string>
+    <string name="sound_spoken_readout_rate_label">Sprechgeschwindigkeit</string>
+    <string name="sound_spoken_readout_skip_chip">Ansage überspringen</string>
+    <string name="sound_spoken_readout_subtitle_active">Aktiv · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">Stummgeschaltet</string>
+    <string name="sound_spoken_readout_subtitle_off">Aus</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">Sprachdaten für \"%1$s\" sind auf diesem Gerät nicht installiert. Es wird die Standardsystemstimme verwendet.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">Keine Text-to-Speech-Engine auf dem Gerät verfügbar. Installiere oder aktiviere Sprachdienste in den Android-Einstellungen.</string>
+    <string name="sound_spoken_readout_unmute_chip">Vorlesen aktivieren</string>
+    <string name="sound_spoken_readout_volume_label">Sprachlautstärke</string>
     <string name="system_dialog_anonymous_resident">Ein Bewohner</string>
     <string name="system_dialog_block_object">Objekt blockieren</string>
     <string name="system_dialog_block_owner">Eigentümer blockieren</string>
@@ -1321,6 +1345,8 @@
     <string name="world_eep_editor_load_from_inventory">Aus Inventar laden</string>
     <string name="world_fire_button">Feuer</string>
     <string name="world_fire_button_cd">Feuer halten</string>
+    <string name="world_quick_prefs_audio_spoken_readout">Pendler-Vorlesen</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">Eingehenden Chat, IMs und Hinweise vorlesen</string>
     <string name="world_release_keys_cd">Script-Captured Controls veröffentlichen</string>
     <string name="world_release_keys_chip">Tasten freigeben</string>
 </resources>

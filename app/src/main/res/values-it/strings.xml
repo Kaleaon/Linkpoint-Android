@@ -1054,7 +1054,10 @@
     <string name="render_fallback_settings_action">Impostazioni grafica</string>
     <string name="render_fallback_title">Passato a OpenGL ES</string>
     <string name="service_action_disconnect">Disconnetti</string>
+    <string name="service_action_mute_readout">Silenzia lettura</string>
     <string name="service_action_return">Torna</string>
+    <string name="service_action_skip_readout">Salta lettura</string>
+    <string name="service_action_unmute_readout">Riattiva lettura</string>
     <string name="service_channel">Connessione</string>
     <string name="service_title">Linkpoint è connesso</string>
     <string name="settings_backup_cancel">Annulla</string>
@@ -1168,6 +1171,27 @@
     <string name="snapshot_preview_uploading">Caricamento istantanea nell\'Album foto…</string>
     <string name="sound_notif_channel_radar_alerts_desc">Arrivi e partenze di avatar rilevati dal radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presenza radar</string>
+    <string name="sound_spoken_readout_channel_group_chat">Gruppi e conferenze</string>
+    <string name="sound_spoken_readout_channel_local_chat">Chat locale</string>
+    <string name="sound_spoken_readout_channel_private_im">IM privati</string>
+    <string name="sound_spoken_readout_channel_radar_alerts">Avvisi radar</string>
+    <string name="sound_spoken_readout_channel_script_dialogs">Dialoghi script</string>
+    <string name="sound_spoken_readout_channels_title">Canali letti</string>
+    <string name="sound_spoken_readout_enable_summary">Legge ad alta voce chat, IM, avvisi radar e dialoghi script con la sintesi vocale del dispositivo attenuando i media della parcella.</string>
+    <string name="sound_spoken_readout_enable_title">Attiva lettura vocale in movimento</string>
+    <string name="sound_spoken_readout_headset_only_summary">Parla solo quando sono collegati auricolari cablati, cuffie Bluetooth o apparecchi acustici.</string>
+    <string name="sound_spoken_readout_headset_only_title">Solo cuffie e Bluetooth</string>
+    <string name="sound_spoken_readout_mute_chip">Silenzia lettura</string>
+    <string name="sound_spoken_readout_panel_title">Lettura vocale in movimento</string>
+    <string name="sound_spoken_readout_rate_label">Velocità voce</string>
+    <string name="sound_spoken_readout_skip_chip">Salta annuncio</string>
+    <string name="sound_spoken_readout_subtitle_active">Attivo · %1$d%%</string>
+    <string name="sound_spoken_readout_subtitle_muted">Silenziato</string>
+    <string name="sound_spoken_readout_subtitle_off">Spento</string>
+    <string name="sound_spoken_readout_tts_language_missing_notice">I dati vocali per la lingua \"%1$s\" non sono installati su questo dispositivo. Verrà usata la voce predefinita di sistema.</string>
+    <string name="sound_spoken_readout_tts_unavailable_notice">Nessun motore di sintesi vocale disponibile sul dispositivo. Installa o attiva i Servizi vocali nelle impostazioni Android.</string>
+    <string name="sound_spoken_readout_unmute_chip">Riattiva lettura</string>
+    <string name="sound_spoken_readout_volume_label">Volume voce</string>
     <string name="system_dialog_anonymous_resident">Un residente</string>
     <string name="system_dialog_block_object">Blocca oggetto</string>
     <string name="system_dialog_block_owner">Blocca proprietario</string>
@@ -1353,6 +1377,8 @@
     <string name="world_eep_editor_load_from_inventory">Carica dall\'inventario</string>
     <string name="world_fire_button">Fuoco</string>
     <string name="world_fire_button_cd">Tieni premuto per fare fuoco</string>
+    <string name="world_quick_prefs_audio_spoken_readout">Lettura vocale in movimento</string>
+    <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>
     <string name="world_release_keys_chip">Rilascia tasti</string>
 </resources>
