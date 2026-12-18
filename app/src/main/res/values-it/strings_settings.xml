@@ -942,6 +942,7 @@
     <string name="settings_outfits_appearance_attachment">Allegato</string>
     <string name="settings_outfits_appearance_body_shape">Aspetto</string>
     <string name="settings_outfits_appearance_body_shape_studio">Studio forma corpo</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">Salvato nella forma; nessuna anteprima 3D locale</string>
     <string name="settings_outfits_appearance_clear_texture">Cancella</string>
     <string name="settings_outfits_appearance_close_sheet">Chiudi Studio forma corpo</string>
     <string name="settings_outfits_appearance_collapse_sheet">Comprimi pannello forma</string>

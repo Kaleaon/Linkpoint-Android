@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MatFileParser
 import com.google.android.filament.LightManager
@@ -321,6 +323,7 @@ class FilamentAtmosphereMaterialsTest {
             "particle.mat",
             "particle_add.mat",
             "weather_precip.mat",
+            "beacon.mat",
         )
         val exposureInPremultipliedBaseColor = Regex("""material\.baseColor\s*=\s*vec4\([^\n]*getExposure\(\)""")
         for (name in unlitSceneShaders) {
@@ -337,13 +340,39 @@ class FilamentAtmosphereMaterialsTest {
             "material.postLightingColor = vec4(postAdd * getExposure(), 0.0);" in mirrorFragment,
         )
 
-        for (hudName in listOf("flat.mat", "beacon.mat")) {
+        for (hudName in listOf("flat.mat")) {
             val hudFragment = MatFileParser.parse(readCanonicalMat(hudName)).fragmentCode
             assertFalse(
                 "$hudName HUD/UI overlay shader must not scale output by getExposure()",
                 "getExposure()" in hudFragment,
             )
         }
+    }
+
+    @Test
+    fun `resolveBeaconColor linearizes display-sRGB RGB channels and preserves linear alpha`() {
+        val defaultCyan = LitMaterial.resolveBeaconColor(0.15f, 0.92f, 1.0f, 0.75f)
+        assertEquals(DynamicSH.srgbToLinear(0.15).toFloat(), defaultCyan[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.92).toFloat(), defaultCyan[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(1.0).toFloat(), defaultCyan[2], 1e-6f)
+        assertEquals(0.75f, defaultCyan[3], 1e-6f)
+
+        for (category in BeaconCategory.entries) {
+            val resolved = LitMaterial.resolveBeaconColor(category.r, category.g, category.b, category.a)
+            assertEquals("$category red", DynamicSH.srgbToLinear(category.r.toDouble()).toFloat(), resolved[0], 1e-6f)
+            assertEquals("$category green", DynamicSH.srgbToLinear(category.g.toDouble()).toFloat(), resolved[1], 1e-6f)
+            assertEquals("$category blue", DynamicSH.srgbToLinear(category.b.toDouble()).toFloat(), resolved[2], 1e-6f)
+            assertEquals("$category alpha", category.a, resolved[3], 1e-6f)
+        }
+
+        val clamped = LitMaterial.resolveBeaconColor(-0.5f, 1.5f, 0.5f, 1.25f)
+        assertEquals(0f, clamped[0], 1e-6f)
+        assertEquals(1f, clamped[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(0.5).toFloat(), clamped[2], 1e-6f)
+        assertEquals(1f, clamped[3], 1e-6f)
+
+        val clampedAlphaLow = LitMaterial.resolveBeaconColor(0f, 0f, 0f, -0.2f)
+        assertEquals(0f, clampedAlphaLow[3], 1e-6f)
     }
 
     @Test
