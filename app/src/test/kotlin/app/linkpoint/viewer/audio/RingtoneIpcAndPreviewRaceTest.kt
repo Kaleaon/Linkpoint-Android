@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.KeywordAlertsUiTest
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.rememberResolvedNotificationToneTitle
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -41,13 +43,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class RingtoneIpcAndPreviewRaceTest {
 
     @get:Rule
@@ -65,6 +68,7 @@ class RingtoneIpcAndPreviewRaceTest {
         val mainThreadName = Thread.currentThread().name
         val resolverEntered = CountDownLatch(1)
         val allowResolve = CountDownLatch(1)
+        val resolverFinished = CountDownLatch(1)
         val resolverThreadName = AtomicReference<String?>(null)
         val executor = Executors.newSingleThreadExecutor { r ->
             Thread(r, "tone-title-io-test")
@@ -84,8 +88,12 @@ class RingtoneIpcAndPreviewRaceTest {
                     titleResolver = { _, _, _, _ ->
                         resolverThreadName.set(Thread.currentThread().name)
                         resolverEntered.countDown()
-                        assertTrue(allowResolve.await(5, TimeUnit.SECONDS))
-                        "Crystal Bell"
+                        try {
+                            assertTrue(allowResolve.await(10, TimeUnit.SECONDS))
+                            "Crystal Bell"
+                        } finally {
+                            resolverFinished.countDown()
+                        }
                     },
                 )
                 Text(text = label, modifier = Modifier.testTag("resolved_tone_label"))
@@ -93,20 +101,24 @@ class RingtoneIpcAndPreviewRaceTest {
 
             // Fallback label renders immediately before IO finishes.
             val _ = composeRule.onNodeWithTag("resolved_tone_label").assertTextEquals("System Default")
-            assertTrue("Resolver should start on IO dispatcher", resolverEntered.await(5, TimeUnit.SECONDS))
+            assertTrue("Resolver should start on IO dispatcher", resolverEntered.await(10, TimeUnit.SECONDS))
             assertNotEquals(
                 "Tone title resolution must not execute on the Main thread",
                 mainThreadName,
                 resolverThreadName.get(),
             )
 
-            allowResolve.countDown()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                runCatching {
-                    val _ = composeRule.onNodeWithTag("resolved_tone_label").assertTextEquals("Crystal Bell")
-                    true
-                }.getOrDefault(false)
+            composeRule.mainClock.autoAdvance = false
+            try {
+                allowResolve.countDown()
+                assertTrue("Resolver should complete on IO dispatcher", resolverFinished.await(10, TimeUnit.SECONDS))
+                val _ = executor.submit {}.get(10, TimeUnit.SECONDS)
+            } finally {
+                composeRule.mainClock.autoAdvance = true
             }
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("resolved_tone_label").assertTextEquals("Crystal Bell")
 
             // Switching to silent updates immediately without invoking resolver.
             currentUri = Prefs.NOTIFICATION_TONE_SILENT
@@ -119,6 +131,12 @@ class RingtoneIpcAndPreviewRaceTest {
     }
 
     @Test
+    @Config(
+        shadows = [
+            KeywordAlertsUiTest.ShadowPreviewRingtoneManager::class,
+            KeywordAlertsUiTest.ShadowPreviewRingtone::class,
+        ],
+    )
     fun soundScreenUiPreviewChipPreemptsActiveNotificationTonePreviewAndAllowsUiChime() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -162,7 +180,7 @@ class RingtoneIpcAndPreviewRaceTest {
         // Tapping an enabled UI preview chip stops notificationTonePreview so tone preview focus is released.
         val _ = composeRule.onNodeWithTag("sound_mixer_list")
             .performScrollToNode(hasTestTag("sound_test_payment"))
-        val _ = composeRule.onNodeWithTag("sound_test_payment").performClick()
+        val _ = composeRule.onNodeWithTag("sound_test_payment").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertFalse(

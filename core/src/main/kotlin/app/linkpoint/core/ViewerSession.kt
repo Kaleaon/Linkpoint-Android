@@ -31284,7 +31284,10 @@ class ViewerSession(
         startTeleportSession("Home", TeleportPresentationMode.BANNER_REMOTE)
         scope.launch {
             settleChildren()
-            sendTeleportRequest(Messages.teleportHome(agentId, sessionId))
+            val currentAgentId = agentIdBacking ?: return@launch
+            val currentSessionId = sessionIdBacking ?: return@launch
+            if (_state.value != ConnectionState.CONNECTED) return@launch
+            sendTeleportRequest(Messages.teleportHome(currentAgentId, currentSessionId))
         }
     }
 

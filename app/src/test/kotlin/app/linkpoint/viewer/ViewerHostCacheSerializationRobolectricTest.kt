@@ -882,6 +882,11 @@ class ViewerHostCacheSerializationRobolectricTest {
             // 1. Logout clears in-memory account flows while keeping persisted prefs intact.
             val _ = seedPopulatedAccountFlows(host)
             host.logout()
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.logoutJob?.join()
+                }
+            }
             assertAccountFlowsCleared(host)
             assertEquals(listOf(persistedEntry), host.prefs.loadAssetBlacklist(accountKey))
             assertEquals(persistedProfile, host.prefs.loadAoProfile(accountKey))

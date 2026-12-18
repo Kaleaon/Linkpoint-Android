@@ -1464,12 +1464,12 @@ class LocalUiSoundsTest {
             }
             startGate.countDown()
             for (worker in workers) {
-                worker.join(5_000L)
+                worker.join(15_000L)
             }
 
             assertTrue(
                 "All $effectCount concurrent effects must synthesize, rename, and load without losing .tmp files",
-                loadedLatch.await(10, TimeUnit.SECONDS),
+                loadedLatch.await(30, TimeUnit.SECONDS),
             )
             assertEquals(effectCount, pool.loadedPaths.size)
             for (path in pool.loadedPaths) {

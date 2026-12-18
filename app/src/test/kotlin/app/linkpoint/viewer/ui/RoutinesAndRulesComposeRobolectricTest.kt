@@ -363,7 +363,7 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("routine_step_validation_hint").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("routine_builder_save_button").performScrollTo()
         val _ = composeRule.onNodeWithTag("routine_builder_save_button").assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("routine_builder_save_hint").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_builder_save_hint").performScrollTo().assertIsDisplayed()
 
         // Enter routine name
         val nameField = composeRule.onNodeWithTag("routine_builder_name_input")

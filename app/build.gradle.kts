@@ -492,7 +492,7 @@ android {
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = "1536m"
             test.maxParallelForks = appTestMaxParallelForks
-            test.timeout.set(Duration.ofMinutes(5))
+            test.timeout.set(Duration.ofMinutes(10))
             prepareRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(

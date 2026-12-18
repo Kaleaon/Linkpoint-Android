@@ -179,7 +179,7 @@ class OfflineGridCacheComposeRobolectricTest {
         val originalOverview = host.cacheOverview.value
         host.caches.textures.put("offline-grid-confirm-test", ByteArray(4_096) { 0x3C })
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
-        host.cacheOverview.value = host.caches.overview()
+        host.setCacheOverviewForTest(host.caches.overview())
         host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
 
         try {

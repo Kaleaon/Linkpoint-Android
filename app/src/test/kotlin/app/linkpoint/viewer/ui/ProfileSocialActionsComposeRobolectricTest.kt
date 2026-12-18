@@ -120,6 +120,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         groups: List<GroupInfo> = emptyList(),
         groupProfiles: Map<UUID, GroupProfile> = emptyMap(),
         groupRoles: Map<UUID, List<GroupRoleData>> = emptyMap(),
+        connectionState: ConnectionState = ConnectionState.CONNECTED,
     ) {
         val sessionId = UUID.randomUUID()
         val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
@@ -166,7 +167,7 @@ class ProfileSocialActionsComposeRobolectricTest {
 
         seedFriends(session, friends)
         seedGroups(session, groups, groupProfiles, groupRoles)
-        setConnectionState(session, ConnectionState.CONNECTED)
+        setConnectionState(session, connectionState)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -572,8 +573,11 @@ class ProfileSocialActionsComposeRobolectricTest {
             rightsGiven = FriendRights.ONLINE,
             rightsHas = FriendRights.ONLINE or FriendRights.MAP,
         )
-        configureConnectedSession(app.host.session, friends = listOf(friend))
-        setConnectionState(app.host.session, ConnectionState.DISCONNECTED)
+        configureConnectedSession(
+            app.host.session,
+            friends = listOf(friend),
+            connectionState = ConnectionState.DISCONNECTED,
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

@@ -635,8 +635,11 @@ class ViewportVideoAudioTest {
             maxTempFileBytes = 10L,
             freeDiskBytesProvider = { 1024L * 1024L * 1024L },
             dispatchAutoStop = { action ->
-                autoStopDispatched.countDown()
-                action()
+                try {
+                    action()
+                } finally {
+                    autoStopDispatched.countDown()
+                }
             },
             audioTapProvider = VideoAudioPcmTapProvider { ringAsTap(StereoPcmRingBuffer()) },
             clockNanos = { clockNs.get() },

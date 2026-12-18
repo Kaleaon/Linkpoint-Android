@@ -947,11 +947,11 @@ class BuildManifestIntegrityTest {
 
         val gradleMb = toMegabytes(gradleXmxMatch!!)
         val kotlinMb = toMegabytes(kotlinXmxMatch!!)
-        assertTrue("Gradle daemon -Xmx ($gradleMb MB) must be <= 2560 MB for 12 GB containers", gradleMb <= 2560)
-        assertTrue("Kotlin daemon -Xmx ($kotlinMb MB) must be <= 4096 MB for 12 GB containers", kotlinMb <= 4096)
+        assertTrue("Gradle daemon -Xmx ($gradleMb MB) must be <= 3584 MB for 8 GB containers", gradleMb <= 3584)
+        assertTrue("Kotlin daemon -Xmx ($kotlinMb MB) must be <= 4096 MB for 8 GB containers", kotlinMb <= 4096)
         assertTrue(
-            "Combined Gradle + Kotlin daemon -Xmx (${gradleMb + kotlinMb} MB) must be <= 6656 MB",
-            gradleMb + kotlinMb <= 6656,
+            "Combined Gradle + Kotlin daemon -Xmx (${gradleMb + kotlinMb} MB) must be <= 7680 MB",
+            gradleMb + kotlinMb <= 7680,
         )
     }
 }

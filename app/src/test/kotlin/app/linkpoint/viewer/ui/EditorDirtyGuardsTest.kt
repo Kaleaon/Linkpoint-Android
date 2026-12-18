@@ -351,7 +351,7 @@ class EditorDirtyGuardsTest {
         val sheetFn = studioSrc.substringAfter("fun BodyShapeStudioSheet(")
         assertTrue(
             "BodyShapeStudioSheet must scope close guard to SHAPE and revert only shape edits",
-            listOf("editorState.hasDirtyLayerInSlot(WearableType.SHAPE)", "host.appearanceDraft.onRevert()")
+            listOf("host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE)", "host.appearanceDraft.onRevert()")
                 .all { sheetFn.contains(it) },
         )
         assertTrue("BodyShapeStudioSheet must show ConfirmDestructiveDialog", sheetFn.contains("ConfirmDestructiveDialog("))

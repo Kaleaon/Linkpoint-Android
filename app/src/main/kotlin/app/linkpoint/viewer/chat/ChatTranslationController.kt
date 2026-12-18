@@ -275,6 +275,7 @@ class ChatTranslationController(
                         when (result) {
                             is TranslationResult.Translated -> {
                                 governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+                                _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
                                 _messageStates.update {
                                     it + (
                                         messageId to MessageTranslationState.Translated(
@@ -285,7 +286,6 @@ class ChatTranslationController(
                                         )
                                         )
                                 }
-                                _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
                                 shouldRefreshModels = true
                             }
 
@@ -635,6 +635,9 @@ class ChatTranslationController(
             when (result) {
                 is TranslationResult.Translated -> {
                     governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+                    if (conversationId != null) {
+                        _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
+                    }
                     _messageStates.update {
                         it + (
                             messageId to MessageTranslationState.Translated(
@@ -644,9 +647,6 @@ class ChatTranslationController(
                                 showingOriginal = false,
                             )
                             )
-                    }
-                    if (conversationId != null) {
-                        _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
                     }
                     shouldRefreshModels = true
                 }

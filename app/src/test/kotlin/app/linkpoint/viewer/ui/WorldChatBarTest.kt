@@ -812,6 +812,7 @@ class WorldChatBarTest {
                 assertEquals(SlashCommandDispatchResult.Status("Teleporting to 128, 128, 30"), gtpOk)
 
                 // flr: error when heightmap not loaded, status when heightmap patch present
+                session.heightmap.clear()
                 val flrMissing = dispatchChatOrSlashCommandResult(session, "flr", onSendChat = sendRecorder)
                 assertTrue(flrMissing is SlashCommandDispatchResult.Error)
                 assertFalse(flrMissing.clearInput)
