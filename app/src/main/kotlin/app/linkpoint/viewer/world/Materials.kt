@@ -1268,6 +1268,7 @@ internal class MaterialVariantWarmupCoordinator {
 
                 "terrain",
                 "prim_mirror",
+                "water_lit",
                 -> SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim",
@@ -1376,6 +1377,14 @@ class Materials(
 
     /** Animated water surface (precompiled from materials/water.mat with premultiplied alpha and clamped refraction UVs). */
     val water = load("water")
+
+    /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
+    var waterLit: Material? = if (shouldLoadWaterLitAtStartup(activeDeviceTier)) {
+        MobileMaterialCompiler.loadOrCompile(engine, context, "water_lit", targetApi = targetApi)
+    } else {
+        null
+    }
+        private set
 
     /** Water surface seen from below (precompiled from materials/underwater.mat with premultiplied alpha). */
     val underwater = load("underwater")
@@ -3137,6 +3146,7 @@ class Materials(
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
         primMirror?.let { engine.destroyMaterial(it) }
+        waterLit?.let { engine.destroyMaterial(it) }
         probeGgxPrefilter?.let { engine.destroyMaterial(it) }
         avatarSilhouette?.let { engine.destroyMaterial(it) }
         beacon = null
@@ -3144,6 +3154,7 @@ class Materials(
         godRays = null
         weatherPrecip = null
         primMirror = null
+        waterLit = null
         probeGgxPrefilter = null
         avatarSilhouette = null
     }
@@ -3216,6 +3227,9 @@ class Materials(
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
+
+        /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
+        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier): Boolean = deviceTier != DeviceTier.CONSTRAINED
 
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],

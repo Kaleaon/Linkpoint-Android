@@ -112,6 +112,7 @@ class EnvironmentRenderer(
     private var waterInScene = false
     private var skyLayerVisible = true
     private var waterLayerVisible = true
+    private var waterReceiveShadows = false
     private var cloudsAndStarsVisible = true
     private var lastAppliedGodRaysStrength = 0f
 
@@ -407,12 +408,19 @@ class EnvironmentRenderer(
     private fun buildWater() {
         val lo = 128f - 1536f
         val hi = 128f + 1536f
-        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(4)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
+        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(4)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.SHORT4, 0, 8)
+            .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+            .build(engine)
         val vd = ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder())
         for ((x, y) in listOf(lo to lo, hi to lo, hi to hi, lo to hi)) vd.putFloat(x).putFloat(y).putFloat(0f)
         vd.flip()
         vb.setBufferAt(engine, 0, vd)
+        val td = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder())
+        repeat(4) { td.putShort(0).putShort(0).putShort(0).putShort(Short.MAX_VALUE) }
+        td.flip()
+        vb.setBufferAt(engine, 1, td)
         val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         val id = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
         for (i in shortArrayOf(0, 1, 2, 0, 2, 3)) id.putShort(i)
@@ -426,6 +434,9 @@ class EnvironmentRenderer(
             // region water never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, e)
+        if (waterReceiveShadows) {
+            waterDriver.setReceiveShadows(e, true)
+        }
         if (waterLayerVisible) {
             scene.addEntity(e)
             waterInScene = true
@@ -793,6 +804,15 @@ class EnvironmentRenderer(
     /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */
     fun rebindWaterSamplers() {
         waterDriver.rebindNormalMapSamplers()
+    }
+
+    /** Enable or disable directional CSM shadow reception on the region water plane. */
+    fun setWaterReceiveShadows(enabled: Boolean) {
+        if (waterReceiveShadows == enabled) return
+        waterReceiveShadows = enabled
+        if (waterEntity != 0) {
+            waterDriver.setReceiveShadows(waterEntity, enabled)
+        }
     }
 
     private fun bindCloudNoise(s: EnvSample) {
