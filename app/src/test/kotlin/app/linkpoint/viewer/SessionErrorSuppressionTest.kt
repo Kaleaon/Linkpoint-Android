@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,6 +17,7 @@ class SessionErrorSuppressionTest {
     fun transientCapabilityRecoveryNoticeIsSuppressedWhileConnected() {
         val notice = ViewerNotice.Error(
             text = "The region's capabilities expired; trying to restore them…",
+            typedReason = SessionNoticeReason.CapabilitiesExpiredRestoring,
             transientRecovery = true,
         )
         assertTrue(
@@ -26,14 +28,20 @@ class SessionErrorSuppressionTest {
 
     @Test
     fun reconnectingCircuitRequestNoiseRemainsSuppressedOnlyWhileReconnecting() {
-        val notice = ViewerNotice.Error("The simulator did not answer the circuit request")
+        val notice = ViewerNotice.Error(
+            text = "The simulator did not answer the circuit request",
+            typedReason = SessionNoticeReason.CircuitRequestUnanswered,
+        )
         assertTrue(shouldSuppressSessionErrorBugReport(notice, ConnectionState.RECONNECTING))
         assertFalse(shouldSuppressSessionErrorBugReport(notice, ConnectionState.CONNECTED))
     }
 
     @Test
     fun genuineNonTransientSessionErrorIsStillReported() {
-        val notice = ViewerNotice.Error("Could not reach the region's capabilities: HTTP 500")
+        val notice = ViewerNotice.Error(
+            text = "Could not reach the region's capabilities: HTTP 500",
+            typedReason = SessionNoticeReason.CapabilitiesUnreachable("HTTP 500"),
+        )
         assertFalse(
             "Non-transient session errors must still be reported",
             shouldSuppressSessionErrorBugReport(notice, ConnectionState.CONNECTED),

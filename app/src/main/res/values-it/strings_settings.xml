@@ -172,6 +172,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Il file non è un documento LLSD autoreplace.xml di Firestorm valido.</string>
     <string name="settings_auto_replace_import_list">Importa elenco</string>
     <string name="settings_auto_replace_import_malformed">Impossibile analizzare LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Il file di sostituzione automatica non è un XML valido.</string>
     <string name="settings_auto_replace_import_no_lists">Nessun elenco di sostituzione valido trovato nel file selezionato.</string>
     <string name="settings_auto_replace_import_read_error">Impossibile leggere il file: %1$s</string>
     <plurals name="settings_auto_replace_import_success">

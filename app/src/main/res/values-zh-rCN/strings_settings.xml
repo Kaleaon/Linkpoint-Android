@@ -160,6 +160,7 @@
     <string name="settings_auto_replace_import_invalid_schema">该文件不是有效的 Firestorm autoreplace.xml LLSD 文档。</string>
     <string name="settings_auto_replace_import_list">导入列表</string>
     <string name="settings_auto_replace_import_malformed">无法解析 LLSD XML：%1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_auto_replace_import_read_error">无法读取文件：%1$s</string>
     <plurals name="settings_auto_replace_import_success">
