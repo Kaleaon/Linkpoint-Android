@@ -1487,9 +1487,16 @@ fun FriendsScreen(host: ViewerHost) {
                 if (visibleFriends.isEmpty()) {
                     val emptyFriendsMessage = when {
                         searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
-                        activeSet != null -> stringResource(R.string.social_contact_sets_no_friends_in_set, activeSet.name)
+
+                        activeSet != null -> stringResource(
+                            R.string.social_contact_sets_no_friends_in_set,
+                            LocaleFormatters.isolateBidi(activeSet.name),
+                        )
+
                         activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+
                         activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+
                         else -> stringResource(R.string.social_people_friends_list_empty)
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1611,7 +1618,7 @@ fun FriendsScreen(host: ViewerHost) {
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(CircleShape)
+                                                            .clip(LocalLinkpointLook.current.badgeShape)
                                                             .background(cs.surfaceContainerHigh),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1955,7 +1962,7 @@ internal fun RadarScreenContent(
         confirmEstateBanTarget?.let { (targetId, targetName) ->
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.radar_estate_ban_confirm_title),
-                message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
                 confirmLabel = stringResource(R.string.radar_action_estate_ban),
                 confirmTestTag = "radar_estate_ban_confirm_btn",
                 dismissTestTag = "radar_estate_ban_dismiss_btn",
@@ -1998,7 +2005,7 @@ internal fun RadarScreenContent(
                     ) { Text(stringResource(R.string.social_info_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname))
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
 

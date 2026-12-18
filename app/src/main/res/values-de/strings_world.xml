@@ -1645,7 +1645,7 @@
     <string name="world_places_create_folder_button">Neuer Ordner</string>
     <string name="world_places_create_folder_name_label">Ordnername</string>
     <string name="world_places_create_folder_parent_label">Übergeordneter Ordner</string>
-    <string name="world_places_create_folder_title">Neuer Landmark-Ordner</string>
+    <string name="world_places_create_folder_title">Neuer Landmarken-Ordner</string>
     <string name="world_places_create_landmark_cd">Landmarke hier erstellen</string>
     <string name="world_places_delete_landmark_message">„%1$s“ in den Papierkorb verschieben?</string>
     <string name="world_places_delete_landmark_permanent_message">\"%1$s\" dauerhaft löschen?</string>
@@ -1670,12 +1670,12 @@
     <string name="world_places_folder_collapse_cd">%1$s einklappen</string>
     <string name="world_places_folder_created">Ordner \"%1$s\" erstellt</string>
     <string name="world_places_folder_expand_cd">%1$s ausklappen</string>
-    <string name="world_places_folder_other">Weitere Ordner</string>
+    <string name="world_places_folder_other">Andere Ordner</string>
     <string name="world_places_hide_favorites_bar_cd">Favoritenleiste ausblenden</string>
     <string name="world_places_history_copy_slurl_cd">SLurl für %1$s kopieren</string>
-    <string name="world_places_history_empty_filter">Keine passenden Einträge im Teleportverlauf.</string>
-    <string name="world_places_history_save_landmark">Als Landmark speichern</string>
-    <string name="world_places_history_save_landmark_cd">%1$s als Landmark speichern</string>
+    <string name="world_places_history_empty_filter">Keine passenden Einträge im Teleport-Verlauf.</string>
+    <string name="world_places_history_save_landmark">Als Landmarke speichern</string>
+    <string name="world_places_history_save_landmark_cd">%1$s als Landmarke speichern</string>
     <string name="world_places_history_section_earlier">Früher</string>
     <string name="world_places_history_section_today">Heute</string>
     <string name="world_places_history_section_yesterday">Gestern</string>
@@ -1694,7 +1694,7 @@
     <string name="world_places_landmark_unresolved">Koordinaten der Landmarke sind noch nicht verfügbar.</string>
     <string name="world_places_landmark_update_failed">Landmarke konnte nicht aktualisiert werden.</string>
     <string name="world_places_landmark_updated">Landmarke aktualisiert</string>
-    <string name="world_places_move_landmark_title">Landmark verschieben</string>
+    <string name="world_places_move_landmark_title">Landmarke verschieben</string>
     <string name="world_places_no_favorites_chip">Pin Favoriten in Orten</string>
     <string name="world_places_preview_world_map_cd">Auf Weltkarte anzeigen</string>
     <string name="world_places_slurl_copied">SLurl in die Zwischenablage kopiert</string>

@@ -80,8 +80,8 @@
         <item quantity="other">Risultato %1$d di %2$d</item>
     </plurals>
     <string name="chat_inline_search_next_cd">Risultato successivo</string>
-    <string name="chat_inline_search_no_matches_announcement">Nessuna corrispondenza trovata</string>
-    <string name="chat_inline_search_older_logs">Cerca nei log precedenti</string>
+    <string name="chat_inline_search_no_matches_announcement">Nessun risultato trovato</string>
+    <string name="chat_inline_search_older_logs">Cerca nei registri precedenti</string>
     <string name="chat_inline_search_open_cd">Cerca nella conversazione</string>
     <string name="chat_inline_search_placeholder">Cerca messaggi…</string>
     <string name="chat_inline_search_prev_cd">Risultato precedente</string>

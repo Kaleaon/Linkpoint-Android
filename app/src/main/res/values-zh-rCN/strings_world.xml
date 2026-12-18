@@ -1579,7 +1579,7 @@
     <string name="world_places_close_cd">关闭地点</string>
     <string name="world_places_create_folder_button">新建文件夹</string>
     <string name="world_places_create_folder_name_label">文件夹名称</string>
-    <string name="world_places_create_folder_parent_label">上级文件夹</string>
+    <string name="world_places_create_folder_parent_label">父文件夹</string>
     <string name="world_places_create_folder_title">新建地标文件夹</string>
     <string name="world_places_create_landmark_cd">在此创建地标</string>
     <string name="world_places_delete_landmark_message">将“%1$s”移至回收站？</string>
@@ -1598,8 +1598,8 @@
     <string name="world_places_favorites_bar_order">收藏栏排序</string>
     <string name="world_places_favorites_bar_toggle">显示偏好栏</string>
     <string name="world_places_favorites_done">完成</string>
-    <string name="world_places_favorites_move_down_cd">将 %1$s 下移</string>
-    <string name="world_places_favorites_move_up_cd">将 %1$s 上移</string>
+    <string name="world_places_favorites_move_down_cd">下移 %1$s</string>
+    <string name="world_places_favorites_move_up_cd">上移 %1$s</string>
     <string name="world_places_favorites_reorder">重新排序</string>
     <string name="world_places_filter_landmarks">过滤地标…</string>
     <string name="world_places_folder_collapse_cd">折叠 %1$s</string>

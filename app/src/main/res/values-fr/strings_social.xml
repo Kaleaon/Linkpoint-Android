@@ -65,7 +65,7 @@
     <string name="chat_im_compose_title">Nouveau message</string>
     <string name="chat_im_compose_uuid_source">UUID direct</string>
     <string name="chat_im_empty_message">Aucun message pour le moment. Démarrez une nouvelle conversation avec un ami, un résident à proximité ou de l’annuaire.</string>
-    <string name="chat_im_inbox_filter_clear_cd">Effacer le filtre des conversations</string>
+    <string name="chat_im_inbox_filter_clear_cd">Effacer le filtre de conversations</string>
     <string name="chat_im_inbox_filter_empty">Aucune conversation ne correspond à \"%1$s\".</string>
     <string name="chat_im_inbox_filter_placeholder">Filtrer les conversations…</string>
     <string name="chat_im_inbox_filter_reset">Effacer le filtre</string>

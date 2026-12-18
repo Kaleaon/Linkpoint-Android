@@ -62,7 +62,7 @@
     <string name="chat_im_inbox_filter_clear_cd">Unterhaltungsfilter löschen</string>
     <string name="chat_im_inbox_filter_empty">Keine Unterhaltungen entsprechen \"%1$s\".</string>
     <string name="chat_im_inbox_filter_placeholder">Unterhaltungen filtern…</string>
-    <string name="chat_im_inbox_filter_reset">Filter zurücksetzen</string>
+    <string name="chat_im_inbox_filter_reset">Filter löschen</string>
     <string name="chat_im_inbox_heading">Unterhaltungen</string>
     <string name="chat_im_new_message">Neue Nachricht</string>
     <string name="chat_im_new_message_cd">Neue Sofortnachricht starten</string>

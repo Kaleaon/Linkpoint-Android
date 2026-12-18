@@ -1709,8 +1709,8 @@
     <string name="world_places_close_cd">Chiudi Luoghi</string>
     <string name="world_places_create_folder_button">Nuova cartella</string>
     <string name="world_places_create_folder_name_label">Nome cartella</string>
-    <string name="world_places_create_folder_parent_label">Cartella superiore</string>
-    <string name="world_places_create_folder_title">Nuova cartella segnaposti</string>
+    <string name="world_places_create_folder_parent_label">Cartella principale</string>
+    <string name="world_places_create_folder_title">Nuova cartella segnalibri</string>
     <string name="world_places_create_landmark_cd">Crea segnaposto qui</string>
     <string name="world_places_delete_landmark_message">Spostare \"%1$s\" nel Cestino?</string>
     <string name="world_places_delete_landmark_permanent_message">Eliminare definitivamente \"%1$s\"?</string>
@@ -1725,7 +1725,7 @@
     <string name="world_places_empty_favorites">Nessun preferito fissato. Fissa un segnalibro dalla scheda Segnalibri o salva la posizione attuale.</string>
     <string name="world_places_empty_history">Nessun teletrasporto recente registrato.</string>
     <string name="world_places_empty_landmarks">Nessun segnalibro caricato. Salva il punto attuale sulla Mappa del mondo per crearne uno.</string>
-    <string name="world_places_favorites_bar_order">Ordine barra dei preferiti</string>
+    <string name="world_places_favorites_bar_order">Ordine barra preferiti</string>
     <string name="world_places_favorites_bar_toggle">Mostra barra Preferiti</string>
     <string name="world_places_favorites_done">Fine</string>
     <string name="world_places_favorites_move_down_cd">Sposta %1$s in basso</string>
@@ -1739,8 +1739,8 @@
     <string name="world_places_hide_favorites_bar_cd">Nascondi barra preferiti</string>
     <string name="world_places_history_copy_slurl_cd">Copia SLurl per %1$s</string>
     <string name="world_places_history_empty_filter">Nessuna voce corrispondente nella cronologia dei teletrasporti.</string>
-    <string name="world_places_history_save_landmark">Salva come segnaposto</string>
-    <string name="world_places_history_save_landmark_cd">Salva %1$s come segnaposto</string>
+    <string name="world_places_history_save_landmark">Salva come segnalibro</string>
+    <string name="world_places_history_save_landmark_cd">Salva %1$s come segnalibro</string>
     <string name="world_places_history_section_earlier">Precedenti</string>
     <string name="world_places_history_section_today">Oggi</string>
     <string name="world_places_history_section_yesterday">Ieri</string>
@@ -1759,7 +1759,7 @@
     <string name="world_places_landmark_unresolved">Le coordinate del segnaposto non sono ancora disponibili.</string>
     <string name="world_places_landmark_update_failed">Impossibile aggiornare il segnaposto.</string>
     <string name="world_places_landmark_updated">Segnaposto aggiornato</string>
-    <string name="world_places_move_landmark_title">Sposta segnaposto</string>
+    <string name="world_places_move_landmark_title">Sposta segnalibro</string>
     <string name="world_places_no_favorites_chip">Fissa preferiti in Luoghi</string>
     <string name="world_places_preview_world_map_cd">Anteprima sulla mappa del mondo</string>
     <string name="world_places_slurl_copied">SLurl copiato negli appunti</string>

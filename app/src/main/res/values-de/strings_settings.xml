@@ -1054,6 +1054,8 @@
     <string name="settings_panel_state_collapsed">Eingeklappt</string>
     <string name="settings_panel_state_expanded">Ausgeklappt</string>
     <string name="settings_panel_state_minimized">Minimiert</string>
+    <string name="settings_parcel_admin_access_gates_apply">Zugangseinstellungen anwenden</string>
+    <string name="settings_parcel_admin_access_gates_title">Kontoverifizierungs-Schranken</string>
     <string name="settings_parcel_admin_access_pass_apply">Zugang &amp; Pässe anwenden</string>
     <string name="settings_parcel_admin_access_pass_confirmed">Parzellenzugangs- und Passeinstellungen angewendet (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_access_pass_title">Gruppenzugang &amp; Pässe</string>
@@ -1066,6 +1068,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>
     <string name="settings_parcel_admin_apply_permissions">Bewerben Sie Berechtigungen</string>
+    <string name="settings_parcel_admin_audio_privacy_title">Audio- &amp; Stream-Datenschutz</string>
     <string name="settings_parcel_admin_auto_return_apply">Übernehmen</string>
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
@@ -1099,6 +1102,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Gibt alle Objekte auf dieser Parzelle, die den ausgewählten Einwohnern oder Gruppen gehören (ausgewählt: %1$d), in deren Inventar zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Objekte der ausgewählten Eigentümer zurückgeben?</string>
     <string name="settings_parcel_admin_conflict_notice">Der Simulator hat diese Parzelle aktualisiert, während ungespeicherte Änderungen vorliegen.</string>
+    <string name="settings_parcel_admin_deny_age_summary">Konten ohne Altersverifikation am Betreten hindern</string>
+    <string name="settings_parcel_admin_deny_age_title">Bewohner ohne Altersverifikation abweisen</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">Hinterlegte Zahlungsdaten für den Zutritt zu dieser Parzelle verlangen</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">Bewohner ohne Zahlungsdaten abweisen</string>
     <string name="settings_parcel_admin_description">Beschreibung</string>
     <string name="settings_parcel_admin_details_section_title">Parzellendetails</string>
     <string name="settings_parcel_admin_discard_and_load_new">Verwerfen und neue Parzelle laden</string>
@@ -1121,6 +1128,11 @@
     <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, dieses Paket zu bearbeiten.</string>
     <string name="settings_parcel_admin_object_owners_title">Objekteigentümer</string>
     <string name="settings_parcel_admin_objects_section_title">Parzellenobjekte &amp; automatische Rückgabe</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">Diese Region unterstützt das Verbergen von Musik- oder Medien-Stream-URLs nicht.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">Verbirgt die Medienadresse vor Besuchern</string>
+    <string name="settings_parcel_admin_obscure_media_title">Medien-URL verbergen</string>
+    <string name="settings_parcel_admin_obscure_music_summary">Verbirgt die Stream-Adresse vor Besuchern</string>
+    <string name="settings_parcel_admin_obscure_music_title">Musik-Stream-URL verbergen</string>
     <string name="settings_parcel_admin_open_shared_media">Geteilte Medien öffnen</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Gruppe · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
@@ -1154,9 +1166,13 @@
     <string name="settings_parcel_admin_saved_confirmed">Gespeicherte Paketeigenschaften (bestätigt durch Simulator).</string>
     <string name="settings_parcel_admin_saving_changes">Warten auf Simulator-Bestätigung…</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">Begrenzt Gesten- und Objektklänge auf die Parzellengrenzen</string>
+    <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parzellenverwaltung</string>
     <string name="settings_parcel_admin_unban">Entbannen</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">Nutzt einen privaten Parzellen-Sprachkanal statt des Estate-Sprachkanals</string>
+    <string name="settings_parcel_admin_voice_restrict_title">Sprache auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>
     <string name="settings_parcel_bounds_area">Ausgewählte Fläche: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Ausgewählte Fläche: —</string>

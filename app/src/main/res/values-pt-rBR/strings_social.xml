@@ -81,7 +81,7 @@
     </plurals>
     <string name="chat_inline_search_next_cd">Próxima ocorrência</string>
     <string name="chat_inline_search_no_matches_announcement">Nenhuma ocorrência encontrada</string>
-    <string name="chat_inline_search_older_logs">Buscar em registros anteriores</string>
+    <string name="chat_inline_search_older_logs">Buscar em registros antigos</string>
     <string name="chat_inline_search_open_cd">Buscar na conversa</string>
     <string name="chat_inline_search_placeholder">Buscar mensagens…</string>
     <string name="chat_inline_search_prev_cd">Ocorrência anterior</string>
