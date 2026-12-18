@@ -530,7 +530,7 @@ fun AppearanceBottomSheet(
                                         active = true,
                                     ),
                                 )
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val cm = context.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(
                                     ClipData.newPlainText(
                                         context.getString(R.string.theme_studio_clipboard_label),

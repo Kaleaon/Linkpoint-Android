@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.viewer.R
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +20,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.UUID
 
 class AssetUploadLogicTest {
@@ -568,7 +570,15 @@ class AssetUploadLogicTest {
         val insufficient = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 23, currentBalance = 10)
         assertEquals(PaymentValidationResult.InsufficientBalance(available = 10, requested = 23), insufficient)
         assertFalse(LindenPaymentModalDefaults.canTransmitMoneyTransfer(PaymentModalStep.CONFIRM, insufficient))
-        assertTrue(LindenPaymentModalDefaults.validationMessage(insufficient)!!.contains("L$ 23"))
+        assertEquals(R.string.commerce_linden_payment_error_insufficient_balance, LindenPaymentModalDefaults.validationMessageRes(insufficient))
+        assertEquals(
+            "L$ 23|L$ 10",
+            LindenPaymentModalDefaults.validationMessage(
+                validation = insufficient,
+                resolveString = { _, args -> args.joinToString("|") },
+                locale = Locale.US,
+            ),
+        )
 
         // Unavailable balance blocks paid upload confirmation
         val unavailable = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 10, currentBalance = null)

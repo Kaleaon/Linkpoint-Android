@@ -329,6 +329,13 @@
     <string name="privacy_shield_screenshot_banner_body">O Escudo de privacidade está desativado. Ative-o para ocultar saldos, nomes de região e prévias de chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Ativar</string>
     <string name="privacy_shield_screenshot_banner_title">Captura de tela detectada</string>
+    <string name="privacy_shield_topbar_pill_cd">Escudo de privacidade</string>
+    <string name="privacy_shield_topbar_pill_label">Escudo</string>
+    <string name="privacy_shield_topbar_recording_action">Mostrar status da proteção de gravação de tela</string>
+    <string name="privacy_shield_topbar_recording_locked_snackbar">O Escudo de privacidade permanece ativo automaticamente enquanto a tela está sendo gravada.</string>
+    <string name="privacy_shield_topbar_state_active">Ativo</string>
+    <string name="privacy_shield_topbar_state_recording">Ativo durante a gravação de tela</string>
+    <string name="privacy_shield_topbar_turn_off_action">Desativar Escudo de privacidade</string>
     <string name="qr_action_close">Fechar painel de QR</string>
     <string name="qr_action_scan">Escanear QR</string>
     <string name="qr_action_show">Mostrar QR</string>

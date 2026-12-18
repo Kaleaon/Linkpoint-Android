@@ -399,6 +399,7 @@ class ViewerSession(
      */
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
+    private val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -1541,6 +1542,26 @@ class ViewerSession(
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val scriptDebugStore = ScriptDebugStore()
+    private val _scriptDebugState = MutableStateFlow(ScriptDebugState())
+
+    /** Bounded session-scoped LSL runtime errors and `DEBUG_CHANNEL` (`chatType == 6`) messages. */
+    val scriptDebugState: StateFlow<ScriptDebugState> = _scriptDebugState
+
+    /** Marks all script debug entries (or entries for [objectId]) as read. */
+    fun markScriptDebugRead(objectId: UUID? = null) {
+        _scriptDebugState.value = scriptDebugStore.markRead(objectId)
+    }
+
+    /** Clears all script debug entries for [objectId]. */
+    fun clearScriptDebugObject(objectId: UUID) {
+        _scriptDebugState.value = scriptDebugStore.clearObject(objectId)
+    }
+
+    /** Clears all script debug entries across the current session. */
+    fun clearAllScriptDebug() {
+        _scriptDebugState.value = scriptDebugStore.clearAll()
+    }
     private val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
     /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
@@ -2587,6 +2608,7 @@ class ViewerSession(
         clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
+        _scriptDebugState.value = scriptDebugStore.clearAll()
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
@@ -6412,6 +6434,45 @@ class ViewerSession(
                 if (m.sourceType == 2 && m.chatType == 8 &&
                     lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
                 ) {
+                    return
+                }
+                if (m.chatType == ChatType.DEBUG_MSG) {
+                    val nowMs = clock()
+                    val pos = Vec3(
+                        m.position.getOrElse(0) { 0f },
+                        m.position.getOrElse(1) { 0f },
+                        m.position.getOrElse(2) { 0f },
+                    )
+                    val resolvedName = m.fromName.trim().ifEmpty {
+                        names[m.sourceId]?.trim()?.ifEmpty { null } ?: "Object"
+                    }
+                    val ownerUuid = m.ownerId.takeIf { it != MuteListCodec.NULL_UUID }
+                    _scriptDebugState.value = scriptDebugStore.record(
+                        ScriptDebugEntry(
+                            id = nextId(),
+                            objectId = m.sourceId,
+                            objectName = resolvedName,
+                            ownerId = ownerUuid,
+                            position = pos,
+                            message = m.message,
+                            timestampMs = nowMs,
+                        ),
+                    )
+                    if (mirrorScriptDebugToLocalChat()) {
+                        addChat(
+                            ChatEntry(
+                                nextId(),
+                                if (m.sourceType == 0) ChatKind.SYSTEM else ChatKind.OBJECT_IM,
+                                m.sourceId.takeIf { m.sourceType != 0 },
+                                resolvedName,
+                                m.message,
+                                m.chatType,
+                                null,
+                                false,
+                                nowMs,
+                            ),
+                        )
+                    }
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
@@ -12400,31 +12461,94 @@ class ViewerSession(
         return false
     }
 
+    /**
+     * Side-effect-free result of evaluating RLVa touch reachability (`@fartouch`).
+     */
+    data class RlvaTouchReach(
+        val allowed: Boolean,
+        val maxDistanceMeters: Float? = null,
+        val avatarDistanceMeters: Float? = null,
+        val exemptAsHudOrSelfAttachment: Boolean = false,
+    ) {
+        val blockedByRlva: Boolean get() = !allowed
+    }
+
+    /**
+     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`).
+     */
+    data class RlvaSitReach(
+        val allowed: Boolean,
+        val blockedBySitRestriction: Boolean = false,
+        val blockedByDistance: Boolean = false,
+        val maxDistanceMeters: Float? = null,
+        val avatarDistanceMeters: Float? = null,
+    ) {
+        val blockedByRlva: Boolean get() = !allowed
+    }
+
+    private fun resolveSelfAvatarAndPosition(): Pair<SimObject?, Vec3?> {
+        val selfAvatar = agentIdBacking?.let { scene.findByFullId(it) }
+        val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
+            ?: _agentPosition.value
+        return selfAvatar to ownPos
+    }
+
+    /**
+     * Side-effect-free RLVa sit eligibility and reachability query (`@sit=n`, `@sittp`).
+     *
+     * Reuses the exact avatar position resolution, target position resolution, and
+     * [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by [sitOn] without emitting error notices.
+     */
+    fun queryRlvaSitReach(
+        targetId: UUID?,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaSitReach {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaSitReach(allowed = true)
+        if (!rlva.canSit()) {
+            return RlvaSitReach(
+                allowed = false,
+                blockedBySitRestriction = true,
+            )
+        }
+        val maxSit = rlva.maxSitDistanceMeters() ?: return RlvaSitReach(allowed = true)
+        val sceneObj = targetId?.let { scene.findByFullId(it) }
+        val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
+        val (_, ownPos) = resolveSelfAvatarAndPosition()
+        if (targetPos != null && ownPos != null) {
+            val dx = targetPos.x - ownPos.x
+            val dy = targetPos.y - ownPos.y
+            val dz = targetPos.z - ownPos.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
+                return RlvaSitReach(
+                    allowed = false,
+                    blockedByDistance = true,
+                    maxDistanceMeters = maxSit,
+                    avatarDistanceMeters = dist,
+                )
+            }
+            return RlvaSitReach(
+                allowed = true,
+                maxDistanceMeters = maxSit,
+                avatarDistanceMeters = dist,
+            )
+        }
+        return RlvaSitReach(allowed = true, maxDistanceMeters = maxSit)
+    }
+
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
-        if (!rlva.canSit()) {
+        val sitReach = queryRlvaSitReach(targetId)
+        if (sitReach.blockedBySitRestriction) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
         }
-        val maxSit = rlva.maxSitDistanceMeters()
-        if (maxSit != null) {
-            val sceneObj = scene.findByFullId(targetId)
-            val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
-            val selfAvatar = scene.findByFullId(agentId)
-            val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                ?: _agentPosition.value
-            if (targetPos != null && ownPos != null) {
-                val dx = targetPos.x - ownPos.x
-                val dy = targetPos.y - ownPos.y
-                val dz = targetPos.z - ownPos.z
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                if (dist > maxSit + 1e-3f) {
-                    _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
-                    return false
-                }
-            }
+        if (sitReach.blockedByDistance) {
+            val maxSit = sitReach.maxDistanceMeters ?: 0f
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
+            return false
         }
         if (_isSeated.value && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
@@ -12914,6 +13038,29 @@ class ViewerSession(
                 rotation = rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
                 scale = scale ?: obj.scale,
             )
+        }
+    }
+
+    /**
+     * Edit multiple objects' transforms in MTU-safe `MultipleObjectUpdate` (Medium 2) batches and
+     * apply optimistic local updates in [scene].
+     */
+    fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) {
+        requireConnected()
+        val packets = Messages.multipleObjectUpdateBatch(agentId, sessionId, updates)
+        if (packets.isEmpty()) return
+        for (packet in packets) {
+            circuit!!.send(packet)
+        }
+        for (update in updates) {
+            if (update.position == null && update.rotationXyz == null && update.scale == null) continue
+            scene.updateObjectLocal(update.localId) { obj ->
+                obj.copy(
+                    position = update.position ?: obj.position,
+                    rotation = update.rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                    scale = update.scale ?: obj.scale,
+                )
+            }
         }
     }
 
@@ -22170,6 +22317,10 @@ class ViewerSession(
         _experiencePermissions.update { list ->
             list.filterNot { p -> isMuted(p.objectId, p.objectName) || isMuted(p.ownerId, p.ownerName) }
         }
+        _scriptDebugState.value = scriptDebugStore.purgeMuted { objectId, objectName, ownerId ->
+            isMuted(objectId, objectName, MuteFlags.TEXT_CHAT) ||
+                (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
+        }
     }
 
     /** Block / mute a resident, object, or group and persist to the simulator mute list. */
@@ -23703,7 +23854,10 @@ class ViewerSession(
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
         requireConnected()
         requireCanModifyTaskObject(objectId = objectId)
-        circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.setScriptRunning(reqAgentId, reqSessionId, objectId, itemId, running))
         _scriptRunningStates.update { map ->
             val cur = map[objectId to itemId]
             val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
@@ -23711,8 +23865,8 @@ class ViewerSession(
         }
         scope.launch {
             delay(150L)
-            if (_state.value == ConnectionState.CONNECTED) {
-                circuit?.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                expectedCircuit.send(Messages.getScriptRunning(reqAgentId, reqSessionId, objectId, itemId))
             }
         }
     }
@@ -27656,32 +27810,63 @@ class ViewerSession(
     private val touchGrabLock = Any()
     private var activeTouchGrab: ActiveTouchGrab? = null
 
-    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
-        val maxTouch = rlva.maxTouchDistanceMeters()
-        if (maxTouch != null) {
-            val sceneObj = scene.get(localId)
-            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
-            val selfAvatar = scene.findByFullId(agentId)
-            val isHudOrSelfAttached = sceneObj != null && (
-                AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
-                    (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
-                    (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+    /**
+     * Side-effect-free RLVa touch reachability query (`@fartouch`).
+     *
+     * Reuses the exact avatar position resolution, target position resolution, HUD and
+     * self-attachment exemptions, and [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by
+     * [touchObject] and [beginTouchObject] without emitting error notices.
+     */
+    fun queryRlvaTouchReach(
+        localId: Long,
+        position: Vec3 = Vec3.ZERO,
+        rlvaEnabled: Boolean = rlva.enabled,
+    ): RlvaTouchReach {
+        if (!rlvaEnabled || !rlva.enabled) return RlvaTouchReach(allowed = true)
+        val maxTouch = rlva.maxTouchDistanceMeters() ?: return RlvaTouchReach(allowed = true)
+        val sceneObj = scene.get(localId)
+        val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
+        val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
+        val isHudOrSelfAttached = sceneObj != null && (
+            AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
+                (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
+                (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+            )
+        if (isHudOrSelfAttached) {
+            return RlvaTouchReach(
+                allowed = true,
+                maxDistanceMeters = maxTouch,
+                exemptAsHudOrSelfAttachment = true,
+            )
+        }
+        val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
+        if (targetPos != null && ownPos != null) {
+            val dx = targetPos.x - ownPos.x
+            val dy = targetPos.y - ownPos.y
+            val dz = targetPos.z - ownPos.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist > maxTouch + RLVA_REACH_TOLERANCE_METERS) {
+                return RlvaTouchReach(
+                    allowed = false,
+                    maxDistanceMeters = maxTouch,
+                    avatarDistanceMeters = dist,
                 )
-            if (!isHudOrSelfAttached) {
-                val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
-                val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _agentPosition.value
-                if (targetPos != null && ownPos != null) {
-                    val dx = targetPos.x - ownPos.x
-                    val dy = targetPos.y - ownPos.y
-                    val dz = targetPos.z - ownPos.z
-                    val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                    if (dist > maxTouch + 1e-3f) {
-                        _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
-                        return false
-                    }
-                }
             }
+            return RlvaTouchReach(
+                allowed = true,
+                maxDistanceMeters = maxTouch,
+                avatarDistanceMeters = dist,
+            )
+        }
+        return RlvaTouchReach(allowed = true, maxDistanceMeters = maxTouch)
+    }
+
+    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
+        val reach = queryRlvaTouchReach(localId, position)
+        if (!reach.allowed) {
+            val maxTouch = reach.maxDistanceMeters ?: 0f
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
+            return false
         }
         return true
     }
@@ -29350,6 +29535,7 @@ class ViewerSession(
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
+        _scriptDebugState.value = scriptDebugStore.clearAll()
         _experiencePermissions.value = emptyList()
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
@@ -30407,6 +30593,9 @@ class ViewerSession(
 
         /** Maximum loop iterations permitted during a single [fetchInventorySubtreesAsync] traversal. */
         const val MAX_SUBTREE_PREFETCH_ITERATIONS = 64
+
+        /** Floating-point tolerance (meters) applied to RLVa `@sittp` and `@fartouch` reach checks. */
+        const val RLVA_REACH_TOLERANCE_METERS = 1e-3f
 
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L
