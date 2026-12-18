@@ -22,6 +22,7 @@ import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
@@ -1044,7 +1045,7 @@ class GlesEngineTest {
         }
 
         // World-space coordinates, FrameUniforms, tangent-frame derivatives, and shadow PCF in lit shaders.
-        assertEquals(108, GlesShaderCatalog.FRAME_UBO_FLOATS)
+        assertEquals(112, GlesShaderCatalog.FRAME_UBO_FLOATS)
         for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
             val es3Fs = GlesShaderCatalog.shaderPair(program, useEs3 = true).fragmentSource
             val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
@@ -1550,5 +1551,128 @@ class GlesEngineTest {
             presentationTimeNanos = stalledTarget,
         )
         assertTrue("Genuine stall exceeding target frame period must still flag deadline miss", stalledResult.deadlineMissed)
+    }
+
+    @Test
+    fun worldShadersUseDedicatedEepWaterFogUniformsAndFilamentMath() {
+        assertEquals(112, GlesShaderCatalog.FRAME_UBO_FLOATS)
+
+        // Verify std140 float offsets packed by GlesUniformBuffers.packFrameArray.
+        val packed = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
+        val viewProj = FloatArray(16) { (it + 1).toFloat() }
+        val lightPosRange = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4) { 100f + it }
+        val lightColorInt = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4) { 200f + it }
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = viewProj,
+            fogColor = floatArrayOf(0.55f, 0.70f, 0.90f),
+            waterHeight = 20.5f,
+            fogDensity = 0.008f,
+            fogHeightFalloff = 0.018f,
+            bloomStrength = 0.55f,
+            toneMapEnabled = 1f,
+            fogInscatter = floatArrayOf(0.95f, 0.85f, 0.65f),
+            waterFogColor = floatArrayOf(0.06f, 0.24f, 0.38f),
+            waterFogDensity = 2.75f,
+            waterFogKS = 1.45f,
+            camPos = floatArrayOf(128f, 132f, 18.25f),
+            lightCount = 3,
+            lightDir = floatArrayOf(0.2f, 0.3f, 0.93f),
+            lightColor = floatArrayOf(1.0f, 0.95f, 0.88f),
+            ambientColor = floatArrayOf(0.25f, 0.30f, 0.35f),
+            lightPosRange = lightPosRange,
+            lightColorInt = lightColorInt,
+        )
+        assertEquals(1f, packed[0], 1e-6f)
+        assertEquals(16f, packed[15], 1e-6f)
+        assertEquals(0.55f, packed[16], 1e-6f)
+        assertEquals(0.70f, packed[17], 1e-6f)
+        assertEquals(0.90f, packed[18], 1e-6f)
+        assertEquals(20.5f, packed[19], 1e-6f)
+        assertEquals(0.008f, packed[20], 1e-6f)
+        assertEquals(0.018f, packed[21], 1e-6f)
+        assertEquals(0.55f, packed[22], 1e-6f)
+        assertEquals(1f, packed[23], 1e-6f)
+        assertEquals(0.95f, packed[24], 1e-6f)
+        assertEquals(0.85f, packed[25], 1e-6f)
+        assertEquals(0.65f, packed[26], 1e-6f)
+        assertEquals(1.45f, packed[27], 1e-6f)
+        assertEquals(0.06f, packed[28], 1e-6f)
+        assertEquals(0.24f, packed[29], 1e-6f)
+        assertEquals(0.38f, packed[30], 1e-6f)
+        assertEquals(2.75f, packed[31], 1e-6f)
+        assertEquals(128f, packed[32], 1e-6f)
+        assertEquals(132f, packed[33], 1e-6f)
+        assertEquals(18.25f, packed[34], 1e-6f)
+        assertEquals(3f, packed[35], 1e-6f)
+        assertEquals(0.2f, packed[36], 1e-6f)
+        assertEquals(1.0f, packed[40], 1e-6f)
+        assertEquals(0.25f, packed[44], 1e-6f)
+        assertEquals(100f, packed[48], 1e-6f)
+        assertEquals(131f, packed[79], 1e-6f)
+        assertEquals(200f, packed[80], 1e-6f)
+        assertEquals(231f, packed[111], 1e-6f)
+
+        val worldPrograms =
+            listOf(
+                GlesShaderProgramId.PRIM_LIT,
+                GlesShaderProgramId.RIGGED_MESH,
+                GlesShaderProgramId.TERRAIN,
+                GlesShaderProgramId.PRIM_UNLIT,
+            )
+        for (program in worldPrograms) {
+            val req = GlesShaderCatalog.requiredUniforms(program)
+            assertTrue("${program.name} requiredUniforms must include uWaterFogColor", "uWaterFogColor" in req)
+            assertTrue("${program.name} requiredUniforms must include uWaterFogDensity", "uWaterFogDensity" in req)
+            assertTrue("${program.name} requiredUniforms must include uWaterFogKS", "uWaterFogKS" in req)
+
+            for (useEs3 in listOf(true, false)) {
+                val q = if (useEs3) "highp" else "HIGHP"
+                val label = "${program.name} ${if (useEs3) "ES3" else "ES2"}"
+                val fs = GlesShaderCatalog.shaderPair(program, useEs3 = useEs3).fragmentSource
+
+                assertFalse("$label must not scale fog density by 0.035", "uFogDensity * 0.035" in fs)
+                assertTrue(
+                    "$label must qualify applyWaterFog ray and height params as $q",
+                    "$q vec3 fragPos," in fs &&
+                        "$q vec3 eyePos," in fs &&
+                        "$q float waterHeight," in fs &&
+                        "$q vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, waterHeight));" in fs,
+                )
+                assertTrue(
+                    "$label must clamp ray-plane and extinction denominators like Filament pbr_water_fog.glsl",
+                    "min(view.z, -1e-6)" in fs &&
+                        "max(kd + ks * es, 1e-4)" in fs &&
+                        "pow(0.98, l * kd)" in fs &&
+                        "pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7)" in fs,
+                )
+                assertTrue(
+                    "$label must apply water fog to submerged fragments and sky fog only when camera is above water",
+                    "if (vWorldPos.z <= uWaterHeight)" in fs &&
+                        "else if (uCameraPos.z > uWaterHeight)" in fs,
+                )
+                if (useEs3) {
+                    assertTrue(
+                        "$label must linearize uWaterFogColor via srgbToLinear",
+                        "vec3 waterFogRgb = srgbToLinear(fogColor);" in fs,
+                    )
+                    if (program != GlesShaderProgramId.TERRAIN) {
+                        assertTrue(
+                            "$label FrameUniforms must carry uFogInscatterWaterKS and uWaterFogColorDensity",
+                            "highp vec4 uFogInscatterWaterKS;" in fs &&
+                                "highp vec4 uWaterFogColorDensity;" in fs,
+                        )
+                    } else {
+                        assertTrue("$label must qualify uWaterHeight as highp", "uniform highp float uWaterHeight;" in fs)
+                    }
+                } else {
+                    assertTrue(
+                        "$label must keep sRGB waterFogRgb without srgbToLinear",
+                        "vec3 waterFogRgb = fogColor;" in fs,
+                    )
+                    assertTrue("$label must qualify uWaterHeight as HIGHP", "uniform HIGHP float uWaterHeight;" in fs)
+                }
+            }
+        }
     }
 }
