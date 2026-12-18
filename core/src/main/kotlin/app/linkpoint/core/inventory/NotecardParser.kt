@@ -578,9 +578,16 @@ object NotecardParser {
         embeddedItems: List<NotecardEmbeddedItem>,
         item: InventoryItem,
     ): Pair<String, List<NotecardEmbeddedItem>> {
+        // A body can carry a marker whose embedded entry is missing (a
+        // partially parsed or hand-edited notecard). The new entry must
+        // not claim that marker's index, or the orphan position would
+        // silently resolve to the newly appended item.
+        val maxBodyMarkerIndex = collectEmbeddedMarkers(bodyText)
+            .maxOfOrNull { it - EMBEDDED_ITEM_CODEPOINT_BASE } ?: -1
         val nextIndex = maxOf(
             embeddedItems.size,
             (embeddedItems.maxOfOrNull { it.extCharIndex } ?: -1) + 1,
+            maxBodyMarkerIndex + 1,
         )
         val entry = fromInventoryItem(item, extCharIndex = nextIndex)
         val updatedBody = bodyText + markerForIndex(nextIndex)
@@ -603,7 +610,9 @@ object NotecardParser {
         val remaining = embeddedItems.filterIndexed { idx, _ -> idx != removeIndex }
         val oldToNew = HashMap<Int, Int>(remaining.size)
         val reindexed = remaining.mapIndexed { newIdx, item ->
-            oldToNew[item.extCharIndex] = newIdx
+            // Duplicate ext indices in a malformed block share one marker;
+            // the first survivor keeps it rather than the last overwriting.
+            oldToNew.putIfAbsent(item.extCharIndex, newIdx)
             item.copy(extCharIndex = newIdx)
         }
         if (bodyText.isEmpty()) {
@@ -617,8 +626,11 @@ object NotecardParser {
             if (cp >= EMBEDDED_ITEM_CODEPOINT_BASE) {
                 val extIdx = cp - EMBEDDED_ITEM_CODEPOINT_BASE
                 when {
-                    extIdx == removedExtIndex -> Unit
+                    // A surviving entry can share the removed entry's ext
+                    // index (duplicate indices in a malformed block); its
+                    // marker must follow the survivor, not be deleted.
                     oldToNew.containsKey(extIdx) -> sb.append(markerForIndex(oldToNew.getValue(extIdx)))
+                    extIdx == removedExtIndex -> Unit
                     else -> sb.append(bodyText, i, i + charCount)
                 }
             } else {
