@@ -2438,6 +2438,7 @@ private fun ColumnScope.LoginStartLocationSection(
             )
         }
     }
+    val qrContext = LocalContext.current
     var pendingScannedLocalRegion by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var qrScanNotice by remember { mutableStateOf<String?>(null) }
 
@@ -2449,7 +2450,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
                     onApplyScannedSlurl(dest, payload.rawUrl)
                     if (dest != null) {
-                        qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
+                        qrScanNotice = qrContext.getString(R.string.shell_login_qr_destination_set, dest.toDisplayLabel())
                     }
                 }
 
@@ -2458,7 +2459,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.McpClient -> {
-                    qrScanNotice = "MCP QR codes are scanned by your external AI client."
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_mcp_hint)
                 }
             }
         },

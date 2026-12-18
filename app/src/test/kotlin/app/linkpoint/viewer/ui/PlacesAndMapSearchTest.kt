@@ -147,9 +147,18 @@ class PlacesAndMapSearchTest {
         assertEquals(21, target.access)
         assertEquals(MapTiles.regionHandle(1000, 1001), target.regionHandle)
 
-        assertEquals("0 residents", MapScreenAccessibility.formatResidentCount(0))
-        assertEquals("1 resident", MapScreenAccessibility.formatResidentCount(1))
-        assertEquals("18 residents", MapScreenAccessibility.formatResidentCount(18))
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 0, 0),
+            MapScreenAccessibility.formatResidentCount(0),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 1, 1),
+            MapScreenAccessibility.formatResidentCount(1),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 18, 18),
+            MapScreenAccessibility.formatResidentCount(18),
+        )
     }
 
     @Test

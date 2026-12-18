@@ -228,6 +228,8 @@ internal fun rememberOutgoingTranslationPreview(
     val sessionEpoch by host.chatTranslationController.sessionEpoch.collectAsState()
     var previewState by remember { mutableStateOf(OutgoingTranslationPreviewState()) }
 
+    val packRequiredMessage = stringResource(R.string.social_chat_translation_pack_required)
+
     LaunchedEffect(
         enabled,
         draftText,
@@ -303,7 +305,7 @@ internal fun rememberOutgoingTranslationPreview(
 
             is TranslationResult.ModelDownloadRequired -> {
                 previewState = OutgoingTranslationPreviewState(
-                    errorMessage = "Language pack required",
+                    errorMessage = packRequiredMessage,
                 )
             }
 

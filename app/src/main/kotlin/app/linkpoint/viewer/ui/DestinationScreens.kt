@@ -1178,10 +1178,10 @@ fun OfflineGridScreen(
             result.fold(
                 onSuccess = { imported ->
                     scenePrims = LocalGridRuntime.sceneObjects()
-                    oarNotice = "Imported ${imported.prims.size} prims (${imported.assetEntryCount} archive entries) from ${imported.regionName}."
+                    oarNotice = ctx.resources.getQuantityString(R.plurals.shell_dest_oar_imported, imported.prims.size, imported.prims.size, imported.assetEntryCount, imported.regionName)
                 },
                 onFailure = { err ->
-                    oarNotice = "OAR import failed: ${err.message ?: "unknown error"}"
+                    oarNotice = ctx.getString(R.string.shell_dest_oar_import_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error))
                 },
             )
         }
@@ -1198,7 +1198,7 @@ fun OfflineGridScreen(
                 SafDocumentWriter.writeStream(
                     context = ctx,
                     uri = uri,
-                    openErrorMessage = "Unable to open destination OAR file",
+                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
                 ) { output ->
                     LocalGridRuntime.exportOar(output)
                 }
@@ -1206,10 +1206,10 @@ fun OfflineGridScreen(
             oarWorking = false
             result.fold(
                 onSuccess = { exported ->
-                    oarNotice = "Exported ${exported.primCount} prims (${AssetCacheManager.formatBytes(exported.bytesWritten)})."
+                    oarNotice = ctx.resources.getQuantityString(R.plurals.shell_dest_oar_exported, exported.primCount, exported.primCount, AssetCacheManager.formatBytes(exported.bytesWritten))
                 },
                 onFailure = { err ->
-                    oarNotice = "OAR export failed: ${err.message ?: "unknown error"}"
+                    oarNotice = ctx.getString(R.string.shell_dest_oar_export_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error))
                 },
             )
         }
@@ -1311,10 +1311,10 @@ fun OfflineGridScreen(
                                                 }
                                                 firstNameInput = ""
                                                 passwordInput = ""
-                                                accountNotice = "Saved local account ${acc.fullName}."
+                                                accountNotice = ctx.getString(R.string.shell_dest_account_saved, acc.fullName)
                                             },
                                             onFailure = { err ->
-                                                accountNotice = "Could not create account: ${err.message ?: "invalid input"}"
+                                                accountNotice = ctx.getString(R.string.shell_dest_account_create_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_invalid_input))
                                             },
                                         )
                                     }
@@ -1421,12 +1421,12 @@ fun OfflineGridScreen(
                                                                 localAccounts = withContext(Dispatchers.IO) {
                                                                     LocalGridRuntime.listAccounts(ctx.filesDir)
                                                                 }
-                                                                accountNotice = "Updated password for ${acc.fullName}."
+                                                                accountNotice = ctx.getString(R.string.shell_dest_password_updated, acc.fullName)
                                                                 resetTarget = null
                                                                 resetPasswordInput = ""
                                                             },
                                                             onFailure = { err ->
-                                                                accountNotice = "Password reset failed: ${err.message ?: "error"}"
+                                                                accountNotice = ctx.getString(R.string.shell_dest_password_reset_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error))
                                                             },
                                                         )
                                                     }

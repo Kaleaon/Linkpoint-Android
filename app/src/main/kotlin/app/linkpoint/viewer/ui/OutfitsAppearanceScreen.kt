@@ -2801,7 +2801,7 @@ internal fun AppearanceEditorTab(
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.isSlotDirty(slot, itemId)
         val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
-        statusMessage = "Discarded unsaved changes"
+        statusMessage = ctx.getString(R.string.social_outfits_status_discarded)
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
         val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
@@ -3307,9 +3307,9 @@ internal fun AppearanceEditorTab(
                                                     savedWearable = wearableToSave,
                                                     itemId = itemIdToSave,
                                                 )
-                                                statusMessage = "Saved $displayNameToSave"
+                                                statusMessage = ctx.getString(R.string.social_outfits_status_saved, displayNameToSave)
                                             } else {
-                                                errorMessage = outcome.errorMessage ?: "Could not save wearable"
+                                                errorMessage = outcome.errorMessage ?: ctx.getString(R.string.social_outfits_error_save_wearable_copy)
                                             }
                                         } finally {
                                             savingWearable = false
@@ -3624,7 +3624,7 @@ internal fun AppearanceEditorTab(
                                 val previousParams = current.params.copyOf()
                                 val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
                                 val nextState = host.appearanceDraft.onResetNeutral(itemId)
-                                statusMessage = "Reset local shape sliders"
+                                statusMessage = ctx.getString(R.string.social_outfits_status_reset_sliders)
                                 errorMessage = null
                                 applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
                                 val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
@@ -3639,7 +3639,7 @@ internal fun AppearanceEditorTab(
                                                 wasSlotDirty = wasSlotDirty,
                                                 itemId = itemId,
                                             )
-                                        statusMessage = "Restored previous shape sliders"
+                                        statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
                                         errorMessage = null
                                         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
                                     }
@@ -3981,9 +3981,9 @@ internal fun AppearanceEditorTab(
                                 if (outcome.errorMessage != null) {
                                     errorMessage = outcome.errorMessage
                                 } else if (newWorn != null) {
-                                    statusMessage = "Saved and wearing \"${newWorn.name}\""
+                                    statusMessage = ctx.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name)
                                 } else {
-                                    errorMessage = "Could not save wearable copy"
+                                    errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
                                 }
                             } finally {
                                 savingWearable = false

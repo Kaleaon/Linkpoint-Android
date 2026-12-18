@@ -948,7 +948,7 @@ private fun launchBulkInventoryOperation(
                     actionPastTense = pastTense,
                     succeeded = result.succeeded,
                     failed = result.failed,
-                )
+                ).asString(ctx)
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
                     message = summary,
@@ -2116,9 +2116,14 @@ private fun InventorySearchAndStatusSection(
                                 libraryDetail != null -> libraryDetail
 
                                 ok.itemCount > 0 ->
-                                    "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.social_info_outfit_wearing_items,
+                                        ok.itemCount,
+                                        ok.itemCount,
+                                        folderName,
+                                    )
 
-                                else -> "No wearable or attachable items found in \"$folderName\"."
+                                else -> ctx.getString(R.string.social_info_outfit_no_wearables, folderName)
                             }
                         }
                     }
@@ -2135,9 +2140,14 @@ private fun InventorySearchAndStatusSection(
                                 libraryDetail != null -> libraryDetail
 
                                 ok.itemCount > 0 ->
-                                    "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.social_info_outfit_added_items,
+                                        ok.itemCount,
+                                        ok.itemCount,
+                                        folderName,
+                                    )
 
-                                else -> "No wearable or attachable items found in \"$folderName\"."
+                                else -> ctx.getString(R.string.social_info_outfit_no_wearables, folderName)
                             }
                         }
                     }
@@ -2576,11 +2586,19 @@ private fun InventoryContextualActionSheetHost(
                             if (libraryDetail != null) {
                                 libraryDetail
                             } else {
-                                val verb = if (replace) "Wearing" else "Added"
                                 if (ok.itemCount > 0) {
-                                    "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                                    ctx.resources.getQuantityString(
+                                        if (replace) {
+                                            R.plurals.social_info_outfit_wearing_items
+                                        } else {
+                                            R.plurals.social_info_outfit_added_items
+                                        },
+                                        ok.itemCount,
+                                        ok.itemCount,
+                                        folder.name,
+                                    )
                                 } else {
-                                    "No wearable or attachable items found in \"${folder.name}\"."
+                                    ctx.getString(R.string.social_info_outfit_no_wearables, folder.name)
                                 }
                             }
                         }
@@ -2709,7 +2727,7 @@ private fun InventoryContextualActionSheetHost(
                             is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
                         }
                         val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { "My Inventory" } ?: "My Inventory"
-                        outfitNotice = "Restored \"${t.name}\" to $destLabel."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_restored_item, t.name, destLabel)
                     }
                 },
                 onMoveToTrash = { t ->
@@ -2757,7 +2775,7 @@ private fun InventoryContextualActionSheetHost(
                 onOpenSettingsInEepEditor = { item ->
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = "Environment changes are restricted by RLVa."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
                         host.openEepEditorWithSettingsItem(item)
                     }
@@ -2765,10 +2783,10 @@ private fun InventoryContextualActionSheetHost(
                 onUseSharedEnvironment = {
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = "Environment changes are restricted by RLVa."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
                         host.useSharedEnvironment()
-                        outfitNotice = "Restored shared region/parcel environment."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
                     }
                 },
                 onChangeThumbnail = { t ->
@@ -2818,15 +2836,19 @@ private fun InventoryOrganizeDialogsHost(
                             val resolved = inv.resolveItem(settingsItem)
                             val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
                             if (targetParcelId == null) {
-                                outfitNotice = "No active parcel found."
+                                outfitNotice = ctx.getString(R.string.social_info_notice_no_active_parcel)
                             } else if (assetId == null) {
-                                outfitNotice = "This Settings item has no valid asset UUID."
+                                outfitNotice = ctx.getString(R.string.social_info_notice_invalid_settings_uuid)
                             } else {
                                 uiScope.launch {
                                     try {
                                         val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
                                         host.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-                                        outfitNotice = "Applied \"${settingsItem.name}\" to $parcelName."
+                                        outfitNotice = ctx.getString(
+                                            R.string.social_info_notice_applied_settings_parcel,
+                                            settingsItem.name,
+                                            parcelName,
+                                        )
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -3103,7 +3125,7 @@ private fun InventoryOrganizeDialogsHost(
                     val destLabel = dest.name.ifBlank { "My Inventory" }
                     runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
-                        outfitNotice = "Copied \"${item.name}\" to $destLabel."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
                     }
                 },
                 onDismiss = { copyingTarget = null },
@@ -3127,7 +3149,7 @@ private fun InventoryOrganizeDialogsHost(
                     val destLabel = dest.name.ifBlank { "My Inventory" }
                     runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
-                        outfitNotice = "Created link to \"${item.name}\" in $destLabel."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)
                     }
                 },
                 onDismiss = { linkingTarget = null },
@@ -5268,7 +5290,7 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = {
                                         Text(
-                                            workingUnpack?.stepLabel
+                                            workingUnpack?.stepLabel?.asString()
                                                 ?: stringResource(R.string.social_info_rezzes_box_copies_contents_into),
                                         )
                                     },
@@ -8178,11 +8200,32 @@ private fun GroupsListAndNoticesView(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
                                 )
+                                val activeTagPrefix = stringResource(R.string.social_info_group_active_tag_prefix)
+                                val noticesStatus = stringResource(
+                                    if (g.acceptNotices) {
+                                        R.string.social_info_group_receives_notices
+                                    } else {
+                                        R.string.social_info_group_notices_off
+                                    },
+                                )
+                                val chatActiveSuffix = stringResource(R.string.social_info_group_chat_active_suffix)
+                                val noticeCountText = if (groupNoticeCount > 0) {
+                                    stringResource(
+                                        R.string.social_info_group_notice_suffix,
+                                        pluralStringResource(
+                                            R.plurals.social_info_group_notice_count,
+                                            groupNoticeCount,
+                                            groupNoticeCount,
+                                        ),
+                                    )
+                                } else {
+                                    ""
+                                }
                                 val sub = buildString {
-                                    if (isTagActive) append("Active Tag · ")
-                                    append(if (g.acceptNotices) "Receives group notices" else "Notices off")
-                                    if (isChatActive) append(" · Chat active")
-                                    if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
+                                    if (isTagActive) append(activeTagPrefix)
+                                    append(noticesStatus)
+                                    if (isChatActive) append(chatActiveSuffix)
+                                    append(noticeCountText)
                                 }
                                 Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }

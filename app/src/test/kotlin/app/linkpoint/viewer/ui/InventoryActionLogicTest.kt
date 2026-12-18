@@ -610,13 +610,23 @@ class InventoryActionLogicTest {
     fun formatSaveOutfitResultDistinguishesSuccessPartialFailureTotalFailureAndDisconnected() {
         val folderId = UUID.randomUUID()
         assertEquals(
-            "Saved outfit \"Night Look\" (35 items)",
+            UiText.PluralResource(
+                app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                35,
+                "Night Look",
+                35,
+            ),
             InventoryActionLogic.formatSaveOutfitResult(
                 SaveOutfitResult.Success(folderId = folderId, outfitName = "Night Look", linkedItemCount = 35),
             ),
         )
         assertEquals(
-            "Saved outfit \"Solo\" (1 item)",
+            UiText.PluralResource(
+                app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                1,
+                "Solo",
+                1,
+            ),
             InventoryActionLogic.formatSaveOutfitResult(
                 SaveOutfitResult.Success(folderId = folderId, outfitName = "Solo", linkedItemCount = 1),
             ),
@@ -630,18 +640,24 @@ class InventoryActionLogicTest {
                 reason = "HTTP 403",
             ),
         )
-        assertTrue(partialMsg.contains("Warning", ignoreCase = true))
-        assertTrue(partialMsg.contains("3 linked"))
-        assertTrue(partialMsg.contains("2 failed"))
-        assertTrue(partialMsg.contains("HTTP 403"))
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_partial_detail,
+                "Partial Look",
+                3,
+                2,
+                "HTTP 403",
+            ),
+            partialMsg,
+        )
 
         assertEquals(
-            "AIS HTTP POST failed",
+            UiText.DynamicString("AIS HTTP POST failed"),
             InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.Failed("AIS HTTP POST failed", rolledBack = true)),
         )
-        assertTrue(
-            InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.NotConnected)
-                .contains("Not connected", ignoreCase = true),
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.social_inventory_save_outfit_not_connected),
+            InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.NotConnected),
         )
     }
 
@@ -1765,15 +1781,30 @@ class InventoryActionLogicTest {
 
     @Test
     fun formatBulkActionSummaryReportsSuccessPartialFailureAndAllFailure() {
-        assertEquals("Moved 1 item.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 1, failed = 0))
-        assertEquals("Moved 4 items.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 4, failed = 0))
         assertEquals(
-            "Moved to Trash 3 items (2 failed).",
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_succeeded, 1, "Moved", 1),
+            InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 1, failed = 0),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_succeeded, 4, "Moved", 4),
+            InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 4, failed = 0),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_partial, 3, "Moved to Trash", 3, 2),
             InventoryActionLogic.formatBulkActionSummary("Moved to Trash", succeeded = 3, failed = 2),
         )
-        assertEquals("Failed for 1 item.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 1))
-        assertEquals("Failed for 5 items.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 5))
-        assertEquals("No items were changed.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 0))
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_failed, 1, 1),
+            InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 1),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_inventory_bulk_failed, 5, 5),
+            InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 5),
+        )
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.social_inventory_bulk_none_changed),
+            InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 0),
+        )
     }
 
     @Test

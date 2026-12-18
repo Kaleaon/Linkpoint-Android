@@ -658,10 +658,9 @@ internal fun SettingsScreen(
     val lovenseConfig by host.lovenseConfig.collectAsState()
     val lovenseStatus by host.lovenseStatus.collectAsState()
     val lovenseScope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
-    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) {
-        mutableStateOf(lovenseConfig.httpPort.toString())
-    }
+    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) { mutableStateOf(lovenseConfig.httpPort.toString()) }
     var lovenseHttpsPortText by rememberSaveable(lovenseConfig.httpsPort) {
         mutableStateOf(lovenseConfig.httpsPort.toString())
     }
@@ -1508,7 +1507,7 @@ internal fun SettingsScreen(
                                                 enabled = !lovenseBusy,
                                                 onClick = {
                                                     lovenseBusy = true
-                                                    lovenseFeedback = "Discovering toys…"
+                                                    lovenseFeedback = ctx.getString(R.string.settings_lovense_discovering)
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.discoverLovenseToys()
@@ -1524,7 +1523,10 @@ internal fun SettingsScreen(
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
+                                                            lovenseFeedback = ctx.getString(
+                                                                R.string.settings_lovense_discovery_error,
+                                                                e.message ?: "unreachable",
+                                                            )
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -1544,7 +1546,7 @@ internal fun SettingsScreen(
                                                 enabled = !lovenseBusy,
                                                 onClick = {
                                                     lovenseBusy = true
-                                                    lovenseFeedback = "Sending test pulse…"
+                                                    lovenseFeedback = ctx.getString(R.string.settings_lovense_sending_pulse)
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
@@ -1553,7 +1555,10 @@ internal fun SettingsScreen(
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
+                                                            lovenseFeedback = ctx.getString(
+                                                                R.string.settings_lovense_pulse_error,
+                                                                e.message ?: "unreachable",
+                                                            )
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -2359,7 +2364,7 @@ internal fun LocalRegionSettingsPanel(
                             clipboard.setClipEntry(
                                 ClipData.newPlainText("Local region login URL", loginUrl).toClipEntry(),
                             )
-                            clipboardNotice = "Copied local region login URL to clipboard"
+                            clipboardNotice = context.getString(R.string.settings_local_region_copied_login_url)
                         }
                     },
                 )
@@ -2386,7 +2391,7 @@ internal fun LocalRegionSettingsPanel(
                                         .newPlainText("Local region invite code", inviteCode, isSensitive = true)
                                         .toClipEntry(),
                                 )
-                                clipboardNotice = "Copied local region invite code to clipboard"
+                                clipboardNotice = context.getString(R.string.settings_local_region_copied_invite_code)
                             }
                         },
                     )
@@ -2425,7 +2430,7 @@ internal fun LocalRegionSettingsPanel(
                                             .newPlainText("Local region invite", localRegionQrPayload, isSensitive = true)
                                             .toClipEntry(),
                                     )
-                                    clipboardNotice = "Copied local region pairing URI to clipboard"
+                                    clipboardNotice = context.getString(R.string.settings_local_region_copied_pairing_uri)
                                 }
                             },
                             onDismiss = { showLocalRegionQr = false },

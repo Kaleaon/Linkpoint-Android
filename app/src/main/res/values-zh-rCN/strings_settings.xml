@@ -182,6 +182,7 @@
     <string name="settings_auto_replace_replacement_label">替换内容</string>
     <string name="settings_auto_replace_save">保存</string>
     <string name="settings_auto_replace_screen_title">自动替换设置</string>
+    <string name="settings_auto_replace_xml_error">XML 错误</string>
     <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本保留在聊天栏中，便于发送前检查</string>
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
@@ -385,6 +386,8 @@
     <string name="settings_dev_activate_perf_overlay">启用性能监控悬浮层</string>
     <string name="settings_dev_auto_crash_capture">自动捕获崩溃与错误</string>
     <string name="settings_dev_export_bug_reports_cd">将所有已捕获的错误报告导出到下载目录</string>
+    <string name="settings_dev_export_failed">导出失败：%1$s</string>
+    <string name="settings_dev_export_saved">已保存到 %1$s</string>
     <string name="settings_dev_export_session_log_cd">将当前会话和遥测日志文件导出到下载目录</string>
     <string name="settings_dev_open_bug_reports_cd">打开完整的错误报告和着色器诊断视图</string>
     <string name="settings_dev_open_mcp_cd">打开 MCP 代理服务器控制中心</string>
@@ -693,6 +696,9 @@
     <string name="settings_large_type_title">大号字体</string>
     <string name="settings_local_region_access_device_only">仅限此设备</string>
     <string name="settings_local_region_access_share_lan">在 Wi-Fi/局域网共享</string>
+    <string name="settings_local_region_copied_invite_code">已将本地区域邀请码复制到剪贴板</string>
+    <string name="settings_local_region_copied_login_url">已将本地区域登录 URL 复制到剪贴板</string>
+    <string name="settings_local_region_copied_pairing_uri">已将本地区域配对 URI 复制到剪贴板</string>
     <string name="settings_local_region_device_summary">仅此设备上的本应用可连接</string>
     <string name="settings_local_region_disabled_summary">在此设备上启动或停止模拟器</string>
     <string name="settings_local_region_enabled_summary">Linkpoint 运行期间通过前台通知保持本地区域在线</string>
@@ -713,6 +719,8 @@
     <string name="settings_lovense_disable_action">禁用 Lovense</string>
     <string name="settings_lovense_discover_toys">发现玩具</string>
     <string name="settings_lovense_discovered_toys_header">发现的玩具(%1$d)</string>
+    <string name="settings_lovense_discovering">正在搜索设备…</string>
+    <string name="settings_lovense_discovery_error">搜索错误：%1$s</string>
     <string name="settings_lovense_enable_summary_off">默认关闭——不需要本地网络流量和蓝牙权限</string>
     <string name="settings_lovense_enable_summary_on">转发已同意的所有者Say hoptic 命令到 Lovense 远程 / 在您的手机或局域网上连接</string>
     <string name="settings_lovense_enable_title">启用 Lovense 标准 API</string>
@@ -732,9 +740,11 @@
     <string name="settings_lovense_panel_title">Lovense Haptics (标准 API)</string>
     <string name="settings_lovense_panic_stop_action">1-Tap PANIC 停止所有玩具</string>
     <string name="settings_lovense_panic_stop_engaged">PANIC 停止引擎( 拖至再停止)</string>
+    <string name="settings_lovense_pulse_error">测试脉冲错误：%1$s</string>
     <string name="settings_lovense_resume_action">恢复 haptic 输出</string>
     <string name="settings_lovense_revoke">撤销</string>
     <string name="settings_lovense_save_endpoint">保存结束点</string>
+    <string name="settings_lovense_sending_pulse">正在发送测试脉冲…</string>
     <string name="settings_lovense_sheet_disabled_body">Lovense 标准API集成默认被禁用。 在设置 → Lovense Haptics 中, 允许它转发脚本指令到 Lovense 远程或 Lovense 连接 。</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="other">%1$d 活动会议 · Cap %2$d/20</item>

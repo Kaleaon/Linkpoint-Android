@@ -72,6 +72,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -177,25 +178,55 @@ internal object MinimapAccessibility {
         zoomLabel: String,
         friendCount: Int = 0,
         blockedCount: Int = 0,
-    ): String {
-        val avatarLabel = when (pipCount) {
-            0 -> "0 nearby avatars"
-            1 -> "1 nearby avatar"
-            else -> "$pipCount nearby avatars"
+    ): UiText {
+        val avatarLabel = UiText.PluralResource(R.plurals.world_minimap_nearby_avatars, pipCount, pipCount)
+        val roleBreakdown: UiText? = when {
+            friendCount > 0 && blockedCount > 0 -> UiText.StringResource(
+                R.string.social_radar_list_join,
+                UiText.PluralResource(R.plurals.world_minimap_friend_count, friendCount, friendCount),
+                UiText.StringResource(R.string.world_minimap_blocked_count, blockedCount),
+            )
+
+            friendCount > 0 -> UiText.PluralResource(R.plurals.world_minimap_friend_count, friendCount, friendCount)
+
+            blockedCount > 0 -> UiText.StringResource(R.string.world_minimap_blocked_count, blockedCount)
+
+            else -> null
         }
-        val roleBreakdown = buildList {
-            if (friendCount > 0) {
-                add(if (friendCount == 1) "1 friend" else "$friendCount friends")
-            }
-            if (blockedCount > 0) {
-                add("$blockedCount blocked")
-            }
-        }.joinToString(", ")
-        val roleSuffix = if (roleBreakdown.isNotEmpty()) ", $roleBreakdown" else ""
         return if (rlvaCanShowLocation) {
-            "Mini-Map at ${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}, zoom $zoomLabel, $avatarLabel$roleSuffix"
+            if (roleBreakdown != null) {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_with_location_roles,
+                    selfPos.x.roundToInt(),
+                    selfPos.y.roundToInt(),
+                    zoomLabel,
+                    avatarLabel,
+                    roleBreakdown,
+                )
+            } else {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_with_location,
+                    selfPos.x.roundToInt(),
+                    selfPos.y.roundToInt(),
+                    zoomLabel,
+                    avatarLabel,
+                )
+            }
         } else {
-            "Mini-Map, zoom $zoomLabel, $avatarLabel$roleSuffix"
+            if (roleBreakdown != null) {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_restricted_roles,
+                    zoomLabel,
+                    avatarLabel,
+                    roleBreakdown,
+                )
+            } else {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_restricted,
+                    zoomLabel,
+                    avatarLabel,
+                )
+            }
         }
     }
 
@@ -769,14 +800,8 @@ fun WorldMinimapOverlay(
         horizontalPaddingDp = 16.dp,
     )
 
-    val accessibilitySnapshotState = remember(
-        quantizedSelfPosState,
-        pipsState,
-        rlvaCanShowLocation,
-        state.zoom.label,
-        state.rotateWithCamera,
-        state.activeWaypoint,
-    ) {
+    val context = LocalContext.current
+    val accessibilitySnapshotState = remember(context, quantizedSelfPosState, pipsState, rlvaCanShowLocation, state.zoom.label, state.rotateWithCamera, state.activeWaypoint) {
         derivedStateOf {
             val qPos = quantizedSelfPosState.value
             val quantizedVec = Vec3(qPos.x.toFloat(), qPos.y.toFloat(), qPos.z.toFloat())
@@ -791,7 +816,7 @@ fun WorldMinimapOverlay(
                 zoomLabel = state.zoom.label,
                 friendCount = friendCount,
                 blockedCount = blockedCount,
-            )
+            ).asString(context)
             val stateDescription = MinimapAccessibility.formatStateDescription(
                 rotateWithCamera = state.rotateWithCamera,
                 activeWaypoint = state.activeWaypoint,
