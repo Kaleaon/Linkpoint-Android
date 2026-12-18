@@ -4568,12 +4568,15 @@ class ViewerSession(
             } else {
                 emptyList()
             }
-        if (promoted == null) fresh.send(Messages.useCircuitCode(code, identity.sessionId, identity.agentId))
-        fresh.send(Messages.completeAgentMovement(identity.agentId, identity.sessionId, code))
-        fresh.send(initialAgentUpdate)
+        // Send initial child updates before CompleteAgentMovement so a fast simulator
+        // AgentMovementComplete reply cannot trigger a newer child sendAgentUpdate() that
+        // overtakes the arrival initialChildUpdates on neighbor circuits.
         for ((child, childUpdate) in initialChildUpdates) {
             child.circuit.send(childUpdate)
         }
+        if (promoted == null) fresh.send(Messages.useCircuitCode(code, identity.sessionId, identity.agentId))
+        fresh.send(Messages.completeAgentMovement(identity.agentId, identity.sessionId, code))
+        fresh.send(initialAgentUpdate)
         agentUpdateCoordinator.recordSent(initialSnapshot)
         syncSimulatorAlwaysRun()
         val movementRetryJob = if (movementRetryIntervalMs > 0L) {

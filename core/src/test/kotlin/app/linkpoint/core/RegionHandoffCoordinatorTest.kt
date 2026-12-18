@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -153,7 +154,14 @@ class RegionHandoffCoordinatorTest {
 
     @Test
     fun failureAndCancellationClearInFlightStateSoRetryProceeds() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val uncaught = mutableListOf<Throwable>()
+        val scope = CoroutineScope(
+            SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+                synchronized(uncaught) {
+                    val _ = uncaught.add(error)
+                }
+            },
+        )
         try {
             val coordinator = RegionHandoffCoordinator()
             coordinator.recordActiveDestination(targetA)
@@ -175,6 +183,8 @@ class RegionHandoffCoordinatorTest {
             throwingAttempt.job.join()
             assertNull(coordinator.inFlightDestination())
             assertEquals(targetA, coordinator.activeDestination())
+            assertEquals(1, synchronized(uncaught) { uncaught.size })
+            assertTrue(synchronized(uncaught) { uncaught.single() } is IllegalStateException)
 
             // 3. Explicit cancellation clears in-flight state.
             val started = CompletableDeferred<Unit>()
