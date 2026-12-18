@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -56,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
 /**
@@ -229,6 +233,32 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
 }
 
 /**
+ * Pure, JVM-testable resolver for pack-matched surface shape by [AdaptiveSheetPresentation]:
+ * - [AdaptiveSheetPresentation.BOTTOM_SHEET] -> [sheetTopShapeFor]
+ * - [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] -> [LayoutPack.startDockedDrawerShape]
+ * - [AdaptiveSheetPresentation.CENTERED_MODAL] -> [ModalChromeTokens.dialogShape]
+ */
+internal fun adaptiveSheetShapeFor(
+    presentation: AdaptiveSheetPresentation,
+    pack: LayoutPack,
+    tokens: ModalChromeTokens,
+): Shape = when (presentation) {
+    AdaptiveSheetPresentation.BOTTOM_SHEET -> sheetTopShapeFor(pack)
+    AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> pack.startDockedDrawerShape()
+    AdaptiveSheetPresentation.CENTERED_MODAL -> tokens.dialogShape
+}
+
+/**
+ * Pure, JVM-testable responsive height cap for [AdaptiveSheetPresentation.CENTERED_MODAL],
+ * matching [ThemedDialog]'s `680.dp` ceiling while staying within `85%` of shorter viewports.
+ */
+internal fun centeredModalMaxHeightFor(windowHeightDp: Dp): Dp = if (windowHeightDp > 0.dp) {
+    (windowHeightDp * 0.85f).coerceAtMost(680.dp)
+} else {
+    680.dp
+}
+
+/**
  * Pure, JVM-testable resolver for the pack-native drag handle indicator across all 21 packs.
  */
 internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack.look.card) {
@@ -354,6 +384,8 @@ fun ThemedDockedSheetSurface(
     applyNavigationBarsPadding: Boolean = true,
     applyImePadding: Boolean = true,
     dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
+    shape: Shape? = null,
+    applySafeAreaPadding: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -368,7 +400,7 @@ fun ThemedDockedSheetSurface(
         extra = lp,
         resolvedLook = resolvedLook,
     )
-    val sheetShape = sheetTopShapeFor(pack)
+    val sheetShape = shape ?: sheetTopShapeFor(pack)
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
     val baseSurfaceModifier = modifier
@@ -405,7 +437,13 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier)
+                .then(
+                    when {
+                        applySafeAreaPadding -> Modifier.safeAreaChromePadding()
+                        applyNavigationBarsPadding -> Modifier.safeBottomBarPadding()
+                        else -> Modifier
+                    },
+                )
                 .then(if (applyImePadding) Modifier.imePadding() else Modifier)
                 .then(contentModifier),
         ) {
@@ -599,12 +637,22 @@ private fun ThemedBottomSheetImpl(
         resolvedLook = resolvedLook,
     )
     val density = LocalDensity.current
-    val windowWidthDp = with(density) {
-        LocalWindowInfo.current.containerSize.width.toDp()
-    }
+    val containerSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(density) { containerSize.width.toDp() }
+    val windowHeightDp = with(density) { containerSize.height.toDp() }
     val adaptiveSpec = resolveAdaptiveSheetSpec(windowWidthDp = windowWidthDp, archetype = archetype)
+    val surfaceShape = adaptiveSheetShapeFor(
+        presentation = adaptiveSpec.presentation,
+        pack = pack,
+        tokens = tokens,
+    )
 
-    val sheetSurfaceContent: @Composable (Modifier, Boolean) -> Unit = { surfaceModifier, displayDragHandle ->
+    val sheetSurfaceContent: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = {
+            surfaceModifier,
+            displayDragHandle,
+            useSafeAreaPadding,
+            useNavBarPadding,
+        ->
         CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSpec) {
             NonModalPanelFocusEffect(
                 panelFocusRequester = headerFocusRequester,
@@ -637,8 +685,10 @@ private fun ThemedBottomSheetImpl(
                 accentColor = accentColor,
                 paneTitleText = paneTitleText,
                 showDragHandle = displayDragHandle,
-                applyNavigationBarsPadding = true,
+                applyNavigationBarsPadding = useNavBarPadding,
                 applyImePadding = true,
+                shape = surfaceShape,
+                applySafeAreaPadding = useSafeAreaPadding,
             ) {
                 ProvideModalTransitionAudioScope(transitionAudio) {
                     if (title != null) {
@@ -701,7 +751,7 @@ private fun ThemedBottomSheetImpl(
                 modifier = modifier,
             ) {
                 SyncDialogWindowSystemBars()
-                sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle)
+                sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, false, true)
             }
         }
 
@@ -712,6 +762,7 @@ private fun ThemedBottomSheetImpl(
                     usePlatformDefaultWidth = false,
                     dismissOnBackPress = canDismiss || onDismissBlocked != null,
                     dismissOnClickOutside = canDismiss || onDismissBlocked != null,
+                    decorFitsSystemWindows = false,
                 ),
                 playTransitionSound = false,
                 canDismiss = canDismiss,
@@ -722,16 +773,34 @@ private fun ThemedBottomSheetImpl(
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(cs.scrim.copy(alpha = 0.55f))
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                        handleDismissRequest()
+                                    }
+                                }
+                            }
+                            .testTag("adaptive_trailing_side_sheet_scrim"),
+                    )
+                    Box(
                         modifier = modifier
                             .widthIn(max = adaptiveSpec.maxWidth)
                             .fillMaxWidth()
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .pointerInput(Unit) {
+                                detectTapGestures {}
+                            },
                     ) {
                         sheetSurfaceContent(
                             Modifier
                                 .fillMaxSize()
                                 .testTag("adaptive_trailing_side_sheet"),
                             false,
+                            true,
+                            true,
                         )
                     }
                 }
@@ -739,34 +808,61 @@ private fun ThemedBottomSheetImpl(
         }
 
         AdaptiveSheetPresentation.CENTERED_MODAL -> {
+            val centeredMaxHeight = centeredModalMaxHeightFor(windowHeightDp)
             ThemedModalDialog(
                 onDismissRequest = handleDismissRequest,
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
                     dismissOnBackPress = canDismiss || onDismissBlocked != null,
                     dismissOnClickOutside = canDismiss || onDismissBlocked != null,
+                    decorFitsSystemWindows = false,
                 ),
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
             ) { _ ->
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        modifier = modifier
-                            .widthIn(max = adaptiveSpec.maxWidth)
-                            .fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(cs.scrim.copy(alpha = 0.55f))
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                        handleDismissRequest()
+                                    }
+                                }
+                            }
+                            .testTag("adaptive_centered_modal_scrim"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        sheetSurfaceContent(
-                            Modifier
+                        Box(
+                            modifier = modifier
+                                .widthIn(max = adaptiveSpec.maxWidth)
                                 .fillMaxWidth()
-                                .testTag("adaptive_centered_modal"),
-                            false,
-                        )
+                                .heightIn(max = centeredMaxHeight)
+                                .pointerInput(Unit) {
+                                    detectTapGestures {}
+                                },
+                        ) {
+                            sheetSurfaceContent(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("adaptive_centered_modal"),
+                                false,
+                                false,
+                                false,
+                            )
+                        }
                     }
                 }
             }

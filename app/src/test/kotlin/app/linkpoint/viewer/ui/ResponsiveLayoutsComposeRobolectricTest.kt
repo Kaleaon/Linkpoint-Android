@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,15 +16,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -36,6 +42,9 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -608,6 +617,207 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             "Expected NavigationBar bottom inset (${dockBounds.bottom.value - firstTabBounds.bottom.value} dp) to clear bottom cutout ($bottomCutoutDp dp)",
             dockBounds.bottom.value - firstTabBounds.bottom.value >= bottomCutoutDp - 2f,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun trailingSideSheetScrimDismissesRespectsCanDismissAndDoesNotBubbleSurfaceTaps() {
+        var canDismiss by mutableStateOf(false)
+        var dismissCount = 0
+        var blockedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    title = "Notecard Reader",
+                    onDismissRequest = { dismissCount++ },
+                    canDismiss = canDismiss,
+                    onDismissBlocked = { blockedCount++ },
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    playTransitionSound = false,
+                ) {
+                    Text("Notecard body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tapping inside the sheet surface must not bubble to the scrim.
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").performTouchInput {
+            click(center)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        assertEquals(0, blockedCount)
+
+        // When canDismiss = false, tapping the exposed scrim triggers onDismissBlocked without dismissing.
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        assertEquals(1, blockedCount)
+
+        // When canDismiss = true, tapping the exposed scrim invokes onDismissRequest.
+        composeRule.runOnUiThread { canDismiss = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertEquals(1, blockedCount)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun centeredModalScrimDismissesRespectsCanDismissAndCapsHeight() {
+        var canDismiss by mutableStateOf(false)
+        var dismissCount = 0
+        var blockedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    title = "Centered Reader",
+                    onDismissRequest = { dismissCount++ },
+                    canDismiss = canDismiss,
+                    onDismissBlocked = { blockedCount++ },
+                    scrollableBody = true,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    playTransitionSound = false,
+                ) {
+                    Box(modifier = Modifier.height(1200.dp)) {
+                        Text("Tall modal body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val modalBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
+        val expectedMaxHeight = centeredModalMaxHeightFor(768.dp).value
+        assertTrue(
+            "Expected centered modal height (${modalBounds.height.value} dp) to be <= $expectedMaxHeight dp",
+            modalBounds.height.value > 0f && modalBounds.height.value <= expectedMaxHeight + 2f,
+        )
+
+        // Tapping inside the centered modal surface must not bubble to the scrim.
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").performTouchInput {
+            click(center)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        assertEquals(0, blockedCount)
+
+        // When canDismiss = false, tapping the scrim triggers onDismissBlocked without closing.
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        assertEquals(1, blockedCount)
+
+        // When canDismiss = true, tapping the scrim invokes onDismissRequest.
+        composeRule.runOnUiThread { canDismiss = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertEquals(1, blockedCount)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun trailingSideSheetClearsStatusBarAndDisplayCutoutInsets() {
+        lateinit var dialogView: View
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    title = "Inset Side Sheet",
+                    onDismissRequest = {},
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    playTransitionSound = false,
+                ) {
+                    dialogView = LocalView.current
+                    Text(
+                        text = "Side sheet body",
+                        modifier = Modifier.testTag("trailing_sheet_inset_body"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = dialogView.resources.displayMetrics.density
+        val topCutoutDp = 48f
+        val statusBarDp = 36f
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (statusBarDp * density).toInt(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.captionBar(), Insets.of(0, 0, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, (topCutoutDp * density).toInt(), 0, 0))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(dialogView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val bodyBounds = composeRule.onNodeWithTag("trailing_sheet_inset_body").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected trailing side sheet content top (${bodyBounds.top.value} dp) to clear status bar / cutout ($topCutoutDp dp)",
+            bodyBounds.top.value >= topCutoutDp - 2f,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun centeredModalClearsStatusBarAndCutoutInsets() {
+        lateinit var dialogView: View
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    title = "Inset Centered Modal",
+                    onDismissRequest = {},
+                    scrollableBody = true,
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    playTransitionSound = false,
+                ) {
+                    dialogView = LocalView.current
+                    Box(modifier = Modifier.height(900.dp)) {
+                        Text("Tall centered modal")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = dialogView.resources.displayMetrics.density
+        val topCutoutDp = 48f
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (36f * density).toInt(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.captionBar(), Insets.of(0, (32f * density).toInt(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, (topCutoutDp * density).toInt(), 0, 0))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(dialogView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val modalBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected centered modal top (${modalBounds.top.value} dp) to clear top inset ($topCutoutDp dp)",
+            modalBounds.top.value >= topCutoutDp - 2f,
         )
     }
 }
