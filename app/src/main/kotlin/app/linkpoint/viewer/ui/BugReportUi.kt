@@ -1005,9 +1005,11 @@ fun DiagnosticsAndBugReportsContent(
                     ) {
                         ThemedButton(
                             onClick = {
-                                pickSnapshotLauncher.launch(
+                                val _ = pickSnapshotLauncher.safeLaunch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
+                                ) {
+                                    statusNotice = ctx.getString(R.string.picker_photo_unavailable)
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)

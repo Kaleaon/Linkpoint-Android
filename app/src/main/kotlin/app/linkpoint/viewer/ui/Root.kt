@@ -119,6 +119,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -192,7 +193,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun LinkpointApp(host: ViewerHost) {
+fun LinkpointApp(
+    host: ViewerHost,
+    onInitialContentReady: () -> Unit = {},
+) {
     val hostActivity = LocalContext.current.findActivity()
     LaunchedEffect(host, hostActivity) {
         val activeActivity = hostActivity ?: return@LaunchedEffect
@@ -249,19 +253,30 @@ fun LinkpointApp(host: ViewerHost) {
             largeTypeEnabled = largeTypeEnabled,
             uiEffectsState = uiEffects,
         ) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { testTagsAsResourceId = true },
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 val state by host.session.state.collectAsState()
                 val isInPip by host.isInPictureInPictureMode.collectAsState()
                 val worldSession by host.worldSession.collectAsState()
                 when {
                     worldSession != null -> PlanetScreen(host, worldSession!!, isInPip = isInPip)
 
-                    state == ConnectionState.DISCONNECTED -> LoginScreen(host)
+                    state == ConnectionState.DISCONNECTED -> {
+                        LaunchedEffect(Unit) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            onInitialContentReady()
+                        }
+                        LoginScreen(host)
+                    }
 
                     state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
                         ConnectingScreen(host, state)
 
-                    else -> Main(host, state, isInPip)
+                    else -> Main(host, state, isInPip, onFirstViewportFrameReady = onInitialContentReady)
                 }
                 if (worldSession == null && state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
@@ -394,6 +409,7 @@ private fun Main(
     host: ViewerHost,
     state: ConnectionState,
     isInPictureInPictureMode: Boolean = false,
+    onFirstViewportFrameReady: () -> Unit = {},
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -646,6 +662,7 @@ private fun Main(
                         splitCockpitEnabled = true
                         splitPaneTab = pane
                     },
+                    onFirstViewportFrameReady = onFirstViewportFrameReady,
                 )
             }
         }
@@ -4914,7 +4931,7 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
         PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.CONTACTS.name -> null
+        PeopleHubTab.RECENT.name, PeopleHubTab.CONTACTS.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 

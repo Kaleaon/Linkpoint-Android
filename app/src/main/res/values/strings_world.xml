@@ -880,8 +880,15 @@
     <string name="world_build_studio_shininess_medium">Medium</string>
     <string name="world_build_studio_shininess_none">None</string>
     <string name="world_build_studio_size_copied">Copied size</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Lock size aspect ratio</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Unlocked</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Locked</string>
     <string name="world_build_studio_size_pasted">Pasted size</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Proportional scaling locked</string>
+    <string name="world_build_studio_size_ratio_locked_status">Size aspect ratio locked</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Size aspect ratio unlocked</string>
     <string name="world_build_studio_size_section">Size (m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Unlock size aspect ratio</string>
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
