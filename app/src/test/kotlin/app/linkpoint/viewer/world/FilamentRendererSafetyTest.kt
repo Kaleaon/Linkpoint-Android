@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.LightManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -151,6 +152,155 @@ class FilamentRendererSafetyTest {
         )
         assertEquals(1, secondPass)
         assertTrue(retired.isEmpty())
+    }
+
+    @Test
+    fun `reclaimUnused protects retired materials held by preparedStaticCandidateCache until cleared`() {
+        val cachedMaterial = FakeMaterialInstance("static_cached#0", nativeHandle = 0xCAFE_1001L)
+        val unreferencedMaterial = FakeMaterialInstance("static_unused#1", nativeHandle = 0xCAFE_1002L)
+        val cache = PreparedStaticCandidateCache<List<FakeMaterialInstance>>()
+        val fp = StaticCandidateInputFingerprint(
+            sig = 42,
+            meshLod = "high",
+            castShadows = true,
+            targetDim = 512,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 256,
+            allowLitBlend = true,
+            allowTwoPassBlend = true,
+            pbrMaterialVersion = 1L,
+            legacyMaterialVersion = 1L,
+        )
+        cache.put(
+            localId = 1001L,
+            value = listOf(cachedMaterial),
+            fingerprint = fp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+
+        val activeHandles = HashSet<Long>()
+        cache.forEachValue { materials ->
+            for (mi in materials) {
+                if (mi.nativeHandle != 0L) activeHandles.add(mi.nativeHandle)
+            }
+        }
+
+        val retired = mutableListOf(cachedMaterial, unreferencedMaterial)
+        val destroyed = mutableListOf<FakeMaterialInstance>()
+        val firstReclaimed = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = activeHandles,
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                it.nativeHandle = 0L
+                destroyed.add(it)
+                true
+            },
+        )
+
+        assertEquals(1, firstReclaimed)
+        assertEquals(listOf(unreferencedMaterial), destroyed)
+        assertEquals(listOf(cachedMaterial), retired)
+        assertEquals(
+            listOf(cachedMaterial),
+            cache.getIfValid(1001L, fp) { list -> list.all { it.nativeHandle != 0L } },
+        )
+
+        // Clearing the cache (e.g. geometry flush or region eviction) allows reclamation on the next pass.
+        cache.clear()
+        val activeAfterClear = HashSet<Long>()
+        cache.forEachValue { materials ->
+            for (mi in materials) {
+                if (mi.nativeHandle != 0L) activeAfterClear.add(mi.nativeHandle)
+            }
+        }
+        val secondReclaimed = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = activeAfterClear,
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                it.nativeHandle = 0L
+                destroyed.add(it)
+                true
+            },
+        )
+
+        assertEquals(1, secondReclaimed)
+        assertTrue(retired.isEmpty())
+        assertEquals(listOf(unreferencedMaterial, cachedMaterial), destroyed)
+    }
+
+    @Test
+    fun `reclaimUnused protects live parcel overlay materials and skips entities without renderable instances`() {
+        val parcelMaterial = FakeMaterialInstance("parcel_overlay#0", nativeHandle = 0xFACE_0001L)
+        val unusedMaterial = FakeMaterialInstance("parcel_unused#1", nativeHandle = 0xFACE_0002L)
+        val parcelOverlayEntities = listOf(10, 20, 30)
+        // Entity 20 has no renderable instance (ri == 0) and must be skipped safely.
+        val entityToRenderableInstance = mapOf(10 to 100, 20 to 0, 30 to 300)
+        val renderablePrimitives = mapOf(
+            100 to listOf(FakeMaterialInstance("wrapper_parcel#0", nativeHandle = 0xFACE_0001L)),
+            300 to listOf(FakeMaterialInstance("wrapper_parcel#1", nativeHandle = 0xFACE_0099L)),
+        )
+
+        val activeHandles = HashSet<Long>()
+        for (ent in parcelOverlayEntities) {
+            val ri = entityToRenderableInstance[ent] ?: 0
+            if (ri != 0) {
+                val prims = renderablePrimitives[ri]
+                    ?: error("getPrimitiveCount must not be queried for entity $ent with ri=$ri")
+                for (mi in prims) {
+                    if (mi.nativeHandle != 0L) activeHandles.add(mi.nativeHandle)
+                }
+            }
+        }
+
+        val retired = mutableListOf(parcelMaterial, unusedMaterial)
+        val destroyed = mutableListOf<FakeMaterialInstance>()
+        val reclaimed = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = activeHandles,
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                it.nativeHandle = 0L
+                destroyed.add(it)
+                true
+            },
+        )
+
+        assertEquals(1, reclaimed)
+        assertEquals(listOf(unusedMaterial), destroyed)
+        assertEquals(listOf(parcelMaterial), retired)
+
+        // If a cached candidate ever observes a zeroed handle, liveness validation rejects it.
+        val staleCache = PreparedStaticCandidateCache<List<FakeMaterialInstance>>()
+        val fp = StaticCandidateInputFingerprint(
+            sig = 99,
+            meshLod = null,
+            castShadows = false,
+            targetDim = 256,
+            allowSecondaryMaps = false,
+            secondaryTargetMaxDimension = 128,
+            allowLitBlend = false,
+            allowTwoPassBlend = false,
+            pbrMaterialVersion = 0L,
+            legacyMaterialVersion = 0L,
+        )
+        staleCache.put(
+            localId = 2002L,
+            value = listOf(unusedMaterial),
+            fingerprint = fp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+        assertNull(
+            "Stale cached material with destroyed handle must be rejected before Filament binds it",
+            staleCache.getIfValid(2002L, fp) { list -> list.all { it.nativeHandle != 0L } },
+        )
     }
 
     @Test

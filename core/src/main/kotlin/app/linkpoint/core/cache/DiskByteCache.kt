@@ -133,6 +133,15 @@ data class GridCacheSummary(
 )
 
 /**
+ * Immutable point-in-time storage breakdown returned by an [ExternalStorageContributor] so
+ * [AssetCacheManager] reads shared and per-grid bytes from a single consistent snapshot.
+ */
+data class ExternalStorageSnapshot(
+    val sharedBytes: Long = 0L,
+    val perGridBytes: Map<String, Long> = emptyMap(),
+)
+
+/**
  * Pure-JVM hook for app-private storage outside [CacheBucket] directories (such as AndroidX
  * WebKit per-grid profiles and ML Kit offline translation packs) so [AssetCacheManager] can
  * include them in [CacheOverview] and reclaim unused storage during low-disk or high-water sweeps
@@ -143,11 +152,35 @@ data class ExternalStorageContributor(
     /** Lower values are reclaimed first during low-disk and high-water sweeps. */
     val purgePriority: Int = 0,
     /** App-wide / shared storage bytes that cannot be attributed to a single grid. */
-    val bytesUsedProvider: () -> Long,
+    val bytesUsedProvider: () -> Long = { 0L },
     val reclaimer: (bytesToFree: Long) -> PurgeResult = { PurgeResult() },
     /** Optional per-grid storage bytes keyed by [GridCacheKey]; merged into [CacheOverview.gridEntries]. */
     val perGridBytesProvider: () -> Map<String, Long> = { emptyMap() },
-)
+    /**
+     * Optional atomic snapshot provider returning shared and per-grid bytes from a single
+     * immutable snapshot. When provided, [readSnapshot] invokes this once instead of calling
+     * [bytesUsedProvider] and [perGridBytesProvider] separately.
+     */
+    val snapshotProvider: (() -> ExternalStorageSnapshot)? = null,
+) {
+    /**
+     * Reads shared and per-grid bytes from [snapshotProvider] when present, falling back to
+     * [bytesUsedProvider] and [perGridBytesProvider] for legacy single- or split-callback
+     * contributors. Failures degrade safely to zero bytes.
+     */
+    fun readSnapshot(): ExternalStorageSnapshot {
+        val atomicProvider = snapshotProvider
+        if (atomicProvider != null) {
+            return runCatching { atomicProvider() }.getOrDefault(ExternalStorageSnapshot())
+        }
+        val sharedBytes = runCatching { bytesUsedProvider() }.getOrDefault(0L)
+        val perGridBytes = runCatching { perGridBytesProvider() }.getOrDefault(emptyMap())
+        return ExternalStorageSnapshot(
+            sharedBytes = sharedBytes,
+            perGridBytes = perGridBytes,
+        )
+    }
+}
 
 data class CacheLocationChangeResult(
     val changed: Boolean,
@@ -1239,14 +1272,12 @@ class AssetCacheManager(
         val totalContributorBytes = LinkedHashMap<String, Long>(externalStorageContributors.size)
         val perGridExternalBytes = LinkedHashMap<String, Long>()
         for (contributor in externalStorageContributors) {
-            val sharedBytes = runCatching { contributor.bytesUsedProvider() }
-                .getOrDefault(0L)
-                .coerceAtLeast(0L)
+            val contributorSnapshot = runCatching { contributor.readSnapshot() }
+                .getOrDefault(ExternalStorageSnapshot())
+            val sharedBytes = contributorSnapshot.sharedBytes.coerceAtLeast(0L)
             sharedContributorBytes[contributor.id] = sharedBytes
-            val perGrid = runCatching { contributor.perGridBytesProvider() }
-                .getOrDefault(emptyMap())
             var perGridSum = 0L
-            for ((rawKey, rawBytes) in perGrid) {
+            for ((rawKey, rawBytes) in contributorSnapshot.perGridBytes) {
                 val sanitizedKey = GridCacheKey.sanitize(rawKey)
                 val coercedBytes = rawBytes.coerceAtLeast(0L)
                 perGridSum += coercedBytes
@@ -1491,9 +1522,10 @@ class AssetCacheManager(
         if (externalStorageContributors.isEmpty()) return 0L
         var sum = 0L
         for (contributor in externalStorageContributors) {
-            sum += runCatching { contributor.bytesUsedProvider() }.getOrDefault(0L).coerceAtLeast(0L)
-            val perGrid = runCatching { contributor.perGridBytesProvider() }.getOrDefault(emptyMap())
-            for (bytes in perGrid.values) {
+            val contributorSnapshot = runCatching { contributor.readSnapshot() }
+                .getOrDefault(ExternalStorageSnapshot())
+            sum += contributorSnapshot.sharedBytes.coerceAtLeast(0L)
+            for (bytes in contributorSnapshot.perGridBytes.values) {
                 sum += bytes.coerceAtLeast(0L)
             }
         }

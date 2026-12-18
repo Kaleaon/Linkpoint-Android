@@ -513,4 +513,151 @@ class ShellErgonomicsAndA11yContractTest {
             menuStrip.contains("Modifier.weight(1f)"),
         )
     }
+
+    @Test
+    fun shellBottomBarInsetOrderingPackRulesWideRailsAndParcelAudioBarContractsHold() {
+        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
+        val rootSrc = uiFile("Root.kt")
+        val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
+        val designPackSrc = uiFile("DesignPackShells.kt")
+        val classicSrc = uiFile("ClassicAppShells.kt")
+        val audioBarSrc = uiFile("components/ParcelAudioBar.kt")
+
+        // 1. ShellBottomBarContainer applies safeBottomBarPadding() before heightIn(min = minHeight).
+        val bottomBarHelper = sliceFunction(primitivesSrc, "internal fun ShellBottomBarContainer(")
+        assertTrue(
+            "ShellBottomBarContainer must apply safeBottomBarPadding() before heightIn(min = minHeight)",
+            Regex("""\.safeBottomBarPadding\(\)[\s\S]*?\.heightIn\(min\s*=\s*minHeight\)""").find(bottomBarHelper) != null,
+        )
+
+        // 2. All 14 migrated bottom bars (plus M3ExpressiveShell scrollable branch) use ShellBottomBarContainer,
+        // and no shell applies heightIn(min = dockBarHeight) before safeBottomBarPadding().
+        val migratedBottomBarShells =
+            listOf(
+                canonicalPackSrc to "internal fun SwissGridShell(",
+                canonicalPackSrc to "internal fun BrutalistShell(",
+                canonicalPackSrc to "internal fun SkeuomorphShell(",
+                canonicalPackSrc to "internal fun CyberpunkShell(",
+                classicSrc to "internal fun WinampClassicShell(",
+                classicSrc to "internal fun Win95ClassicShell(",
+                classicSrc to "internal fun PspXmbShell(",
+                designPackSrc to "internal fun PipBoyConsoleShell(",
+                designPackSrc to "internal fun StargateCommandShell(",
+                designPackSrc to "internal fun M3ExpressiveShell(",
+                rootSrc to "private fun TerminalWireframeShell(",
+                rootSrc to "private fun MetroPivotShell(",
+                rootSrc to "private fun RuleAndRailShell(",
+                rootSrc to "private fun PressEditorialShell(",
+                rootSrc to "private fun CompactDockShell(",
+            )
+        val badHeightBeforePadRegex =
+            Regex("""heightIn\s*\(\s*min\s*=\s*dockBarHeight\s*\)[\s\S]{0,120}safeBottomBarPadding\s*\(\s*\)""")
+        for ((src, sig) in migratedBottomBarShells) {
+            val body = sliceFunction(src, sig)
+            assertTrue("$sig must use ShellBottomBarContainer(", "ShellBottomBarContainer(" in body)
+            assertNull(
+                "$sig must not apply heightIn(min = dockBarHeight) before safeBottomBarPadding()",
+                badHeightBeforePadRegex.find(body),
+            )
+        }
+
+        // 3. SkeuomorphShell applies outer safeStartRailPadding() and disables duplicate inner rail padding.
+        val skeuoBody = sliceFunction(canonicalPackSrc, "internal fun SkeuomorphShell(")
+        assertTrue(
+            "SkeuomorphShell wide rail Surface must apply .safeStartRailPadding()",
+            ".safeStartRailPadding()" in skeuoBody,
+        )
+        assertTrue(
+            "SkeuomorphShell inner ScrollableShellRail must set applySystemBarPadding = false",
+            "applySystemBarPadding = false" in skeuoBody,
+        )
+
+        // 4. LcarsSplitFrameShell keeps IME padding on the content body and uses panelGap instead of hardcoded 3.dp.
+        val lcarsBody = sliceFunction(rootSrc, "private fun LcarsSplitFrameShell(")
+        assertFalse(
+            "LcarsSplitFrameShell must not union WindowInsets.ime on its outer frame",
+            "WindowInsets.ime" in lcarsBody,
+        )
+        assertTrue("LcarsSplitFrameShell must apply .imePadding() on its body pane", ".imePadding()" in lcarsBody)
+        assertNull(
+            "LcarsSplitFrameShell must not hardcode 3.dp structural gaps",
+            Regex("""(spacedBy|Spacer\(Modifier\.(height|width))\s*\(\s*3\.dp\b""").find(lcarsBody),
+        )
+
+        // 5. PspXmbShell removes .shadow(...) from its background-less ScrollableShellRail.
+        val pspBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
+        assertNull(
+            "PspXmbShell ScrollableShellRail must not apply .shadow(",
+            Regex("""ScrollableShellRail\([\s\S]*?\.shadow\([\s\S]*?\)\s*\{""").find(pspBody),
+        )
+
+        // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).
+        assertTrue(
+            "ShellHeaderRow must enforce state.packGeometry.toolbarHeightDp.dp minimum height",
+            Regex("""internal fun ShellHeaderRow\([\s\S]{0,1200}\.heightIn\(min\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp\)""")
+                .find(rootSrc) != null,
+        )
+        for ((src, sig) in listOf(
+            rootSrc to "private fun PolishedGlassShell(",
+            designPackSrc to "internal fun M3ExpressiveShell(",
+            classicSrc to "internal fun Win95ClassicShell(",
+        )) {
+            val body = sliceFunction(src, sig)
+            assertTrue("$sig custom top bar must enforce toolbarHeightDp", "toolbarHeightDp" in body)
+        }
+
+        // 7. Sub-element borders/dividers in the 10 shells derive from chromeRuleWidth instead of hardcoded 0.5-1.5dp.
+        val ruleWidthShells =
+            listOf(
+                canonicalPackSrc to "internal fun BrutalistShell(",
+                canonicalPackSrc to "internal fun SkeuomorphShell(",
+                canonicalPackSrc to "internal fun CyberpunkShell(",
+                designPackSrc to "internal fun PipBoyConsoleShell(",
+                designPackSrc to "internal fun StargateCommandShell(",
+                designPackSrc to "internal fun LiquidGlassShell(",
+                rootSrc to "private fun TerminalWireframeShell(",
+                rootSrc to "private fun RuleAndRailShell(",
+                rootSrc to "private fun PressEditorialShell(",
+                rootSrc to "private fun OrbitalHudShell(",
+            )
+        val hardcodedSubRuleRegex =
+            Regex("""(BorderStroke|\.border)\s*\(\s*(0\.5|1|1\.25|1\.5)\.dp\b""")
+        for ((src, sig) in ruleWidthShells) {
+            val body = sliceFunction(src, sig)
+            assertTrue("$sig must derive sub-element rules from chromeRuleWidth", "chromeRuleWidth" in body)
+            assertNull(
+                "$sig must not hardcode 0.5dp-1.5dp BorderStroke/border widths",
+                hardcodedSubRuleRegex.find(body),
+            )
+        }
+        val pipBoyTelemetry = sliceFunction(designPackSrc, "private fun PipBoyTelemetryCell(")
+        val pipBoyGauge = sliceFunction(designPackSrc, "private fun PipBoyLinkGaugeCell(")
+        assertTrue("PipBoyTelemetryCell must accept borderWidth", "borderWidth: Dp" in pipBoyTelemetry)
+        assertTrue("PipBoyLinkGaugeCell must accept borderWidth", "borderWidth: Dp" in pipBoyGauge)
+        assertNull("PipBoyTelemetryCell must not hardcode 1.dp border", hardcodedSubRuleRegex.find(pipBoyTelemetry))
+        assertNull("PipBoyLinkGaugeCell must not hardcode 1.dp border", hardcodedSubRuleRegex.find(pipBoyGauge))
+
+        // 8. ParcelAudioBar consumes pack geometry, rule width, surfaceTreatment, shadowPolicy, and densityTokens.
+        val requiredAudioBarTokens =
+            listOf(
+                "LpLayoutModel.geometryFor(",
+                "resolveShellRuleWidth(",
+                "resolveShellChromeElevation(",
+                "surfaceTreatment",
+                "shadowPolicy",
+                "densityTokens",
+                "toolbarHeightDp",
+            )
+        for (token in requiredAudioBarTokens) {
+            assertTrue("ParcelAudioBar.kt must reference $token", token in audioBarSrc)
+        }
+        assertNull(
+            "ParcelAudioBar.kt must not hardcode BorderStroke(1.dp, ...)",
+            Regex("""BorderStroke\s*\(\s*1\.dp\b""").find(audioBarSrc),
+        )
+        assertNull(
+            "ParcelAudioBar.kt must not call HorizontalDivider without explicit thickness",
+            Regex("""HorizontalDivider\s*\(\s*color\s*=""").find(audioBarSrc),
+        )
+    }
 }
