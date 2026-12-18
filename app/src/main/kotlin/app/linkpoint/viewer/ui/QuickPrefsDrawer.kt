@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
@@ -42,10 +41,10 @@ import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -74,6 +73,7 @@ fun QuickPrefsDrawer(
     onRecenterGyro: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
@@ -230,16 +230,15 @@ fun QuickPrefsDrawer(
                         .testTag("quick_prefs_gyro_recenter"),
                 )
             }
-            val constraintsShape = MaterialTheme.shapes.medium
+            val constraintsShape = look.tileShape
             val constraintsRowModifier = if (disableCameraConstraints) {
                 Modifier
                     .clip(constraintsShape)
                     .background(cs.primaryContainer.copy(alpha = 0.14f), constraintsShape)
                     .border(1.dp, cs.primary.copy(alpha = 0.35f), constraintsShape)
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
             } else {
                 Modifier
-            }
+            }.padding(horizontal = 10.dp, vertical = 2.dp)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
                 summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
@@ -457,13 +456,13 @@ fun QuickPrefsDrawer(
                 horizontalSpacing = 6.dp,
             ) {
                 for (cap in FrameRateCap.entries) {
-                    ThemedHudChip(
-                        label = stringResource(cap.labelRes()),
+                    ThemedChip(
                         selected = frameRateCap == cap,
-                        accent = cs.primary,
-                        role = Role.RadioButton,
                         onClick = { host.setFrameRateCap(cap) },
-                        modifier = Modifier.testTag("quick_prefs_frame_rate_cap_${cap.key}"),
+                        label = { Text(stringResource(cap.labelRes())) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_frame_rate_cap_${cap.key}"),
                     )
                 }
             }
@@ -526,13 +525,13 @@ fun QuickPrefsDrawer(
                     BanLineMode.ON_PROXIMITY to R.string.world_quick_prefs_ban_lines_proximity,
                 )
                 for ((mode, labelRes) in banLineOptions) {
-                    ThemedHudChip(
-                        label = stringResource(labelRes),
+                    ThemedChip(
                         selected = banLineMode == mode,
-                        accent = cs.primary,
-                        role = Role.RadioButton,
                         onClick = { host.setBanLineMode(mode) },
-                        modifier = Modifier.testTag("quick_prefs_ban_line_mode_${mode.key}"),
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_ban_line_mode_${mode.key}"),
                     )
                 }
             }

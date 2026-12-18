@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentTaaBoxType
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetMesh
@@ -887,6 +890,77 @@ class PlanetRendererTest {
             WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
             thermal.taaFeedback,
             1e-4f,
+        )
+    }
+
+    @Test
+    fun `PlanetRendererConfig resolves shared preset-tiered TAA quality plan and skips unchanged updates`() {
+        val highSettings = PlanetRenderSettings.DEFAULT.copy(
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.HIGH.maxDrawnObjects,
+            lodFactor = GraphicsPreset.HIGH.lodFactor,
+            antiAliasingMode = AntiAliasingMode.TAA,
+        )
+        val highPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = highSettings,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val highTaa = PlanetRendererConfig.resolveViewTaaPlan(highPost, antiAliasingEnabled = true)
+        assertTrue(highTaa.enabled)
+        assertTrue(highTaa.preventFlickering)
+        assertEquals(FilamentTaaBoxType.AABB_VARIANCE, highTaa.boxType)
+        assertEquals(FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA, highTaa.varianceGamma, 1e-4f)
+        assertFalse(highTaa.depthDisocclusion)
+        assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highTaa.sharpness, 1e-4f)
+
+        val ultraSettings = PlanetRenderSettings.DEFAULT.copy(
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.ULTRA.maxDrawnObjects,
+            lodFactor = GraphicsPreset.ULTRA.lodFactor,
+            antiAliasingMode = AntiAliasingMode.TAA,
+        )
+        val ultraDynResPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = ultraSettings,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = false,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val ultraTaa = PlanetRendererConfig.resolveViewTaaPlan(ultraDynResPost, antiAliasingEnabled = true)
+        assertTrue(ultraTaa.enabled)
+        assertTrue(ultraTaa.preventFlickering)
+        assertEquals(FilamentTaaBoxType.AABB_VARIANCE, ultraTaa.boxType)
+        assertEquals(FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA, ultraTaa.varianceGamma, 1e-4f)
+        assertTrue(ultraTaa.depthDisocclusion)
+        assertEquals(FilamentRenderPolicy.DEFAULT_TAA_UPSCALING_FACTOR, ultraTaa.upscaling, 1e-4f)
+        assertEquals(FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS, ultraTaa.sharpness, 1e-4f)
+
+        // Unchanged TAA plan does not re-apply view.temporalAntiAliasingOptions.
+        assertFalse(FilamentRenderPolicy.shouldUpdateTaaOptions(ultraTaa, ultraTaa.copy()))
+
+        // FSR active suppresses TAA sharpness to 0.0f.
+        val ultraFsrPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = ultraSettings,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val ultraFsrTaa = PlanetRendererConfig.resolveViewTaaPlan(ultraFsrPost, antiAliasingEnabled = true)
+        assertEquals(0.0f, ultraFsrTaa.sharpness, 1e-4f)
+        assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, ultraFsrTaa.upscaling, 1e-4f)
+
+        // Profile AA disabled or CONSTRAINED tier disables TAA cleanly.
+        assertEquals(
+            FilamentTaaQualityPlan.DISABLED,
+            PlanetRendererConfig.resolveViewTaaPlan(ultraDynResPost, antiAliasingEnabled = false),
+        )
+        val constrainedPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = ultraSettings,
+            dynamicResolutionActive = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(
+            FilamentTaaQualityPlan.DISABLED,
+            PlanetRendererConfig.resolveViewTaaPlan(constrainedPost, antiAliasingEnabled = true),
         )
     }
 }

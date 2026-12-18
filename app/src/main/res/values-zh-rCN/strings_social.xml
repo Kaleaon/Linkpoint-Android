@@ -89,6 +89,12 @@
     <plurals name="inventory_filters_active_cd">
         <item quantity="other">筛选，已启用 %1$d 项</item>
     </plurals>
+    <string name="inventory_landmark_about_title">关于地标</string>
+    <string name="inventory_landmark_coordinates_label">坐标</string>
+    <string name="inventory_landmark_pinned_notice">已将“%1$s”固定到收藏夹。</string>
+    <string name="inventory_landmark_slurl_copied_label">已复制 SLurl</string>
+    <string name="inventory_landmark_unpin_from_favorites">从收藏夹取消固定</string>
+    <string name="inventory_landmark_unpinned_notice">已将“%1$s”从收藏夹移除。</string>
     <string name="inventory_preview_animation_action">预览动画</string>
     <string name="inventory_preview_animation_action_desc">在虚拟形象上本地或世界内预览</string>
     <string name="inventory_preview_animation_sheet_title">动画播放控制</string>
@@ -576,6 +582,7 @@
     <string name="social_people_hub_tab_friends">好友</string>
     <string name="social_people_hub_tab_groups">群组</string>
     <string name="social_people_hub_tab_nearby">附近</string>
+    <string name="social_people_hub_tab_recent">最近</string>
     <string name="social_people_locate_on_map">位于地图上</string>
     <string name="social_people_look_at">看着</string>
     <string name="social_people_map_location">地图位置</string>
@@ -793,6 +800,31 @@
     <string name="social_profile_your_resident_profile">您的居民简介</string>
     <string name="social_radar_freeze_order">冻结命令</string>
     <string name="social_radar_legend_cd">雷达图例：菱形为好友，圆形为居民，斜线方块为已屏蔽，准星为你</string>
+    <string name="social_recent_clear">清除</string>
+    <string name="social_recent_clear_confirm_action">清除最近</string>
+    <string name="social_recent_clear_confirm_message">这将从此设备上的当前账号中移除所有最近遇到的居民。</string>
+    <string name="social_recent_clear_confirm_title">清除最近居民？</string>
+    <string name="social_recent_empty">你在本地聊天、私聊或附近雷达中遇到的居民会显示在这里。</string>
+    <string name="social_recent_filter_all">全部</string>
+    <string name="social_recent_filter_chat">聊天</string>
+    <string name="social_recent_filter_im">私聊</string>
+    <string name="social_recent_filter_nearby">附近</string>
+    <string name="social_recent_filtered_empty">没有符合搜索或筛选条件的最近居民。</string>
+    <string name="social_recent_search_placeholder">搜索最近遇到的居民</string>
+    <string name="social_recent_sort_label">排序：%1$s</string>
+    <string name="social_recent_sort_most_recent">最近时间</string>
+    <string name="social_recent_sort_name">名称</string>
+    <string name="social_recent_source_im">私聊</string>
+    <string name="social_recent_source_left_region">已离开区域</string>
+    <string name="social_recent_source_local_chat">本地聊天</string>
+    <string name="social_recent_source_nearby">附近</string>
+    <string name="social_recent_status_blocked">已屏蔽</string>
+    <string name="social_recent_status_friend">好友</string>
+    <string name="social_recent_status_non_friend">非好友</string>
+    <string name="social_recent_time_days_ago">%1$d天前</string>
+    <string name="social_recent_time_hours_ago">%1$d小时前</string>
+    <string name="social_recent_time_just_now">刚刚</string>
+    <string name="social_recent_time_minutes_ago">%1$d分钟前</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">%1$d 项限制生效中</item>
     </plurals>
