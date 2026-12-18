@@ -3801,6 +3801,7 @@ class ViewerHost(
                     syncPowerWifiLock(state = st)
                 }
                 if (st == ConnectionState.CONNECTING) {
+                    groupChatHydratedForSession.set(false)
                     connectivityObserver.start()
                     syncForegroundService()
                 }
@@ -3856,14 +3857,13 @@ class ViewerHost(
                     flushPendingInboundActionsOnConnect()
                     val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
-                    groupChatHydratedForSession.set(false)
                     session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
                     if (chatLogsEnabled.value && selfId != null) {
                         launchLocalChatHistoryHydration(
                             accountKey = accountKey,
                             legacyAccount = legacyAccount,
                             selfId = selfId,
-                            includeGroupChat = true,
+                            includeGroupChat = !groupChatHydratedForSession.get(),
                         )
                     }
                 }
