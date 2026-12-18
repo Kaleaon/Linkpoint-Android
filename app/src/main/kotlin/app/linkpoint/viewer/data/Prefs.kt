@@ -356,6 +356,33 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var spokenReadoutEnabled: Boolean
+        get() = sp.getBoolean("spoken_readout_enabled", false)
+        set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }
+    var spokenReadoutVolume: Float
+        get() = sp.getFloat("spoken_readout_volume", 0.85f).coerceIn(0f, 1f)
+        set(v) = sp.edit { putFloat("spoken_readout_volume", v.coerceIn(0f, 1f)) }
+    var spokenReadoutRate: Float
+        get() = sp.getFloat("spoken_readout_rate", 1.0f).coerceIn(0.5f, 2.0f)
+        set(v) = sp.edit { putFloat("spoken_readout_rate", v.coerceIn(0.5f, 2.0f)) }
+    var spokenReadoutHeadsetOnly: Boolean
+        get() = sp.getBoolean("spoken_readout_headset_only", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_headset_only", v) }
+    var spokenReadoutLocalChat: Boolean
+        get() = sp.getBoolean("spoken_readout_local_chat", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_local_chat", v) }
+    var spokenReadoutPrivateIm: Boolean
+        get() = sp.getBoolean("spoken_readout_private_im", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_private_im", v) }
+    var spokenReadoutGroupChat: Boolean
+        get() = sp.getBoolean("spoken_readout_group_chat", false)
+        set(v) = sp.edit { putBoolean("spoken_readout_group_chat", v) }
+    var spokenReadoutRadarAlerts: Boolean
+        get() = sp.getBoolean("spoken_readout_radar_alerts", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_radar_alerts", v) }
+    var spokenReadoutScriptDialogs: Boolean
+        get() = sp.getBoolean("spoken_readout_script_dialogs", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_script_dialogs", v) }
     var voicePttEnabled: Boolean
         get() = sp.getBoolean("voice_ptt_enabled", false)
         set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
@@ -669,6 +696,12 @@ class Prefs(
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
+        const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
+        const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
+        const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
+        const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
+        const val KEY_CHAT_AI_WIFI_ONLY = "chat_ai_wifi_only"
+        const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -735,6 +768,7 @@ class Prefs(
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
+        const val KEY_FAVORITES_ORDER_V1_PREFIX = "favorites_order_v1_"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -891,6 +925,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
@@ -2391,6 +2426,70 @@ class Prefs(
         get() = sp.getBoolean("chat_translation_wifi_only", true)
         set(v) = sp.edit { putBoolean("chat_translation_wifi_only", v) }
 
+    /** Enable on-device catch-up digests for unread IM/Group bursts and retained post-disconnect threads. */
+    var chatAiDigestEnabled: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_DIGEST_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_DIGEST_ENABLED, v) }
+
+    /** Enable contextual on-device smart-reply chips in Composer and notification direct reply. */
+    var chatAiSmartReplyEnabled: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_SMART_REPLY_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_SMART_REPLY_ENABLED, v) }
+
+    /** When true, tapping a smart-reply chip sends immediately; when false, populates the draft. */
+    var chatAiSmartReplyAutoSend: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, false)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, v) }
+
+    /** Minimum unread messages in an IM or group thread before showing a catch-up digest card. */
+    var chatAiDigestUnreadThreshold: Int
+        get() = sp.getInt(
+            KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD,
+            app.linkpoint.core.chat.UnreadSliceCapture.DEFAULT_UNREAD_THRESHOLD,
+        ).coerceIn(
+            app.linkpoint.core.chat.UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
+            app.linkpoint.core.chat.UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
+        )
+        set(v) {
+            val clamped = v.coerceIn(
+                app.linkpoint.core.chat.UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
+                app.linkpoint.core.chat.UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
+            )
+            sp.edit { putInt(KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD, clamped) }
+        }
+
+    /** Require an unmetered Wi-Fi connection before requesting optional on-device AICore model downloads. */
+    var chatAiWifiOnly: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_WIFI_ONLY, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_WIFI_ONLY, v) }
+
+    /** Thread keys (e.g. `im_<uuid>`, `group_<uuid>`) where the user opted out of on-device AI assistance, scoped per grid. */
+    var chatAiOptOutThreadIds: Set<String>
+        get() = loadChatAiOptOutThreadIds()
+        set(v) = saveChatAiOptOutThreadIds(v)
+
+    fun loadChatAiOptOutThreadIds(gridScope: String = activeGridCacheKey): Set<String> {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope"
+        return decodeChatTranslationAutoThreadIds(sp.getString(canonicalKey, ""))
+    }
+
+    fun saveChatAiOptOutThreadIds(
+        ids: Set<String>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope"
+        val serialized = encodeChatTranslationAutoThreadIds(ids)
+        sp.edit {
+            if (serialized.isEmpty()) {
+                remove(canonicalKey)
+            } else {
+                putString(canonicalKey, serialized)
+            }
+        }
+    }
+
     /** Resident display name presentation format (`display_only`, `display_and_username`, `legacy_only`). */
     var displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
         get() = app.linkpoint.core.model.DisplayNameFormat.fromKey(
@@ -2930,6 +3029,49 @@ class Prefs(
             remove(key)
             if (legacyKey != null && legacyKey != key) {
                 remove(legacyKey)
+            }
+        }
+    }
+
+    private fun favoriteLandmarkOrderStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_FAVORITES_ORDER_V1_PREFIX$scope"
+    }
+
+    /** Load custom Favorites item UUID sequence scoped to avatar and grid. */
+    fun loadFavoriteLandmarkOrder(gridKey: String, residentName: String): List<java.util.UUID> {
+        val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return emptyList()
+        val raw = sp.getString(key, null)?.trim() ?: return emptyList()
+        if (raw.isEmpty()) return emptyList()
+        val result = ArrayList<java.util.UUID>()
+        val seen = HashSet<java.util.UUID>()
+        for (token in raw.split(',')) {
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) continue
+            val uuid = runCatching { java.util.UUID.fromString(trimmed) }.getOrNull() ?: continue
+            if (seen.add(uuid)) {
+                result += uuid
+            }
+        }
+        return result
+    }
+
+    /** Persist custom Favorites item UUID sequence scoped to avatar and grid. */
+    fun saveFavoriteLandmarkOrder(
+        gridKey: String,
+        residentName: String,
+        order: List<java.util.UUID>,
+    ) {
+        val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return
+        val distinct = order.distinct()
+        sp.edit {
+            if (distinct.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, distinct.joinToString(",") { it.toString() })
             }
         }
     }

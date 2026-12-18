@@ -431,26 +431,155 @@ sealed interface DisconnectReason {
     }
 }
 
+/** Pure-JVM action kind for world object target validation errors. */
+enum class WorldObjectAction {
+    DELETE,
+    TAKE,
+    TAKE_COPY,
+    RETURN,
+    TRASH,
+    ATTACH,
+}
+
+/** Pure-JVM inventory creation target kind for library/trash/COF restrictions. */
+enum class InventoryCreationKind {
+    FOLDER,
+    NOTECARD,
+    SCRIPT,
+    WEARABLE,
+    GESTURE,
+    UPLOAD,
+}
+
+/** Pure-JVM action blocked on read-only Library items. */
+enum class LibraryItemAction {
+    MODIFY,
+    RENAME,
+    SHARE,
+    MOVE,
+    MOVE_TO_TRASH,
+    DELETE,
+    ADD_TO_OBJECT,
+}
+
+/** Pure-JVM action blocked on items inside Current Outfit Folder. */
+enum class CurrentOutfitItemAction {
+    RENAME,
+    MOVE,
+    MOVE_TO_TRASH,
+    COPY,
+    CREATE_LINK,
+    DELETE,
+}
+
+/** Pure-JVM editable inventory item kind for notecard/script/gesture edit checks. */
+enum class EditableInventoryItemKind {
+    NOTECARD,
+    SCRIPT,
+    GESTURE,
+}
+
+/** Pure-JVM issue preventing editing an inventory item. */
+enum class EditableInventoryItemIssue {
+    LINK_TARGET_NOT_LOADED,
+    LIBRARY_READ_ONLY,
+    IN_TRASH,
+    NO_MODIFY,
+}
+
+/** Pure-JVM action blocked while an inventory item is in Trash. */
+enum class TrashBlockedAction {
+    COPY,
+    CREATE_LINK,
+    WEAR,
+    ATTACH,
+    REZ,
+    ACTIVATE_GESTURE,
+    PLAY_GESTURE,
+}
+
+/** Pure-JVM inventory mutation operation for failure notices. */
+enum class InventoryMutationOp {
+    PIN_FAVORITE,
+    UNPIN_FAVORITE,
+    CREATE_FOLDER,
+    RENAME_FOLDER,
+    MOVE_FOLDER,
+    DELETE_FOLDER,
+    RENAME_ITEM,
+    MOVE_ITEM,
+    COPY_ITEM,
+    DELETE_ITEM,
+    EMPTY_FOLDER,
+    REMOVE_OUTFIT_ITEM,
+}
+
+/** Pure-JVM outfit folder action for COF/Trash validation notices. */
+enum class OutfitFolderAction {
+    WEAR,
+    REMOVE,
+    UPDATE,
+}
+
+/** Pure-JVM failure kind for Current Outfit Folder server sync. */
+enum class CofSyncFailureKind {
+    SAVE_LINK,
+    REFRESH_AFTER_CREATE,
+    SAVE_LAYER_ORDER,
+    LOAD_BEFORE_UPDATE,
+    DELETE_LINK,
+}
+
 /**
- * Pure-JVM typed reason for [ViewerNotice.Error], mapped exhaustively to localized Android
- * string resources in `:app` while [ViewerNotice.Error.debugMessage] retains raw English.
+ * Pure-JVM typed reason for [ViewerNotice.Error] and [ViewerNotice.Info], mapped exhaustively
+ * to localized Android string resources in `:app` while `debugMessage` retains raw English.
  */
 sealed interface SessionNoticeReason {
+    data object NotConnected : SessionNoticeReason
     data object RlvaEnvironmentRestricted : SessionNoticeReason
     data object RlvaPublicChatRestricted : SessionNoticeReason
     data object RlvaTeleportLocationRestricted : SessionNoticeReason
     data object RlvaTeleportHomeRestricted : SessionNoticeReason
+    data object RlvaTeleportLandmarkRestricted : SessionNoticeReason
     data object RlvaTeleportSeatedRestricted : SessionNoticeReason
     data object RlvaTeleportLureRestricted : SessionNoticeReason
     data object RlvaFlyingRestricted : SessionNoticeReason
+    data object RlvaSittingRestricted : SessionNoticeReason
+    data object RlvaGroundSittingRestricted : SessionNoticeReason
+    data object RlvaStandingUpRestricted : SessionNoticeReason
+    data object RlvaAlwaysRunRestricted : SessionNoticeReason
+    data object RlvaOutfitRestricted : SessionNoticeReason
+    data object RlvaShapeRestricted : SessionNoticeReason
     data class RlvaTouchDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data class RlvaSitDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data class RlvaRemoveWearableRestricted(val wearableType: WearableType) : SessionNoticeReason
+    data class RlvaReorderWearableRestricted(val wearableType: WearableType) : SessionNoticeReason
+    data class RlvaAllClothingRestricted(val lockedCount: Int) : SessionNoticeReason
+    data class RlvaAllOutfitItemsRestricted(val folderName: String, val lockedCount: Int) : SessionNoticeReason
+    data class RlvaAllAttachmentsRestricted(val lockedCount: Int) : SessionNoticeReason
+    data object RlvaAttachDefaultPointRestricted : SessionNoticeReason
+    data object RlvaAttachObjectsRestricted : SessionNoticeReason
+    data class RlvaAttachPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data object RlvaReplaceAttachmentsRestricted : SessionNoticeReason
+    data class RlvaReplaceAttachmentOnPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data class RlvaReplaceLockedAttachmentOnPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data object RlvaReplaceDefaultPointRestricted : SessionNoticeReason
+    data object RlvaDetachRestricted : SessionNoticeReason
+    data object RlvaDetachLockedAttachmentRestricted : SessionNoticeReason
+    data class RlvaDetachPointRestricted(val pointLabel: String) : SessionNoticeReason
+    data class RlvaAttachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
+    data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason
     data object EventQueueGone : SessionNoticeReason
+    data class EventQueueError(val detail: String) : SessionNoticeReason
+    data object CapabilitiesExpiredRestoring : SessionNoticeReason
     data class CapabilitiesUnreachable(val detail: String? = null) : SessionNoticeReason
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
+    data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason
     data object ParcelDetailsUnavailableForTeleport : SessionNoticeReason
@@ -458,6 +587,69 @@ sealed interface SessionNoticeReason {
     data object GroupEjectFailed : SessionNoticeReason
     data object GroupJoinFailed : SessionNoticeReason
     data object GroupLeaveFailed : SessionNoticeReason
+    data class GroupBanRequestHttpFailed(val statusCode: Int) : SessionNoticeReason
+    data class GroupBanRequestFailed(val detail: String? = null) : SessionNoticeReason
+    data class GroupServerMessage(val message: String) : SessionNoticeReason
+    data object GroupLandContributionNegative : SessionNoticeReason
+    data class PaymentFailed(val serverDetail: String? = null) : SessionNoticeReason
+    data class InsufficientLindenBalance(val requiredAmount: Int, val currentBalance: Int) : SessionNoticeReason
+    data class CannotTargetAvatar(val action: WorldObjectAction) : SessionNoticeReason
+    data class CannotTargetWornAttachment(val action: WorldObjectAction) : SessionNoticeReason
+    data object NoModifyPermissionForObject : SessionNoticeReason
+    data object NoModifyPermissionForScript : SessionNoticeReason
+    data class LibraryFolderReadOnly(val folderName: String? = null) : SessionNoticeReason
+    data class LibraryFolderCannotEmpty(val folderName: String) : SessionNoticeReason
+    data class SystemFolderProtected(val folderName: String) : SessionNoticeReason
+    data class SystemFolderCannotEmpty(val folderName: String) : SessionNoticeReason
+    data object CurrentOutfitFoldersProtected : SessionNoticeReason
+    data class CannotCreateInLibrary(val kind: InventoryCreationKind) : SessionNoticeReason
+    data object CannotCreateInCurrentOutfit : SessionNoticeReason
+    data class CannotCreateInTrash(val kind: InventoryCreationKind) : SessionNoticeReason
+    data class LibraryItemReadOnly(val action: LibraryItemAction) : SessionNoticeReason
+    data class CurrentOutfitItemProtected(val action: CurrentOutfitItemAction) : SessionNoticeReason
+    data class EditableInventoryItemError(
+        val itemKind: EditableInventoryItemKind,
+        val issue: EditableInventoryItemIssue,
+    ) : SessionNoticeReason
+    data object DestinationFolderNotFound : SessionNoticeReason
+    data object CannotPlaceInLibrary : SessionNoticeReason
+    data object CannotPlaceInCurrentOutfit : SessionNoticeReason
+    data object UseMoveToTrashForTrash : SessionNoticeReason
+    data class CannotMoveFolderIntoSelf(val folderName: String? = null) : SessionNoticeReason
+    data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
+    data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
+    data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
+    data object PersonalInventoryNotReady : SessionNoticeReason
+    data object InventoryRootUnavailable : SessionNoticeReason
+    data class CopyToMyInventoryFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
+    data class CopySkippedItems(val count: Int, val sourceName: String) : SessionNoticeReason
+    data class CreatePersonalFolderFailed(val folderName: String, val detail: String? = null) : SessionNoticeReason
+    data class ItemCannotBeRezzed(val itemName: String) : SessionNoticeReason
+    data class RezLinkOpenOriginalFolderFirst(val itemName: String) : SessionNoticeReason
+    data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
+    data object OutfitOperationInProgress : SessionNoticeReason
+    data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
+    data class LinkedItemLoadFailed(val itemName: String, val detail: String? = null) : SessionNoticeReason
+    data object WearablesSyncingFromServer : SessionNoticeReason
+    data class MaxWornWearablesExceeded(val maxWearables: Int) : SessionNoticeReason
+    data class CannotRemoveRequiredBodyPart(val wearableType: WearableType? = null) : SessionNoticeReason
+    data class CurrentOutfitFolderActionDisallowed(val action: OutfitFolderAction) : SessionNoticeReason
+    data class FolderInTrashBeforeOutfitAction(val action: OutfitFolderAction) : SessionNoticeReason
+    data class OutfitFolderLoadFailed(val detail: String? = null) : SessionNoticeReason
+    data object CofLoadFailedBeforeSave : SessionNoticeReason
+    data object CofLoadFailedBeforeUpdate : SessionNoticeReason
+    data class CreateOutfitFolderFailed(val outfitName: String, val detail: String? = null) : SessionNoticeReason
+    data class SaveOutfitAllLinksFailed(val outfitName: String, val linkCount: Int, val detail: String? = null) : SessionNoticeReason
+    data class SaveOutfitPartiallySaved(val outfitName: String, val savedCount: Int, val failedCount: Int) : SessionNoticeReason
+    data class UpdateOutfitPartiallyUpdated(val savedCount: Int, val failedCount: Int, val detail: String? = null) : SessionNoticeReason
+    data class UpdateOutfitLinksFailed(val detail: String? = null) : SessionNoticeReason
+    data class UpdateOutfitLayerOrderFailed(val detail: String? = null) : SessionNoticeReason
+    data class RemoveStaleOutfitLinksFailed(val detail: String? = null) : SessionNoticeReason
+    data object SomeStaleOutfitLinksNotRemoved : SessionNoticeReason
+    data class OutfitUpdatedRefreshFailed(val folderName: String, val detail: String? = null) : SessionNoticeReason
+    data class SaveShapeFailed(val isNewShape: Boolean, val detail: String? = null) : SessionNoticeReason
+    data class CofSyncFailed(val kind: CofSyncFailureKind) : SessionNoticeReason
     data class Generic(val detail: String) : SessionNoticeReason
 }
 
@@ -468,7 +660,11 @@ sealed class ViewerNotice {
 
     data class Info(
         val text: String,
-    ) : ViewerNotice()
+        val typedReason: SessionNoticeReason,
+    ) : ViewerNotice() {
+        /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
+        val debugMessage: String get() = text
+    }
 
     data class Disconnected(
         val reason: String,
@@ -481,10 +677,10 @@ sealed class ViewerNotice {
 
     data class Error(
         val text: String,
+        val typedReason: SessionNoticeReason,
         val expectedUserError: Boolean = false,
         val reasonCode: String? = null,
         val transientRecovery: Boolean = false,
-        val typedReason: SessionNoticeReason = SessionNoticeReason.Generic(text),
     ) : ViewerNotice() {
         /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
         val debugMessage: String get() = text
@@ -851,11 +1047,17 @@ sealed class AppearanceSyncState {
         val message: String = "Appearance synced to grid",
     ) : AppearanceSyncState()
 
-    /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
+    /**
+     * Upload or bake failed, or the worn Shape requires saving as a new editable copy.
+     *
+     * When [persisted] is true, the wearable asset upload and equip/COF persistence already
+     * succeeded and only the subsequent grid rebake failed.
+     */
     data class Failed(
         val message: String,
         val requiresSaveAsNew: Boolean = false,
         val retryable: Boolean = true,
+        val persisted: Boolean = false,
     ) : AppearanceSyncState()
 
     /** True while an upload or bake operation is actively running. */
@@ -1612,11 +1814,18 @@ data class InventoryState(
     /** Returns the Favorites system folder (`FT_FAVORITES = 23`), if present in the folder skeleton. */
     fun favoritesFolderId(): UUID? = favoritesFolderIdCached
 
+    /** Returns the Landmarks system folder (`FT_LANDMARK = 3`), if present in the folder skeleton. */
+    fun landmarksFolderId(): UUID? = personalSystemFolderId(3)
+
     /**
      * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
      * resolving `AT_LINK` items through [landmarkIndex] without building [itemById].
+     *
+     * When [customOrder] is non-empty, items whose UUID appears in [customOrder] are placed first
+     * in that exact sequence, and any newly added or unlisted Favorites are appended in
+     * alphabetical order by lowercase name.
      */
-    fun extractFavoriteLandmarks(): List<InventoryItem> {
+    fun extractFavoriteLandmarks(customOrder: List<UUID> = emptyList()): List<InventoryItem> {
         val favFolderId = favoritesFolderId() ?: return emptyList()
         val index = landmarkIndex
         val candidates = index.candidatesByFolder[favFolderId] ?: return emptyList()
@@ -1627,9 +1836,233 @@ data class InventoryState(
             }
         }
         if (result.size > 1) {
-            result.sortBy { it.name.lowercase() }
+            if (customOrder.isEmpty()) {
+                result.sortBy { it.name.lowercase() }
+            } else {
+                val orderIndex = HashMap<UUID, Int>(customOrder.size)
+                for (id in customOrder) {
+                    if (id !in orderIndex) {
+                        orderIndex[id] = orderIndex.size
+                    }
+                }
+                result.sortWith { a, b ->
+                    val idxA = orderIndex[a.id]
+                    val idxB = orderIndex[b.id]
+                    when {
+                        idxA != null && idxB != null -> idxA.compareTo(idxB)
+                        idxA != null -> -1
+                        idxB != null -> 1
+                        else -> a.name.lowercase().compareTo(b.name.lowercase())
+                    }
+                }
+            }
         }
         return result
+    }
+
+    /**
+     * Extract a hierarchical landmark folder tree rooted at the personal `Landmarks` system folder
+     * (`typeDefault == 3`), excluding Trash and Library folders, and grouping non-Trash,
+     * non-Library landmarks outside `Landmarks` under a virtual `Other Folders` node.
+     */
+    fun extractLandmarkFolderTree(): LandmarkFolderTree {
+        val index = landmarkIndex
+        val trashId = trashFolderId()
+        val favId = favoritesFolderId()
+        val landmarksRootId = landmarksFolderId()?.takeIf {
+            it != trashId && !isFolderInTrash(it) && !isLibraryFolder(it)
+        }
+        val visitedLandmarksSubtree = HashSet<UUID>()
+        val folderPathByItemId = LinkedHashMap<UUID, String>()
+        val destinationFolders = ArrayList<LandmarkDestinationFolder>()
+        val seenAssetIds = HashSet<UUID>()
+        val seenNameDesc = HashSet<Pair<String, String>>()
+
+        fun directLandmarksIn(folderId: UUID): List<InventoryItem> {
+            val candidates = index.candidatesByFolder[folderId] ?: return emptyList()
+            val list = ArrayList<InventoryItem>(candidates.size)
+            for (item in candidates) {
+                val resolved = index.resolveItem(item)
+                if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                list += item
+                resolved.assetId?.let {
+                    val _ = seenAssetIds.add(it)
+                }
+                val _ = seenNameDesc.add(item.name.lowercase() to item.description.lowercase())
+            }
+            if (list.size > 1) {
+                list.sortBy { it.name.lowercase() }
+            }
+            return list
+        }
+
+        fun buildSubfolderNode(
+            folderId: UUID,
+            parentPath: String,
+            uiDepth: Int,
+            pickerDepth: Int,
+        ): LandmarkFolderNode {
+            val _ = visitedLandmarksSubtree.add(folderId)
+            val folder = folders[folderId]
+            val folderName = folder?.name?.takeIf { it.isNotBlank() } ?: "Folder"
+            val path = if (parentPath.isEmpty()) folderName else "$parentPath / $folderName"
+            destinationFolders += LandmarkDestinationFolder(
+                folderId = folderId,
+                name = folderName,
+                path = path,
+                depth = pickerDepth,
+            )
+            val direct = directLandmarksIn(folderId)
+            for (item in direct) {
+                folderPathByItemId[item.id] = path
+            }
+            val childFolders = children(folderId)
+                .filter { child ->
+                    child.id !in visitedLandmarksSubtree &&
+                        child.id != trashId &&
+                        !isFolderInTrash(child.id) &&
+                        !isLibraryFolder(child.id)
+                }
+                .sortedBy { it.name.lowercase() }
+                .map { child ->
+                    buildSubfolderNode(
+                        folderId = child.id,
+                        parentPath = path,
+                        uiDepth = uiDepth + 1,
+                        pickerDepth = pickerDepth + 1,
+                    )
+                }
+            return LandmarkFolderNode(
+                folderId = folderId,
+                name = folderName,
+                path = path,
+                depth = uiDepth,
+                isVirtualOther = false,
+                isLoaded = folderId in loaded,
+                directLandmarks = direct,
+                subfolders = childFolders,
+            )
+        }
+
+        val rootLandmarks: List<InventoryItem>
+        val rootSubfolders: List<LandmarkFolderNode>
+        if (landmarksRootId != null) {
+            val _ = visitedLandmarksSubtree.add(landmarksRootId)
+            val rootName = folders[landmarksRootId]?.name?.takeIf { it.isNotBlank() } ?: "Landmarks"
+            destinationFolders += LandmarkDestinationFolder(
+                folderId = landmarksRootId,
+                name = rootName,
+                path = rootName,
+                depth = 0,
+            )
+            rootLandmarks = directLandmarksIn(landmarksRootId)
+            for (item in rootLandmarks) {
+                folderPathByItemId[item.id] = rootName
+            }
+            rootSubfolders = children(landmarksRootId)
+                .filter { child ->
+                    child.id !in visitedLandmarksSubtree &&
+                        child.id != trashId &&
+                        !isFolderInTrash(child.id) &&
+                        !isLibraryFolder(child.id)
+                }
+                .sortedBy { it.name.lowercase() }
+                .map { child ->
+                    buildSubfolderNode(
+                        folderId = child.id,
+                        parentPath = rootName,
+                        uiDepth = 0,
+                        pickerDepth = 1,
+                    )
+                }
+        } else {
+            rootLandmarks = emptyList()
+            rootSubfolders = emptyList()
+        }
+
+        fun folderPathFor(folderId: UUID): String {
+            val segments = ArrayList<String>()
+            var cur: UUID? = folderId
+            val seen = HashSet<UUID>()
+            while (cur != null && cur != rootId && seen.add(cur)) {
+                val folder = folders[cur] ?: break
+                val name = folder.name.trim()
+                if (name.isNotEmpty()) {
+                    segments += name
+                }
+                cur = folder.parentId
+            }
+            if (segments.isEmpty()) return "Other Folders"
+            segments.reverse()
+            return segments.joinToString(" / ")
+        }
+
+        val otherLandmarks = ArrayList<InventoryItem>()
+        for ((folderId, candidates) in index.candidatesByFolder) {
+            if (
+                folderId in visitedLandmarksSubtree ||
+                folderId == trashId ||
+                folderId == favId ||
+                isFolderInTrash(folderId) ||
+                isLibraryFolder(folderId)
+            ) {
+                continue
+            }
+            val checkOrphanLibrary = folderId !in folders
+            val pathLabel = folderPathFor(folderId)
+            for (item in candidates) {
+                if (checkOrphanLibrary && isLibraryItem(item)) continue
+                val resolved = index.resolveItem(item)
+                if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                otherLandmarks += item
+                folderPathByItemId[item.id] = pathLabel
+                resolved.assetId?.let {
+                    val _ = seenAssetIds.add(it)
+                }
+                val _ = seenNameDesc.add(item.name.lowercase() to item.description.lowercase())
+            }
+        }
+        if (favId != null) {
+            val favCandidates = index.candidatesByFolder[favId]
+            if (favCandidates != null) {
+                val favLabel = folders[favId]?.name?.takeIf { it.isNotBlank() } ?: "Favorites"
+                for (item in favCandidates) {
+                    val resolved = index.resolveItem(item)
+                    if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                    val resolvedAsset = resolved.assetId
+                    val alreadyPresent = (resolvedAsset != null && resolvedAsset in seenAssetIds) ||
+                        (item.name.lowercase() to item.description.lowercase()) in seenNameDesc
+                    if (!alreadyPresent) {
+                        otherLandmarks += item
+                        folderPathByItemId[item.id] = favLabel
+                    }
+                }
+            }
+        }
+        if (otherLandmarks.size > 1) {
+            otherLandmarks.sortBy { it.name.lowercase() }
+        }
+        val otherNode = if (otherLandmarks.isNotEmpty()) {
+            LandmarkFolderNode(
+                folderId = null,
+                name = "Other Folders",
+                path = "Other Folders",
+                depth = 0,
+                isVirtualOther = true,
+                isLoaded = true,
+                directLandmarks = otherLandmarks,
+            )
+        } else {
+            null
+        }
+        return LandmarkFolderTree(
+            rootFolderId = landmarksRootId,
+            rootLandmarks = rootLandmarks,
+            subfolders = rootSubfolders,
+            otherFoldersNode = otherNode,
+            folderPathByItemId = folderPathByItemId,
+            destinationFolders = destinationFolders,
+        )
     }
 
     /**
@@ -1796,43 +2229,68 @@ data class InventoryState(
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
 
     /**
-     * Returns a user-facing error message when [destinationFolderId] is not a valid destination for
-     * a move, copy, or link operation, or `null` when the destination is allowed.
+     * Typed counterpart of [destinationValidationError] for localized UI notices.
      *
      * Rejects:
      * - Unknown folder IDs not present in [folders]
+     * - Library folders (`isLibraryFolder`)
      * - Current Outfit (`typeDefault == 46`) and any of its descendants
      * - Trash (`typeDefault == 14`) and its descendants unless [allowTrash] is true
      * - [movingFolderId] itself or any of its descendants (to prevent folder cycles)
      */
-    fun destinationValidationError(
+    fun destinationValidationReason(
         destinationFolderId: UUID,
         movingFolderId: UUID? = null,
         allowTrash: Boolean = false,
-    ): String? {
+    ): SessionNoticeReason? {
         val destination = folders[destinationFolderId]
-            ?: return "Destination folder not found."
+            ?: return SessionNoticeReason.DestinationFolderNotFound
         if (isLibraryFolder(destination.id)) {
-            return "Cannot place items or folders in the Library."
+            return SessionNoticeReason.CannotPlaceInLibrary
         }
         if (isInCurrentOutfit(destination.id)) {
-            return "Cannot place items or folders in Current Outfit."
+            return SessionNoticeReason.CannotPlaceInCurrentOutfit
         }
         if (!allowTrash) {
             val trash = trashFolderId()
             if (destination.typeDefault == 14 || (trash != null && isInSubtree(destination.id, trash))) {
-                return "Use Move to Trash to move items or folders into Trash."
+                return SessionNoticeReason.UseMoveToTrashForTrash
             }
         }
         if (movingFolderId != null && isInSubtree(destination.id, movingFolderId)) {
-            val movingName = folders[movingFolderId]?.name
-            return if (movingName != null) {
-                "Cannot move \"$movingName\" into itself or one of its subfolders."
-            } else {
-                "Cannot move a folder into itself or one of its subfolders."
-            }
+            return SessionNoticeReason.CannotMoveFolderIntoSelf(folders[movingFolderId]?.name)
         }
         return null
+    }
+
+    fun destinationValidationError(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ): String? = when (
+        val reason = destinationValidationReason(
+            destinationFolderId = destinationFolderId,
+            movingFolderId = movingFolderId,
+            allowTrash = allowTrash,
+        )
+    ) {
+        null -> null
+
+        SessionNoticeReason.DestinationFolderNotFound -> "Destination folder not found."
+
+        SessionNoticeReason.CannotPlaceInLibrary -> "Cannot place items or folders in the Library."
+
+        SessionNoticeReason.CannotPlaceInCurrentOutfit -> "Cannot place items or folders in Current Outfit."
+
+        SessionNoticeReason.UseMoveToTrashForTrash -> "Use Move to Trash to move items or folders into Trash."
+
+        is SessionNoticeReason.CannotMoveFolderIntoSelf -> if (reason.folderName != null) {
+            "Cannot move \"${reason.folderName}\" into itself or one of its subfolders."
+        } else {
+            "Cannot move a folder into itself or one of its subfolders."
+        }
+
+        else -> null
     }
 
     /** True when [destinationFolderId] satisfies [destinationValidationError]. */
@@ -2179,6 +2637,42 @@ data class InventoryState(
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
     }
+}
+
+/** A writable personal landmark folder destination eligible for saving or moving landmarks. */
+data class LandmarkDestinationFolder(
+    val folderId: UUID,
+    val name: String,
+    val path: String,
+    val depth: Int,
+)
+
+/** Hierarchical node representing a landmark folder (or the virtual `Other Folders` group). */
+data class LandmarkFolderNode(
+    val folderId: UUID?,
+    val name: String,
+    val path: String,
+    val depth: Int,
+    val isVirtualOther: Boolean = false,
+    val isLoaded: Boolean = true,
+    val directLandmarks: List<InventoryItem> = emptyList(),
+    val subfolders: List<LandmarkFolderNode> = emptyList(),
+) {
+    val totalLandmarkCount: Int
+        get() = directLandmarks.size + subfolders.sumOf { it.totalLandmarkCount }
+}
+
+/** Hierarchical landmark folder tree extracted from [InventoryState]. */
+data class LandmarkFolderTree(
+    val rootFolderId: UUID?,
+    val rootLandmarks: List<InventoryItem> = emptyList(),
+    val subfolders: List<LandmarkFolderNode> = emptyList(),
+    val otherFoldersNode: LandmarkFolderNode? = null,
+    val folderPathByItemId: Map<UUID, String> = emptyMap(),
+    val destinationFolders: List<LandmarkDestinationFolder> = emptyList(),
+) {
+    val isEmpty: Boolean
+        get() = rootLandmarks.isEmpty() && subfolders.isEmpty() && otherFoldersNode == null
 }
 
 /** Sort order for displaying inventory items. */

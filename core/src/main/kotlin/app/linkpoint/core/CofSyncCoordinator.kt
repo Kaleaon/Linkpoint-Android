@@ -6,10 +6,12 @@ import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.PartialBatchDeleteException
+import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
@@ -38,7 +40,8 @@ internal class CofSyncCoordinator(
     private val fetchFolder: suspend (UUID) -> Unit,
     private val refreshFolder: suspend (UUID) -> Unit = fetchFolder,
     private val repositoryProvider: () -> InventoryRepository,
-    private val onSyncFailure: (message: String, cause: Throwable?) -> Unit,
+    private val onSyncFailure: (message: String, cause: Throwable?) -> Unit = { _, _ -> },
+    private val onSyncFailureReason: ((reason: SessionNoticeReason, message: String, cause: Throwable?) -> Unit)? = null,
     private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
     private val canFetchCof: () -> Boolean = { false },
     private val onLocalInventoryIdsCreated: (Collection<UUID>) -> Unit = {},
@@ -52,6 +55,15 @@ internal class CofSyncCoordinator(
     private val cofLoadRetryDelayMs: Long = DEFAULT_COF_LOAD_RETRY_DELAY_MS,
 ) {
     private suspend inline fun <T> withOptionalLock(block: suspend () -> T): T = if (mutex != null) mutex.withLock { block() } else block()
+
+    private fun reportSyncFailure(
+        kind: CofSyncFailureKind,
+        message: String,
+        cause: Throwable?,
+    ) {
+        onSyncFailureReason?.invoke(SessionNoticeReason.CofSyncFailed(kind), message, cause)
+        onSyncFailure(message, cause)
+    }
 
     /** Ensure [cofId] is loaded in [inventoryFlow]. */
     suspend fun ensureCofLoaded(cofId: UUID): Boolean = withOptionalLock {
@@ -406,11 +418,11 @@ internal class CofSyncCoordinator(
                             (refreshError?.message ?: "folder fetch transport unavailable"),
                     )
                 }
-                onSyncFailure(msg, firstCreateError)
+                reportSyncFailure(CofSyncFailureKind.SAVE_LINK, msg, firstCreateError)
             } else {
                 val msg = "Failed to refresh Current Outfit Folder after link creation"
                 logger.warning("$msg ($cofId): ${refreshError?.message ?: "folder fetch transport unavailable"}")
-                onSyncFailure(msg, refreshError)
+                reportSyncFailure(CofSyncFailureKind.REFRESH_AFTER_CREATE, msg, refreshError)
             }
         }
 
@@ -509,7 +521,7 @@ internal class CofSyncCoordinator(
             markCofStale(cofId)
             val msg = "Failed to save wearable layer order on server"
             logger.warning("$msg: ${firstError?.message ?: "unknown error"}")
-            onSyncFailure(msg, firstError)
+            reportSyncFailure(CofSyncFailureKind.SAVE_LAYER_ORDER, msg, firstError)
         }
 
         !anyFailed
@@ -568,7 +580,7 @@ internal class CofSyncCoordinator(
             if (loadError == null) {
                 logger.warning("$msg ($cofId): folder remained unloaded after fetch")
             }
-            onSyncFailure(msg, loadError)
+            reportSyncFailure(CofSyncFailureKind.LOAD_BEFORE_UPDATE, msg, loadError)
         }
         return false
     }
@@ -655,7 +667,7 @@ internal class CofSyncCoordinator(
             markCofStale(cofId)
             val msg = "Failed to delete Current Outfit Folder link on server"
             logger.warning("$msg: ${firstError?.message ?: "server returned false"}")
-            onSyncFailure(msg, firstError)
+            reportSyncFailure(CofSyncFailureKind.DELETE_LINK, msg, firstError)
         }
 
         return !anyFailed
