@@ -959,7 +959,6 @@ private class WorldScreenState(
     var handheldGyroEnabled by mutableStateOf(host.handheldGyroEnabled.value)
     var layout by mutableStateOf(host.activeLayoutPack.value)
 
-    val camModeLabel: String get() = camMode.label
     val isCameraDecoupled: Boolean get() = camMode.isDecoupled
     val isConnected: Boolean get() = connectionState == ConnectionState.CONNECTED
     val regionIdentity: Pair<UUID?, Long>? get() = currentRegion?.let { it.regionId to it.handle }
@@ -2092,7 +2091,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
                 captureStatus = ctx.getString(
                     R.string.phototools_video_status_recording,
-                    videoRecordingState.resolution.label,
+                    ctx.getString(videoRecordingState.resolution.labelRes),
                     ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
                 )
             }
@@ -4986,7 +4985,7 @@ private fun WorldScreenState.WorldDockedToolContent(
                                 val camSheetTitle = stringResource(R.string.world_cam_sheet_title)
                                 ThemedToolPanel(
                                     title = camSheetTitle,
-                                    subtitle = camModeLabel,
+                                    subtitle = stringResource(camMode.labelRes()),
                                     accentColor = cs.primary,
                                     onClose = { camControlsExpanded = false },
                                     playCloseSound = false,
@@ -5401,7 +5400,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                 WorldToolsMenuSheetContent(
                                     avatarPoseEnabled = avatarPoseState.enabled,
                                     aoEnabled = aoRuntime.enabled,
-                                    aoSlotShortLabel = aoRuntime.detectedSlot.shortLabel,
+                                    aoSlotShortLabel = stringResource(aoRuntime.detectedSlot.shortLabelRes()),
                                     activeTool = activeTool,
                                     miniMapVisible = miniMapState.visible,
                                     quickTouch = quickTouch,
@@ -6893,7 +6892,7 @@ private fun WorldCameraControlsSheetContent(
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
                 },
-                label = { Text(preset.label) },
+                label = { Text(stringResource(preset.labelRes())) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_cam_snap_${preset.name.lowercase()}"),

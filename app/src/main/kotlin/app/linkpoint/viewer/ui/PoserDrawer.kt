@@ -268,7 +268,7 @@ fun PoserDrawer(
                             selectedGroup = group
                             selectedBone = group.joints.first().boneName
                         },
-                        label = { Text(group.label) },
+                        label = { Text(stringResource(group.labelRes())) },
                         modifier =
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)

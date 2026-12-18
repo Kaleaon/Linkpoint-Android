@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -158,14 +159,15 @@ import kotlin.math.roundToInt
 
 private enum class ParcelAdminTab(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    GENERAL("General"),
-    MEDIA("Media"),
-    PERMISSIONS("Options"),
-    OBJECTS("Objects"),
-    ACCESS("Access & Return"),
-    TERRAFORM("Terraform"),
-    ESTATE("Land & Estate"),
+    GENERAL("General", labelRes = R.string.enum_parcel_admin_tab_general),
+    MEDIA("Media", labelRes = R.string.enum_parcel_admin_tab_media),
+    PERMISSIONS("Options", labelRes = R.string.enum_parcel_admin_tab_permissions),
+    OBJECTS("Objects", labelRes = R.string.enum_parcel_admin_tab_objects),
+    ACCESS("Access & Return", labelRes = R.string.enum_parcel_admin_tab_access),
+    TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
+    ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
 }
 
 private enum class ParcelLandToolMode {
@@ -2063,7 +2065,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 ThemedChip(
                     selected = terraformAction == act,
                     onClick = { terraformAction = act },
-                    label = { Text(act.label) },
+                    label = { Text(stringResource(act.labelRes())) },
                 )
             }
         }
@@ -2097,6 +2099,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
             valueRange = 2f..12f,
             unit = SliderValueUnit.METERS,
         )
+        val terraformActionLabel = stringResource(terraformAction.labelRes())
         ThemedButton(
             onClick = {
                 host.session.terraformLand(
@@ -2107,7 +2110,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 retryAction = null
                 actionFeedback =
                     AsyncActionFeedback.Success(
-                        "Applied ${terraformAction.label} brush around avatar.",
+                        "Applied $terraformActionLabel brush around avatar.",
                     )
             },
             enabled = canManage,
@@ -2118,7 +2121,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                     minHeight = 48.dp,
                 ).testTag("parcel_terraform_apply"),
         ) {
-            Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformAction.label))
+            Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
         }
     }
 }
