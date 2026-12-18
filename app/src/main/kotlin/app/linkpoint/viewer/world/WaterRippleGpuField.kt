@@ -74,6 +74,9 @@ internal class WaterRippleGpuField(
 
         ensureAllocated(config, onBeforeDestroyTexture)
         val sim = simulation ?: return null
+        val prevCenterX = sim.centerX
+        val prevCenterY = sim.centerY
+        val wasActive = sim.isActive
         val splash = tracker.update(
             avatarX = avatarX,
             avatarY = avatarY,
@@ -82,8 +85,10 @@ internal class WaterRippleGpuField(
             dtSeconds = dtSeconds,
             simulation = sim,
         )
+        val anchorShifted = sim.centerX != prevCenterX || sim.centerY != prevCenterY
+        val wakeActivated = !wasActive && sim.isActive
         val stepped = sim.advance(dtSeconds, config.stepIntervalSeconds)
-        if ((stepped || splash != null) && sim.isActive) {
+        if ((stepped || splash != null || anchorShifted || wakeActivated) && sim.isActive) {
             uploadCurrentSlope(sim)
         }
         return splash
