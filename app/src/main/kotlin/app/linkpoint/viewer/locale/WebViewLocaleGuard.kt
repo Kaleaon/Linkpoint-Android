@@ -41,6 +41,7 @@ object WebViewLocaleGuard {
         storedTagProvider: (Context) -> String = { AppLocaleController.readStoredTag(it) },
         webViewFactory: (Context) -> T,
     ): T {
+        // minSdk is 29 (Android 10), so the lower bound is implicit.
         val shouldGuardFirstInit = sdkInt <= Build.VERSION_CODES.S_V2
         try {
             return webViewFactory(context)
