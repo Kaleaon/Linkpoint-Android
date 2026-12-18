@@ -1245,7 +1245,21 @@ class AndroidConnectivityObserverAndHandoverTest {
                 )
                 assertEquals(1, voiceHandovers.get())
                 assertEquals(1, parcelReconnects.get())
-                assertFalse(handoverLocks.isWakeLockHeld)
+                // secondHandoverCompleted fires inside withWakeLock (onParcelAudioReconnect runs
+                // before the lock's finally-release), so wait for the coordinator thread to exit
+                // the block and release before asserting.
+                withTimeout(2_000L) {
+                    while (handoverLocks.isWakeLockHeld) {
+                        delay(10L)
+                    }
+                }
+                assertFalse(
+                    "Wake lock must be released after handover " +
+                        "(acquire=${handoverWake.acquireCalls.get()}, " +
+                        "release=${handoverWake.releaseCalls.get()}, " +
+                        "reasons=${handoverLocks.activeWakeLockReasons})",
+                    handoverLocks.isWakeLockHeld,
+                )
                 assertEquals(handoverWake.acquireCalls.get(), handoverWake.releaseCalls.get())
             } finally {
                 handoverCoordinator.stop()
