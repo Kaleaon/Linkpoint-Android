@@ -1100,43 +1100,14 @@ object AvatarRig {
 
         // `.anim` joint constraints solve in-place AFTER the keyframed pose is known,
         // updating world positions and rotations without composing intermediate TRS matrices.
-        if (useWorkspaceAnim) {
-            if (workspace.animConstraints.isNotEmpty()) {
-                AnimConstraints.applyInPlace(
-                    workspace = workspace,
-                    pelvisZ = pelvisZ,
-                    constraints = workspace.animConstraints,
-                    sampleTimesSec = workspace.animConstraintSampleTimes,
-                    priorities = workspace.animConstraintPriorities,
-                    sequenceIds = workspace.animConstraintSequenceIds,
-                    trackWeights = workspace.animConstraintTrackWeights,
-                    collisionPlane = collisionPlane,
-                    avatarWorldPos = avatarWorldPos,
-                )
-            } else {
-                workspace.constraintStateCount = 0
-            }
-        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
-            workspace.animJointPriority.fill(Int.MIN_VALUE)
-            workspace.animJointWeight.fill(0f)
-            if (blendedPose.jointPriorities.isNotEmpty()) {
-                for ((jointName, pri) in blendedPose.jointPriorities) {
-                    val idx = JOINT_INDEX[jointName] ?: continue
-                    val w = blendedPose.jointWeights[jointName] ?: 0f
-                    workspace.animJointPriority[idx] = pri
-                    workspace.animJointWeight[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
-                }
-            }
-            AnimConstraints.applyInPlace(
-                workspace = workspace,
-                pelvisZ = pelvisZ,
-                applications = blendedPose.constraints,
-                collisionPlane = collisionPlane,
-                avatarWorldPos = avatarWorldPos,
-            )
-        } else {
-            workspace.constraintStateCount = 0
-        }
+        applyPoseConstraints(
+            workspace = workspace,
+            pelvisZ = pelvisZ,
+            useWorkspaceAnim = useWorkspaceAnim,
+            blendedPose = blendedPose,
+            collisionPlane = collisionPlane,
+            avatarWorldPos = avatarWorldPos,
+        )
 
         // Compose all 157 column-major 4x4 TRS matrices once directly into the flat buffer.
         val worldPos = workspace.worldPos
@@ -1314,30 +1285,14 @@ object AvatarRig {
         workspace.hasExtraPos = false
         runTransformFk(workspace, pelvisZ, startIdx = 0)
 
-        if (useWorkspaceAnim) {
-            if (workspace.animConstraints.isNotEmpty()) {
-                AnimConstraints.applyInPlace(
-                    workspace = workspace,
-                    pelvisZ = pelvisZ,
-                    constraints = workspace.animConstraints,
-                    sampleTimesSec = workspace.animConstraintSampleTimes,
-                    collisionPlane = collisionPlane,
-                    avatarWorldPos = avatarWorldPos,
-                )
-            } else {
-                workspace.constraintStateCount = 0
-            }
-        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
-            AnimConstraints.applyInPlace(
-                workspace = workspace,
-                pelvisZ = pelvisZ,
-                applications = blendedPose.constraints,
-                collisionPlane = collisionPlane,
-                avatarWorldPos = avatarWorldPos,
-            )
-        } else {
-            workspace.constraintStateCount = 0
-        }
+        applyPoseConstraints(
+            workspace = workspace,
+            pelvisZ = pelvisZ,
+            useWorkspaceAnim = useWorkspaceAnim,
+            blendedPose = blendedPose,
+            collisionPlane = collisionPlane,
+            avatarWorldPos = avatarWorldPos,
+        )
 
         val worldPos = workspace.worldPos
         val worldRot = workspace.worldRot
@@ -1357,6 +1312,53 @@ object AvatarRig {
         pose.heightScale = 1f
         pose.pelvisZ = pelvisZ
         return pose
+    }
+
+    private fun applyPoseConstraints(
+        workspace: AvatarPoseWorkspace,
+        pelvisZ: Float,
+        useWorkspaceAnim: Boolean,
+        blendedPose: BlendedPose?,
+        collisionPlane: Vec4?,
+        avatarWorldPos: Vec3?,
+    ) {
+        if (useWorkspaceAnim) {
+            if (workspace.animConstraints.isNotEmpty()) {
+                AnimConstraints.applyInPlace(
+                    workspace = workspace,
+                    pelvisZ = pelvisZ,
+                    constraints = workspace.animConstraints,
+                    sampleTimesSec = workspace.animConstraintSampleTimes,
+                    priorities = workspace.animConstraintPriorities,
+                    sequenceIds = workspace.animConstraintSequenceIds,
+                    trackWeights = workspace.animConstraintTrackWeights,
+                    collisionPlane = collisionPlane,
+                    avatarWorldPos = avatarWorldPos,
+                )
+            } else {
+                workspace.constraintStateCount = 0
+            }
+        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+            workspace.animJointPriority.fill(Int.MIN_VALUE)
+            workspace.animJointWeight.fill(0f)
+            if (blendedPose.jointPriorities.isNotEmpty()) {
+                for ((jointName, pri) in blendedPose.jointPriorities) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val w = blendedPose.jointWeights[jointName] ?: 0f
+                    workspace.animJointPriority[idx] = pri
+                    workspace.animJointWeight[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
+                }
+            }
+            AnimConstraints.applyInPlace(
+                workspace = workspace,
+                pelvisZ = pelvisZ,
+                applications = blendedPose.constraints,
+                collisionPlane = collisionPlane,
+                avatarWorldPos = avatarWorldPos,
+            )
+        } else {
+            workspace.constraintStateCount = 0
+        }
     }
 
     /** Compute a rigged Animesh skeleton in object bind space. */
