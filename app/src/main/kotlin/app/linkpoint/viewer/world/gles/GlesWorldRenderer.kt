@@ -3852,13 +3852,16 @@ class GlesWorldRenderer(
         if (glContext.isEs3 && uniformBuffers.isReady) {
             uniformBuffers.uploadFrame(
                 viewProj = viewProjMat,
-                fogColor = aurora.fogHorizonColor,
+                fogColor = aurora.skyFogHorizonColor,
                 waterHeight = lighting.waterHeight,
-                fogDensity = aurora.fogDensity,
-                fogHeightFalloff = aurora.fogHeightFalloff,
+                fogDensity = aurora.skyFogDensity,
+                fogHeightFalloff = aurora.skyFogHeightFalloff,
                 bloomStrength = aurora.bloomStrength,
                 toneMapEnabled = if (directToneMap) 1f else 0f,
                 fogInscatter = aurora.fogInscatterColor,
+                waterFogColor = lighting.fogColor,
+                waterFogDensity = lighting.fogDensity,
+                waterFogKS = lighting.fogKS,
                 camPos = viewCamPos,
                 lightCount = activeLights.size,
                 lightDir = lighting.lightDir,
@@ -4844,7 +4847,7 @@ class GlesWorldRenderer(
         var boundEmissiveTex = -1
         var lastBoneMatrices: FloatArray? = null
         var cullEnabled = !isTransparentPass
-        val fogCol = aurora.fogHorizonColor
+        val fogCol = aurora.skyFogHorizonColor
         val toneMapFlag = if (directToneMap) 1f else 0f
         val isEs3 = glContext.isEs3
         val uboReady = isEs3 && uniformBuffers.isReady
@@ -4908,11 +4911,14 @@ class GlesWorldRenderer(
                     if (camLoc >= 0) GLES20.glUniform3fv(camLoc, 1, cameraPos, 0)
                     if (!isSilhouetteProg) {
                         GLES20.glUniform3fv(prog.uniform("uFogColor"), 1, fogCol, 0)
-                        GLES20.glUniform1f(prog.uniform("uFogDensity"), aurora.fogDensity)
-                        GLES20.glUniform1f(prog.uniform("uFogHeightFalloff"), aurora.fogHeightFalloff)
+                        GLES20.glUniform1f(prog.uniform("uFogDensity"), aurora.skyFogDensity)
+                        GLES20.glUniform1f(prog.uniform("uFogHeightFalloff"), aurora.skyFogHeightFalloff)
                         GLES20.glUniform1f(prog.uniform("uBloomStrength"), aurora.bloomStrength)
                         GLES20.glUniform1f(prog.uniform("uToneMapEnabled"), toneMapFlag)
                         GLES20.glUniform1f(prog.uniform("uWaterHeight"), lighting.waterHeight)
+                        GLES20.glUniform3fv(prog.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
+                        GLES20.glUniform1f(prog.uniform("uWaterFogDensity"), lighting.fogDensity)
+                        GLES20.glUniform1f(prog.uniform("uWaterFogKS"), lighting.fogKS)
                     }
                     if (isLitProg) {
                         GLES20.glUniform3fv(prog.uniform("uLightDir"), 1, lighting.lightDir, 0)
