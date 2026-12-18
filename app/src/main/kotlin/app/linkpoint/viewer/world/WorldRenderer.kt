@@ -1064,6 +1064,7 @@ class WorldRenderer(
         val animeshRootLocalId: Long? = null,
         val ownerAvatarLocalId: Long? = null,
         val riggedSkin: LlMesh.MeshSkin? = null,
+        val jointBounds: MeshSkinner.JointBounds? = null,
         val cpuSkinningFaces: List<MeshFace>? = null,
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
@@ -1076,7 +1077,7 @@ class WorldRenderer(
         val meshAssetId: String? = null,
         val meshLod: String? = null,
         val geometryKind: String = "Prim",
-        val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+        var localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
         var cullingLocalHalfExtents: Vec3 = localHalfExtents,
         val isolatedMaterialKey: Long = 0L,
         var mirrorLocalId: Long = 0L,
@@ -1195,6 +1196,7 @@ class WorldRenderer(
     private var flexiFrameCounter = 0L
     private val texAnimDrawnIds = ArrayList<Long>()
     private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    private val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
@@ -4909,8 +4911,12 @@ class WorldRenderer(
                         avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                     }
                     val boneCount = if (useGpuAvatar) AvatarBodyMesh.SKIN.jointNames.size else 0
+                    val hasInitialBounds = useGpuAvatar &&
+                        avatarRenderer.evaluateInitialAvatarBodyBounds(o.localId, o.scale.z, initialPosedBoundsScratch)
                     buildDrawn(
                         o, sig, faces, ownsFaces = !useGpuAvatar, ownerAvatarLocalId = o.localId,
+                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                        initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
                         castShadows = castShadows,
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
@@ -5921,6 +5927,17 @@ class WorldRenderer(
                 avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
             } ?: return null
             val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
+            val jointBounds = decoded.jointBounds
+            val hasInitialBounds = useGpu &&
+                avatarRenderer.evaluateInitialRiggedBounds(
+                    ownerAvatarLocalId = ownerAvatar?.localId,
+                    objectLocalId = poseOwnerId,
+                    isAnimesh = isAnimesh,
+                    fallbackScaleZ = fallbackScaleZ,
+                    skin = decoded.skin!!,
+                    jointBounds = jointBounds,
+                    outBounds = initialPosedBoundsScratch,
+                )
             val built = buildDrawn(
                 o, sig, faces,
                 ownsFaces = !useGpu,
@@ -5929,6 +5946,8 @@ class WorldRenderer(
                 animeshRootLocalId = animeshRoot?.localId,
                 ownerAvatarLocalId = ownerAvatar?.localId,
                 riggedSkin = decoded.skin,
+                jointBounds = jointBounds,
+                initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                 cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
@@ -8357,6 +8376,8 @@ class WorldRenderer(
         animeshRootLocalId: Long? = null,
         ownerAvatarLocalId: Long? = null,
         riggedSkin: LlMesh.MeshSkin? = null,
+        jointBounds: MeshSkinner.JointBounds? = null,
+        initialPosedBounds: FloatArray? = null,
         cpuSkinningFaces: List<MeshFace>? = null,
         baseFlexMesh: List<MeshFace>? = null,
         isGpuSkinned: Boolean = false,
@@ -8407,24 +8428,16 @@ class WorldRenderer(
             maxY = maxOf(maxY, ctr[1] + h[1])
             maxZ = maxOf(maxZ, ctr[2] + h[2])
         }
-        // Capture true unexpanded local half-extents before expanding Filament's GPU-skinned culling box.
-        val rawLocalHalfExtents = Vec3(
-            ((maxX - minX) * 0.5f).coerceAtLeast(0.02f),
-            ((maxY - minY) * 0.5f).coerceAtLeast(0.02f),
-            ((maxZ - minZ) * 0.5f).coerceAtLeast(0.02f),
+        val (rawLocalHalfExtents, localBoundingBox) = resolveInitialDrawnBounds(
+            minX = minX,
+            minY = minY,
+            minZ = minZ,
+            maxX = maxX,
+            maxY = maxY,
+            maxZ = maxZ,
+            isGpuSkinnedRigged = isGpuSkinned && (isRiggedAttachment || isAnimesh || o.isAvatar),
+            initialPosedBounds = initialPosedBounds,
         )
-        if (isGpuSkinned && (isRiggedAttachment || isAnimesh || o.isAvatar)) {
-            // GPU-skinned vertices are stored in bind-pose space before bindShape + skeletal pose
-            // transforms (pelvis height, seated offsets, gestures). Expand local bounds to cover
-            // the posed avatar envelope so Filament never frustum-culls rigged parts mid-motion.
-            minX = minOf(minX, -2.2f)
-            minY = minOf(minY, -2.2f)
-            minZ = minOf(minZ, -2.5f)
-            maxX = maxOf(maxX, 2.2f)
-            maxY = maxOf(maxY, 2.2f)
-            maxZ = maxOf(maxZ, 2.5f)
-        }
-        val localBoundingBox = Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2)
         val cullingLocalHalfExtents = cullingLocalHalfExtentsFromBox(rawLocalHalfExtents, localBoundingBox)
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
@@ -8494,6 +8507,7 @@ class WorldRenderer(
             animeshRootLocalId = animeshRootLocalId,
             ownerAvatarLocalId = ownerAvatarLocalId,
             riggedSkin = riggedSkin,
+            jointBounds = jointBounds,
             cpuSkinningFaces = cpuSkinningFaces,
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
@@ -11732,6 +11746,48 @@ internal fun resolveWorldMeshLod(
 internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
+
+internal fun resolveInitialDrawnBounds(
+    minX: Float,
+    minY: Float,
+    minZ: Float,
+    maxX: Float,
+    maxY: Float,
+    maxZ: Float,
+    isGpuSkinnedRigged: Boolean,
+    initialPosedBounds: FloatArray?,
+): Pair<Vec3, Box> {
+    if (isGpuSkinnedRigged && initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+        val cx = initialPosedBounds[0]
+        val cy = initialPosedBounds[1]
+        val cz = initialPosedBounds[2]
+        val hx = initialPosedBounds[3]
+        val hy = initialPosedBounds[4]
+        val hz = initialPosedBounds[5]
+        if (cx.isFinite() && cy.isFinite() && cz.isFinite() &&
+            hx.isFinite() && hy.isFinite() && hz.isFinite()
+        ) {
+            val safeHx = hx.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            val safeHy = hy.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            val safeHz = hz.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            return Vec3(safeHx, safeHy, safeHz) to Box(cx, cy, cz, safeHx, safeHy, safeHz)
+        }
+    }
+    val rawHalfExtents = Vec3(
+        ((maxX - minX) * 0.5f).coerceAtLeast(0.02f),
+        ((maxY - minY) * 0.5f).coerceAtLeast(0.02f),
+        ((maxZ - minZ) * 0.5f).coerceAtLeast(0.02f),
+    )
+    val localBox = Box(
+        (minX + maxX) / 2f,
+        (minY + maxY) / 2f,
+        (minZ + maxZ) / 2f,
+        ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
+        ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
+        ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+    )
+    return rawHalfExtents to localBox
+}
 
 internal fun cullingLocalHalfExtentsFromBox(
     rawLocalHalfExtents: Vec3,
