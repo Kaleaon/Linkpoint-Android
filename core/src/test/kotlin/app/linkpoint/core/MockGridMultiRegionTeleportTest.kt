@@ -64,7 +64,7 @@ class MockGridMultiRegionTeleportTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "multi-tp-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
