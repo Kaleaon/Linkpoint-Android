@@ -241,7 +241,10 @@ internal fun BackupRestoreResetSection(
 
             ThemedButton(
                 onClick = {
-                    openDocLauncher.launch(arrayOf(SettingsBackupCodec.MIME_TYPE_JSON, "text/plain"))
+                    val _ = openDocLauncher.safeLaunch(arrayOf(SettingsBackupCodec.MIME_TYPE_JSON, "text/plain")) {
+                        statusIsError = true
+                        statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                    }
                 },
                 shape = buttonShape,
                 modifier = Modifier
@@ -353,7 +356,12 @@ internal fun BackupRestoreResetSection(
                             val suggestedName = SettingsBackupCodec.defaultBackupFileName()
                             pendingExportName = suggestedName
                             pendingExportJson = host.exportSettingsBackupJson(selected)
-                            createDocLauncher.launch(suggestedName)
+                            val _ = createDocLauncher.safeLaunch(suggestedName) {
+                                pendingExportJson = null
+                                pendingExportName = ""
+                                statusIsError = true
+                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                            }
                         },
                         enabled = exportSelectedCategories.isNotEmpty(),
                         shape = buttonShape,

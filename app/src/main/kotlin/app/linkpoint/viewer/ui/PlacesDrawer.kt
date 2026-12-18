@@ -100,6 +100,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.LandmarkAssetData
 import app.linkpoint.core.tools.LandmarkAssetParser
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
@@ -113,6 +114,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
+import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -804,6 +806,7 @@ fun PlacesDrawer(
     val currentParcel by host.session.parcel.collectAsState()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val hasTrashFolder = remember(inv) { PlacesUiLogic.hasTrashFolder(inv) }
     val landmarkTree = remember(inv) { inv.extractLandmarkFolderTree() }
@@ -1307,6 +1310,9 @@ fun PlacesDrawer(
                         host = host,
                         inv = inv,
                         favorites = favorites,
+                        resolvedLandmarks = resolvedLandmarks,
+                        mapBlocks = mapBlocks,
+                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                         showFavoritesBar = showFavoritesBar,
                         favoritesReorderMode = favoritesReorderMode,
                         onFavoritesReorderModeChange = { favoritesReorderMode = it },
@@ -1334,6 +1340,9 @@ fun PlacesDrawer(
                         host = host,
                         inv = inv,
                         favorites = favorites,
+                        resolvedLandmarks = resolvedLandmarks,
+                        mapBlocks = mapBlocks,
+                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                         landmarkTree = landmarkTree,
                         landmarkFilter = landmarkFilter,
                         onLandmarkFilterChange = { landmarkFilter = it },
@@ -1376,6 +1385,8 @@ fun PlacesDrawer(
                     PlacesHistoryTabContent(
                         host = host,
                         recentLocations = recentLocations,
+                        mapBlocks = mapBlocks,
+                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                         historySearchQuery = historySearchQuery,
                         onHistorySearchQueryChange = { historySearchQuery = it },
                         historySections = historySections,
@@ -1652,6 +1663,9 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     host: ViewerHost,
     inv: InventoryState,
     favorites: List<InventoryItem>,
+    resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
     showFavoritesBar: Boolean,
     favoritesReorderMode: Boolean,
     onFavoritesReorderModeChange: (Boolean) -> Unit,
@@ -1737,6 +1751,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                     canEdit = isConnected && canMutate && !isMutatingLandmark,
                     canDelete = isConnected && canMutate && !isMutatingLandmark,
                     canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
+                    regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                     reorderMode = favoritesReorderMode,
                     canMoveUp = idx > 0,
                     canMoveDown = idx < favorites.lastIndex,
@@ -1786,6 +1801,9 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     host: ViewerHost,
     inv: InventoryState,
     favorites: List<InventoryItem>,
+    resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
     landmarkTree: LandmarkFolderTree,
     landmarkFilter: String,
     onLandmarkFilterChange: (String) -> Unit,
@@ -1883,6 +1901,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         canDelete = isConnected && canMutate && !isMutatingLandmark,
                         canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
                         folderPathLabel = landmarkTree.folderPathByItemId[item.id],
+                        regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                         onTeleport = {
                             if (assetId != null) {
                                 if (runConnectedSessionAction(
@@ -1988,6 +2007,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                 canEdit = isConnected && canMutate && !isMutatingLandmark,
                                 canDelete = isConnected && canMutate && !isMutatingLandmark,
                                 canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
+                                regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                                 onTeleport = {
                                     if (assetId != null) {
                                         if (runConnectedSessionAction(
@@ -2086,6 +2106,8 @@ private fun ColumnScope.PlacesLandmarksTabContent(
 private fun ColumnScope.PlacesHistoryTabContent(
     host: ViewerHost,
     recentLocations: List<TeleportHistoryEntry>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
     historySearchQuery: String,
     onHistorySearchQueryChange: (String) -> Unit,
     historySections: List<HistoryDateSection>,
@@ -2172,6 +2194,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                         entry = entry,
                         canTeleport = canLocationTeleport,
                         canSaveLandmark = canSaveHere,
+                        regionHealth = placesHistoryRegionHealth(entry, mapBlocks, mapBlocksFetchedAtMs),
                         onTeleport = {
                             if (canLocationTeleport) {
                                 host.teleportToHistoryLocation(entry)
@@ -2943,6 +2966,29 @@ internal fun EditLandmarkDialog(
     }
 }
 
+private fun placesLandmarkRegionHealth(
+    item: InventoryItem,
+    inv: InventoryState,
+    resolvedLandmarks: Map<java.util.UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
+): MapTiles.RegionHealth {
+    val target = inv.resolveItem(item)
+    val resolved = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+    val gx = resolved?.gridX ?: return MapTiles.RegionHealth.UNKNOWN
+    val gy = resolved.gridY ?: return MapTiles.RegionHealth.UNKNOWN
+    return MapTiles.regionHealth(mapBlocks[gx to gy], mapBlocksFetchedAtMs, System.currentTimeMillis())
+}
+
+private fun placesHistoryRegionHealth(
+    entry: TeleportHistoryEntry,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
+): MapTiles.RegionHealth {
+    if (entry.regionHandle == 0L) return MapTiles.RegionHealth.UNKNOWN
+    return MapTiles.regionHealth(mapBlocks[entry.gridX to entry.gridY], mapBlocksFetchedAtMs, System.currentTimeMillis())
+}
+
 @Composable
 private fun LandmarkDestinationFolderPicker(
     label: String,
@@ -3115,6 +3161,7 @@ internal fun PlacesLandmarkRow(
     canMoveDown: Boolean = false,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
+    regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -3170,6 +3217,13 @@ internal fun PlacesLandmarkRow(
                         modifier = Modifier.testTag("places_landmark_path_${item.id}"),
                     )
                 }
+            }
+            if (MapTiles.showsDestinationBadge(regionHealth)) {
+                Spacer(Modifier.width(6.dp))
+                RegionHealthBadge(
+                    health = regionHealth,
+                    testTag = "places_landmark_health_${item.id}",
+                )
             }
             if (reorderMode && onMoveUp != null && onMoveDown != null) {
                 ThemedIconButton(
@@ -3341,12 +3395,13 @@ internal fun PlacesLandmarkRow(
 internal fun PlacesHistoryRow(
     entry: TeleportHistoryEntry,
     canTeleport: Boolean,
-    canSaveLandmark: Boolean,
     onTeleport: () -> Unit,
-    onCopySlurl: () -> Unit,
-    onSaveAsLandmark: () -> Unit,
     onPreviewOnMap: () -> Unit,
     onShowQr: () -> Unit,
+    canSaveLandmark: Boolean = false,
+    onCopySlurl: () -> Unit = {},
+    onSaveAsLandmark: () -> Unit = {},
+    regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -3389,6 +3444,13 @@ internal fun PlacesHistoryRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                )
+            }
+            if (MapTiles.showsDestinationBadge(regionHealth)) {
+                Spacer(Modifier.width(6.dp))
+                RegionHealthBadge(
+                    health = regionHealth,
+                    testTag = "places_history_health_${entry.regionName}_${entry.timestampMs}",
                 )
             }
             ThemedIconButton(
