@@ -107,12 +107,11 @@ class TextureCompressionTest {
         fetcher: TextureFetcher,
         id: UUID,
         label: String,
-    ): TextureData =
-        try {
-            withTimeout(5_000L) { await() }
-        } catch (e: TimeoutCancellationException) {
-            throw AssertionError("$label did not complete for $id (failure=${fetcher.failure(id)})", e)
-        }
+    ): TextureData = try {
+        withTimeout(5_000L) { await() }
+    } catch (e: TimeoutCancellationException) {
+        throw AssertionError("$label did not complete for $id (failure=${fetcher.failure(id)})", e)
+    }
 
     private suspend fun awaitObservedFull(
         fetcher: TextureFetcher,

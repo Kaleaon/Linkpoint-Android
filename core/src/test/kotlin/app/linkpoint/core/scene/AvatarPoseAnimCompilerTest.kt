@@ -10,9 +10,9 @@ import kotlin.math.abs
 class AvatarPoseAnimCompilerTest {
 
     @Test
-    fun compilesAll23PoseBoneGroupJointsAndRoundTripsThroughAnimDecoder() {
+    fun compilesAll42PoseBoneGroupJointsAndRoundTripsThroughAnimDecoder() {
         val allJoints = PoseBoneGroup.entries.flatMap { it.joints }
-        assertEquals(23, allJoints.size)
+        assertEquals(42, allJoints.size)
 
         val rotations = allJoints.mapIndexed { idx, joint ->
             val sign = if (idx % 2 == 0) 1f else -1f
@@ -26,7 +26,7 @@ class AvatarPoseAnimCompilerTest {
         val state = AvatarPoseState(
             enabled = true,
             rotations = rotations,
-            activePresetName = "All 23 Joints",
+            activePresetName = "All 42 Joints",
         )
         val options = PoseAnimExportOptions(
             priority = 5,
@@ -38,7 +38,7 @@ class AvatarPoseAnimCompilerTest {
         )
 
         val compiled = AvatarPoseAnimCompiler.compile(state, options)
-        assertEquals(23, compiled.jointCount)
+        assertEquals(42, compiled.jointCount)
         assertEquals(5, compiled.priority)
         assertTrue(compiled.loop)
         assertEquals(2.5f, compiled.durationSec, 1e-4f)
@@ -58,7 +58,7 @@ class AvatarPoseAnimCompilerTest {
         assertEquals(0.4f, decoded.easeInDuration, 1e-4f)
         assertEquals(0.25f, decoded.easeOutDuration, 1e-4f)
         assertEquals(AvatarExpressionPoses.HAND_POSE_PEACE_R, decoded.handPose)
-        assertEquals(23, decoded.joints.size)
+        assertEquals(42, decoded.joints.size)
 
         val tracksByName = decoded.joints.associateBy { it.name }
         for ((boneName, rotDeg) in rotations) {
@@ -146,6 +146,22 @@ class AvatarPoseAnimCompilerTest {
         // NaN used to clamp/convert silently to an identity track.
         assertThrows(IllegalArgumentException::class.java) {
             AvatarPoseAnimCompiler.compile(stateWith("mNeck", BoneRotationDeg(pitchDeg = Float.NaN)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AvatarPoseAnimCompiler.compile(
+                AvatarPoseState(
+                    enabled = true,
+                    positions = mapOf("mFaceJaw" to BonePositionOffset(x = Float.NaN)),
+                ),
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AvatarPoseAnimCompiler.compile(
+                AvatarPoseState(
+                    enabled = true,
+                    positions = mapOf("HEAD" to BonePositionOffset(z = 0.01f)),
+                ),
+            )
         }
         assertThrows(IllegalArgumentException::class.java) {
             PoseAnimExportOptions(emoteName = "wave\u0000junk")
