@@ -140,6 +140,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1163,9 +1165,9 @@ fun BuildStudioSheet(
 
         // Pinned compact single-row multi-select / Link & Delink strip
         if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
-            Surface(
-                color = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth().testTag("build_multiselect_bar"),
             ) {
                 Row(

@@ -58,6 +58,7 @@ import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -70,6 +71,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -198,10 +201,11 @@ internal fun CustomThemeStudioTabContent(
             }
 
             if (contrastWarnings.isNotEmpty()) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = lp.warn.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.40f)),
+                val warningLook = LocalLinkpointLook.current
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = lp.warn.copy(alpha = 0.12f),
+                    border = BorderStroke(warningLook.controlBorderWidth.coerceAtLeast(1.dp), lp.warn.copy(alpha = 0.40f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(mergeDescendants = true)

@@ -1938,6 +1938,10 @@
     <string name="world_touch_cockpit_external_display_fallback">외부 디스플레이</string>
     <string name="world_touch_cockpit_hud_free_badge">HUD 없는 투사</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD 투사 켜짐</string>
+    <string name="world_touch_cockpit_orbit_down">아래로 회전</string>
+    <string name="world_touch_cockpit_orbit_left">왼쪽으로 회전</string>
+    <string name="world_touch_cockpit_orbit_right">오른쪽으로 회전</string>
+    <string name="world_touch_cockpit_orbit_up">위로 회전</string>
     <string name="world_touch_cockpit_preset_behind">뒤쪽</string>
     <string name="world_touch_cockpit_preset_front">앞쪽</string>
     <string name="world_touch_cockpit_preset_overhead">위쪽</string>

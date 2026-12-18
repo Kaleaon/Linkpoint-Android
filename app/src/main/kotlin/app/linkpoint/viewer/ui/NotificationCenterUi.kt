@@ -110,6 +110,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -434,12 +436,10 @@ fun AlertToastHost(
                 isFriendPresence && !isFriendOnline -> cs.onSurfaceVariant
                 else -> cs.primary
             }
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainer.copy(alpha = 0.95f),
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
                 contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                tonalElevation = 6.dp,
                 modifier = with(AlertToastAccessibility) {
                     Modifier
                         .fillMaxWidth()

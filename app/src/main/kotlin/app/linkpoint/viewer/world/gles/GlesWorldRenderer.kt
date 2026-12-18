@@ -275,6 +275,8 @@ class GlesWorldRenderer(
     private val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
     private val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     private val scratchTx = FloatArray(16)
+    private val posedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+    private var initialPaletteScratch: FloatArray? = null
     private var flexiFrameCounter = 0L
     private val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
         val _ = GlesGeometryBuilder.updateStaticVertices(
@@ -1594,6 +1596,7 @@ class GlesWorldRenderer(
             avatarEyeHeight = eyeHeight,
             avatarHeadingRad = avatarHeadingRad,
         )
+        val _ = cameraRig.stepCameraRail(dt)
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         camPos[0] = pose.eye.x
@@ -2302,6 +2305,17 @@ class GlesWorldRenderer(
                     }
                     if (bufs.isNotEmpty()) {
                         val boneCounts = IntArray(bufs.size) { idx -> activeJoints[idx]?.size ?: 0 }
+                        val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+                        val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
+                            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                            skin = skin,
+                            pose = pose,
+                            flattenBonePalette = { s, p ->
+                                avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
+                            },
+                            boundsScratch = posedBoundsScratch,
+                            fallback = fallbackAvatarHalf,
+                        )
                         return GlesDrawnObject(
                             localId = o.localId,
                             signature = sig,
@@ -2309,15 +2323,16 @@ class GlesWorldRenderer(
                             apps = bufs.map { o.textures?.face(it.faceIndex) },
                             ownsFaces = false,
                             ownerAvatarLocalId = o.localId,
+                            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
                             isGpuSkinned = bufs.any { it.isRigged },
                             boneCount = boneCounts.maxOrNull() ?: 0,
                             faceActiveJoints = activeJoints,
                             faceBoneCounts = boneCounts,
                             isSelfAvatar = o.localId == selfLocalId,
                             geometryKind = "AvatarBody",
-                            localHalfExtents = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f)),
+                            localHalfExtents = initialAvatarHalf,
                         ).also { drawnObj ->
-                            updateRiggedPose(drawnObj, skin, pose, AvatarBodyMesh.FACES)
+                            val _ = updateRiggedPose(drawnObj, skin, pose, AvatarBodyMesh.FACES)
                             drawnObj.appliedPoseRevision = poseRev
                         }
                     }
@@ -2328,6 +2343,17 @@ class GlesWorldRenderer(
                     GlesGeometryBuilder.uploadStatic(it, dynamicUsage = true, isEs3 = isEs3)
                 }
             if (bufs.isEmpty()) return null
+            val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+            val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
+                jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                skin = AvatarBodyMesh.SKIN,
+                pose = pose,
+                flattenBonePalette = { s, p ->
+                    avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
+                },
+                boundsScratch = posedBoundsScratch,
+                fallback = fallbackAvatarHalf,
+            )
             return GlesDrawnObject(
                 localId = o.localId,
                 signature = sig,
@@ -2335,9 +2361,10 @@ class GlesWorldRenderer(
                 apps = bufs.map { o.textures?.face(it.faceIndex) },
                 ownsFaces = true,
                 ownerAvatarLocalId = o.localId,
+                jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
                 isSelfAvatar = o.localId == selfLocalId,
                 geometryKind = "AvatarBody",
-                localHalfExtents = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f)),
+                localHalfExtents = initialAvatarHalf,
             ).also { it.appliedPoseRevision = poseRev }
         }
 
@@ -2546,6 +2573,16 @@ class GlesWorldRenderer(
                 }
                 if (bufs.isEmpty()) return null
                 val hasGpuSkinnedFace = bufs.any { it.isRigged }
+                val jointBounds = decoded.jointBounds
+                val initialHalfExtents = computeGlesInitialPosedHalfExtents(
+                    jointBounds = jointBounds,
+                    skin = skin,
+                    pose = initialPose,
+                    flattenBonePalette = { sk, p ->
+                        avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
+                    },
+                    boundsScratch = posedBoundsScratch,
+                )
                 return GlesDrawnObject(
                     localId = o.localId,
                     signature = sig,
@@ -2557,6 +2594,7 @@ class GlesWorldRenderer(
                     animeshRootLocalId = animeshRootId,
                     ownerAvatarLocalId = ownerAv?.localId,
                     riggedSkin = skin,
+                    jointBounds = jointBounds,
                     cpuSkinningFaces = cpuSkinningFaces,
                     isGpuSkinned = hasGpuSkinnedFace,
                     boneCount = if (hasGpuSkinnedFace) effectiveBoneCount else 0,
@@ -2568,9 +2606,10 @@ class GlesWorldRenderer(
                     meshAssetId = s.assetId.toString(),
                     meshLod = chosenLod,
                     geometryKind = "LLMesh",
+                    localHalfExtents = initialHalfExtents,
                 ).also { drawnObj ->
                     if (hasGpuSkinnedFace) {
-                        updateRiggedPose(drawnObj, skin, initialPose, null)
+                        val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
                     }
                     drawnObj.appliedPoseRevision = initialPoseRev
                 }
@@ -2813,6 +2852,7 @@ class GlesWorldRenderer(
                 scratchPool = sharedPool.geometryScratchPool,
             )
         },
+        boundsScratch = posedBoundsScratch,
     )
 
     private fun updateObjectTransform(
@@ -4178,14 +4218,13 @@ class GlesWorldRenderer(
             val ownerAv = if (!o.isAvatar) d.ownerAvatarLocalId?.let { session.scene.get(it) } else null
             val ownerAppState = ownerAv?.fullId?.let { session.scene.avatarAppearance(it) }
             val isAvatarOrAtt = o.isAvatar || ownerAv != null
-            val targetDim =
-                J2kHeader.recommendedTargetDimension(
-                    distanceMeters = distMeters,
-                    boundingRadiusMeters = radMeters,
-                    maxDimension = maxDim,
-                    discardBoost = discardBoost,
-                    isAvatarOrAttachment = isAvatarOrAtt,
-                )
+            val targetDim = computeGlesTextureTargetDimension(
+                d = d,
+                distMeters = distMeters,
+                maxDimension = maxDim,
+                discardBoost = discardBoost,
+                isAvatarOrAttachment = isAvatarOrAtt,
+            )
             val prioTier =
                 when {
                     d.isSelfAvatar || d.isSelfAttachment -> PriorityTextureLoadQueue.TIER_SELF_AVATAR
@@ -5240,6 +5279,9 @@ class GlesWorldRenderer(
                 targetFps = syncResult.decision.targetFps.roundToInt(),
             )
         }
+        if (syncResult.preferPowerEfficiencyChanged || syncResult.vsyncDirty) {
+            performanceHintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+        }
     }
 
     private fun applySurfaceFrameRate(
@@ -5732,12 +5774,92 @@ internal fun selectGlesCpuSkinningFaces(uploadedCpuFaces: List<MeshFace?>): List
  * (first allocation or size growth), indicating that cached [GlesDrawItem.boneMatrices] pointers
  * must be rebuilt. Steady-state in-place updates return `false`.
  */
+internal fun computeGlesInitialPosedHalfExtents(
+    jointBounds: MeshSkinner.JointBounds?,
+    skin: LlMesh.MeshSkin,
+    pose: AvatarPose,
+    flattenBonePalette: (LlMesh.MeshSkin, AvatarPose) -> FloatArray,
+    boundsScratch: FloatArray = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE),
+    fallback: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+    margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+): Vec3 {
+    if (jointBounds == null) return fallback
+    val flat = flattenBonePalette(skin, pose)
+    if (!MeshSkinner.evaluatePosedBounds(jointBounds, flat, boundsScratch, margin = margin)) {
+        return fallback
+    }
+    return Vec3(boundsScratch[3], boundsScratch[4], boundsScratch[5])
+}
+
+internal fun updateGlesPosedBoundsFromPalette(
+    d: GlesDrawnObject,
+    flatPalette: FloatArray,
+    boundsScratch: FloatArray,
+    margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+): Boolean {
+    val jb = d.jointBounds ?: return false
+    if (!MeshSkinner.evaluatePosedBounds(jb, flatPalette, boundsScratch, margin = margin)) {
+        return false
+    }
+    val hx = boundsScratch[3]
+    val hy = boundsScratch[4]
+    val hz = boundsScratch[5]
+    if (abs(d.localHalfExtents.x - hx) <= 1e-4f &&
+        abs(d.localHalfExtents.y - hy) <= 1e-4f &&
+        abs(d.localHalfExtents.z - hz) <= 1e-4f
+    ) {
+        return false
+    }
+    d.localHalfExtents = Vec3(hx, hy, hz)
+    d.worldHalfExtents = Vec3(
+        maxOf(0.04f, abs(d.appliedScale.x) * hx),
+        maxOf(0.04f, abs(d.appliedScale.y) * hy),
+        maxOf(0.04f, abs(d.appliedScale.z) * hz),
+    )
+    return true
+}
+
+internal fun computeGlesTextureTargetDimension(
+    d: GlesDrawnObject,
+    distMeters: Float,
+    maxDimension: Int,
+    discardBoost: Int,
+    isAvatarOrAttachment: Boolean,
+): Int {
+    val radMeters = d.worldHalfExtents.length().coerceAtLeast(0.5f)
+    return J2kHeader.recommendedTargetDimension(
+        distanceMeters = distMeters,
+        boundingRadiusMeters = radMeters,
+        maxDimension = maxDimension,
+        discardBoost = discardBoost,
+        isAvatarOrAttachment = isAvatarOrAttachment,
+    )
+}
+
 internal fun updateGlesRiggedPoseInPlace(
     d: GlesDrawnObject,
     skin: LlMesh.MeshSkin,
     pose: AvatarPose,
     rawFaces: List<MeshFace?>?,
     flattenBonePalette: (LlMesh.MeshSkin, AvatarPose, FloatArray?) -> FloatArray,
+    updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+): Boolean = updateGlesRiggedPoseInPlace(
+    d = d,
+    skin = skin,
+    pose = pose,
+    rawFaces = rawFaces,
+    flattenBonePalette = flattenBonePalette,
+    boundsScratch = null,
+    updateStaticVertices = updateStaticVertices,
+)
+
+internal fun updateGlesRiggedPoseInPlace(
+    d: GlesDrawnObject,
+    skin: LlMesh.MeshSkin,
+    pose: AvatarPose,
+    rawFaces: List<MeshFace?>?,
+    flattenBonePalette: (LlMesh.MeshSkin, AvatarPose, FloatArray?) -> FloatArray,
+    boundsScratch: FloatArray?,
     updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
 ): Boolean {
     val faceJoints = d.faceActiveJoints
@@ -5746,6 +5868,13 @@ internal fun updateGlesRiggedPoseInPlace(
         val flatPal = flattenBonePalette(skin, pose, prevBoneScratch)
         d.boneScratch = flatPal
         var refChanged = flatPal !== prevBoneScratch
+        if (d.jointBounds != null) {
+            val _ = updateGlesPosedBoundsFromPalette(
+                d = d,
+                flatPalette = flatPal,
+                boundsScratch = boundsScratch ?: FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE),
+            )
+        }
         val prevFaceScratch = d.faceBoneScratch
         val scratch =
             prevFaceScratch?.takeIf { it.size == d.faces.size }
@@ -5783,7 +5912,23 @@ internal fun updateGlesRiggedPoseInPlace(
         val prevBoneScratch = d.boneScratch
         val flatPal = flattenBonePalette(skin, pose, prevBoneScratch)
         d.boneScratch = flatPal
+        if (d.jointBounds != null) {
+            val _ = updateGlesPosedBoundsFromPalette(
+                d = d,
+                flatPalette = flatPal,
+                boundsScratch = boundsScratch ?: FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE),
+            )
+        }
         return flatPal !== prevBoneScratch
+    }
+    if (d.jointBounds != null) {
+        val flatPal = flattenBonePalette(skin, pose, d.boneScratch)
+        d.boneScratch = flatPal
+        val _ = updateGlesPosedBoundsFromPalette(
+            d = d,
+            flatPalette = flatPal,
+            boundsScratch = boundsScratch ?: FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE),
+        )
     }
     if (rawFaces == null) return false
     val pal = MeshSkinner.palette(skin, pose)
