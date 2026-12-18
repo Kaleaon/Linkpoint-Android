@@ -199,6 +199,15 @@ class SharedHudControlCoordinator(
         setHudVisible(id, !wasVisible)
     }
 
+    fun bringHudToFront(id: Long): Boolean {
+        if (!canShowHudProvider()) return false
+        val changed = multiHudState.bringToFront(id)
+        if (changed) {
+            invalidateVirtualNodes()
+        }
+        return changed
+    }
+
     fun showAllHuds() {
         if (!canShowHudProvider()) return
         val beforeDurable = multiHudState.durableStateRevision
@@ -241,15 +250,6 @@ class SharedHudControlCoordinator(
         }
     }
 
-    fun bringHudToFront(id: Long): Boolean {
-        if (!canShowHudProvider()) return false
-        val changed = multiHudState.bringToFront(id)
-        if (changed) {
-            invalidateVirtualNodes()
-        }
-        return changed
-    }
-
     fun startEditingHud(id: Long) {
         cancelActiveHudGrab()
         if (!canShowHudProvider()) {
@@ -258,7 +258,7 @@ class SharedHudControlCoordinator(
             return
         }
         val beforeDurable = multiHudState.durableStateRevision
-        multiHudState.focusForEdit(id, bringToFront = true)
+        multiHudState.focusForEdit(id, promoteToFront = true)
         if (multiHudState.durableStateRevision != beforeDurable) {
             onHudStateMutated(true)
         }
@@ -427,7 +427,8 @@ class SharedHudControlCoordinator(
     ): Boolean? {
         if (!isDiagnosticPick && !isStereoPreviewEnabled() && canShowHudProvider() && effectiveVisibleHudIds.isNotEmpty()) {
             if (hudEditLayoutMode) return false
-            val hit = if (!canTouchHudProvider(null) || effectiveVisibleHudIds.size > 1) {
+            val needsPrePick = !canTouchHudProvider(null) || effectiveVisibleHudIds.size > 1
+            val hit = if (needsPrePick && viewWidth > 0 && viewHeight > 0) {
                 pickAt(tapX, tapY, viewWidth, viewHeight)
             } else {
                 null

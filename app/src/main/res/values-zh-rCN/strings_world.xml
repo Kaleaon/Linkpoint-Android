@@ -201,6 +201,53 @@
     <string name="teleport_maturity_raising">正在更新分级…</string>
     <string name="teleport_maturity_settings">分级设置</string>
     <string name="teleport_progress_cd">传送进度</string>
+    <plurals name="unpack_accepted_unconfirmed_from">
+        <item quantity="other">已接受来自 %1$s 的 %2$d 个项目；送达尚未确认，请检查库存。</item>
+    </plurals>
+    <string name="unpack_banner_done_title">已解包 %1$s</string>
+    <string name="unpack_banner_error_title">无法解包 %1$s</string>
+    <string name="unpack_banner_unconfirmed_title">复制未确认 — 盒子保留在世界中</string>
+    <string name="unpack_banner_working_label">正在解包盒子…</string>
+    <string name="unpack_banner_working_title">正在解包 %1$s</string>
+    <string name="unpack_box_did_not_rez">盒子未能在此生成。请确认该地块允许建造/生成物体，或前往沙盒区域。</string>
+    <plurals name="unpack_copied_and_returned">
+        <item quantity="other">已将 %1$d 个项目复制到“%2$s”，并将盒子退回库存。</item>
+    </plurals>
+    <string name="unpack_copied_and_wearing">已将 %1$s 复制到“%2$s”，并正在穿戴 %3$s。</string>
+    <plurals name="unpack_copied_into_folder">
+        <item quantity="other">已将 %1$d 个项目复制到“%2$s”。</item>
+    </plurals>
+    <plurals name="unpack_copying_to_inventory">
+        <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
+    </plurals>
+    <plurals name="unpack_creating_folder_and_copying">
+        <item quantity="other">正在创建文件夹并复制 %1$d 个项目…</item>
+    </plurals>
+    <plurals name="unpack_delivered_from">
+        <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
+    </plurals>
+    <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
+    <plurals name="unpack_item_count">
+        <item quantity="other">%1$d 个项目</item>
+    </plurals>
+    <string name="unpack_no_copyable">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试在世界中点击它）。</string>
+    <string name="unpack_no_copyable_returned">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试穿戴或在世界中点击它）。盒子已退回库存。</string>
+    <string name="unpack_no_items_arrived">“%1$s”中未收到任何项目（已验证 0/%2$d）。请检查库存或重新解包。</string>
+    <string name="unpack_not_connected">未连接到区域。</string>
+    <plurals name="unpack_partial_timeout">
+        <item quantity="other">超时前仅在“%3$s”中验证了 %1$d/%2$d 个项目。该物体已留在世界内。</item>
+    </plurals>
+    <string name="unpack_reading_box_contents">正在读取盒子内容…</string>
+    <string name="unpack_reading_named_box_contents">正在读取“%1$s”中的内容…</string>
+    <string name="unpack_returning_box">正在将盒子退回库存…</string>
+    <string name="unpack_rezzing_box">正在化身前方生成盒子…</string>
+    <string name="unpack_timeout_reading">读取“%1$s”内容超时。</string>
+    <string name="unpack_timeout_reading_returned">读取“%1$s”内容超时。盒子已退回库存。</string>
+    <plurals name="unpack_unconfirmed_timeout">
+        <item quantity="other">超时前在“%3$s”中验证了 %1$d/%2$d 个项目，因此盒子保留在世界内。</item>
+    </plurals>
+    <string name="unpack_verifying_inventory">正在库存中验证已复制的项目…</string>
+    <string name="unpack_verifying_progress">正在验证已复制的项目（%1$d/%2$d）…</string>
     <string name="visual_lens_action_copy">复制</string>
     <string name="visual_lens_action_copy_qr">复制二维码：%1$s</string>
     <string name="visual_lens_action_open_agent">居民资料</string>
@@ -255,6 +302,7 @@
     <string name="world_action_buy_linden_price">以 L$%1$d 购买</string>
     <string name="world_action_derender_perm">德伦德( Perm)</string>
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
+    <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_scan_sign">扫描标牌</string>
     <string name="world_action_section_build_inventory">建造与物品栏</string>
     <string name="world_action_section_danger_moderation">危险与管理</string>
@@ -271,6 +319,18 @@
     <string name="world_action_sit_blocked_rlva">坐下已被 RLVa 阻止</string>
     <string name="world_action_sit_blocked_rlva_max">坐下已被 RLVa 阻止（最远 %1$.1f m）</string>
     <string name="world_action_stand_blocked_rlva">RLVa 已阻止站起</string>
+    <string name="world_action_status_beacon_set">已设置 3D 信标</string>
+    <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
+    <string name="world_action_status_friend_request_sent">已发送好友请求</string>
+    <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
+    <string name="world_action_status_return_sent">已发送退回请求</string>
+    <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
+    <string name="world_action_status_take_sent">已发送收取请求</string>
+    <string name="world_action_status_touch_blocked_rlva">触碰已被 RLVa 阻止（最大 %1$.1f 米）</string>
+    <string name="world_action_status_touched_face">已触碰面 %1$d</string>
+    <string name="world_action_status_touched_object">已触碰 %1$s</string>
+    <string name="world_action_status_tp_offer_sent">已发送传送邀请</string>
+    <string name="world_action_status_updated_name_desc">已更新名称和描述</string>
     <string name="world_action_take_chip">拾取</string>
     <string name="world_action_take_copy_chip">获取副本</string>
     <string name="world_action_unpack_chip">解包</string>
@@ -553,6 +613,9 @@
     <string name="world_build_studio_add_item_search">过滤已装入的库存项目</string>
     <string name="world_build_studio_add_item_title">向对象添加目录项目</string>
     <string name="world_build_studio_all_faces">全部脸孔</string>
+    <plurals name="world_build_studio_all_faces_count">
+        <item quantity="other">所有面（%1$d 个面）</item>
+    </plurals>
     <string name="world_build_studio_all_faces_count">所有面相( %1$d)</string>
     <string name="world_build_studio_apply_shape_parameters">应用形状参数</string>
     <string name="world_build_studio_apply_texture_color">应用纹理颜色( C)</string>
@@ -599,6 +662,12 @@
     <string name="world_build_studio_copy_position_cd">复制位置</string>
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
+    </plurals>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="other">正在复制并穿戴 %1$d 个项目…</item>
+    </plurals>
     <string name="world_build_studio_create_rez_subtitle">创建并放置基础图元</string>
     <string name="world_build_studio_custom_uuid">自定义 UUID</string>
     <string name="world_build_studio_delink">脱钩</string>
@@ -608,6 +677,7 @@
     <string name="world_build_studio_edit_permissions">编辑权限</string>
     <string name="world_build_studio_f">F%1$s 号机车</string>
     <string name="world_build_studio_face_copied_status">已复制面外观参数</string>
+    <string name="world_build_studio_face_indexed">面 F%1$d</string>
     <string name="world_build_studio_face_pasted_status">已粘贴面参数 — 点击应用以发送</string>
     <string name="world_build_studio_face_selected">F%1$d 脸部图像</string>
     <string name="world_build_studio_features_flexible_apply">应用柔性路径</string>
@@ -665,6 +735,9 @@
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_link">链接</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="other">已链接 %1$d 个图元（根 #%2$d）</item>
+    </plurals>
     <string name="world_build_studio_loading_object_contents_from_simulator">正在从模拟器装入对象内容…</string>
     <string name="world_build_studio_local_offset_section">局部偏移 (m)</string>
     <string name="world_build_studio_local_offset_subtitle">局部偏移 %1$s, %2$s, %3$s</string>
@@ -685,6 +758,7 @@
     <string name="world_build_studio_next_part">下一个部件</string>
     <string name="world_build_studio_no_asset_selected">无选中</string>
     <string name="world_build_studio_no_copy_badge">不可复制（将移出库存）</string>
+    <string name="world_build_studio_notecard_object_id_unavailable">物体 ID 不可用。</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
     <string name="world_build_studio_object_contents_count">物体内容 (%1$s)</string>
     <string name="world_build_studio_open_full_perms">打开完整圆形标签</string>
@@ -844,6 +918,37 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_status_added_item">已添加 %1$s</string>
+    <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
+    <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
+    <string name="world_build_studio_status_changed_shape">已将形状更改为 %1$s</string>
+    <string name="world_build_studio_status_cleared_multi_select">已清除多选</string>
+    <string name="world_build_studio_status_cleared_pbr_override">已清除 %1$s 上的 PBR 覆盖</string>
+    <string name="world_build_studio_status_commit_pbr_failed">%1$s 提交失败。已恢复为上次保存的值。</string>
+    <string name="world_build_studio_status_committed_pbr_override">已提交 %1$s 的 PBR 覆盖</string>
+    <string name="world_build_studio_status_copied_to_inventory">已将 %1$s 复制到库存</string>
+    <string name="world_build_studio_status_created_new_script">已在图元中创建新脚本</string>
+    <string name="world_build_studio_status_delink_requested">已请求取消链接</string>
+    <string name="world_build_studio_status_duplicated_object">已复制物体</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">请输入有效的基础材质 UUID</string>
+    <string name="world_build_studio_status_failed_base_material">无法将基础材质应用于 %1$s</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">无法清除 %1$s 上的 PBR 覆盖</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">基础颜色纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">自发光纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">金属度-粗糙度纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">法线纹理 UUID 无效</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">纹理 UUID 无效。%1$s</string>
+    <string name="world_build_studio_status_moved_item">已移动 %1$s</string>
+    <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
+    <string name="world_build_studio_status_removed_item">已移除 %1$s</string>
+    <string name="world_build_studio_status_rezzed_preset">已在前方 2 米处生成 %1$s</string>
+    <string name="world_build_studio_status_saved_object_info">已保存物体信息</string>
+    <string name="world_build_studio_status_sent_shape_update">已发送形状更新</string>
+    <string name="world_build_studio_status_updated_everyone_perms">已更新所有人权限</string>
+    <string name="world_build_studio_status_updated_group_perms">已更新群组权限</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">已更新下一位所有者权限</string>
+    <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
+    <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
     <string name="world_build_studio_tab_create">创建</string>
@@ -917,10 +1022,23 @@
     <string name="world_eep_section_sunlight_horizon">阳光与地平线颜色</string>
     <string name="world_eep_section_surface_reflections">水面反射与波浪</string>
     <string name="world_eep_section_water_absorption_fog">水体吸收与雾效</string>
+    <string name="world_eep_status_loaded">已从库存加载“%1$s”</string>
+    <string name="world_eep_status_reverted">已恢复为区域/地块天空</string>
+    <string name="world_eep_status_saved">已将设置资产保存到库存（%1$s）</string>
     <string name="world_estate_section_admin">领地与区域管理</string>
     <string name="world_estate_section_manager_actions">地产管理员操作</string>
     <string name="world_estate_section_parcel_ownership">地块所有权与转让</string>
     <string name="world_estate_section_region_covenant">区域地产与公约</string>
+    <string name="world_estate_status_applied_debug_switches">已应用区域调试开关。</string>
+    <string name="world_estate_status_applied_estate_settings">已应用领地设置。</string>
+    <string name="world_estate_status_applied_region_settings">已应用区域设置。</string>
+    <string name="world_estate_status_banned">已将 %1$s 禁止进入领地。</string>
+    <string name="world_estate_status_kicked">已将 %1$s 踢出领地。</string>
+    <string name="world_estate_status_removed_from_list">已从领地列表中移除 %1$s。</string>
+    <string name="world_estate_status_requested_info">已请求区域和领地信息。</string>
+    <string name="world_estate_status_sent_home">已将 %1$s 送回主页。</string>
+    <string name="world_estate_status_teleported_all_home">已将所有居民传送回主页。</string>
+    <string name="world_estate_status_updated_list">已更新 %1$s 的领地列表。</string>
     <string name="world_fire_button_state_firing">开火</string>
     <string name="world_fire_button_state_ready">准备</string>
     <string name="world_gesture_editor_action_create">创建</string>
@@ -1046,14 +1164,14 @@
     <string name="world_hud_action_adjust">调整</string>
     <string name="world_hud_action_detach">调试</string>
     <string name="world_hud_action_front">置顶</string>
+    <string name="world_hud_action_front_cd">将 %1$s 置于最前</string>
     <string name="world_hud_action_reattach">重新佩戴</string>
     <string name="world_hud_attached_section">已佩戴</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">已卸下</string>
     <string name="world_hud_empty_attached">当前未佩戴任何 HUD</string>
     <string name="world_hud_exit_stereo_chip">退出立体模式</string>
-    <string name="world_hud_front_badge">置顶</string>
-    <string name="world_hud_front_cd">将 %1$s 置于最前</string>
+    <string name="world_hud_front_badge">最前</string>
     <string name="world_hud_hidden_badge">隐藏</string>
     <string name="world_hud_hide_all">全部隐藏</string>
     <string name="world_hud_label">HUD</string>
@@ -1076,6 +1194,10 @@
     <string name="world_hud_show_all">全部显示</string>
     <string name="world_hud_shown_badge">显示</string>
     <string name="world_hud_toggle_cd">切换 %1$s 可见性</string>
+    <string name="world_inventory_links_delete_failed">删除链接失败</string>
+    <string name="world_inventory_links_folder_fallback">文件夹</string>
+    <string name="world_inventory_links_replace_failed">替换链接失败</string>
+    <string name="world_inventory_links_root_fallback">我的库存</string>
     <string name="world_inventory_rez_in_world">世界的雷兹</string>
     <string name="world_inventory_rez_in_world_desc">将对象放置在您的外观前</string>
     <string name="world_joystick_mode_strafe">斯特拉夫语Name</string>
@@ -1229,6 +1351,9 @@
     <string name="world_map_recenter_cd">地图居中</string>
     <string name="world_map_refresh">刷新地图</string>
     <string name="world_map_region_128_128_30_or">区域/128/128/30 或 secondlife://…</string>
+    <plurals name="world_map_resident_count">
+        <item quantity="other">%1$d 位居民</item>
+    </plurals>
     <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">扫描 SLurl 二维码以填充地图目的地。</string>
     <string name="world_map_scanned_slurl">已扫描 SLurl：%1$s</string>
@@ -1261,11 +1386,22 @@
     <string name="world_minimap_altitude_level">同高度</string>
     <string name="world_minimap_auto_center">自动居中</string>
     <string name="world_minimap_autopilot_waypoint_cd">自动驾驶路径点</string>
+    <string name="world_minimap_blocked_count">已屏蔽 %1$d 人</string>
     <string name="world_minimap_callout_dismiss_cd">关闭居民卡片</string>
     <string name="world_minimap_callout_walk">行走</string>
+    <string name="world_minimap_cd_restricted">小地图，缩放 %1$s，%2$s</string>
+    <string name="world_minimap_cd_restricted_roles">小地图，缩放 %1$s，%2$s，%3$s</string>
+    <string name="world_minimap_cd_with_location">小地图位于 %1$d, %2$d，缩放 %3$s，%4$s</string>
+    <string name="world_minimap_cd_with_location_roles">小地图位于 %1$d, %2$d，缩放 %3$s，%4$s，%5$s</string>
     <string name="world_minimap_chat_rings">聊天距离圈</string>
     <string name="world_minimap_close_cd">关闭小地图</string>
+    <plurals name="world_minimap_friend_count">
+        <item quantity="other">%1$d 位好友</item>
+    </plurals>
     <string name="world_minimap_menu_cd">小地图选项</string>
+    <plurals name="world_minimap_nearby_avatars">
+        <item quantity="other">附近 %1$d 个化身</item>
+    </plurals>
     <string name="world_minimap_north_up">正北朝上</string>
     <string name="world_minimap_north_up_short">北↑</string>
     <string name="world_minimap_recenter">重新居中</string>
@@ -1284,6 +1420,14 @@
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
     <string name="world_notecard_tp_chip">传送：%1$s</string>
+    <plurals name="world_object_buy_contents_header">
+        <item quantity="other">内容物（%1$d 个项目）</item>
+    </plurals>
+    <string name="world_object_buy_contents_loading">内容物（加载中…）</string>
+    <string name="world_object_buy_contents_unavailable">内容物（不可用）</string>
+    <string name="world_object_buy_error_balance_timeout">无法验证 L$ 余额。模拟器在 10 秒内未响应。</string>
+    <string name="world_object_buy_error_contents_timeout">无法加载物体内容。模拟器在 10 秒内未响应。</string>
+    <string name="world_object_buy_error_missing_id">无法加载物体内容。缺少物体标识符。</string>
     <string name="world_object_weights_download">下载</string>
     <string name="world_object_weights_error">无法加载物体权重（%1$s）。</string>
     <string name="world_object_weights_land_impact">土地影响</string>
@@ -1314,6 +1458,8 @@
     <string name="world_outfit_lookbook_wear">穿戴</string>
     <string name="world_outfit_replace_chip">替换</string>
     <string name="world_outfits_refresh_cd">刷新装扮</string>
+    <string name="world_parcel_admin_error_invalid_uuid">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
+    <string name="world_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>
@@ -1406,16 +1552,22 @@
     <string name="world_places_action_copy_slurl">复制 SLurl</string>
     <string name="world_places_action_delete">删除</string>
     <string name="world_places_action_edit">编辑</string>
+    <string name="world_places_action_move_folder">移至文件夹</string>
     <string name="world_places_action_rename">重命名</string>
     <string name="world_places_action_share_qr">分享二维码</string>
     <string name="world_places_action_share_slurl">显示二维码 / 复制 SLurl</string>
     <string name="world_places_action_show_on_map">在地图上显示</string>
     <string name="world_places_clear_history">清除历史</string>
     <string name="world_places_close_cd">关闭地点</string>
+    <string name="world_places_create_folder_button">新建文件夹</string>
+    <string name="world_places_create_folder_name_label">文件夹名称</string>
+    <string name="world_places_create_folder_parent_label">父文件夹</string>
+    <string name="world_places_create_folder_title">新建地标文件夹</string>
     <string name="world_places_create_landmark_cd">在此创建地标</string>
     <string name="world_places_delete_landmark_message">将“%1$s”移至回收站？</string>
     <string name="world_places_delete_landmark_permanent_message">确定要永久删除“%1$s”吗？</string>
     <string name="world_places_delete_landmark_title">删除地标？</string>
+    <string name="world_places_destination_folder_label">目标文件夹</string>
     <string name="world_places_destinations_collapse">收起</string>
     <string name="world_places_destinations_expand">展开</string>
     <string name="world_places_destinations_hint">点击任意 SLurl 链接即可传送</string>
@@ -1425,9 +1577,25 @@
     <string name="world_places_empty_favorites">尚未锁定任何首选。 从 Landmarks 标签或书签中刻出一个地标 。</string>
     <string name="world_places_empty_history">最近还没有传送口记录</string>
     <string name="world_places_empty_landmarks">尚未装入地标 。 将您在世界地图上的当前位置标记为创建 。</string>
+    <string name="world_places_favorites_bar_order">收藏栏排序</string>
     <string name="world_places_favorites_bar_toggle">显示偏好栏</string>
+    <string name="world_places_favorites_done">完成</string>
+    <string name="world_places_favorites_move_down_cd">下移 %1$s</string>
+    <string name="world_places_favorites_move_up_cd">上移 %1$s</string>
+    <string name="world_places_favorites_reorder">重新排序</string>
     <string name="world_places_filter_landmarks">过滤地标…</string>
+    <string name="world_places_folder_collapse_cd">折叠 %1$s</string>
+    <string name="world_places_folder_created">已创建文件夹“%1$s”</string>
+    <string name="world_places_folder_expand_cd">展开 %1$s</string>
+    <string name="world_places_folder_other">其他文件夹</string>
     <string name="world_places_hide_favorites_bar_cd">隐藏收藏栏</string>
+    <string name="world_places_history_copy_slurl_cd">复制 %1$s 的 SLurl</string>
+    <string name="world_places_history_empty_filter">没有匹配的传送历史记录。</string>
+    <string name="world_places_history_save_landmark">保存为地标</string>
+    <string name="world_places_history_save_landmark_cd">将 %1$s 保存为地标</string>
+    <string name="world_places_history_section_earlier">更早</string>
+    <string name="world_places_history_section_today">今天</string>
+    <string name="world_places_history_section_yesterday">昨天</string>
     <string name="world_places_invalid_slurl">请输入区域名称、Region/x/y/z 或有效的 SLurl（例如 secondlife://Ahern/128/128/30）。</string>
     <string name="world_places_landmark_actions_cd">%1$s 的更多操作</string>
     <string name="world_places_landmark_create_failed">无法创建地标。</string>
@@ -1437,11 +1605,13 @@
     <string name="world_places_landmark_deleted">地标已移至回收站</string>
     <string name="world_places_landmark_deleted_permanently">地标已删除</string>
     <string name="world_places_landmark_description_label">描述（可选）</string>
+    <string name="world_places_landmark_moved">已将“%1$s”移至 %2$s</string>
     <string name="world_places_landmark_pending">地标坐标仍在加载中，请稍后再试。</string>
     <string name="world_places_landmark_readonly">库中的地标为只读。</string>
     <string name="world_places_landmark_unresolved">地标坐标暂不可用。</string>
     <string name="world_places_landmark_update_failed">无法更新地标。</string>
     <string name="world_places_landmark_updated">地标已更新</string>
+    <string name="world_places_move_landmark_title">移动地标</string>
     <string name="world_places_no_favorites_chip">位置上的平子最爱</string>
     <string name="world_places_preview_world_map_cd">在世界地图中预览</string>
     <string name="world_places_slurl_copied">已将 SLurl 复制到剪贴板</string>
@@ -1486,6 +1656,10 @@
     <string name="world_poser_confirm_delete_preset_title">删除 Pose 预设 ?</string>
     <string name="world_poser_delete_preset_cd">删除预设 %1$s</string>
     <string name="world_poser_enable_local_title">启用本地摆姿器</string>
+    <string name="world_poser_error_compile_anim">编译 .anim 数据失败。</string>
+    <string name="world_poser_error_open_document">无法打开目标文档进行写入。</string>
+    <string name="world_poser_error_quote_failed">无法从网格获取上传费用报价。</string>
+    <string name="world_poser_error_upload_failed">动画上传失败。</string>
     <string name="world_poser_export_anim_action">导出 .anim</string>
     <string name="world_poser_export_failed">无法导出 .anim 文件：%1$s</string>
     <plurals name="world_poser_export_success">
@@ -1596,6 +1770,18 @@
     <string name="world_radial_pie_state_rlva_blocked">已被 RLVa 阻止</string>
     <string name="world_radial_pie_state_unavailable">不可用</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_screen_banner_focused_on">已聚焦于 %1$s</string>
+    <string name="world_screen_banner_sitting_on">正在坐于 %1$s</string>
+    <string name="world_screen_banner_touch_blocked_rlva">距离过远无法触碰（RLVa 限制：%1$.1f 米）</string>
+    <string name="world_screen_banner_touch_blocked_rlva_simple">触摸已被 RLVa 阻止</string>
+    <string name="world_screen_banner_touched_face">已触摸 %1$s · 面 %2$d</string>
+    <string name="world_screen_banner_unable_to_buy">无法购买 %1$s</string>
+    <string name="world_screen_banner_unable_to_pay">无法向 %1$s 付款</string>
+    <string name="world_screen_banner_unable_to_sit_on">无法坐于 %1$s</string>
+    <string name="world_screen_capture_360_capturing">正在拍摄 360° 全景…</string>
+    <string name="world_screen_capture_360_interrupted">360° 拍摄已中断</string>
+    <string name="world_screen_capture_360_stitch_failed">360° 拼接失败</string>
+    <string name="world_screen_capture_360_stitching">正在拼接 360° 等距柱状 JPEG…</string>
     <string name="world_script_debug_action_clear_all_cd">清除所有脚本调试日志</string>
     <string name="world_script_debug_action_clear_tab">清除标签页</string>
     <string name="world_script_debug_action_copy">复制</string>

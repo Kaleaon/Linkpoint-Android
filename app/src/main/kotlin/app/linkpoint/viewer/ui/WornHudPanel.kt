@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Refresh
@@ -233,28 +233,34 @@ internal fun WornHudPanel(
                 modifier = Modifier.testTag("world_hud_empty_attached"),
             )
         } else {
+            val effectiveVisibleIds = if (canShowHuds) visibleHudIds else emptyList()
+            val frontHudId = effectiveVisibleIds.lastOrNull()
+            val hasMultipleVisibleHuds = effectiveVisibleIds.size > 1
+            val frontBadgeLabel = stringResource(R.string.world_hud_front_badge)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val effectiveVisibleIds = if (canShowHuds) visibleHudIds else emptyList()
-                val frontHudId = effectiveVisibleIds.lastOrNull()
-                val hasMultipleVisibleHuds = effectiveVisibleIds.size > 1
                 for (option in wornHuds) {
-                    val isShown = canShowHuds && option.localId in effectiveVisibleIds
-                    val isFrontHud = isShown && option.localId == frontHudId
-                    val showFrontAction = hasMultipleVisibleHuds && isShown && !isFrontHud
+                    val isShown = canShowHuds && option.localId in visibleHudIds
+                    val isFrontHud = isShown && hasMultipleVisibleHuds && option.localId == frontHudId
+                    val showBringToFront = isShown && hasMultipleVisibleHuds && option.localId != frontHudId
                     val statusLabel = stringResource(
                         if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
                     )
-                    val frontBadge = if (isFrontHud) stringResource(R.string.world_hud_front_badge) else null
                     val toggleCd = stringResource(R.string.world_hud_toggle_cd, option.label)
+                    val bringToFrontCd = stringResource(R.string.world_hud_action_front_cd, option.label)
                     val sizeText = formatHudSizeMetadata(
                         option = option,
                         viewportHeightPx = viewportHeightPx,
                         scaleFactor = hudScaleFor(option.localId),
                     )
-                    val metaText = listOfNotNull(statusLabel, frontBadge, option.pointName, sizeText).joinToString(" · ")
+                    val metaText = listOfNotNull(
+                        statusLabel,
+                        if (isFrontHud) frontBadgeLabel else null,
+                        option.pointName,
+                        sizeText,
+                    ).joinToString(" · ")
 
                     ThemedCard(
                         modifier = Modifier
@@ -310,19 +316,20 @@ internal fun WornHudPanel(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (showFrontAction) {
-                                    val frontCd = stringResource(R.string.world_hud_front_cd, option.label)
+                                if (showBringToFront) {
                                     ThemedButton(
                                         onClick = { onBringHudToFront(option) },
                                         enabled = canShowHuds,
-                                        variant = ThemedButtonVariant.TONAL,
+                                        variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .semantics { contentDescription = frontCd }
+                                            .semantics {
+                                                contentDescription = bringToFrontCd
+                                            }
                                             .testTag("world_hud_front_${option.localId}"),
                                     ) {
                                         Icon(
-                                            Icons.Filled.ArrowUpward,
+                                            Icons.Filled.FlipToFront,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )

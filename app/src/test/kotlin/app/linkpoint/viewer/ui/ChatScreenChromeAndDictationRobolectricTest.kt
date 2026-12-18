@@ -14,9 +14,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -595,6 +597,8 @@ class ChatScreenChromeAndDictationRobolectricTest {
         }
 
         // IM thread composer omits local_chat_channel_label and retains IM hint accessibility label.
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_thread_row_$peerId"))
         val _ = composeRule.onNodeWithTag("im_thread_row_$peerId").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()

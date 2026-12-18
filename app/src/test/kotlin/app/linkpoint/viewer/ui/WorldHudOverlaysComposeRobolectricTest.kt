@@ -42,7 +42,6 @@ import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.RegionInfo
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MiniMapState
@@ -716,41 +715,34 @@ class WorldHudOverlaysComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h1400dp")
-    fun wornHudPanelShowsFrontButtonForBackgroundVisibleHudsAndDispatchesPromotion() {
-        val hudBack = HudOption(
+    fun wornHudPanelShowsFrontIndicatorAnd48DpFrontButtonForCoveredVisibleHuds() {
+        val hudAlpha = HudOption(
             localId = 101L,
-            pointId = AttachmentPoint.HUD_TOP_LEFT,
-            label = "Dance HUD",
-            pointName = "HUD Top Left",
-            widthMeters = 0.25f,
-            heightMeters = 0.15f,
-        )
-        val hudFront = HudOption(
-            localId = 102L,
-            pointId = AttachmentPoint.HUD_CENTER,
-            label = "AO HUD",
+            pointId = 31,
             pointName = "HUD Center",
-            widthMeters = 0.30f,
-            heightMeters = 0.20f,
+            label = "Alpha HUD",
+        )
+        val hudBeta = HudOption(
+            localId = 102L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Beta HUD",
         )
         val hudHidden = HudOption(
             localId = 103L,
-            pointId = AttachmentPoint.HUD_BOTTOM_RIGHT,
-            label = "Color HUD",
-            pointName = "HUD Bottom Right",
-            widthMeters = 0.20f,
-            heightMeters = 0.10f,
+            pointId = 33,
+            pointName = "HUD Bottom",
+            label = "Hidden HUD",
         )
-        var visibleIds by mutableStateOf(listOf(101L, 102L))
+        var visibleHudIds by mutableStateOf(listOf(101L, 102L))
         var canShowHuds by mutableStateOf(true)
-        val promoted = ArrayList<Long>()
+        val promotedIds = mutableListOf<Long>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WornHudPanel(
-                    wornHuds = listOf(hudBack, hudFront, hudHidden),
-                    visibleHudIds = visibleIds,
+                    wornHuds = listOf(hudAlpha, hudBeta, hudHidden),
+                    visibleHudIds = visibleHudIds,
                     detachedHuds = emptyList(),
                     viewportHeightPx = 1000,
                     hudScaleFor = { 1f },
@@ -764,8 +756,8 @@ class WorldHudOverlaysComposeRobolectricTest {
                     onOpenScaleAndPadding = {},
                     onToggleHudVisibility = {},
                     onBringHudToFront = { option ->
-                        promoted += option.localId
-                        visibleIds = visibleIds.filterNot { it == option.localId } + option.localId
+                        promotedIds += option.localId
+                        visibleHudIds = visibleHudIds.filterNot { it == option.localId } + option.localId
                     },
                     onOpenHudMedia = {},
                     onAdjustHud = {},
@@ -776,50 +768,44 @@ class WorldHudOverlaysComposeRobolectricTest {
             }
         }
 
-        // Front-most visible HUD (102) has Front badge in metadata and no Front button.
-        val _ = composeRule.onNodeWithTag("world_hud_meta_102")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertTextContains("Front", substring = true)
-        composeRule.onNodeWithTag("world_hud_front_102").assertDoesNotExist()
-
-        // Hidden HUD (103) has no Front button.
-        composeRule.onNodeWithTag("world_hud_front_103").assertDoesNotExist()
-
-        // Background visible HUD (101) shows >= 48dp Front button with clear content description.
-        val frontBtn101 = composeRule.onNodeWithTag("world_hud_front_101")
-        val _ = frontBtn101
+        // Alpha (background visible) shows 48dp Front button; Beta (front-most) shows Front badge in metadata; Hidden shows neither.
+        val alphaFrontBtn = composeRule.onNodeWithTag("world_hud_front_101")
+        val _ = alphaFrontBtn
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-            .assertContentDescriptionContains("Bring Dance HUD to front", substring = true)
-            .performClick()
-        composeRule.waitForIdle()
+            .assertContentDescriptionContains("Bring Alpha HUD to front", substring = true)
+        composeRule.onNodeWithTag("world_hud_front_102").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_hud_front_103").assertDoesNotExist()
 
-        assertEquals(listOf(101L), promoted)
-
-        // After promotion, 101 is front-most (metadata shows Front, no Front button) and 102 gets the Front button.
-        val _ = composeRule.onNodeWithTag("world_hud_meta_101")
+        val _ = composeRule.onNodeWithTag("world_hud_meta_102")
             .performScrollTo()
-            .assertIsDisplayed()
             .assertTextContains("Front", substring = true)
+
+        // Tapping Front on Alpha promotes Alpha to front and swaps the Front button to Beta.
+        val _ = alphaFrontBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(101L), promotedIds)
         composeRule.onNodeWithTag("world_hud_front_101").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_hud_front_102")
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_meta_101")
+            .performScrollTo()
+            .assertTextContains("Front", substring = true)
 
-        // When only a single HUD is visible, no Front button is shown.
-        composeRule.runOnUiThread { visibleIds = listOf(101L) }
+        // When only one HUD is visible, no Front button is rendered.
+        composeRule.runOnUiThread { visibleHudIds = listOf(101L) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_hud_front_101").assertDoesNotExist()
         composeRule.onNodeWithTag("world_hud_front_102").assertDoesNotExist()
 
-        // Under RLVa @showhud=n (canShowHuds = false), no Front button is shown even if 2 IDs are tracked.
+        // When RLVa disables HUD visibility (canShowHuds = false), no Front button is rendered.
         composeRule.runOnUiThread {
-            visibleIds = listOf(101L, 102L)
+            visibleHudIds = listOf(101L, 102L)
             canShowHuds = false
         }
         composeRule.waitForIdle()
