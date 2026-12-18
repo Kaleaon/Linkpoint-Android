@@ -160,6 +160,7 @@
     <string name="settings_auto_replace_import_invalid_schema">有効な Firestorm autoreplace.xml LLSD ドキュメントではありません。</string>
     <string name="settings_auto_replace_import_list">リストを読み込む</string>
     <string name="settings_auto_replace_import_malformed">LLSD XML を解析できませんでした: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">自動置換ファイルは有効なXMLではありません。</string>
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_auto_replace_import_read_error">ファイルを読み込めませんでした: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -287,6 +288,25 @@
     <string name="settings_cellular_data_saver_title">モバイルデータ節約</string>
     <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">リセット</string>
+    <string name="settings_chat_ai_capability_aicore">端末内AI (AICore) 利用可能</string>
+    <string name="settings_chat_ai_capability_downloadable">端末内AIモデル利用可能（ハイライト使用中）</string>
+    <string name="settings_chat_ai_capability_downloading">端末内AIモデルを準備中</string>
+    <string name="settings_chat_ai_capability_extractive">端末内ハイライト機能が有効</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="other">一時停止中の%1$d件のチャットでAIを再有効化</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">未読IM、グループチャット、切断後の保持ログを要約します</string>
+    <string name="settings_chat_ai_digest_title">キャッチアップ要約</string>
+    <string name="settings_chat_ai_privacy_note">要約とスマートリプライはすべてこの端末内で処理されます。チャット履歴が外部サーバーに送信されることはありません。</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">オフの場合は下書きに挿入します</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">タップしてすぐ送信</string>
+    <string name="settings_chat_ai_smart_reply_summary">入力欄と通知に最大3件のクイック返信候補を表示します</string>
+    <string name="settings_chat_ai_smart_reply_title">文脈スマートリプライ</string>
+    <string name="settings_chat_ai_threshold_label">要約を表示する未読メッセージ数</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">端末内チャットAI</string>
+    <string name="settings_chat_ai_wifi_only_summary">オプションの端末内AIモデルは従量制でないWi-Fi接続時のみダウンロードします</string>
+    <string name="settings_chat_ai_wifi_only_title">AIモデルはWi-Fiのみ</string>
     <string name="settings_chat_auto_replace_summary_off">オフ — チャットの略語や誤字修正は入力のまま送信されます</string>
     <string name="settings_chat_auto_replace_summary_on">オン — ローカルチャット、IM、グループでキーワードを自動的に展開します</string>
     <string name="settings_chat_auto_replace_title">チャットキーワードの自動置換</string>
@@ -1166,6 +1186,7 @@
     <string name="settings_search_keywords_appearance">外観 テーマ レイアウト パレット 色 カラー ダーク ライト スタイル</string>
     <string name="settings_search_keywords_backup_restore_reset">バックアップ 復元 リセット 初期化 エクスポート インポート 既定</string>
     <string name="settings_search_keywords_brand_header">概要 バージョン チャネル パレット レイアウト アプリ情報</string>
+    <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>
     <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
     <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
     <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力</string>

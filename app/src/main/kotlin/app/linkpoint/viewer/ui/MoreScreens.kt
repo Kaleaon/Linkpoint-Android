@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -176,6 +175,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -631,7 +631,7 @@ fun MoreScreen(
                         .fillMaxWidth()
                         .then(profileDecor)
                         .clip(profileShape)
-                        .clickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
+                        .audioClickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
                         .testTag("more_item_my_profile"),
                 ) {
                     Row(
@@ -750,7 +750,7 @@ fun MoreScreen(
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 96.dp)
                                             .background(liveBg, RectangleShape)
-                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .audioClickable(role = Role.Button) { openItem(tile) }
                                             .padding(12.dp)
                                             .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
@@ -812,7 +812,7 @@ fun MoreScreen(
                                             .defaultMinSize(minHeight = 68.dp)
                                             .then(tileDecor)
                                             .clip(tileShape)
-                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .audioClickable(role = Role.Button) { openItem(tile) }
                                             .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
                                         Row(
@@ -906,7 +906,7 @@ fun MoreScreen(
                                         Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 56.dp)
-                                            .clickable(role = Role.Button) { openItem(m) }
+                                            .audioClickable(role = Role.Button) { openItem(m) }
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
                                             .testTag("more_item_${m.name.lowercase()}"),
                                         verticalAlignment = Alignment.CenterVertically,
