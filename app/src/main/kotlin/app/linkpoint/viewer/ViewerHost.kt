@@ -10974,6 +10974,9 @@ class ViewerHost(
 
     // ---- Multi-Account Alt Switcher ------------------------------------------------------------
 
+    @Volatile
+    internal var lastAccountCleanupJob: Job? = null
+
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
         if (alsoClearPassword) {
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
@@ -10993,7 +10996,7 @@ class ViewerHost(
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
-        val _ = scope.launch(Dispatchers.IO) {
+        lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
         }
         refreshOutfitLookbookState()
