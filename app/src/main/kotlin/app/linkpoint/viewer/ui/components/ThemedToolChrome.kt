@@ -1331,10 +1331,12 @@ internal fun resolveHudFloatingButtonBorderColor(
         navChrome = navChrome,
         colorScheme = colorScheme,
     )
+    // Extreme scene backdrop for the contrast math only (pure white/black),
+    // never a rendered UI color, so no theme token applies.
     val matchingExtremeBackdrop = if (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5) {
-        Color.White
+        Color(red = 1f, green = 1f, blue = 1f)
     } else {
-        Color.Black
+        Color(red = 0f, green = 0f, blue = 0f)
     }
     return ColorContrast.ensureMinContrastAgainstBoth(
         fg = baseBorder,

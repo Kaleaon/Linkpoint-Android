@@ -245,6 +245,7 @@ fun PoseCaptureDialog(
                     },
                     enabled = !isProcessing,
                     variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isLive,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)

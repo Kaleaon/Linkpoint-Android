@@ -47,6 +47,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -224,7 +225,7 @@ internal fun AddCustomGridDialog(
                                 grid.displayName,
                                 grid.loginUrl,
                             )
-                            Surface(
+                            ThemedClickableSurface(
                                 onClick = {
                                     uriText = grid.loginUrl
                                     nicknameText = grid.displayName

@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
@@ -460,7 +461,7 @@ private fun AlignEdgeActionButton(
     } else {
         BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f))
     }
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
         color = containerColor,
