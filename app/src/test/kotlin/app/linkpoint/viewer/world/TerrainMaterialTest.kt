@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,9 +36,13 @@ class TerrainMaterialTest {
     }
 
     private fun terrainMat(): String {
-        val f = File(materialsDir(), "terrain.mat")
-        assertTrue("terrain.mat missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, "terrain.mat")
+        assertTrue("terrain.mat missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
     @Test
@@ -236,7 +242,7 @@ class TerrainMaterialTest {
             src.contains("postLightingBlending : transparent,"),
         )
         assertTrue("terrain.mat must initialize postAdd accumulator", src.contains("vec3 postAdd = vec3(0.0);"))
-        assertTrue("terrain.mat must accumulate projector term into postAdd", src.contains("postAdd += projDiffuse + projAmb;"))
+        assertTrue("terrain.mat must accumulate projector term into postAdd", src.contains("postAdd += projDiffuse + projSpec + projAmb;"))
         assertTrue("terrain.mat must accumulate amblit term into postAdd", src.contains("postAdd += amblitTerm;"))
         assertFalse(
             "terrain.mat must never overwrite postLightingColor with alpha 1.0",
@@ -356,5 +362,13 @@ class TerrainMaterialTest {
             "terrain.filamat must not contain dead postLighting( symbol",
             terrainFilamat.contains("postLighting("),
         )
+    }
+
+    @Test
+    fun resolveTerrainSrgbUseFlagEncodesHardwareSrgbAndLinearFallback() {
+        assertEquals(0f, resolveTerrainSrgbUseFlag(applied = false, supportsSrgb8A8 = true), 0f)
+        assertEquals(0f, resolveTerrainSrgbUseFlag(applied = false, supportsSrgb8A8 = false), 0f)
+        assertEquals(1f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = true), 0f)
+        assertEquals(2f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = false), 0f)
     }
 }

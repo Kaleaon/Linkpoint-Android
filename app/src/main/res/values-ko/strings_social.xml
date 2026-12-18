@@ -89,6 +89,12 @@
     <plurals name="inventory_filters_active_cd">
         <item quantity="other">필터, %1$d개 활성화됨</item>
     </plurals>
+    <string name="inventory_landmark_about_title">랜드마크 정보</string>
+    <string name="inventory_landmark_coordinates_label">좌표</string>
+    <string name="inventory_landmark_pinned_notice">\"%1$s\"을(를) 즐겨찾기에 고정했습니다.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl 복사됨</string>
+    <string name="inventory_landmark_unpin_from_favorites">즐겨찾기에서 해제</string>
+    <string name="inventory_landmark_unpinned_notice">\"%1$s\"을(를) 즐겨찾기에서 제거했습니다.</string>
     <string name="inventory_preview_animation_action">애니메이션 미리 보기</string>
     <string name="inventory_preview_animation_action_desc">아바타에서 로컬 또는 인월드로 미리 보기</string>
     <string name="inventory_preview_animation_sheet_title">애니메이션 재생 제어</string>
@@ -576,6 +582,7 @@
     <string name="social_people_hub_tab_friends">친구</string>
     <string name="social_people_hub_tab_groups">그룹</string>
     <string name="social_people_hub_tab_nearby">주변</string>
+    <string name="social_people_hub_tab_recent">최근</string>
     <string name="social_people_locate_on_map">오시는 길</string>
     <string name="social_people_look_at">더 보기</string>
     <string name="social_people_map_location">본문 바로가기</string>
@@ -793,6 +800,31 @@
     <string name="social_profile_your_resident_profile">당신의 주거 단면도</string>
     <string name="social_radar_freeze_order">Freeze 순서</string>
     <string name="social_radar_legend_cd">레이더 범례: 마름모는 친구, 원은 주민, X 표시 사각형은 차단됨, 십자선은 본인</string>
+    <string name="social_recent_clear">지우기</string>
+    <string name="social_recent_clear_confirm_action">최근 지우기</string>
+    <string name="social_recent_clear_confirm_message">이 기기의 현재 계정에서 최근에 만난 모든 주민이 삭제됩니다.</string>
+    <string name="social_recent_clear_confirm_title">최근 주민을 지울까요?</string>
+    <string name="social_recent_empty">로컬 채팅, IM 또는 주변 레이더에서 만난 주민이 여기에 표시됩니다.</string>
+    <string name="social_recent_filter_all">전체</string>
+    <string name="social_recent_filter_chat">채팅</string>
+    <string name="social_recent_filter_im">IM</string>
+    <string name="social_recent_filter_nearby">주변</string>
+    <string name="social_recent_filtered_empty">검색 또는 필터와 일치하는 최근 주민이 없습니다.</string>
+    <string name="social_recent_search_placeholder">최근 주민 검색</string>
+    <string name="social_recent_sort_label">정렬: %1$s</string>
+    <string name="social_recent_sort_most_recent">최신순</string>
+    <string name="social_recent_sort_name">이름순</string>
+    <string name="social_recent_source_im">IM</string>
+    <string name="social_recent_source_left_region">지역 떠남</string>
+    <string name="social_recent_source_local_chat">로컬 채팅</string>
+    <string name="social_recent_source_nearby">주변</string>
+    <string name="social_recent_status_blocked">차단됨</string>
+    <string name="social_recent_status_friend">친구</string>
+    <string name="social_recent_status_non_friend">비친구</string>
+    <string name="social_recent_time_days_ago">%1$d일 전</string>
+    <string name="social_recent_time_hours_ago">%1$d시간 전</string>
+    <string name="social_recent_time_just_now">방금 전</string>
+    <string name="social_recent_time_minutes_ago">%1$d분 전</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">활성 제한 %1$d개</item>
     </plurals>

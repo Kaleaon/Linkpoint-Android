@@ -1,7 +1,9 @@
+import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.process.CommandLineArgumentProvider
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.time.Duration
 
 plugins {
@@ -55,6 +57,7 @@ android {
 
     buildTypes {
         debug {
+            isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
@@ -73,6 +76,10 @@ android {
         compose = true
     }
 
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     packaging {
         resources {
             excludes +=
@@ -87,14 +94,74 @@ android {
         }
     }
 
+    fun resolveConfiguredMaxTestForks(moduleProp: String): Int? {
+        val raw =
+            providers.gradleProperty(moduleProp).orNull
+                ?: providers.gradleProperty("linkpoint.maxTestForks").orNull
+                ?: return null
+        val trimmed = raw.trim()
+        val parsed =
+            trimmed.toIntOrNull()
+                ?: throw org.gradle.api.GradleException(
+                    "Invalid integer value '$raw' for $moduleProp / linkpoint.maxTestForks.",
+                )
+        if (parsed < 1) {
+            throw org.gradle.api.GradleException(
+                "$moduleProp / linkpoint.maxTestForks must be >= 1, got $parsed.",
+            )
+        }
+        return parsed
+    }
+
+    // Keep Robolectric unit test workers inside an 8 GB container memory budget
+    // alongside the Gradle and Kotlin daemons. Default to 1 worker fork on
+    // memory-constrained hosts (<= 10 GiB, evaluated at execution time so host
+    // CPU/RAM values are not baked into the configuration cache), cap larger
+    // hosts at defaultCap (2), and allow explicit override via
+    // -Plinkpoint.wearTestMaxParallelForks=<N> or -Plinkpoint.maxTestForks=<N>.
+    val wearTestDefaultMaxForksCap = 2
+    val configuredWearTestMaxParallelForks = resolveConfiguredMaxTestForks("linkpoint.wearTestMaxParallelForks")
+    val wearTestMaxHeapSize =
+        providers
+            .gradleProperty("linkpoint.wearTestMaxHeapSize")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "1536m"
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.enabled = hasWearUnitTestSources
-            test.maxHeapSize = "2g"
-            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+            test.maxHeapSize = wearTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(5))
+            val defaultCap = wearTestDefaultMaxForksCap
+            if (configuredWearTestMaxParallelForks != null) {
+                test.maxParallelForks = configuredWearTestMaxParallelForks
+            } else {
+                test.doFirst(
+                    org.gradle.api.Action<Task> {
+                        val containerTotalMemoryBytes =
+                            (ManagementFactory.getOperatingSystemMXBean() as? OperatingSystemMXBean)
+                                ?.totalMemorySize
+                                ?: 0L
+                        val isMemoryConstrainedHost =
+                            containerTotalMemoryBytes in 1L..(10L * 1024L * 1024L * 1024L)
+                        (this as Test).maxParallelForks =
+                            if (isMemoryConstrainedHost) {
+                                1
+                            } else {
+                                (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, defaultCap)
+                            }
+                    },
+                )
+            }
+            test.jvmArgs(
+                "-XX:MaxMetaspaceSize=512m",
+                "-XX:+UseG1GC",
+                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            )
             prepareWearRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(

@@ -31,13 +31,26 @@ object LlMesh {
         /** Joints this viewer's avatar skeleton does not know (custom or Bento bones); informational. */
         val unknownJoints: List<String> get() = jointNames.filterNot { AvatarSkeleton.isKnown(it) }
 
+        /**
+         * Whether this skin can affect the shared skeleton pose, via either
+         * `alt_inverse_bind_matrix` joint position overrides or a finite non-zero `pelvis_offset`.
+         */
+        val hasSkeletonOverrides: Boolean
+            get() = altInverseBind != null || (pelvisOffset != null && pelvisOffset.isFinite() && pelvisOffset != 0f)
+
         /** Lazily precomputed static bind invariants shared across posed frames. */
         internal val prepared: MeshSkinner.PreparedSkin by lazy(LazyThreadSafetyMode.PUBLICATION) {
             MeshSkinner.prepareSkin(this)
         }
     }
 
-    class Decoded(val lod: String, val faces: List<MeshFace>, val hasSkin: Boolean, val skin: MeshSkin? = null)
+    class Decoded(val lod: String, val faces: List<MeshFace>, val hasSkin: Boolean, val skin: MeshSkin? = null) {
+        /** Lazily precomputed compact per-joint bind-space bounding boxes for posed AABB updates. */
+        val jointBounds: MeshSkinner.JointBounds? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val activeSkin = skin ?: return@lazy null
+            MeshSkinner.computeJointBounds(faces, activeSkin.jointNames.size)
+        }
+    }
 
     /** Decode the best available level of detail, or the one named by [preferred]. Throws on malformed assets. */
     fun decode(

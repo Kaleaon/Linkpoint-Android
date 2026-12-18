@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -140,6 +141,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -154,9 +157,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 enum class BuildStudioTab(
@@ -423,6 +428,74 @@ private val ROTATION_STEPS = listOf(
     AxisStepOption(45f, "45°"),
 )
 
+private val BUILD_SIZE_RANGE = 0.01f..64f
+
+internal enum class ScaleAxis {
+    X,
+    Y,
+    Z,
+}
+
+private fun sanitizeScaleAnchor(
+    anchor: Vec3,
+    range: ClosedFloatingPointRange<Float> = BUILD_SIZE_RANGE,
+): Vec3 = Vec3(
+    x = anchor.x.takeIf { it.isFinite() && it > 0f }?.coerceIn(range.start, range.endInclusive) ?: range.start,
+    y = anchor.y.takeIf { it.isFinite() && it > 0f }?.coerceIn(range.start, range.endInclusive) ?: range.start,
+    z = anchor.z.takeIf { it.isFinite() && it > 0f }?.coerceIn(range.start, range.endInclusive) ?: range.start,
+)
+
+private fun hasTrailingDecimalSeparator(
+    raw: String,
+    locale: Locale = Locale.getDefault(),
+): Boolean {
+    val trimmed = raw.filterNot(LocaleFormatters::isDirectionalMark).trim()
+    if (trimmed.isEmpty()) return false
+    val last = trimmed.last()
+    val localeSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    return last == '.' || last == ',' || last == '\u066B' || last == localeSeparator
+}
+
+internal fun computeProportionalScale(
+    editedAxis: ScaleAxis,
+    newValue: Float,
+    anchor: Vec3,
+    range: ClosedFloatingPointRange<Float> = BUILD_SIZE_RANGE,
+): Vec3 {
+    val ax = anchor.x.takeIf { it.isFinite() && it > 0f } ?: range.start
+    val ay = anchor.y.takeIf { it.isFinite() && it > 0f } ?: range.start
+    val az = anchor.z.takeIf { it.isFinite() && it > 0f } ?: range.start
+    if (!newValue.isFinite() || newValue <= 0f) {
+        return Vec3(
+            x = ax.coerceIn(range.start, range.endInclusive),
+            y = ay.coerceIn(range.start, range.endInclusive),
+            z = az.coerceIn(range.start, range.endInclusive),
+        )
+    }
+    val editedAnchor = when (editedAxis) {
+        ScaleAxis.X -> ax
+        ScaleAxis.Y -> ay
+        ScaleAxis.Z -> az
+    }
+    val minAxis = minOf(ax, ay, az)
+    val maxAxis = maxOf(ax, ay, az)
+    val minFactor = range.start / minAxis
+    val maxFactor = range.endInclusive / maxAxis
+    if (minFactor > maxFactor) {
+        return Vec3(
+            x = ax.coerceIn(range.start, range.endInclusive),
+            y = ay.coerceIn(range.start, range.endInclusive),
+            z = az.coerceIn(range.start, range.endInclusive),
+        )
+    }
+    val factor = (newValue / editedAnchor).coerceIn(minFactor, maxFactor)
+    return Vec3(
+        x = (ax * factor).coerceIn(range.start, range.endInclusive),
+        y = (ay * factor).coerceIn(range.start, range.endInclusive),
+        z = (az * factor).coerceIn(range.start, range.endInclusive),
+    )
+}
+
 internal fun nudgeAxisDecimal(
     raw: String,
     delta: Float,
@@ -529,6 +602,7 @@ private fun TransformSectionHeader(
     pasteTag: String,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
+    leadingActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -539,6 +613,7 @@ private fun TransformSectionHeader(
             title = title,
             modifier = Modifier.weight(1f),
         )
+        leadingActions?.invoke(this)
         ThemedIconButton(
             onClick = onCopy,
             modifier = Modifier.testTag(copyTag),
@@ -560,6 +635,199 @@ private fun TransformSectionHeader(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun BuildStudioSizeSection(
+    host: ViewerHost,
+    transformFields: BuildStudioTransformFields,
+    copiedSize: Vec3?,
+    isObjectLocked: Boolean,
+    invalidNumberMsg: String,
+    fixInvalidNumbersStatus: String,
+    copiedSizeStatus: String,
+    pastedSizeStatus: String,
+    sizeRatioLockedStatus: String,
+    sizeRatioUnlockedStatus: String,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val onSizeAxisChange: (ScaleAxis, String) -> Unit = { axis, raw ->
+        if (!transformFields.lockSizeAspectRatio) {
+            when (axis) {
+                ScaleAxis.X -> {
+                    transformFields.sx = raw
+                    if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
+                }
+
+                ScaleAxis.Y -> {
+                    transformFields.sy = raw
+                    if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
+                }
+
+                ScaleAxis.Z -> {
+                    transformFields.sz = raw
+                    if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
+                }
+            }
+        } else {
+            val parsed = if (hasTrailingDecimalSeparator(raw)) null else LocaleFormatters.parseDecimalFloat(raw)
+            if (parsed == null || parsed <= 0f) {
+                when (axis) {
+                    ScaleAxis.X -> {
+                        transformFields.sx = raw
+                        if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
+                    }
+
+                    ScaleAxis.Y -> {
+                        transformFields.sy = raw
+                        if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
+                    }
+
+                    ScaleAxis.Z -> {
+                        transformFields.sz = raw
+                        if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
+                    }
+                }
+            } else {
+                val scaled = computeProportionalScale(
+                    editedAxis = axis,
+                    newValue = parsed,
+                    anchor = transformFields.scaleRatioAnchor,
+                    range = BUILD_SIZE_RANGE,
+                )
+                val scaledEdited = when (axis) {
+                    ScaleAxis.X -> scaled.x
+                    ScaleAxis.Y -> scaled.y
+                    ScaleAxis.Z -> scaled.z
+                }
+                val wasClamped = abs(scaledEdited - parsed) > 1e-4f
+                val editedText = if (wasClamped) LocaleFormatters.formatDecimal(scaledEdited, decimals = 3) else raw
+                transformFields.sx = if (axis == ScaleAxis.X) editedText else LocaleFormatters.formatDecimal(scaled.x, decimals = 3)
+                transformFields.sy = if (axis == ScaleAxis.Y) editedText else LocaleFormatters.formatDecimal(scaled.y, decimals = 3)
+                transformFields.sz = if (axis == ScaleAxis.Z) editedText else LocaleFormatters.formatDecimal(scaled.z, decimals = 3)
+                if (transformFields.errors.sx != null || transformFields.errors.sy != null || transformFields.errors.sz != null) {
+                    transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
+                }
+            }
+        }
+    }
+    TransformSectionHeader(
+        title = stringResource(R.string.world_build_studio_size_section),
+        copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
+        pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
+        pasteEnabled = !isObjectLocked && copiedSize != null,
+        copyTag = "build_copy_size",
+        pasteTag = "build_paste_size",
+        leadingActions = {
+            ThemedIconButton(
+                onClick = {
+                    val nextLocked = !transformFields.lockSizeAspectRatio
+                    if (nextLocked) {
+                        val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
+                        val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
+                        val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
+                        if (parsedSx != null && parsedSx > 0f &&
+                            parsedSy != null && parsedSy > 0f &&
+                            parsedSz != null && parsedSz > 0f
+                        ) {
+                            transformFields.reanchorScaleRatio(Vec3(parsedSx, parsedSy, parsedSz))
+                        }
+                    }
+                    transformFields.lockSizeAspectRatio = nextLocked
+                    onStatus(
+                        if (nextLocked) sizeRatioLockedStatus else sizeRatioUnlockedStatus,
+                        false,
+                    )
+                },
+                enabled = !isObjectLocked,
+                checked = transformFields.lockSizeAspectRatio,
+                stateDescription = stringResource(
+                    if (transformFields.lockSizeAspectRatio) {
+                        R.string.world_build_studio_size_lock_ratio_state_on
+                    } else {
+                        R.string.world_build_studio_size_lock_ratio_state_off
+                    },
+                ),
+                modifier = Modifier.testTag("build_size_lock_ratio"),
+            ) {
+                Icon(
+                    imageVector = if (transformFields.lockSizeAspectRatio) {
+                        Icons.Filled.Link
+                    } else {
+                        Icons.Filled.LinkOff
+                    },
+                    contentDescription = stringResource(
+                        if (transformFields.lockSizeAspectRatio) {
+                            R.string.world_build_studio_size_unlock_ratio_cd
+                        } else {
+                            R.string.world_build_studio_size_lock_ratio_cd
+                        },
+                    ),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        onCopy = {
+            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
+            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
+            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
+            transformFields.errors = transformFields.errors.copy(
+                sx = if (parsedSx == null) invalidNumberMsg else null,
+                sy = if (parsedSy == null) invalidNumberMsg else null,
+                sz = if (parsedSz == null) invalidNumberMsg else null,
+            )
+            if (parsedSx == null || parsedSy == null || parsedSz == null) {
+                onStatus(fixInvalidNumbersStatus, true)
+            } else {
+                host.buildTransformClipboard.value =
+                    host.buildTransformClipboard.value.copy(
+                        size = Vec3(parsedSx, parsedSy, parsedSz),
+                    )
+                onStatus(copiedSizeStatus, false)
+            }
+        },
+        onPaste = {
+            val copied = copiedSize ?: return@TransformSectionHeader
+            transformFields.sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
+            transformFields.sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
+            transformFields.sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
+            transformFields.reanchorScaleRatio(copied)
+            transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
+            onStatus(pastedSizeStatus, false)
+        },
+    )
+    ResponsiveAxisTripleRow(
+        firstValue = transformFields.sx,
+        onFirstChange = { onSizeAxisChange(ScaleAxis.X, it) },
+        firstLabel = stringResource(R.string.world_build_studio_size_x),
+        secondValue = transformFields.sy,
+        onSecondChange = { onSizeAxisChange(ScaleAxis.Y, it) },
+        secondLabel = stringResource(R.string.world_build_studio_size_y),
+        thirdValue = transformFields.sz,
+        onThirdChange = { onSizeAxisChange(ScaleAxis.Z, it) },
+        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+        host = host,
+        firstTag = "build_size_x",
+        secondTag = "build_size_y",
+        thirdTag = "build_size_z",
+        firstError = transformFields.errors.sx,
+        secondError = transformFields.errors.sy,
+        thirdError = transformFields.errors.sz,
+        stepOptions = POSITION_SIZE_STEPS,
+        decimals = 3,
+        valueRange = BUILD_SIZE_RANGE,
+        stepTagPrefix = "build_size",
+        enabled = !isObjectLocked,
+    )
+    if (transformFields.lockSizeAspectRatio) {
+        Text(
+            text = stringResource(R.string.world_build_studio_size_ratio_locked_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("build_size_lock_ratio_hint"),
+        )
     }
 }
 
@@ -1163,9 +1431,9 @@ fun BuildStudioSheet(
 
         // Pinned compact single-row multi-select / Link & Delink strip
         if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
-            Surface(
-                color = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth().testTag("build_multiselect_bar"),
             ) {
                 Row(
@@ -1948,7 +2216,13 @@ private class BuildStudioTransformFields(
     var rx by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.x, decimals = 1))
     var ry by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.y, decimals = 1))
     var rz by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.z, decimals = 1))
+    var lockSizeAspectRatio by mutableStateOf(false)
+    var scaleRatioAnchor by mutableStateOf(sanitizeScaleAnchor(initialScale))
     var errors by mutableStateOf(BuildTransformErrors())
+
+    fun reanchorScaleRatio(anchor: Vec3) {
+        scaleRatioAnchor = sanitizeScaleAnchor(anchor)
+    }
 
     fun applySnapshot(snapshot: BuildObjectSnapshot) {
         px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
@@ -1957,6 +2231,7 @@ private class BuildStudioTransformFields(
         sx = LocaleFormatters.formatDecimal(snapshot.scale.x, decimals = 3)
         sy = LocaleFormatters.formatDecimal(snapshot.scale.y, decimals = 3)
         sz = LocaleFormatters.formatDecimal(snapshot.scale.z, decimals = 3)
+        reanchorScaleRatio(snapshot.scale)
         rx = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.x, decimals = 1)
         ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
         rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
@@ -2199,6 +2474,8 @@ private fun BuildStudioObjectTab(
     val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
     val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
     val pastedSizeStatus = stringResource(R.string.world_build_studio_size_pasted)
+    val sizeRatioLockedStatus = stringResource(R.string.world_build_studio_size_ratio_locked_status)
+    val sizeRatioUnlockedStatus = stringResource(R.string.world_build_studio_size_ratio_unlocked_status)
     val copiedRotStatus = stringResource(R.string.world_build_studio_rotation_copied)
     val pastedRotStatus = stringResource(R.string.world_build_studio_rotation_pasted)
     val lockedNoticeMsg = stringResource(R.string.world_build_studio_locked_notice)
@@ -2287,72 +2564,18 @@ private fun BuildStudioObjectTab(
         stepTagPrefix = "build_pos",
         enabled = !isObjectLocked,
     )
-    TransformSectionHeader(
-        title = stringResource(R.string.world_build_studio_size_section),
-        copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
-        pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.size != null,
-        copyTag = "build_copy_size",
-        pasteTag = "build_paste_size",
-        onCopy = {
-            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
-            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
-            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
-            transformFields.errors = transformFields.errors.copy(
-                sx = if (parsedSx == null) invalidNumberMsg else null,
-                sy = if (parsedSy == null) invalidNumberMsg else null,
-                sz = if (parsedSz == null) invalidNumberMsg else null,
-            )
-            if (parsedSx == null || parsedSy == null || parsedSz == null) {
-                onStatus(fixInvalidNumbersStatus, true)
-            } else {
-                host.buildTransformClipboard.value =
-                    host.buildTransformClipboard.value.copy(
-                        size = Vec3(parsedSx, parsedSy, parsedSz),
-                    )
-                onStatus(copiedSizeStatus, false)
-            }
-        },
-        onPaste = {
-            val copied = transformClipboard.size ?: return@TransformSectionHeader
-            transformFields.sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
-            transformFields.sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
-            transformFields.sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
-            transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
-            onStatus(pastedSizeStatus, false)
-        },
-    )
-    ResponsiveAxisTripleRow(
-        firstValue = transformFields.sx,
-        onFirstChange = {
-            transformFields.sx = it
-            if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
-        },
-        firstLabel = stringResource(R.string.world_build_studio_size_x),
-        secondValue = transformFields.sy,
-        onSecondChange = {
-            transformFields.sy = it
-            if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
-        },
-        secondLabel = stringResource(R.string.world_build_studio_size_y),
-        thirdValue = transformFields.sz,
-        onThirdChange = {
-            transformFields.sz = it
-            if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
-        },
-        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+    BuildStudioSizeSection(
         host = host,
-        firstTag = "build_size_x",
-        secondTag = "build_size_y",
-        thirdTag = "build_size_z",
-        firstError = transformFields.errors.sx,
-        secondError = transformFields.errors.sy,
-        thirdError = transformFields.errors.sz,
-        stepOptions = POSITION_SIZE_STEPS,
-        decimals = 3,
-        valueRange = 0.01f..64f,
-        stepTagPrefix = "build_size",
-        enabled = !isObjectLocked,
+        transformFields = transformFields,
+        copiedSize = transformClipboard.size,
+        isObjectLocked = isObjectLocked,
+        invalidNumberMsg = invalidNumberMsg,
+        fixInvalidNumbersStatus = fixInvalidNumbersStatus,
+        copiedSizeStatus = copiedSizeStatus,
+        pastedSizeStatus = pastedSizeStatus,
+        sizeRatioLockedStatus = sizeRatioLockedStatus,
+        sizeRatioUnlockedStatus = sizeRatioUnlockedStatus,
+        onStatus = onStatus,
     )
     TransformSectionHeader(
         title = stringResource(R.string.world_build_studio_rotation_section),
