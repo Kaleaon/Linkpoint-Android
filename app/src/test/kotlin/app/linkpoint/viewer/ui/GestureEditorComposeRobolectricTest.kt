@@ -31,6 +31,7 @@ import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,6 +43,12 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -79,95 +86,115 @@ class GestureEditorComposeRobolectricTest {
         var savedName: String? = null
         var savedAsset: GestureAsset? = null
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                GestureEditorDialogContent(
-                    mode = GestureEditMode.Create(folderId = folderId),
-                    inventoryItems = listOf(animItem, soundItem),
-                    onPreview = { asset, _ -> previewedAsset = asset },
-                    onSave = { name, _, asset, _ ->
-                        savedName = name
-                        savedAsset = asset
-                    },
-                    onDismiss = {},
-                )
+        val filterDispatcher = RecordingBackgroundDispatcher()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    GestureEditorDialogContent(
+                        mode = GestureEditMode.Create(folderId = folderId),
+                        inventoryItems = listOf(animItem, soundItem),
+                        filterDispatcher = filterDispatcher,
+                        onPreview = { asset, _ -> previewedAsset = asset },
+                        onSave = { name, _, asset, _ ->
+                            savedName = name
+                            savedAsset = asset
+                        },
+                        onDismiss = {},
+                    )
+                }
             }
+
+            // Update name and trigger
+            composeRule.onNodeWithTag("gesture_editor_name_input")
+                .performScrollTo()
+                .performTextClearance()
+            composeRule.onNodeWithTag("gesture_editor_name_input")
+                .performTextInput("Wave Greeting")
+            composeRule.onNodeWithTag("gesture_editor_trigger_input")
+                .performScrollTo()
+                .performTextInput("/wave")
+
+            // Add Animation step from picker
+            val beforeAnim = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeAnim + 1,
+                description = "animation picker item to load",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${animItem.id}").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${animItem.id}")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            // Add Sound step from picker
+            val beforeSound = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeSound + 1,
+                description = "sound picker item to load",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${soundItem.id}").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${soundItem.id}")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            // Add Chat step
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_chat")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("gesture_step_chat_input")
+                .performTextInput("Hello everyone!")
+            val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            // Verify 3 steps are rendered
+            val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
+                .performScrollTo()
+                .assertTextContains("Steps (3/64)")
+
+            // Tap Preview -> invokes local preview callback without saving
+            val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 3_000L) { previewedAsset != null }
+            val previewed = requireNotNull(previewedAsset)
+            assertEquals(3, previewed.steps.size)
+            assertEquals("/wave", previewed.trigger)
+
+            // Tap Create -> invokes save callback with built asset
+            val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 3_000L) { savedAsset != null }
+            val saved = requireNotNull(savedAsset)
+            assertEquals("Wave Greeting", savedName)
+            assertEquals(
+                listOf(
+                    GestureStep.Animation("Wave Animation", animAssetId, stop = false),
+                    GestureStep.Sound("Hello Chime", soundAssetId),
+                    GestureStep.Chat("Hello everyone!"),
+                ),
+                saved.steps,
+            )
+        } finally {
+            filterDispatcher.close()
         }
-
-        // Update name and trigger
-        composeRule.onNodeWithTag("gesture_editor_name_input")
-            .performScrollTo()
-            .performTextClearance()
-        composeRule.onNodeWithTag("gesture_editor_name_input")
-            .performTextInput("Wave Greeting")
-        composeRule.onNodeWithTag("gesture_editor_trigger_input")
-            .performScrollTo()
-            .performTextInput("/wave")
-
-        // Add Animation step from picker
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${animItem.id}")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-
-        // Add Sound step from picker
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${soundItem.id}")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-
-        // Add Chat step
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_chat")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("gesture_step_chat_input")
-            .performTextInput("Hello everyone!")
-        val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-
-        // Verify 3 steps are rendered
-        val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
-            .performScrollTo()
-            .assertTextContains("Steps (3/64)")
-
-        // Tap Preview -> invokes local preview callback without saving
-        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
-            .assertIsEnabled()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 3_000L) { previewedAsset != null }
-        val previewed = requireNotNull(previewedAsset)
-        assertEquals(3, previewed.steps.size)
-        assertEquals("/wave", previewed.trigger)
-
-        // Tap Create -> invokes save callback with built asset
-        val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
-            .assertIsEnabled()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 3_000L) { savedAsset != null }
-        val saved = requireNotNull(savedAsset)
-        assertEquals("Wave Greeting", savedName)
-        assertEquals(
-            listOf(
-                GestureStep.Animation("Wave Animation", animAssetId, stop = false),
-                GestureStep.Sound("Hello Chime", soundAssetId),
-                GestureStep.Chat("Hello everyone!"),
-            ),
-            saved.steps,
-        )
     }
 
     @Test
@@ -567,71 +594,81 @@ class GestureEditorComposeRobolectricTest {
     fun emptyAssetPickerShowsInlineReloadAndSearchClearButton() {
         var animReloads = 0
         var soundReloads = 0
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                GestureEditorDialogContent(
-                    mode = GestureEditMode.Create(folderId = UUID.randomUUID()),
-                    inventoryItems = emptyList(),
-                    animationPickerLoadState = AssetPickerLoadState(),
-                    soundPickerLoadState = AssetPickerLoadState(error = "Sounds folder fetch failed"),
-                    onReloadAnimations = { animReloads++ },
-                    onReloadSounds = { soundReloads++ },
-                    onPreview = { _, _ -> },
-                    onSave = { _, _, _, _ -> },
-                    onDismiss = {},
-                )
+        val filterDispatcher = RecordingBackgroundDispatcher()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    GestureEditorDialogContent(
+                        mode = GestureEditMode.Create(folderId = UUID.randomUUID()),
+                        inventoryItems = emptyList(),
+                        animationPickerLoadState = AssetPickerLoadState(),
+                        soundPickerLoadState = AssetPickerLoadState(error = "Sounds folder fetch failed"),
+                        onReloadAnimations = { animReloads++ },
+                        onReloadSounds = { soundReloads++ },
+                        filterDispatcher = filterDispatcher,
+                        onPreview = { _, _ -> },
+                        onSave = { _, _, _, _ -> },
+                        onDismiss = {},
+                    )
+                }
             }
-        }
 
-        // Empty Animation picker offers inline Reload and search Clear button.
-        // Reload only appears once the first filter has landed and confirmed the
-        // inventory is really empty; before that the picker shows loading.
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        waitForPickerCondition("empty animation picker to offer reload") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_reload")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_reload")
-            .assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(1, animReloads)
+            // Empty Animation picker offers inline Reload and search Clear button.
+            // Reload only appears once the first filter has landed and confirmed the
+            // inventory is really empty; before that the picker shows loading.
+            val beforeAnim = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeAnim + 1,
+                description = "empty animation picker to offer reload",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_reload")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_reload")
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(1, animReloads)
 
-        composeRule.onNodeWithTag("gesture_step_picker_search")
-            .performTextInput("wave")
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
-            .assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("gesture_step_picker_search_clear").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+            composeRule.onNodeWithTag("gesture_step_picker_search")
+                .performTextInput("wave")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("gesture_step_picker_search_clear").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
 
-        // Sound picker with preload error shows error banner with Reload action.
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        // The error banner renders immediately, but the picker still shows its
-        // loading state until the first off-main-thread filter lands, and that
-        // completion resumes through the paused main looper. A plain
-        // waitForIdle() here can spin on the loading animation without ever
-        // letting the resume land, so pump both clocks like the animation
-        // picker above until loading clears and the banner is the surface.
-        waitForPickerCondition("sound picker error banner after first filter") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_error")
-                .fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("gesture_step_picker_loading")
-                    .fetchSemanticsNodes().isEmpty()
+            // Sound picker with preload error shows error banner with Reload action.
+            val beforeSound = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeSound + 1,
+                description = "sound picker error banner after first filter",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_error")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("gesture_step_picker_loading")
+                        .fetchSemanticsNodes().isEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_error")
+                .assertIsDisplayed()
+                .assert(hasAnyDescendant(hasText("Sounds folder fetch failed", substring = true)))
+            val _ = composeRule.onNodeWithText("Reload")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(1, soundReloads)
+        } finally {
+            filterDispatcher.close()
         }
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_error")
-            .assertIsDisplayed()
-            .assert(hasAnyDescendant(hasText("Sounds folder fetch failed", substring = true)))
-        val _ = composeRule.onNodeWithText("Reload")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(1, soundReloads)
     }
 
     @Test
@@ -750,113 +787,223 @@ class GestureEditorComposeRobolectricTest {
             assetId = UUID.randomUUID(),
         )
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                GestureEditorDialogContent(
-                    mode = GestureEditMode.Create(folderId = folderId),
-                    inventoryItems = emptyList(),
-                    animationItems = listOf(waveAnim, danceAnim),
-                    soundItems = listOf(chimeSound, hornSound),
-                    onPreview = { _, _ -> },
-                    onSave = { _, _, _, _ -> },
-                    onDismiss = {},
-                )
+        val filterDispatcher = RecordingBackgroundDispatcher()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    GestureEditorDialogContent(
+                        mode = GestureEditMode.Create(folderId = folderId),
+                        inventoryItems = emptyList(),
+                        animationItems = listOf(waveAnim, danceAnim),
+                        soundItems = listOf(chimeSound, hornSound),
+                        filterDispatcher = filterDispatcher,
+                        onPreview = { _, _ -> },
+                        onSave = { _, _, _, _ -> },
+                        onDismiss = {},
+                    )
+                }
             }
-        }
 
-        // Open Animation step picker and verify both items load off-main-thread.
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        waitForPickerCondition("both animation picker items to load") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty()
-        }
+            // Open Animation step picker and verify both items load off-main-thread.
+            val beforeAnimLoad = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeAnimLoad + 1,
+                description = "both animation picker items to load",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(
+                "Animation picker filtering must execute off the main thread",
+                filterDispatcher.ranOffMainThread.get(),
+            )
 
-        // Refine query in two bursts to exercise coalescing.
-        composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("Sal")
-        composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("sa")
-        waitForPickerCondition("animation search to keep only the salsa item") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isEmpty()
-        }
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${danceAnim.id}").assertIsDisplayed()
+            // Refine query in two bursts to exercise coalescing.
+            composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("Sal")
+            val beforeAnimSearch = filterDispatcher.completedCount()
+            composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("sa")
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeAnimSearch + 1,
+                description = "animation search to keep only the salsa item",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${danceAnim.id}").assertIsDisplayed()
 
-        // Clear search and verify both items return.
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        waitForPickerCondition("cleared animation search to restore the wave item") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty()
-        }
-        val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+            // Clear search and verify both items return.
+            val beforeAnimClear = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeAnimClear + 1,
+                description = "cleared animation search to restore the wave item",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
 
-        // Open Sound step picker and search by description.
-        val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        waitForPickerCondition("sound picker items to load") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty()
+            // Open Sound step picker and search by description.
+            val beforeSoundLoad = filterDispatcher.completedCount()
+            val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeSoundLoad + 1,
+                description = "sound picker items to load",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty()
+            }
+            val beforeSoundSearch = filterDispatcher.completedCount()
+            composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("temple")
+            awaitPickerFilter(
+                filterDispatcher = filterDispatcher,
+                minCompleted = beforeSoundSearch + 1,
+                description = "sound search to keep only the chime item",
+            ) {
+                composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("gesture_step_picker_item_${hornSound.id}").fetchSemanticsNodes().isEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${chimeSound.id}")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
+                .performScrollTo()
+                .assertTextContains("Steps (1/64)")
+        } finally {
+            filterDispatcher.close()
         }
-        composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("temple")
-        waitForPickerCondition("sound search to keep only the chime item") {
-            composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("gesture_step_picker_item_${hornSound.id}").fetchSemanticsNodes().isEmpty()
-        }
-        val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${chimeSound.id}")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
-            .assertIsEnabled()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
-            .performScrollTo()
-            .assertTextContains("Steps (1/64)")
     }
 
     /**
-     * Waits for an async step-picker condition, pumping both virtual clocks between checks.
-     *
-     * Two different clocks gate the picker result, and neither advances on its own here:
-     * the query-coalescing `delay(...)` in the picker's LaunchedEffect is scheduled on the
-     * Compose test clock (75 ms once a previous result exists), while the
-     * Dispatchers.Default filter result and the nested Dialog's recomposition resume
-     * through the Android main looper, which Robolectric pauses. `waitForIdle()` stops as
-     * soon as composition is idle -- before the coalescing delay elapses -- and real time
-     * passing does not move either virtual clock, so each condition check advances the
-     * test clock past the coalescing delay and idles the paused looper forward by the
-     * same step, letting the delay fire, the off-main-thread filter run, and its posted
-     * resume plus Dialog recomposition land.
-     *
-     * The clock is pumped manually with auto-advance off, following the pattern the
-     * profile async-load tests use: with auto-advance on, `waitUntil` also advances a
-     * frame per check on top of the manual pump, so virtual time races far ahead of
-     * the real Dispatchers.Default thread the result depends on, and a loaded CI
-     * runner can starve that thread for the whole budget while the picker sits in
-     * its initial (empty-candidates) state. Snapshot apply notifications are sent
-     * explicitly so a candidates write that resumes off the main thread still
-     * invalidates the Dialog composition before the condition is re-checked.
-     * Compose's `waitUntil` supplies the real-time 10s bound and yields between
-     * checks; on timeout the message names which picker surfaces were present so a
-     * future failure distinguishes "dialog never opened" from "filter never
-     * returned" (loading) from "items filtered out" (empty).
+     * Dedicated single-thread background [CoroutineDispatcher] used by picker tests so
+     * off-main-thread filtering is still verified without starving on a contended
+     * [kotlinx.coroutines.Dispatchers.Default] pool under CI load.
      */
-    private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
+    private class RecordingBackgroundDispatcher :
+        CoroutineDispatcher(),
+        AutoCloseable {
+        private val mainThread = Thread.currentThread()
+        private val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "gesture-picker-filter-test").apply { isDaemon = true }
+        }
+        private val lock = ReentrantLock()
+        private val condition = lock.newCondition()
+        private var completedDispatches = 0
+        private var inFlightDispatches = 0
+        val ranOffMainThread = AtomicBoolean(false)
+
+        fun completedCount(): Int = lock.withLock { completedDispatches }
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (executor.isShutdown) return
+            lock.withLock {
+                inFlightDispatches++
+            }
+            try {
+                executor.execute {
+                    if (Thread.currentThread() !== mainThread) {
+                        ranOffMainThread.set(true)
+                    }
+                    try {
+                        block.run()
+                    } finally {
+                        lock.withLock {
+                            inFlightDispatches--
+                            completedDispatches++
+                            condition.signalAll()
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+                lock.withLock {
+                    inFlightDispatches--
+                    condition.signalAll()
+                }
+            }
+        }
+
+        fun awaitCompletedAtLeast(targetCount: Int, timeoutMs: Long = 10_000L, description: String) {
+            val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
+            lock.withLock {
+                while (completedDispatches < targetCount || inFlightDispatches > 0) {
+                    val remainingNanos = deadlineNanos - System.nanoTime()
+                    if (remainingNanos <= 0L) {
+                        throw AssertionError(
+                            "Timed out after $timeoutMs ms waiting for filter dispatcher completion " +
+                                "for $description (completed=$completedDispatches, target=$targetCount, " +
+                                "inFlight=$inFlightDispatches, ranOffMainThread=${ranOffMainThread.get()})",
+                        )
+                    }
+                    val _ = condition.awaitNanos(remainingNanos)
+                }
+            }
+        }
+
+        override fun close() {
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    /**
+     * Deterministically advances past the 75 ms coalescing debounce, awaits the injected
+     * background filter completion signal, idles the main looper, and flushes Compose
+     * snapshot notifications so the filtered picker nodes are applied before asserting.
+     */
+    private fun awaitPickerFilter(
+        filterDispatcher: RecordingBackgroundDispatcher,
+        minCompleted: Int,
+        description: String,
+        condition: () -> Boolean,
+    ) {
         composeRule.mainClock.autoAdvance = false
         try {
-            composeRule.waitUntil(timeoutMillis = 10_000L) {
-                if (condition()) {
-                    true
-                } else {
-                    Snapshot.sendApplyNotifications()
-                    composeRule.mainClock.advanceTimeBy(100L)
-                    val shadowLooper = Shadows.shadowOf(Looper.getMainLooper())
-                    shadowLooper.idleFor(Duration.ofMillis(100L))
-                    shadowLooper.idle()
-                    Snapshot.sendApplyNotifications()
-                    composeRule.mainClock.advanceTimeByFrame()
-                    condition()
+            val shadowLooper = Shadows.shadowOf(Looper.getMainLooper())
+            // Advance Compose virtual clock past the 75 ms coalescing debounce and idle
+            // the main looper so LaunchedEffect dispatches filterPickerItemsOffMainThread.
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeBy(100L)
+            shadowLooper.idleFor(Duration.ofMillis(100L))
+            shadowLooper.idle()
+
+            filterDispatcher.awaitCompletedAtLeast(
+                targetCount = minCompleted,
+                timeoutMs = 10_000L,
+                description = description,
+            )
+
+            // Drain the main looper and apply snapshots so the background result recomposes.
+            shadowLooper.idle()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            shadowLooper.idle()
+            Snapshot.sendApplyNotifications()
+
+            if (!condition()) {
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    if (condition()) {
+                        true
+                    } else {
+                        Snapshot.sendApplyNotifications()
+                        composeRule.mainClock.advanceTimeBy(100L)
+                        shadowLooper.idleFor(Duration.ofMillis(100L))
+                        shadowLooper.idle()
+                        Snapshot.sendApplyNotifications()
+                        composeRule.mainClock.advanceTimeByFrame()
+                        condition()
+                    }
                 }
             }
         } catch (timeout: ComposeTimeoutException) {
@@ -872,7 +1019,9 @@ class GestureEditorComposeRobolectricTest {
             }
             throw AssertionError(
                 "Timed out after 10000 ms waiting for $description; " +
-                    "picker surfaces present: $presentTags",
+                    "picker surfaces present: $presentTags, " +
+                    "filterDispatchesCompleted=${filterDispatcher.completedCount()}, " +
+                    "ranOffMainThread=${filterDispatcher.ranOffMainThread.get()}",
                 timeout,
             )
         } finally {
