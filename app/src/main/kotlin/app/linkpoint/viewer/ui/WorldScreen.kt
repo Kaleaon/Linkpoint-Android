@@ -460,6 +460,7 @@ fun WorldScreen(
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
+    onFirstViewportFrameReady: () -> Unit = {},
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -575,7 +576,10 @@ fun WorldScreen(
             createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
             requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
             attachFirstFrameListener = { (engine, _), onRendered ->
-                (engine as? WorldRenderer)?.onFirstFrameRendered = onRendered
+                (engine as? WorldRenderer)?.onFirstFrameRendered = {
+                    onRendered()
+                    onFirstViewportFrameReady()
+                }
             },
             onEngineReady = { selection ->
                 engineSelection = selection

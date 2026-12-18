@@ -870,8 +870,15 @@
     <string name="world_build_studio_shininess_medium">Mittel</string>
     <string name="world_build_studio_shininess_none">Keiner</string>
     <string name="world_build_studio_size_copied">Größe kopiert</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Größen-Seitenverhältnis sperren</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Entsperrt</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Gesperrt</string>
     <string name="world_build_studio_size_pasted">Größe eingefügt</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Proportionale Skalierung gesperrt</string>
+    <string name="world_build_studio_size_ratio_locked_status">Größen-Seitenverhältnis gesperrt</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Größen-Seitenverhältnis entsperrt</string>
     <string name="world_build_studio_size_section">Größe (m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Größen-Seitenverhältnis entsperren</string>
     <string name="world_build_studio_size_x">Größe X</string>
     <string name="world_build_studio_size_y">Größe Y</string>
     <string name="world_build_studio_size_z">Größe Z</string>

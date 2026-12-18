@@ -559,6 +559,19 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
+    def test_macrobenchmark_paths_trigger_app_instrumentation(self) -> None:
+        for path in (
+            "macrobenchmark/build.gradle.kts",
+            "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
+            "app/src/benchmark/res/xml/network_security_config.xml",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
+                self.assertFalse(flags["import_build"], flags)
+
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
             with self.subTest(path=path):
@@ -2262,9 +2275,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         out = self._run_preflight_script({"EVENT_NAME": "merge_group"})
         self.assertEqual(out, {"run_opensim": "unknown", "needs_fallback_detect": "true", "big_oar": "false"})
 
-        # schedule -> run with big_oar=true
+        # schedule -> run live gate without mandatory multi-GB big_oar download (nightly workload profiles run in matrix)
         out = self._run_preflight_script({"EVENT_NAME": "schedule"})
-        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "true"})
+        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
 
         # workflow_dispatch with big_oar=true and false
         out_big = self._run_preflight_script({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "true"})

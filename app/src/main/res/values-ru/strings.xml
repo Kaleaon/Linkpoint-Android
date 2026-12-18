@@ -1030,6 +1030,8 @@
     <string name="phototools_video_stop">Остановить запись</string>
     <string name="phototools_video_stopping">Сохранение клипа…</string>
     <string name="phototools_video_unsupported">Запись видео без HUD требует рендерер Filament PBR.</string>
+    <string name="picker_file_unavailable">На этом устройстве нет приложения для выбора файлов.</string>
+    <string name="picker_photo_unavailable">На этом устройстве нет приложения для выбора фото.</string>
     <string name="pip_action_fullscreen">На весь экран</string>
     <string name="pip_action_fullscreen_desc">Вернуть Linkpoint в полноэкранный режим</string>
     <string name="pip_action_mute">Выключить голос</string>

@@ -874,7 +874,9 @@ fun ChatLogHistorySheet(
                                 .activeAccountLabel()
                                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                 .ifBlank { "linkpoint" }
-                        exportLauncher.launch("linkpoint_chat_$safeName.txt")
+                        val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
+                            statusMessage = context.getString(R.string.picker_file_unavailable)
+                        }
                     },
                     enabled = window.totalMatchingCount > 0,
                     modifier =

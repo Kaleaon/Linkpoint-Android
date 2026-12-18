@@ -91,6 +91,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
@@ -113,8 +114,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -596,6 +599,7 @@ fun MapScreen(host: ViewerHost) {
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
     val mapBlocksLoading by host.session.mapBlocksLoading.collectAsState()
     val mapItems by host.session.mapItems.collectAsState()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
@@ -984,26 +988,13 @@ fun MapScreen(host: ViewerHost) {
                     snack.showSnackbar(context.getString(R.string.world_map_enter_valid_destination))
                     return@launch
                 }
-                try {
-                    val _ = runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                    ) {
-                        host.session.teleport(
-                            dest.region,
-                            dest.x.toFloat(),
-                            dest.y.toFloat(),
-                            dest.z.toFloat(),
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (host.session.teleportSession.value == null) {
-                        snack.showSnackbar(e.message ?: context.getString(R.string.world_map_teleport_failed))
-                    }
-                }
+                handleMapTeleportRequest(
+                    session = host.session,
+                    dest = dest,
+                    disconnectedMessage = disconnectedMsg,
+                    fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
+                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                )
             }
         }
 
@@ -1018,6 +1009,7 @@ fun MapScreen(host: ViewerHost) {
                 r = r,
                 teleportHistory = teleportHistory,
                 mapBlocks = mapBlocks,
+                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                 mapItems = mapItems,
                 inventoryState = inventoryState,
                 activeBeacon = activeBeacon,
@@ -1140,6 +1132,46 @@ fun MapScreen(host: ViewerHost) {
     }
 }
 
+internal suspend fun handleMapTeleportRequest(
+    session: app.linkpoint.core.ViewerSession,
+    dest: SlurlDestination,
+    disconnectedMessage: String,
+    fallbackErrorMessage: String,
+    onDisconnected: (String) -> Unit,
+    performTeleport: suspend (SlurlDestination) -> Unit = { target ->
+        session.teleport(
+            target.region,
+            target.x.toFloat(),
+            target.y.toFloat(),
+            target.z.toFloat(),
+        )
+    },
+) {
+    try {
+        val _ = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onDisconnected,
+        ) {
+            performTeleport(dest)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (session.teleportSession.value == null) {
+            val reason = e.message?.takeIf { it.isNotBlank() } ?: fallbackErrorMessage
+            val attempt = session.startTeleportSession(
+                dest.region,
+                TeleportPresentationMode.BANNER_REMOTE,
+            ).attemptId
+            session.failTeleportSession(
+                reason = reason,
+                attemptId = attempt,
+            )
+        }
+    }
+}
+
 @Composable
 private fun MapInspectorSheet(
     host: ViewerHost,
@@ -1151,6 +1183,7 @@ private fun MapInspectorSheet(
     r: RegionInfo,
     teleportHistory: TeleportHistoryState,
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
     inventoryState: InventoryState,
     activeBeacon: WorldBeacon?,
@@ -1293,6 +1326,7 @@ private fun MapInspectorSheet(
                         disconnectedMsg = disconnectedMsg,
                         r = r,
                         mapBlocks = mapBlocks,
+                        mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                         mapItems = mapItems,
                         inventoryState = inventoryState,
                         activeBeacon = activeBeacon,
@@ -2266,13 +2300,25 @@ private fun MapInspectorSearchAndSelectionSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = stringResource(R.string.world_map_selected_region_cd),
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(20.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val nowMs = System.currentTimeMillis()
+                                RegionHealthBadge(
+                                    block = block,
+                                    fetchedAtMs = nowMs,
+                                    nowMs = nowMs,
+                                    testTag = "map_search_result_health_${block.x}_${block.y}",
                                 )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = stringResource(R.string.world_map_selected_region_cd),
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                         if (idx < searchResults.lastIndex) {
@@ -2446,6 +2492,7 @@ private fun MapInspectorTabsSection(
     disconnectedMsg: String,
     r: RegionInfo,
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
     inventoryState: InventoryState,
     activeBeacon: WorldBeacon?,
@@ -2603,6 +2650,8 @@ private fun MapInspectorTabsSection(
         } else {
             WorldMapLandmarksPanel(
                 landmarks = displayLandmarks,
+                mapBlocks = mapBlocks,
+                mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                 onLocateLandmark = { lm: ResolvedLandmark ->
                     val gx = lm.gridX ?: return@WorldMapLandmarksPanel
                     val gy = lm.gridY ?: return@WorldMapLandmarksPanel
@@ -2908,7 +2957,7 @@ private fun MapInspectorQuickActionsSection(
             }
         }
 
-        SnackbarHost(snack)
+        LinkpointSnackbarHost(snack)
     }
 }
 
@@ -3948,7 +3997,7 @@ internal fun MiniMapView(
                 }
             }
         }
-        SnackbarHost(snack)
+        LinkpointSnackbarHost(snack)
     }
 }
 

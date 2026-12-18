@@ -1086,6 +1086,8 @@
     <string name="phototools_video_stop">إيقاف التسجيل</string>
     <string name="phototools_video_stopping">جارٍ حفظ المقطع…</string>
     <string name="phototools_video_unsupported">يتطلب تسجيل الفيديو بدون واجهة HUD محرك Filament PBR.</string>
+    <string name="picker_file_unavailable">لا يتوفر تطبيق لاختيار الملفات على هذا الجهاز.</string>
+    <string name="picker_photo_unavailable">لا يتوفر تطبيق لاختيار الصور على هذا الجهاز.</string>
     <string name="pip_action_fullscreen">الشاشة الكاملة</string>
     <string name="pip_action_fullscreen_desc">إرجعْ Linkpoint إلى الشاشة الكاملةِ</string>
     <string name="pip_action_mute">صوت الماعز</string>
