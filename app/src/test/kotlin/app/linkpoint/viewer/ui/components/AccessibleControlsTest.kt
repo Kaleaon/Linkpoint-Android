@@ -105,6 +105,36 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun expandableStateSemanticsAndModifierExposeExpandedAndCollapsedLabels() {
+        val expandedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableStateSemantics(expanded = true),
+        )
+        assertEquals("Expanded", expandedCfg[SemanticsProperties.StateDescription])
+
+        val collapsedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableStateSemantics(expanded = false),
+        )
+        assertEquals("Collapsed", collapsedCfg[SemanticsProperties.StateDescription])
+
+        val localizedExpandedMod = Modifier.linkpointExpandableState(
+            expanded = true,
+            expandedStateLabel = "Déplié",
+            collapsedStateLabel = "Replié",
+            mergeDescendants = true,
+        ) as SemanticsModifier
+        assertEquals("Déplié", localizedExpandedMod.semanticsConfiguration[SemanticsProperties.StateDescription])
+        assertTrue(localizedExpandedMod.semanticsConfiguration.isMergingSemanticsOfDescendants)
+
+        val localizedCollapsedMod = Modifier.linkpointExpandableState(
+            expanded = false,
+            expandedStateLabel = "Déplié",
+            collapsedStateLabel = "Replié",
+        ) as SemanticsModifier
+        assertEquals("Replié", localizedCollapsedMod.semanticsConfiguration[SemanticsProperties.StateDescription])
+        assertFalse(localizedCollapsedMod.semanticsConfiguration.isMergingSemanticsOfDescendants)
+    }
+
+    @Test
     fun politeAndAssertiveLiveRegionModifiersConfigureExpectedSemantics() {
         val politeMod = Modifier.linkpointPoliteStatus("3 results found") as SemanticsModifier
         val politeCfg = politeMod.semanticsConfiguration

@@ -1213,8 +1213,17 @@ fun ThemedToolPanelCollapseButton(
     testTag: String,
     modifier: Modifier = Modifier,
     playInteractionSound: Boolean = true,
+    expandContentDescription: String = stringResource(R.string.world_tool_dock_expand),
+    collapseContentDescription: String = stringResource(R.string.world_tool_dock_collapse),
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    val stateLabel = stringResource(
+        if (collapsed) {
+            R.string.a11y_state_collapsed
+        } else {
+            R.string.a11y_state_expanded
+        },
+    )
     ThemedIconButton(
         onClick = {
             if (playInteractionSound) {
@@ -1226,16 +1235,15 @@ fun ThemedToolPanelCollapseButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag(testTag),
         playInteractionSound = false,
+        stateDescription = stateLabel,
     ) {
         Icon(
             imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = stringResource(
-                if (collapsed) {
-                    R.string.world_tool_dock_expand
-                } else {
-                    R.string.world_tool_dock_collapse
-                },
-            ),
+            contentDescription = if (collapsed) {
+                expandContentDescription
+            } else {
+                collapseContentDescription
+            },
         )
     }
 }

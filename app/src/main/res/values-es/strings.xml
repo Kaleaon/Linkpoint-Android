@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Contraído</string>
+    <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_retry">Reintentar</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>

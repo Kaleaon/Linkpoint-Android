@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">折りたたみ</string>
+    <string name="a11y_state_expanded">展開中</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_retry">再試行</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>

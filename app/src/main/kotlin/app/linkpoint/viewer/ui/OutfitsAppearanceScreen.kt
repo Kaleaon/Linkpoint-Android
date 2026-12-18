@@ -135,6 +135,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1803,7 +1804,15 @@ private fun OutfitsAndWornTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) { diagnosticsExpanded = !diagnosticsExpanded }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(if (diagnosticsExpanded) R.string.outfits_diagnostics_collapse_cd else R.string.outfits_diagnostics_expand_cd),
+                        ) { diagnosticsExpanded = !diagnosticsExpanded }
+                        .linkpointExpandableState(
+                            expanded = diagnosticsExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("outfits_diagnostics_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1828,13 +1837,7 @@ private fun OutfitsAndWornTab(
                     }
                     Icon(
                         imageVector = if (diagnosticsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = stringResource(
-                            if (diagnosticsExpanded) {
-                                R.string.outfits_diagnostics_collapse_cd
-                            } else {
-                                R.string.outfits_diagnostics_expand_cd
-                            },
-                        ),
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -2415,7 +2418,18 @@ internal fun SavedOutfitLookbookCard(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button, onClick = onToggleExpand)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(
+                                if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
+                            ),
+                            onClick = onToggleExpand,
+                        )
+                        .linkpointExpandableState(
+                            expanded = isExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
                         .testTag("outfit_expand_${folder.id}"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2430,10 +2444,7 @@ internal fun SavedOutfitLookbookCard(
                     )
                     Icon(
                         imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription =
-                        stringResource(
-                            if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
-                        ),
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )

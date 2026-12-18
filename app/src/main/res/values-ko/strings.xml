@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">접힘</string>
+    <string name="a11y_state_expanded">펼쳐짐</string>
     <string name="action_cancel">취소</string>
     <string name="action_retry">다시 시도</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
