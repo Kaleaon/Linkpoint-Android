@@ -325,4 +325,32 @@ class ParcelEditDraftTest {
             parcelRetryBoundsForPosition(Vec3(260f, 256f, 20f)),
         )
     }
+
+    @Test
+    fun obscureMusicAndObscureMediaPreserveDirtyEditsAcrossReconcileAndClearOnMediaSave() {
+        val initial = parcel().copy(obscureMusic = false, obscureMedia = false)
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withObscureMusic(true)
+            .withObscureMedia(true)
+
+        assertTrue(edited.isDirty(ParcelDraftField.OBSCURE_MUSIC))
+        assertTrue(edited.isDirty(ParcelDraftField.OBSCURE_MEDIA))
+
+        // Incoming unrelated parcel update preserves unsaved privacy toggles and syncs clean fields.
+        val reconciled = edited.reconcile(initial.copy(name = "Renamed By Sim"))
+        assertEquals("Renamed By Sim", reconciled.name)
+        assertTrue(reconciled.obscureMusic)
+        assertTrue(reconciled.obscureMedia)
+        assertFalse(reconciled.serverChangedWhileDirty)
+
+        // Confirmed Media save clears OBSCURE_MUSIC and OBSCURE_MEDIA dirty state.
+        val confirmed = reconciled.baseline.copy(obscureMusic = true, obscureMedia = true)
+        val cleared = reconciled.clearDirtyForUpdateFlags(
+            ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL or ParcelUpdateFlags.PARCEL_FLAGS,
+            confirmed,
+        )
+        assertFalse(cleared.isDirty(ParcelDraftField.OBSCURE_MUSIC))
+        assertFalse(cleared.isDirty(ParcelDraftField.OBSCURE_MEDIA))
+        assertFalse(cleared.hasDirtyFields)
+    }
 }
