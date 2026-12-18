@@ -934,6 +934,9 @@ internal fun GestureEditorDialogContent(
     onReloadAnimations: (() -> Unit)? = null,
     onReloadSounds: (() -> Unit)? = null,
     textFieldModifier: () -> Modifier = { Modifier },
+    // Seam for tests: off-main-thread projection and step-picker filtering run on this
+    // dispatcher. Production keeps the Dispatchers.Default default; tests can inject a
+    // dedicated dispatcher so filtering does not starve on the shared pool under CI load.
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
