@@ -62,6 +62,8 @@ import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.inventory.InventoryLinkScanner
+import app.linkpoint.core.inventory.LinkBulkFailureKind
+import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
 import app.linkpoint.core.inventory.LinkMatch
@@ -325,7 +327,12 @@ internal fun InventoryLinkManagerSheetContent(
                     failedCount = (snap?.failedCount ?: 0) + 1,
                     cancelled = false,
                     affectedFolderIds = emptySet(),
-                    errors = listOf(e.message ?: "Link deletion failed"),
+                    errors = listOf(
+                        LinkBulkOperationError(
+                            kind = LinkBulkFailureKind.UNEXPECTED_DELETE_FAILED,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        ),
+                    ),
                 )
             } finally {
                 bulkProgress = null
@@ -367,7 +374,12 @@ internal fun InventoryLinkManagerSheetContent(
                     failedCount = (snap?.failedCount ?: 0) + 1,
                     cancelled = false,
                     affectedFolderIds = emptySet(),
-                    errors = listOf(e.message ?: "Link replacement failed"),
+                    errors = listOf(
+                        LinkBulkOperationError(
+                            kind = LinkBulkFailureKind.UNEXPECTED_REPLACE_FAILED,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        ),
+                    ),
                 )
             } finally {
                 bulkProgress = null
@@ -1241,30 +1253,41 @@ private fun LinkManagerResultBanner(
             .linkpointPoliteStatus()
             .testTag("link_manager_result_banner"),
     ) {
-        Text(
-            text = if (result.cancelled) {
-                pluralStringResource(
-                    R.plurals.link_manager_status_cancelled,
-                    result.succeededCount,
-                    result.succeededCount,
-                    result.skippedCount,
-                    result.failedCount,
-                )
-            } else {
-                pluralStringResource(
-                    R.plurals.link_manager_status_done,
-                    result.succeededCount,
-                    result.succeededCount,
-                    result.skippedCount,
-                    result.failedCount,
-                )
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurface,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-        )
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = if (result.cancelled) {
+                    pluralStringResource(
+                        R.plurals.link_manager_status_cancelled,
+                        result.succeededCount,
+                        result.succeededCount,
+                        result.skippedCount,
+                        result.failedCount,
+                    )
+                } else {
+                    pluralStringResource(
+                        R.plurals.link_manager_status_done,
+                        result.succeededCount,
+                        result.succeededCount,
+                        result.skippedCount,
+                        result.failedCount,
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurface,
+            )
+            result.errors.firstOrNull()?.let { firstError ->
+                Text(
+                    text = firstError.formatLocalized(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                )
+            }
+        }
     }
 }
 

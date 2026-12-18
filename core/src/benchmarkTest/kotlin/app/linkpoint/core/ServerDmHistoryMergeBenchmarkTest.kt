@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -305,16 +306,24 @@ class ServerDmHistoryMergeBenchmarkTest {
         val _ = runIncremental()
         val _ = runLegacyFullRehydration()
 
-        val incremental = runIncremental()
+        val incrementalSamples = List(5) { runIncremental() }
+        val incremental = incrementalSamples[incrementalSamples.size / 2]
         val legacy = runLegacyFullRehydration()
 
-        println(
-            "BENCH ServerDmHistoryMerge 20x100+1050: " +
-                "incremental(ms=${"%.2f".format(incremental.elapsedMs)}, bytes=${incremental.allocatedBytes}, " +
-                "emissions=${incremental.chatEmissions}, serverAllocs=${incremental.serverEntriesConstructed}, localAllocs=${incremental.localEntriesConverted}) " +
-                "vs legacy(ms=${"%.2f".format(legacy.elapsedMs)}, bytes=${legacy.allocatedBytes}, " +
-                "emissions=${legacy.chatEmissions}, serverAllocs=${legacy.serverEntriesConstructed}, localAllocs=${legacy.localEntriesConverted})",
+        BenchmarkReporter.recordSamples(
+            suite = "ServerDmHistoryMergeBenchmarkTest",
+            metric = "incremental_merge_20x100_latency",
+            unit = "ms",
+            samples = incrementalSamples.map { it.elapsedMs },
         )
+        if (incrementalSamples.all { it.allocatedBytes > 0L }) {
+            BenchmarkReporter.recordSamples(
+                suite = "ServerDmHistoryMergeBenchmarkTest",
+                metric = "incremental_merge_20x100_alloc",
+                unit = "MiB",
+                samples = incrementalSamples.map { it.allocatedBytes / (1024.0 * 1024.0) },
+            )
+        }
 
         assertEquals(legacy.finalSize, incremental.finalSize)
         assertEquals(2_000, incremental.serverEntriesConstructed)

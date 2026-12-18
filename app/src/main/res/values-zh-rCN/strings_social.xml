@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">回来</string>
     <string name="chat_action_block">块</string>
     <string name="chat_action_unblock">解锁</string>
+    <string name="chat_ai_digest_collapse_cd">收起摘要</string>
+    <string name="chat_ai_digest_dismiss_cd">关闭摘要</string>
+    <string name="chat_ai_digest_expand_cd">展开摘要</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">摘要（%1$d 条消息）</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">正在设备端生成摘要…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">%1$d 次提及</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">%1$d 个 SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
+    <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
+    <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
+    <string name="chat_ai_tier_extractive">设备端要点</string>
     <string name="chat_conference_decline">拒绝</string>
     <string name="chat_conference_empty_transcript">此会议中尚无消息。</string>
     <string name="chat_conference_invite_from">来自 %1$s 的邀请</string>
@@ -187,6 +204,7 @@
     <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
     <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
     <string name="notif_action_reply">答复</string>
+    <string name="notif_catch_up_sender_label">快速摘要</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>
     <string name="notif_channel_group_chat_name">群组聊天与公告</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint 在后台运行时收到的物品、物体和地标赠送</string>

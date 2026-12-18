@@ -369,6 +369,7 @@ fun PhotoLookFilter.labelRes(): Int = when (this) {
 @StringRes
 fun PoseBoneGroup.labelRes(): Int = when (this) {
     PoseBoneGroup.HEAD_SPINE -> R.string.enum_pose_bone_group_head_spine
+    PoseBoneGroup.FACE -> R.string.enum_pose_bone_group_face
     PoseBoneGroup.LEFT_ARM -> R.string.enum_pose_bone_group_left_arm
     PoseBoneGroup.RIGHT_ARM -> R.string.enum_pose_bone_group_right_arm
     PoseBoneGroup.LEGS -> R.string.enum_pose_bone_group_legs

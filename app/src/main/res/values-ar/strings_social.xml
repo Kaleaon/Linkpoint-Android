@@ -3,6 +3,38 @@
     <string name="chat_action_back_cd">العودة</string>
     <string name="chat_action_block">حظر</string>
     <string name="chat_action_unblock">القفل</string>
+    <string name="chat_ai_digest_collapse_cd">طي الملخص السريع</string>
+    <string name="chat_ai_digest_dismiss_cd">إغلاق الملخص السريع</string>
+    <string name="chat_ai_digest_expand_cd">توسيع الملخص السريع</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="zero">ملخص (%1$d رسالة)</item>
+        <item quantity="one">ملخص (%1$d رسالة)</item>
+        <item quantity="two">ملخص (%1$d رسالة)</item>
+        <item quantity="few">ملخص (%1$d رسائل)</item>
+        <item quantity="many">ملخص (%1$d رسالة)</item>
+        <item quantity="other">ملخص (%1$d رسالة)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">جارٍ التلخيص على الجهاز…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="zero">%1$d إشارة</item>
+        <item quantity="one">%1$d إشارة</item>
+        <item quantity="two">%1$d إشارة</item>
+        <item quantity="few">%1$d إشارات</item>
+        <item quantity="many">%1$d إشارة</item>
+        <item quantity="other">%1$d إشارة</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="zero">%1$d SLURL</item>
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="two">%1$d SLURL</item>
+        <item quantity="few">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURL</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">إيقاف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
+    <string name="chat_ai_thread_resume">استئناف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
+    <string name="chat_ai_tier_aicore">ملخص ذكاء اصطناعي على الجهاز</string>
+    <string name="chat_ai_tier_extractive">أبرز النقاط على الجهاز</string>
     <string name="chat_conference_decline">رفض</string>
     <string name="chat_conference_empty_transcript">لا توجد رسائل في هذا المؤتمر بعد.</string>
     <string name="chat_conference_invite_from">بدعوة من %1$s</string>
@@ -217,6 +249,7 @@
     <string name="mic_permission_recovery_voice_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من التحدث في الدردشة الصوتية والمكالمات.</string>
     <string name="mic_permission_recovery_voice_title">إذن الميكروفون للصوت</string>
     <string name="notif_action_reply">الرد</string>
+    <string name="notif_catch_up_sender_label">ملخص سريع</string>
     <string name="notif_channel_group_chat_desc">رسائل دردشة المجموعة الواردة وإشعارات المجموعة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_group_chat_name">دردشة المجموعة والإشعارات</string>
     <string name="notif_channel_inventory_offers_desc">عناصر المخزون والكائنات وعروض المعالم الواردة أثناء عمل Linkpoint في الخلفية</string>

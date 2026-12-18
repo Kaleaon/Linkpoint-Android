@@ -2,6 +2,26 @@
     <string name="chat_action_back_cd">Back</string>
     <string name="chat_action_block">Block</string>
     <string name="chat_action_unblock">Unblock</string>
+    <string name="chat_ai_digest_collapse_cd">Collapse catch-up summary</string>
+    <string name="chat_ai_digest_dismiss_cd">Dismiss catch-up summary</string>
+    <string name="chat_ai_digest_expand_cd">Expand catch-up summary</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Catch-up (%1$d message)</item>
+        <item quantity="other">Catch-up (%1$d messages)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Summarizing on device…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d mention</item>
+        <item quantity="other">%1$d mentions</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="other">%1$d SLURLs</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Pause AI assistance in this chat</string>
+    <string name="chat_ai_thread_resume">Resume AI assistance in this chat</string>
+    <string name="chat_ai_tier_aicore">On-device AI summary</string>
+    <string name="chat_ai_tier_extractive">On-device highlights</string>
     <string name="chat_conference_decline">Decline</string>
     <string name="chat_conference_empty_transcript">No messages in this conference yet.</string>
     <string name="chat_conference_invite_from">Invited by %1$s</string>
@@ -192,6 +212,7 @@
     <string name="mic_permission_recovery_voice_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can speak in voice chat and calls.</string>
     <string name="mic_permission_recovery_voice_title">Microphone access for voice</string>
     <string name="notif_action_reply">Reply</string>
+    <string name="notif_catch_up_sender_label">Catch-up summary</string>
     <string name="notif_channel_group_chat_desc">Incoming group chat messages and group notices while Linkpoint is in the background</string>
     <string name="notif_channel_group_chat_name">Group Chat &amp; Notices</string>
     <string name="notif_channel_inventory_offers_desc">Incoming inventory items, objects, and landmark offers while Linkpoint is in the background</string>

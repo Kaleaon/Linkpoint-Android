@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +101,10 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SpokenReadoutChannel
+import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
+import app.linkpoint.viewer.audio.SpokenReadoutState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -130,6 +135,9 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -815,6 +823,10 @@ fun SoundScreen(host: ViewerHost) {
                 NotificationAlertsAndTonesPanel(host = host)
             }
 
+            item(key = "spoken_readout") {
+                SpokenReadoutPanel(host = host)
+            }
+
             item(key = "parcel_media") {
                 val media = audio.media
                 ThemedToolPanel(
@@ -970,50 +982,10 @@ fun SoundScreen(host: ViewerHost) {
             }
 
             item(key = "audio_streaming_cache") {
-                val overview by host.cacheOverview.collectAsState()
-                val soundStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.SOUNDS }
-                val streamStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.STREAMING }
-                androidx.compose.runtime.LaunchedEffect(Unit) { host.refreshCacheOverview() }
-                ThemedToolPanel(
-                    title = stringResource(R.string.world_sound_disk_caches_panel_title),
-                    subtitle = stringResource(
-                        R.string.world_sound_disk_caches_panel_subtitle,
-                        AssetCacheManager.formatBytes(overview.totalLimitBytes),
-                    ),
-                ) {
-                    Text(
-                        stringResource(
-                            R.string.world_sound_local_sounds,
-                            AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L),
-                            AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        stringResource(
-                            R.string.world_sound_streaming_media,
-                            AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L),
-                            AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    ThemedFlowActionRow {
-                        ThemedButton(
-                            onClick = { pendingClearBucket = CacheBucket.SOUNDS },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(stringResource(R.string.world_sound_clear_sounds)) }
-                        ThemedButton(
-                            onClick = { pendingClearBucket = CacheBucket.STREAMING },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(
-                                    minHeight = 48.dp,
-                                ).testTag("sound_clear_streaming_cache"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(stringResource(R.string.world_sound_clear_streams)) }
-                    }
-                }
+                AudioStreamingCachePanel(
+                    host = host,
+                    onRequestClearBucket = { pendingClearBucket = it },
+                )
             }
         }
     }
@@ -1185,6 +1157,50 @@ private data class NotificationCategoryRowSpec(
     val onEnabledChange: (Boolean) -> Unit,
 )
 
+private fun buildRingtonePickerIntent(
+    ringtoneType: Int,
+    pickerTitle: String,
+    defaultUri: Uri?,
+    storedTone: String?,
+): Intent {
+    val isSilent = Prefs.isSilentNotificationTone(storedTone)
+    val existingUri: Uri? = when {
+        isSilent -> null
+        !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
+        else -> defaultUri
+    }
+    return Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, ringtoneType)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
+        if (defaultUri != null) {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
+        }
+        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+    }
+}
+
+private fun launchChannelSettingsAsync(
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
+    ensureChannelOnIo: () -> Unit,
+    buildIntent: () -> Intent,
+) {
+    scope.launch {
+        withContext(Dispatchers.IO) {
+            ensureChannelOnIo()
+        }
+        val _ = runCatching {
+            val intent = buildIntent()
+            if (context !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+}
+
 /**
  * Unified five-channel Notification Alerts & Tones panel in [SoundScreen] providing per-category
  * toggles, system ringtone picker selection with versioned API 26+ channel rotation, isolated
@@ -1193,6 +1209,7 @@ private data class NotificationCategoryRowSpec(
 @Composable
 internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
@@ -1250,12 +1267,9 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             }
             when (specialPickerKey) {
                 Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val defaultRingtoneUri = runCatching {
-                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
-                    }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI?.toString()
                     val mappedTone = mapPickedNotificationToneUri(
                         pickedUriString = pickedUri?.toString(),
-                        defaultUriString = defaultRingtoneUri,
+                        defaultUriString = Settings.System.DEFAULT_RINGTONE_URI?.toString(),
                     )
                     host.setIncomingVoiceCallRingtone(mappedTone)
                 }
@@ -1291,26 +1305,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         host.stopNotificationTonePreview()
         pendingSpecialPickerKey = null
         pendingPickerChannelName = channel.name
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val storedTone = toneUris[channel]
-        val isSilent = Prefs.isSilentNotificationTone(storedTone)
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            pickerTitle = pickerTitle,
+            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+            storedTone = toneUris[channel],
+        )
         val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingPickerChannelName = null
         }
@@ -1320,26 +1320,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         host.stopNotificationTonePreview()
         pendingPickerChannelName = null
         pendingSpecialPickerKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI
-        val storedTone = incomingVoiceCallRingtoneUri
-        val isSilent = Prefs.isSilentNotificationTone(storedTone)
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = RingtoneManager.TYPE_RINGTONE,
+            pickerTitle = pickerTitle,
+            defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
+            storedTone = incomingVoiceCallRingtoneUri,
+        )
         val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingSpecialPickerKey = null
         }
@@ -1353,25 +1339,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         host.stopNotificationTonePreview()
         pendingPickerChannelName = null
         pendingSpecialPickerKey = specialKey
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val isSilent = Prefs.isSilentNotificationTone(storedTone)
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            pickerTitle = pickerTitle,
+            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+            storedTone = storedTone,
+        )
         val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingSpecialPickerKey = null
         }
@@ -1394,87 +1367,96 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     }
 
     fun openChannelSettings(channel: BackgroundNotificationChannel) {
-        host.backgroundNotifications.ensureChannelsRegistered()
         val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
-        val _ = runCatching {
-            val intent = BackgroundNotificationManager.buildChannelSettingsIntent(
-                packageName = ctx.packageName,
-                channel = channel,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
+            buildIntent = {
+                BackgroundNotificationManager.buildChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    channel = channel,
+                    revision = activeRevision,
+                )
+            },
+        )
     }
 
     fun openIncomingVoiceCallChannelSettings() {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
         val activeRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        if (nm != null) {
-            app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                context = ctx,
-                nm = nm,
-                incomingRevision = activeRevision,
-                incomingToneUri = incomingVoiceCallRingtoneUri,
-            )
-        }
-        val _ = runCatching {
-            val intent = app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
+        val toneUri = incomingVoiceCallRingtoneUri
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        incomingRevision = activeRevision,
+                        incomingToneUri = toneUri,
+                    )
+                }
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+            },
+        )
     }
 
     fun openMissedVoiceCallChannelSettings() {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
         val activeRevision = missedVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-        if (nm != null) {
-            app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                context = ctx,
-                nm = nm,
-                missedRevision = activeRevision,
-                missedToneUri = missedVoiceCallToneUri,
-            )
-        }
-        val _ = runCatching {
-            val intent = app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
+        val toneUri = missedVoiceCallToneUri
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        missedRevision = activeRevision,
+                        missedToneUri = toneUri,
+                    )
+                }
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+            },
+        )
     }
 
     fun openAppUpdatesChannelSettings() {
         val activeRevision = appUpdatesChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-        app.linkpoint.viewer.update.UpdateNotifications.ensureChannel(
+        val toneUri = appUpdatesToneUri
+        launchChannelSettingsAsync(
+            scope = scope,
             context = ctx,
-            revision = activeRevision,
-            toneUri = appUpdatesToneUri,
+            ensureChannelOnIo = {
+                app.linkpoint.viewer.update.UpdateNotifications.ensureChannel(
+                    context = ctx,
+                    revision = activeRevision,
+                    toneUri = toneUri,
+                )
+            },
+            buildIntent = {
+                app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+            },
         )
-        val _ = runCatching {
-            val intent = app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
     }
 
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
@@ -2408,6 +2390,179 @@ internal fun SoundExplorerSection(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioStreamingCachePanel(
+    host: ViewerHost,
+    onRequestClearBucket: (CacheBucket) -> Unit,
+) {
+    val overview by host.cacheOverview.collectAsState()
+    val soundStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.SOUNDS }
+    val streamStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.STREAMING }
+    LaunchedEffect(Unit) { host.refreshCacheOverview() }
+    ThemedToolPanel(
+        title = stringResource(R.string.world_sound_disk_caches_panel_title),
+        subtitle = stringResource(
+            R.string.world_sound_disk_caches_panel_subtitle,
+            AssetCacheManager.formatBytes(overview.totalLimitBytes),
+        ),
+    ) {
+        Text(
+            stringResource(
+                R.string.world_sound_local_sounds,
+                AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L),
+                AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            stringResource(
+                R.string.world_sound_streaming_media,
+                AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L),
+                AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        ThemedFlowActionRow {
+            ThemedButton(
+                onClick = { onRequestClearBucket(CacheBucket.SOUNDS) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.world_sound_clear_sounds)) }
+            ThemedButton(
+                onClick = { onRequestClearBucket(CacheBucket.STREAMING) },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minHeight = 48.dp,
+                    ).testTag("sound_clear_streaming_cache"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.world_sound_clear_streams)) }
+        }
+    }
+}
+
+@Composable
+private fun SpokenReadoutPanel(host: ViewerHost) {
+    val cfg by host.audioSettings.collectAsState()
+    val spokenReadoutState by host.spokenReadout.state.collectAsState()
+    val readoutSubtitle = when {
+        !cfg.spokenReadoutEnabled -> stringResource(R.string.sound_spoken_readout_subtitle_off)
+
+        spokenReadoutState.isMuted -> stringResource(R.string.sound_spoken_readout_subtitle_muted)
+
+        else -> stringResource(
+            R.string.sound_spoken_readout_subtitle_active,
+            (cfg.spokenReadoutVolume * 100).roundToInt(),
+        )
+    }
+    ThemedToolPanel(
+        title = stringResource(R.string.sound_spoken_readout_panel_title),
+        subtitle = readoutSubtitle,
+        accentColor = MaterialTheme.colorScheme.tertiary,
+    ) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.sound_spoken_readout_enable_title),
+            summary = stringResource(R.string.sound_spoken_readout_enable_summary),
+            checked = cfg.spokenReadoutEnabled,
+            onCheckedChange = { enabled -> host.setAudio { it.copy(spokenReadoutEnabled = enabled) } },
+            modifier = Modifier.testTag("sound_spoken_readout_switch"),
+        )
+        if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.UNAVAILABLE) {
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.sound_spoken_readout_tts_unavailable_notice),
+                tone = StatusBadgeTone.WARNING,
+                icon = Icons.Filled.Info,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("sound_spoken_readout_tts_unavailable_banner"),
+            )
+        } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
+            spokenReadoutState.lastMissingLocaleTag != null
+        ) {
+            val missingTag = spokenReadoutState.lastMissingLocaleTag
+                ?: Locale.getDefault().toLanguageTag()
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
+                tone = StatusBadgeTone.WARNING,
+                icon = Icons.Filled.Info,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("sound_spoken_readout_tts_language_missing_banner"),
+            )
+        }
+        ThemedLabeledSlider(
+            label = stringResource(R.string.sound_spoken_readout_volume_label),
+            value = cfg.spokenReadoutVolume,
+            onValueChange = { v -> host.setAudio { it.copy(spokenReadoutVolume = v) } },
+            enabled = cfg.effectiveSpokenReadoutOn,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.sound_spoken_readout_rate_label),
+            value = cfg.spokenReadoutRate,
+            onValueChange = { v -> host.setAudio { it.copy(spokenReadoutRate = v) } },
+            valueRange = 0.5f..2.0f,
+            enabled = cfg.effectiveSpokenReadoutOn,
+            valueFormatter = { v -> String.format(Locale.getDefault(), "%.2fx", v) },
+            sliderModifier = Modifier.testTag("sound_spoken_readout_rate_slider"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.sound_spoken_readout_headset_only_title),
+            summary = stringResource(R.string.sound_spoken_readout_headset_only_summary),
+            checked = cfg.spokenReadoutHeadsetOnly,
+            enabled = cfg.spokenReadoutEnabled,
+            onCheckedChange = { headsetOnly -> host.setAudio { it.copy(spokenReadoutHeadsetOnly = headsetOnly) } },
+            modifier = Modifier.testTag("sound_spoken_readout_headset_only"),
+        )
+        ThemedSectionTitle(stringResource(R.string.sound_spoken_readout_channels_title))
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            val channels = listOf(
+                Triple(SpokenReadoutChannel.LOCAL_CHAT, R.string.sound_spoken_readout_channel_local_chat, "local_chat"),
+                Triple(SpokenReadoutChannel.PRIVATE_IM, R.string.sound_spoken_readout_channel_private_im, "private_im"),
+                Triple(SpokenReadoutChannel.GROUP_CHAT, R.string.sound_spoken_readout_channel_group_chat, "group_chat"),
+                Triple(SpokenReadoutChannel.RADAR_ALERTS, R.string.sound_spoken_readout_channel_radar_alerts, "radar_alerts"),
+                Triple(SpokenReadoutChannel.SCRIPT_DIALOGS, R.string.sound_spoken_readout_channel_script_dialogs, "script_dialogs"),
+            )
+            for ((channel, labelRes, tagSuffix) in channels) {
+                val selected = cfg.isSpokenReadoutChannelEnabled(channel)
+                ThemedChip(
+                    selected = selected && cfg.spokenReadoutEnabled,
+                    enabled = cfg.spokenReadoutEnabled,
+                    onClick = {
+                        host.setAudio { it.withSpokenReadoutChannelEnabled(channel, !selected) }
+                    },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sound_spoken_readout_channel_$tagSuffix"),
+                )
+            }
+        }
+        if (cfg.spokenReadoutEnabled) {
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                ThemedHudChip(
+                    label = stringResource(R.string.sound_spoken_readout_skip_chip),
+                    onClick = { host.spokenReadout.skipCurrent() },
+                    enabled = spokenReadoutState.isSpeaking || spokenReadoutState.queueDepth > 0,
+                    modifier = Modifier.testTag("sound_spoken_readout_skip"),
+                )
+                ThemedHudChip(
+                    label = stringResource(
+                        if (spokenReadoutState.isMuted) {
+                            R.string.sound_spoken_readout_unmute_chip
+                        } else {
+                            R.string.sound_spoken_readout_mute_chip
+                        },
+                    ),
+                    onClick = {
+                        val _ = host.spokenReadout.toggleMuted()
+                    },
+                    modifier = Modifier.testTag("sound_spoken_readout_mute"),
+                )
             }
         }
     }

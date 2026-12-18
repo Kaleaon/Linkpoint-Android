@@ -38,7 +38,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(18, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(19, SETTINGS_PANEL_DESCRIPTORS.size)
 
         val expectedCollapsed = setOf(
             SETTINGS_LOVENSE_PANEL_KEY,
@@ -167,6 +167,37 @@ class SettingsSearchAndRoutingTest {
             subtitleProvider = { subtitles[it.key].orEmpty() },
         )
         assertTrue(none.isEmpty())
+    }
+
+    @Test
+    fun filterSettingsPanelsMatchesPanelCategory() {
+        // Category names appear in no title/keyword for these panels, so
+        // only the descriptor category can match (pc searchable
+        // preferences parity). Empty titles isolate category+keywords.
+        fun keysFor(query: String) = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = query,
+            titleProvider = { "" },
+        ).map { it.key }
+
+        assertEquals(listOf(SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY), keysFor("storage"))
+        assertEquals(listOf(SETTINGS_CONNECTION_PANEL_KEY), keysFor("connectivity"))
+        assertEquals(
+            listOf(
+                SETTINGS_LOVENSE_PANEL_KEY,
+                SETTINGS_ADVANCED_PANEL_KEY,
+                SETTINGS_LOCAL_REGION_PANEL_KEY,
+            ),
+            keysFor("integrations"),
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
+                SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+            ),
+            keysFor("notifications"),
+        )
     }
 
     @Test

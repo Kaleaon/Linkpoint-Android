@@ -941,6 +941,33 @@ internal fun AppearanceStudioLauncherCard(
     }
 }
 
+internal fun previewCardUsesShaderBackdrop(previewCardChrome: PreviewCardChrome): Boolean = when (previewCardChrome) {
+    PreviewCardChrome.LIQUID_GLASS,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    -> true
+
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.BRUTALIST_FRAME,
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.LCARS_CAP,
+    PreviewCardChrome.CRT_TERMINAL,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> false
+}
+
+internal fun previewCardContainerColor(
+    previewCardChrome: PreviewCardChrome,
+    cardSurface: Color,
+): Color = if (previewCardUsesShaderBackdrop(previewCardChrome)) {
+    Color.Transparent
+} else {
+    cardSurface
+}
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -999,22 +1026,10 @@ private fun LiveDesignPreviewCard(
         -> Modifier.fillMaxWidth()
     }
 
-    val cardColor = when (previewLook.previewCardChrome) {
-        PreviewCardChrome.LIQUID_GLASS -> Color.Transparent
-
-        PreviewCardChrome.BEVEL_3D,
-        PreviewCardChrome.FRUTIGER_AERO_GLOSS,
-        PreviewCardChrome.SWISS_HAIRLINE,
-        PreviewCardChrome.BRUTALIST_FRAME,
-        PreviewCardChrome.SKEUOMORPH_TACTILE,
-        PreviewCardChrome.CYBERPUNK_CHAMFER,
-        PreviewCardChrome.LCARS_CAP,
-        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-        PreviewCardChrome.CRT_TERMINAL,
-        PreviewCardChrome.METRO_FLAT,
-        PreviewCardChrome.STANDARD,
-        -> previewLook.cardSurface
-    }
+    val cardColor = previewCardContainerColor(
+        previewCardChrome = previewLook.previewCardChrome,
+        cardSurface = previewLook.cardSurface,
+    )
     val cardBorder = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS, PreviewCardChrome.BEVEL_3D -> null
 

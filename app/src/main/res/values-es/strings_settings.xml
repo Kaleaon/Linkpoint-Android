@@ -432,6 +432,7 @@
     <string name="settings_auto_replace_import_invalid_schema">El archivo no es un documento LLSD autoreplace.xml válido de Firestorm.</string>
     <string name="settings_auto_replace_import_list">Importar lista</string>
     <string name="settings_auto_replace_import_malformed">No se pudo analizar el LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">El archivo de autorreemplazo no es un XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">No se encontraron listas de reemplazo válidas en el archivo seleccionado.</string>
     <string name="settings_auto_replace_import_read_error">No se pudo leer el archivo: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -571,6 +572,27 @@
     <string name="settings_cellular_data_saver_title">Ahorro de datos móviles</string>
     <string name="settings_cellular_data_saver_usage_label">Uso medido de la sesión: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Restablecer</string>
+    <string name="settings_chat_ai_capability_aicore">IA en el dispositivo (AICore) lista</string>
+    <string name="settings_chat_ai_capability_downloadable">Modelo de IA disponible (usando destacados)</string>
+    <string name="settings_chat_ai_capability_downloading">Preparando modelo de IA en el dispositivo</string>
+    <string name="settings_chat_ai_capability_extractive">Destacados universales en el dispositivo activos</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Reactivar IA en %1$d chat pausado</item>
+        <item quantity="many">Reactivar IA en %1$d chats pausados</item>
+        <item quantity="other">Reactivar IA en %1$d chats pausados</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Resumir ráfagas de IM sin leer, grupos y chats retenidos al desconectar</string>
+    <string name="settings_chat_ai_digest_title">Resúmenes rápidos</string>
+    <string name="settings_chat_ai_privacy_note">Los resúmenes y respuestas inteligentes se ejecutan solo en este dispositivo. Los chats nunca se envían a servidores externos.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Desactivado inserta primero la sugerencia en el borrador</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Tocar sugerencia para enviar al instante</string>
+    <string name="settings_chat_ai_smart_reply_summary">Mostrar hasta 3 respuestas rápidas en el compositor y notificaciones</string>
+    <string name="settings_chat_ai_smart_reply_title">Respuestas inteligentes contextuales</string>
+    <string name="settings_chat_ai_threshold_label">Mostrar resumen al alcanzar mensajes sin leer</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">IA de chat en el dispositivo</string>
+    <string name="settings_chat_ai_wifi_only_summary">Esperar Wi-Fi sin medición antes de descargar modelos opcionales</string>
+    <string name="settings_chat_ai_wifi_only_title">Solo Wi-Fi para modelos de IA</string>
     <string name="settings_chat_auto_replace_summary_off">Desactivado — las abreviaturas y correcciones del chat se envían tal como se escriben</string>
     <string name="settings_chat_auto_replace_summary_on">Activado — expande palabras clave configuradas en el chat local, MI y grupos</string>
     <string name="settings_chat_auto_replace_title">Autorreemplazar palabras clave del chat</string>
@@ -1486,6 +1508,7 @@
     <string name="settings_search_keywords_appearance">apariencia tema diseño paleta color oscuro claro estilo</string>
     <string name="settings_search_keywords_backup_restore_reset">copia de seguridad respaldo restaurar restablecer exportar importar valores predeterminados</string>
     <string name="settings_search_keywords_brand_header">resumen versión canal paleta diseño aplicación información</string>
+    <string name="settings_search_keywords_chat_ai">chat ia resumen respuestas inteligentes aicore local</string>
     <string name="settings_search_keywords_chat_translation">chat traducción traducir sin conexión paquete idioma</string>
     <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red</string>
     <string name="settings_search_keywords_controls">controles entrada mando controlador teclado hápticos vibración reducir movimiento texto grande dictado</string>
