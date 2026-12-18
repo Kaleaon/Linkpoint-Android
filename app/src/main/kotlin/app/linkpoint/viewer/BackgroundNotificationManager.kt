@@ -45,10 +45,12 @@ import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -215,37 +217,58 @@ data class BackgroundNotificationStrings(
                 worldAlertsTitle = localized.getString(R.string.notif_channel_world_alerts_name),
                 radarAlertsTitle = localized.getString(R.string.notif_channel_radar_alerts_name),
                 groupNoticeSubject = { subject ->
-                    localized.getString(R.string.notif_group_notice_subject, subject)
+                    localized.getString(R.string.notif_group_notice_subject, LocaleFormatters.isolateBidi(subject))
                 },
                 groupNoticeEmpty = localized.getString(R.string.notif_group_notice_empty),
                 offerLureFallback = localized.getString(R.string.notif_offer_lure_fallback),
                 offerLure = { from, text ->
-                    localized.getString(R.string.notif_offer_lure, from, text)
+                    localized.getString(
+                        R.string.notif_offer_lure,
+                        LocaleFormatters.isolateBidi(from),
+                        LocaleFormatters.isolateBidi(text),
+                    )
                 },
                 offerTeleportRequestFallback = localized.getString(R.string.notif_offer_teleport_request_fallback),
                 offerTeleportRequest = { from, text ->
-                    localized.getString(R.string.notif_offer_teleport_request, from, text)
+                    localized.getString(
+                        R.string.notif_offer_teleport_request,
+                        LocaleFormatters.isolateBidi(from),
+                        LocaleFormatters.isolateBidi(text),
+                    )
                 },
                 offerFriend = { from ->
-                    localized.getString(R.string.notif_offer_friend, from)
+                    localized.getString(R.string.notif_offer_friend, LocaleFormatters.isolateBidi(from))
                 },
                 offerInventoryItemFallback = localized.getString(R.string.notif_offer_inventory_item_fallback),
                 offerInventory = { type, from, text ->
-                    localized.getString(R.string.notif_offer_inventory, type, from, text)
+                    localized.getString(
+                        R.string.notif_offer_inventory,
+                        type,
+                        LocaleFormatters.isolateBidi(from),
+                        LocaleFormatters.isolateBidi(text),
+                    )
                 },
                 offerGroupInvite = { group, from ->
-                    localized.getString(R.string.notif_offer_group_invite, group, from)
+                    localized.getString(
+                        R.string.notif_offer_group_invite,
+                        LocaleFormatters.isolateBidi(group),
+                        LocaleFormatters.isolateBidi(from),
+                    )
                 },
                 offerConferenceInvite = { session, from ->
-                    localized.getString(R.string.notif_offer_conference_invite, session, from)
+                    localized.getString(
+                        R.string.notif_offer_conference_invite,
+                        LocaleFormatters.isolateBidi(session),
+                        LocaleFormatters.isolateBidi(from),
+                    )
                 },
                 dialogMessageFallback = localized.getString(R.string.notif_dialog_message_fallback),
                 permissionFallback = localized.getString(R.string.notif_permission_fallback),
                 permissionDebit = { obj, perms ->
-                    localized.getString(R.string.notif_permission_debit, obj, perms)
+                    localized.getString(R.string.notif_permission_debit, LocaleFormatters.isolateBidi(obj), perms)
                 },
                 permissionRequest = { obj, perms ->
-                    localized.getString(R.string.notif_permission_request, obj, perms)
+                    localized.getString(R.string.notif_permission_request, LocaleFormatters.isolateBidi(obj), perms)
                 },
                 worldAlertFallback = localized.getString(R.string.notif_world_alert_fallback),
             )
@@ -3177,10 +3200,11 @@ class BackgroundNotificationManager internal constructor(
         internal fun formatScriptTeleportRequestLine(
             request: app.linkpoint.core.model.ScriptTeleportRequestEvent,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+            locale: Locale = Locale.getDefault(),
         ): String {
             val obj = request.objectName.trim().ifBlank { strings.fallbackScriptedObject }
             val sim = request.simName.trim().ifBlank { "—" }
-            return "$obj → $sim (${request.x}, ${request.y}, ${request.z})"
+            return "${LocaleFormatters.isolateBidi(obj, locale)} ${LocaleFormatters.directionalArrow(locale)} ${LocaleFormatters.isolateBidi(sim, locale)} (${request.x}, ${request.y}, ${request.z})"
         }
 
         /** Builds an Android intent that opens system notification settings for [channel] at [revision]. */

@@ -35,6 +35,8 @@ string:group_meta_summary
 string:inventory_bulk_progress
 string:mcp_bridge_mode_lan
 string:notif_direct_reply_queued_message
+string:outfits_arc_item_badge
+string:outfits_arc_score
 string:planet_readout_position
 string:presence_widget_quick_link_cd
 string:presence_widget_quick_link_with_badge
@@ -46,6 +48,8 @@ string:settings_cellular_data_saver_budget_mb
 string:settings_chat_ai_threshold_option
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
+string:settings_controls_unit_multiplier
+string:settings_controls_unit_rad_per_sec
 string:settings_estate_top_objects_caption
 string:settings_graphics_badge_vulkan_below_1_2
 string:settings_keyword_alerts_preview_sender
@@ -76,6 +80,8 @@ string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
+string:world_a11y_target_label
+string:world_action_sheet_geometry_dimensions
 string:world_area_search_range_256m
 string:world_area_search_range_512m
 string:world_build_studio_f
@@ -101,10 +107,15 @@ string:world_map_mini_coords
 string:world_map_mini_north
 string:world_minimap_north_up_short
 string:world_phototools_dof_distance_meters
+string:world_phototools_unit_candela
+string:world_phototools_unit_ev
+string:world_phototools_unit_fstop
+string:world_phototools_unit_kelvin
 string:world_quick_prefs_audio_chat
 string:world_script_debug_coords
 string:world_shared_media_badge_status
 string:world_tools_rlva_count
+string:world_unit_meters_format
 string:world_world_action_uuid
 
 [values-es]
@@ -200,6 +211,7 @@ string:world_touch_cockpit_tab_trackpad
 string:world_world_menu
 string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
+string:world_action_sheet_hit_face_uv_st
 
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
@@ -259,6 +271,7 @@ string:upload_kind_animation_folder
 string:upload_kind_animation_short
 string:upload_kind_image_folder
 string:upload_kind_image_short
+string:world_action_sheet_hit_face_uv_st
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
 string:world_build_studio_face_indexed

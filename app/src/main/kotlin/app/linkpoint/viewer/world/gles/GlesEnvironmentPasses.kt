@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
@@ -589,6 +590,7 @@ internal class GlesEnvironmentPasses(
                 onUnbindTexture = { textures.touch(it) },
             )
         }
+        val hadTerrain = terrainChunkUpdater.isReady
         val uploadedChunks =
             terrainChunkUpdater.update(
                 h = h,
@@ -604,7 +606,7 @@ internal class GlesEnvironmentPasses(
                 budgetTier = budgetTier,
                 minStep = minStep,
             )
-        if (uploadedChunks > 0) {
+        if (uploadedChunks > 0 || (hadTerrain && !terrainChunkUpdater.isReady)) {
             shadowCacheValid = false
         }
     }
@@ -675,11 +677,14 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
         GLES20.glUniform3fv(program.uniform("uAmbientColor"), 1, lighting.ambient, 0)
-        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, aurora.fogHorizonColor, 0)
-        GLES20.glUniform1f(program.uniform("uFogDensity"), aurora.fogDensity)
-        GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.fogHeightFalloff)
+        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, aurora.skyFogHorizonColor, 0)
+        GLES20.glUniform1f(program.uniform("uFogDensity"), aurora.skyFogDensity)
+        GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.skyFogHeightFalloff)
         GLES20.glUniform3fv(program.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
         GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
+        GLES20.glUniform3fv(program.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
+        GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
+        GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
         GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -2099,6 +2104,7 @@ internal class GlesHudPass(
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+    mediaEnabledProvider: () -> Boolean = { true },
     private val materialFetcher: MaterialFetcher? = null,
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
     private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
@@ -2133,6 +2139,7 @@ internal class GlesHudPass(
         geometrySignature = geometrySignature,
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
+        mediaEnabledProvider = mediaEnabledProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
@@ -2691,6 +2698,11 @@ internal class GlesHudPass(
 
                 o.pcode == PCode.PRIM -> {
                     SharedGeometryKey.Prim(o.params, mask)
+                }
+
+                PCode.isFoliage(o.pcode) -> {
+                    val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+                    SharedGeometryKey.Foliage(o.pcode, species, detailTier = 2, mirrorMask = mask)
                 }
 
                 else -> {

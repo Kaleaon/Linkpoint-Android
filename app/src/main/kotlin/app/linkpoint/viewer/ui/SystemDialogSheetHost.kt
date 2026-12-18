@@ -563,7 +563,7 @@ private fun SystemDialogSheetContainer(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = categoryLabel.uppercase(Locale.ROOT),
+                            text = categoryLabel.uppercase(Locale.getDefault()),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,

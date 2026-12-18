@@ -1406,11 +1406,12 @@ fun ThemedCard(
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     accentBarColor: Color? = null,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues? = null,
     playInteractionSound: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.cardContentPadding
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -1486,7 +1487,7 @@ fun ThemedCard(
                 .then(surfaceTreatmentModifier)
                 .then(decorationModifier)
                 .padding(start = accentWidth)
-                .padding(contentPadding),
+                .padding(resolvedContentPadding),
             content = content,
         )
     }
@@ -1603,13 +1604,14 @@ fun ResponsiveScreenContainer(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 760.dp,
     fillMaxHeight: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues? = null,
     recessed: Boolean = false,
     highlighted: Boolean = false,
     contentModifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedContentPadding = contentPadding ?: look.densityTokens.screenContentPadding
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
@@ -1629,7 +1631,7 @@ fun ResponsiveScreenContainer(
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
                 .fillMaxWidth()
                 .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                .padding(contentPadding)
+                .padding(resolvedContentPadding)
                 .then(contentModifier),
             content = content,
         )
@@ -1647,14 +1649,17 @@ fun ResponsiveLazyColumn(
     listModifier: Modifier = Modifier,
     maxWidth: Dp = 760.dp,
     state: LazyListState = rememberLazyListState(),
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    contentPadding: PaddingValues? = null,
+    verticalArrangement: Arrangement.Vertical? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     recessed: Boolean = false,
     highlighted: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val resolvedContentPadding = contentPadding ?: densityTokens.screenContentPadding
+    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
@@ -1676,8 +1681,8 @@ fun ResponsiveLazyColumn(
                 .fillMaxHeight()
                 .then(listModifier),
             state = state,
-            contentPadding = contentPadding,
-            verticalArrangement = verticalArrangement,
+            contentPadding = resolvedContentPadding,
+            verticalArrangement = resolvedVerticalArrangement,
             horizontalAlignment = horizontalAlignment,
             content = content,
         )

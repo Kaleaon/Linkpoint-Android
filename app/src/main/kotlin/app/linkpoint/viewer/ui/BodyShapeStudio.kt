@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
@@ -76,11 +74,13 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 internal fun canSyncBodyShapeToGrid(
@@ -117,10 +117,11 @@ internal fun BodyShapeStudioContent(
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
     val connState by host.session.state.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
+    val sessionSaveActive by host.session.appearanceSaveActive.collectAsState()
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
-    val isSyncInProgress = syncState.isActive
+    val isSyncInProgress = syncState.isActive || sessionSaveActive
     val editorState by host.appearanceDraft.state.collectAsState()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
@@ -157,9 +158,15 @@ internal fun BodyShapeStudioContent(
         host.appearanceDraft.onAppearanceUpdate(selfId, latest)
     }
 
+    var previousSyncState by remember { mutableStateOf(syncState) }
     LaunchedEffect(syncState) {
+        val wasActive = previousSyncState.isActive
+        previousSyncState = syncState
         if (syncState is AppearanceSyncState.Succeeded || syncState.isActive) {
             syncError = null
+        }
+        if (syncState is AppearanceSyncState.Idle && !wasActive) {
+            return@LaunchedEffect
         }
         val wornShape = host.session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
         val currentShapeItemId = wornShape?.itemId ?: wornShapeItemId
@@ -256,12 +263,14 @@ internal fun BodyShapeStudioContent(
         newShapeName: String? = null,
     ) {
         val currentState = host.appearanceDraft.state.value
-        if (!canSyncBodyShapeToGrid(currentState.hydrated, isConnected, syncState)) return
+        if (!canSyncBodyShapeToGrid(currentState.hydrated, isConnected, syncState) || host.session.appearanceSaveActive.value) return
         localStatus = null
         syncError = null
-        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
+        val paramsToSave = padVisualParams(currentState.params)
+        val fallbackFailedMessage = ctx.getString(R.string.settings_outfits_appearance_shape_save_failed)
         host.session.clearAppearanceSyncStatus()
-        scope.launch {
+        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
+        val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
             var syncedOk = false
             val err = executeShapeSyncAction(
                 isConnected = isConnected,
@@ -269,7 +278,7 @@ internal fun BodyShapeStudioContent(
             ) {
                 syncedOk =
                     saveAndSyncShapeAction(
-                        padVisualParams(host.appearanceDraft.state.value.params),
+                        paramsToSave,
                         saveAsNew,
                         newShapeName,
                     )
@@ -294,7 +303,7 @@ internal fun BodyShapeStudioContent(
                 }
                 syncError =
                     failed?.message?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.settings_outfits_appearance_shape_save_failed)
+                        ?: fallbackFailedMessage
             }
         }
     }
@@ -1020,7 +1029,6 @@ fun BodyShapeStudioSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val selfId = host.session.selfId
-    val syncState by host.session.appearanceSyncState.collectAsState()
     var localExpanded by rememberSaveable { mutableStateOf(true) }
     val expanded = collapsedOverride?.let { !it } ?: localExpanded
     val toggleExpanded: () -> Unit = {
@@ -1035,8 +1043,11 @@ fun BodyShapeStudioSheet(
         // Read live state at click time, not the composition snapshot:
         // the discard guard must reflect the draft as it stands when
         // the resident taps close, even if a recomposition is pending.
+        // Active session-scoped saves continue in the background so closing
+        // the sheet does not abort the grid upload or prompt to discard.
         when {
-            host.session.appearanceSyncState.value.isActive -> Unit
+            host.session.appearanceSyncState.value.isActive || host.session.appearanceSaveActive.value ->
+                onClose()
 
             host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
                 showDiscardConfirm = true
@@ -1061,26 +1072,15 @@ fun BodyShapeStudioSheet(
         onClose = requestClose,
         closeTestTag = "shape_sheet_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
-        closeEnabled = !syncState.isActive,
         showBody = expanded,
         headerActions = {
-            ThemedIconButton(
-                onClick = toggleExpanded,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("shape_sheet_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                    contentDescription = stringResource(
-                        if (expanded) {
-                            R.string.settings_outfits_appearance_collapse_sheet
-                        } else {
-                            R.string.settings_outfits_appearance_expand_sheet
-                        },
-                    ),
-                )
-            }
+            ThemedToolPanelCollapseButton(
+                collapsed = !expanded,
+                onToggle = toggleExpanded,
+                testTag = "shape_sheet_toggle",
+                expandContentDescription = stringResource(R.string.settings_outfits_appearance_expand_sheet),
+                collapseContentDescription = stringResource(R.string.settings_outfits_appearance_collapse_sheet),
+            )
         },
         embeddedInSheet = embeddedInSheet,
         modifier = sheetModifier,

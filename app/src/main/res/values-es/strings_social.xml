@@ -65,9 +65,26 @@
     <string name="chat_im_compose_title">Nuevo mensaje</string>
     <string name="chat_im_compose_uuid_source">UUID directo</string>
     <string name="chat_im_empty_message">Aún no hay mensajes. Inicia una nueva conversación con un amigo, residente cercano o del directorio.</string>
+    <string name="chat_im_inbox_filter_clear_cd">Borrar filtro de conversaciones</string>
+    <string name="chat_im_inbox_filter_empty">Ninguna conversación coincide con \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_placeholder">Filtrar conversaciones…</string>
+    <string name="chat_im_inbox_filter_reset">Borrar filtro</string>
     <string name="chat_im_inbox_heading">Conversaciones</string>
     <string name="chat_im_new_message">Nuevo mensaje</string>
     <string name="chat_im_new_message_cd">Iniciar un nuevo mensaje instantáneo</string>
+    <string name="chat_inline_search_clear_cd">Borrar consulta de búsqueda</string>
+    <string name="chat_inline_search_close_cd">Cerrar búsqueda</string>
+    <plurals name="chat_inline_search_match_announcement">
+        <item quantity="one">Coincidencia %1$d de %2$d</item>
+        <item quantity="many">Coincidencia %1$d de %2$d</item>
+        <item quantity="other">Coincidencia %1$d de %2$d</item>
+    </plurals>
+    <string name="chat_inline_search_next_cd">Siguiente coincidencia</string>
+    <string name="chat_inline_search_no_matches_announcement">No se encontraron coincidencias</string>
+    <string name="chat_inline_search_older_logs">Buscar en registros anteriores</string>
+    <string name="chat_inline_search_open_cd">Buscar en la conversación</string>
+    <string name="chat_inline_search_placeholder">Buscar mensajes…</string>
+    <string name="chat_inline_search_prev_cd">Coincidencia anterior</string>
     <string name="chat_jump_to_bottom_cd">Ir a los mensajes más recientes</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d mensaje nuevo</item>
@@ -1030,6 +1047,10 @@
     <string name="social_rlva_audit_panel_title">Estado y auditoría de RLVa</string>
     <string name="social_rlva_disable">Desactivar RLVa</string>
     <string name="social_rlva_emergency_clear_all">Borrar de emergencia todas las restricciones</string>
+    <string name="social_rlva_guard_cam_max">Cámara ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">Cámara ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">Sentarse ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">Restricción RLVa activa</string>
     <string name="social_script_perm_deny_cd">Denegar %1$s para %2$s (Propietario: %3$s)</string>
     <string name="social_script_perm_grant_cd">Conceder %1$s a %2$s (Propietario: %3$s)</string>

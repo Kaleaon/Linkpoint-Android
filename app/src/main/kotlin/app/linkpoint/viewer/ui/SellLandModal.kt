@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
@@ -235,12 +236,12 @@ fun SellLandModal(
     val parcelTitle = parcel.name.ifBlank { "Parcel" }
     val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
     val formattedCurrentPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
-    val formattedSaleAmount = parsedPrice?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
-    val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
+    val formattedSaleAmount = parsedPrice?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback()
+    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback()
     val projectedBalanceOnSale = if (balance != null && parsedPrice != null) balance!! + parsedPrice else null
     val formattedProjectedBalanceOnSale = projectedBalanceOnSale?.let {
-        "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}"
-    } ?: "L$ —"
+        LocaleFormatters.formatLinden(it)
+    } ?: LocaleFormatters.lindenFallback()
     val summaryStrip = if (isCurrentlyForSale) {
         stringResource(R.string.settings_sell_land_summary_for_sale, parcelTitle, formattedArea, formattedCurrentPrice)
     } else {

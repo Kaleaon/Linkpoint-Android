@@ -57,6 +57,7 @@ open class FakeWorldRenderEngine(
     override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
     override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
     override var hapticsEnabled: Boolean = true
+    override var sharedMediaEnabled: Boolean = true
     override var predictiveTexturePreloadingEnabled: Boolean = true
     override var backgroundWarmupEnabled: Boolean = true
     override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
@@ -93,6 +94,8 @@ open class FakeWorldRenderEngine(
     override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
     override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
+    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)? = null
+    override fun selfComplexityReport(): AvatarComplexityReport? = null
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) = Unit
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit

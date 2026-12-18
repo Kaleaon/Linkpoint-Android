@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -546,7 +546,7 @@ fun VisualGameControllerPanel(
             val activeNames = liveState.pressedButtons.map { KeyChord.gamepadButtonLabel(it) }
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
-                val actionSuffix = if (action != null) " → ${action.label}" else " (Unbound)"
+                val actionSuffix = if (action != null) " ${LocaleFormatters.directionalArrow()} ${action.label}" else " (Unbound)"
                 "Pressed: ${activeNames.joinToString(" + ")}$actionSuffix"
             } else {
                 "Last button pressed: ${KeyChord.gamepadButtonLabel(lastCode ?: 0)}"

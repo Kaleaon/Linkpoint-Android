@@ -528,6 +528,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             InventoryCreationKind.WEARABLE -> R.string.core_notice_cannot_create_in_library_wearable
             InventoryCreationKind.GESTURE -> R.string.core_notice_cannot_create_in_library_gesture
             InventoryCreationKind.UPLOAD -> R.string.core_notice_cannot_create_in_library_upload
+            InventoryCreationKind.LANDMARK -> R.string.core_notice_cannot_create_in_library_landmark
         },
     )
 

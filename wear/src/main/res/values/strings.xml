@@ -30,6 +30,11 @@
     <string name="wear_action_teleport_home">Teleport Home</string>
     <string name="wear_action_unmute">Unmute mic</string>
     <string name="wear_app_name" translatable="false">Linkpoint</string>
+    <string name="wear_command_error_failed">Command failed</string>
+    <string name="wear_command_error_no_phone">No phone connected</string>
+    <string name="wear_command_sending">Sending…</string>
+    <string name="wear_command_sent">Sent to phone</string>
+    <string name="wear_command_tap_to_retry">Tap to retry</string>
     <string name="wear_complication_friends_title">Friends</string>
     <string name="wear_complication_im_short">%1$d IM</string>
     <string name="wear_complication_im_title">IMs</string>

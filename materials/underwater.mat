@@ -90,9 +90,10 @@ fragment {
         float kd = materialParams.uFogDensity;
         float ks = materialParams.uFogKS;
         float t1 = -kd * pow(0.98, ks * e0);
-        float t2 = max(kd + ks * es, 1e-4);
+        float t2 = kd + ks * es;
         float t3 = pow(0.98, t2 * l) - 1.0;
-        float fogL = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);
+        float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
+        float fogL = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
         float fogD = pow(0.98, l * kd);
         // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
         // Phase 5 track, step (c)+(d)): a trunk choice — the spec gives

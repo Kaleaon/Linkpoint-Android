@@ -29,6 +29,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -527,7 +528,7 @@ fun EstateToolsSection(
         }
         val passPriceText = BuyLandModalDefaults.formatWholeNumber(parcel.passPrice)
         val passDurationText = BuyLandModalDefaults.formatPassDuration(parcel.passHours)
-        val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
+        val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback()
         val (title, body) = when (act) {
             "BUY_PASS" -> stringResource(R.string.settings_estate_tools_buy_pass_title) to
                 stringResource(

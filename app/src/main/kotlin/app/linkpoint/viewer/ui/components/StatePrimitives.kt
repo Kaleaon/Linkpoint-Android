@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -161,6 +162,7 @@ fun LinkpointStateBlock(
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .testTag("linkpoint_state_block_${kind.name.lowercase()}"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -360,6 +362,7 @@ fun SkeletonCardList(
         repeat(count.coerceAtLeast(1)) { index ->
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -419,6 +422,7 @@ fun SkeletonDetail(
             .fillMaxWidth()
             .linkpointLoadingStatusSemantics(resolved)
             .testTag("skeleton_detail"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier

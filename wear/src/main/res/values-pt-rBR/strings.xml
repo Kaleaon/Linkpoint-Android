@@ -34,6 +34,11 @@
     <string name="wear_action_sync">Sincronizar</string>
     <string name="wear_action_teleport_home">Teleportar para casa</string>
     <string name="wear_action_unmute">Ativar mic.</string>
+    <string name="wear_command_error_failed">Falha no comando</string>
+    <string name="wear_command_error_no_phone">Nenhum telefone conectado</string>
+    <string name="wear_command_sending">Enviando…</string>
+    <string name="wear_command_sent">Enviado ao telefone</string>
+    <string name="wear_command_tap_to_retry">Toque para tentar novamente</string>
     <string name="wear_complication_friends_title">Amigos</string>
     <string name="wear_complication_im_short">%1$d MI</string>
     <string name="wear_complication_im_title">MIs</string>

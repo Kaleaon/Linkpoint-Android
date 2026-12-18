@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Replié</string>
+    <string name="a11y_state_expanded">Déplié</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_retry">Réessayer</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -84,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">Impossible de créer des éléments dans la tenue actuelle.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossible de créer des dossiers dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossible de créer des gestes dans la bibliothèque.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Impossible d’enregistrer des repères dans la Bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossible de créer des notes dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossible de créer des scripts dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossible d\'importer des éléments dans la bibliothèque.</string>
@@ -300,6 +303,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconnecter (en utilisant %1$d de %2$d)</string>
     <string name="error_recovery_retrying">Réessayer les requêtes ratées…</string>
     <string name="error_recovery_waiting_network">Attendre que le réseau se reconnecte…</string>
+    <string name="form_discard_changes_body">Vous avez des modifications non enregistrées. Fermer maintenant les annulera.</string>
+    <string name="form_discard_changes_confirm">Abandonner</string>
+    <string name="form_discard_changes_keep_editing">Continuer la modification</string>
+    <string name="form_discard_changes_title">Abandonner les modifications non enregistrées ?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -623,11 +630,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">Définir ou effacer la miniature synchronisée AISv3</string>
     <string name="inventory_action_cleanup_broken_links">Nettoyer les liens cassés…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspecter et supprimer les liens orphelins de tenues ou d’inventaire</string>
+    <string name="inventory_action_copy">Copier</string>
     <string name="inventory_action_copy_to_my_inventory">Copier dans Mon inventaire…</string>
     <string name="inventory_action_find_all_links">Trouver tous les liens</string>
     <string name="inventory_action_find_all_links_subtitle">Lister chaque tenue et dossier qui renvoie à cet élément</string>
     <string name="inventory_action_find_original">Trouver l\'original</string>
     <string name="inventory_action_find_original_subtitle">Aller à l\'objet ou au dossier d\'origine dans l\'inventaire</string>
+    <string name="inventory_action_paste">Coller</string>
+    <string name="inventory_action_paste_as_link">Coller comme lien</string>
     <string name="inventory_action_properties">Propriétés</string>
     <string name="inventory_action_properties_subtitle">Permissions, création et paramètres de vente</string>
     <string name="inventory_action_replace_links">Remplacer les liens…</string>
@@ -691,6 +701,13 @@
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
+    <string name="inventory_clipboard_copied">« %1$s » copié — ouvrez un dossier et choisissez Coller.</string>
+    <string name="inventory_clipboard_copied_many">%1$d éléments copiés — ouvrez un dossier et choisissez Coller.</string>
+    <string name="inventory_clipboard_count">%1$d éléments</string>
+    <string name="inventory_clipboard_pasted">« %1$s » collé dans %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">Lien vers « %1$s » collé dans %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Liens vers %1$d éléments collés dans %2$s.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d éléments collés dans %2$s.</string>
     <string name="inventory_empty_filtered">Aucun élément ne correspond à la recherche ou aux filtres actuels.</string>
     <string name="inventory_empty_inbox">Aucun article n \' a encore été reçu.</string>
     <string name="inventory_empty_library">Cette grille n\'a pas fourni de bibliothèque.</string>
@@ -881,7 +898,9 @@
     <string name="link_manager_error_unexpected_delete">Erreur inattendue lors de la suppression des liens.</string>
     <string name="link_manager_error_unexpected_replace">Erreur inattendue lors du remplacement des liens.</string>
     <string name="link_manager_error_unknown_folder">dossier inconnu</string>
+    <string name="link_manager_hide_error_details">Masquer les détails</string>
     <string name="link_manager_jump">Aller</string>
+    <string name="link_manager_picker_cap_notice">Affichage des %1$d premiers éléments sur %2$d correspondants. Affinez votre recherche pour réduire les résultats.</string>
     <string name="link_manager_picker_empty">Aucun élément correspondant trouvé.</string>
     <string name="link_manager_picker_replacement_title">Sélectionner l’élément de remplacement</string>
     <string name="link_manager_picker_search_hint">Rechercher des éléments…</string>
@@ -901,9 +920,14 @@
     </plurals>
     <string name="link_manager_replace_source">Remplacer la source</string>
     <string name="link_manager_replacement_item">Élément de remplacement</string>
+    <string name="link_manager_retry_failed">Réessayer les échecs</string>
     <string name="link_manager_scan_remaining_folders">Analyser les dossiers restants</string>
     <string name="link_manager_scope_all_inventory">Tout l’inventaire</string>
     <string name="link_manager_scope_my_outfits">Mes tenues</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Afficher les détails (%1$d)</item>
+        <item quantity="other">Afficher les détails (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Source de lien cassé · %1$d lien trouvé</item>
         <item quantity="many">Source de lien cassé · %1$d liens trouvés</item>
@@ -1069,6 +1093,17 @@
     <string name="outfits_action_unsupported_item">Ce type d\'objet ne peut pas être porté, attaché ou rezzé.</string>
     <string name="outfits_action_wear_count">Porter (%1$d)</string>
     <string name="outfits_active_badge">Actif</string>
+    <string name="outfits_arc_above_limit">Au-dessus de la limite de %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Plafond %1$s · %2$s triangles</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s au-dessus du plafond · %2$s triangles</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Trier par ARC</string>
+    <string name="outfits_arc_sort_cd">Trier les objets attachés par complexité d\'avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triangles</string>
+    <string name="outfits_arc_unavailable">La complexité d\'avatar est indisponible tant que la scène de la région n\'est pas chargée.</string>
+    <string name="outfits_arc_unlimited">Illimité</string>
+    <string name="outfits_arc_within_limit">Dans la limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Masquer le contenu de la tenue</string>
     <string name="outfits_detach_all">Tout détacher</string>
     <string name="outfits_detach_all_confirm_body">Détache tous les attachements corporels portés en une étape. Les HUD et les attachements verrouillés par RLVa restent portés.</string>
@@ -1107,6 +1142,8 @@
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Arrêt sur image</string>
+    <string name="phototools_action_freeze_frame_on">Arrêt sur image (Activé)</string>
     <string name="phototools_action_full_eep_studio">Studio complet EEP</string>
     <string name="phototools_action_hide_hud">Cacher HUD</string>
     <string name="phototools_action_locked_rlva">Verrouillé (RLVa)</string>
@@ -1346,6 +1383,8 @@
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Frais : Citation lors du téléchargement</string>
     <string name="snapshot_preview_fee_quoted">Frais: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
+    <string name="snapshot_preview_freeze_frame_summary">Met en pause les avatars locaux, les particules, l\'eau et la météo pendant le cadrage</string>
     <string name="snapshot_preview_hide_hud_label">Cacher HUD avant la capture</string>
     <string name="snapshot_preview_hide_hud_summary">Cache temporairement les superpositions lors de la reprise d\'un tir</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
@@ -1429,6 +1468,14 @@
     <string name="system_dialog_unblock_object">Débloquer l\'objet</string>
     <string name="system_dialog_unblock_owner">Débloquer le propriétaire</string>
     <string name="system_dialog_unknown_fallback">Inconnu</string>
+    <string name="thumbnail_clear_confirm_action">Effacer la miniature</string>
+    <string name="thumbnail_clear_confirm_body">Supprimer la miniature actuelle de %1$s ? Cette action est irréversible.</string>
+    <string name="thumbnail_clear_confirm_title">Effacer la miniature ?</string>
+    <string name="thumbnail_error_invalid_target">Cet élément ou ce dossier ne peut pas être mis à jour pour le moment.</string>
+    <string name="thumbnail_error_network">Une erreur réseau ou serveur s\'est produite. Veuillez réessayer.</string>
+    <string name="thumbnail_error_quote_expired">Le devis de téléversement a expiré. Veuillez capturer ou sélectionner l\'image à nouveau.</string>
+    <string name="thumbnail_error_unavailable">Le service de miniatures est actuellement indisponible. Veuillez réessayer plus tard.</string>
+    <string name="thumbnail_error_unknown">Une erreur est survenue. Veuillez réessayer.</string>
     <string name="thumbnail_picker_dialog_title">Choisir une texture de miniature</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Synchronisation de miniatures AISv3 indisponible sur cette grille · Aperçu local uniquement</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vue 3D ou photo de l\'appareil · Frais d\'import de L$10</string>
@@ -1577,6 +1624,9 @@
     <string name="world_eep_editor_load_from_inventory">Charger depuis l\'inventaire</string>
     <string name="world_fire_button">Feu</string>
     <string name="world_fire_button_cd">Accrochez-vous au feu</string>
+    <string name="world_frozen_banner_label">Monde figé</string>
+    <string name="world_frozen_banner_resume">Reprendre</string>
+    <string name="world_frozen_banner_resume_cd">Reprendre le mouvement du monde</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lecture vocale en trajet</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Lire à voix haute les chats, IM et invitations</string>
     <string name="world_release_keys_cd">Release script-captured contrôles</string>
