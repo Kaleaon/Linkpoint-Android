@@ -39,6 +39,8 @@ class UiLocalizationCoverageTest {
         return File("app/$relativePath")
     }
 
+    private fun readUtf8(file: File): String = Files.readString(file.toPath())
+
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
         "EEP", "BOM", "LSL", "LOD", "VRAM", "RGB", "XYZ", "X", "Y", "Z", "W",
@@ -1226,7 +1228,7 @@ class UiLocalizationCoverageTest {
                     allowlist = passthroughAllowlist,
                 )
 
-                val rawXml = Files.readString(localeFile.toPath())
+                val rawXml = readUtf8(localeFile)
                 semanticViolations += findRawXmlEntityViolations(
                     localeDirName = localeDirName,
                     fileName = fileName,
@@ -1631,7 +1633,7 @@ class UiLocalizationCoverageTest {
                 .toList()
             for (file in kotlinFiles) {
                 val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
-                val rawSource = Files.readString(file.toPath())
+                val rawSource = readUtf8(file)
                 val codeOnly = blockCommentRegex.replace(rawSource) { match ->
                     match.value.replace(Regex("""[^\n]"""), " ")
                 }.let { withoutBlock ->
@@ -1728,7 +1730,7 @@ class UiLocalizationCoverageTest {
             .toList()
         for (file in kotlinFiles) {
             val relative = file.relativeTo(kotlinRoot).path.replace('\\', '/')
-            val source = Files.readString(file.toPath())
+            val source = readUtf8(file)
             violations += findManualEnglishPluralViolations(relative, source)
         }
 
@@ -1752,7 +1754,7 @@ class UiLocalizationCoverageTest {
             .toList()
         for (file in kotlinFiles) {
             val relative = file.relativeTo(uiDir).path.replace('\\', '/')
-            val source = Files.readString(file.toPath())
+            val source = readUtf8(file)
             violations += findHardcodedUiStateNoticeViolations(relative, source)
         }
 
