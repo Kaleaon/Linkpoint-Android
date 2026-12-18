@@ -832,8 +832,15 @@
     <string name="world_build_studio_shininess_medium">中</string>
     <string name="world_build_studio_shininess_none">なし</string>
     <string name="world_build_studio_size_copied">サイズをコピーしました</string>
+    <string name="world_build_studio_size_lock_ratio_cd">サイズの縦横比をロック</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">ロック解除</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">ロック中</string>
     <string name="world_build_studio_size_pasted">サイズを貼り付けました</string>
+    <string name="world_build_studio_size_ratio_locked_hint">均等スケーリングがロックされています</string>
+    <string name="world_build_studio_size_ratio_locked_status">サイズの縦横比をロックしました</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">サイズの縦横比のロックを解除しました</string>
     <string name="world_build_studio_size_section">サイズ(m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">サイズの縦横比のロックを解除</string>
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
@@ -1386,6 +1393,11 @@
     <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
     <string name="world_phototools_tint">色合い</string>
     <string name="world_phototools_tone">トーン: %1$s</string>
+    <string name="world_phototools_vignette_feather">ぼかし</string>
+    <string name="world_phototools_vignette_midpoint">中間点</string>
+    <string name="world_phototools_vignette_roundness">丸み</string>
+    <string name="world_phototools_vignette_summary">追加パスなしの写真風周辺減光</string>
+    <string name="world_phototools_vignette_title">レンズビネット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
     <string name="world_places_action_copy_slurl">SLurlをコピー</string>
@@ -1440,16 +1452,26 @@
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">%1$d本のボーンをローカル調整中</item>
     </plurals>
+    <plurals name="world_poser_capture_blendshapes_detected">
+        <item quantity="other">%1$d 個のブレンドシェイプが有効。%2$s</item>
+    </plurals>
+    <string name="world_poser_capture_camera_back">バックカメラ</string>
     <string name="world_poser_capture_camera_denied">カメラ権限が拒否されました。写真からポーズを取り込むことは引き続き可能です。</string>
+    <string name="world_poser_capture_camera_front">フロントカメラ</string>
     <string name="world_poser_capture_camera_hint">全身または上半身をフレームに収め、フレームを取得をタップしてください。</string>
     <string name="world_poser_capture_camera_live">ライブカメラ</string>
     <string name="world_poser_capture_camera_unavailable">このデバイスではカメラハードウェアを利用できません。代わりに写真を選択してください。</string>
     <string name="world_poser_capture_dialog_subtitle">ポーズ検出はすべてデバイス上で完結します。カメラ映像やランドマークがネットワークに送信されることはありません。</string>
     <string name="world_poser_capture_dialog_title">ポーズを取得</string>
+    <string name="world_poser_capture_face_hint">明るい場所で顔を中央に合わせ、表情を保ってフレームをキャプチャをタップしてください。</string>
+    <string name="world_poser_capture_face_processing">顔のブレンドシェイプを検出中…</string>
     <string name="world_poser_capture_frame_action">フレームを取得</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="other">%1$d 個のランドマークを検出 · %2$s</item>
     </plurals>
+    <string name="world_poser_capture_mode_body">ボディ</string>
+    <string name="world_poser_capture_mode_face">フェイス</string>
+    <string name="world_poser_capture_no_face">表情が検出されませんでした。明るい場所でカメラを正面から見てください。</string>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
     <string name="world_poser_capture_pick_photo">写真を選択</string>
     <string name="world_poser_capture_pose_action">ポーズを取得</string>
@@ -1488,6 +1510,8 @@
     <string name="world_poser_publish_dialog_title">ポーズアニメーションを公開</string>
     <string name="world_poser_publish_ease_in_label">イーズイン (秒)</string>
     <string name="world_poser_publish_ease_out_label">イーズアウト (秒)</string>
+    <string name="world_poser_publish_emote_label">クラシック表情フォールバック（任意）</string>
+    <string name="world_poser_publish_emote_none">なし</string>
     <string name="world_poser_publish_hand_pose_label">手のポーズ</string>
     <string name="world_poser_publish_loop_summary">インワールドで静止ポーズを継続的に維持します。</string>
     <string name="world_poser_publish_loop_title">静止ポーズをループ</string>

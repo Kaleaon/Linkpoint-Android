@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -72,6 +70,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlin.math.abs
@@ -304,7 +305,7 @@ private fun TouchCockpitHeader(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(look.chipShape)
-                .toggleable(
+                .audioToggleable(
                     value = presentationState.showWornHudsOnExternalDisplay,
                     role = Role.Switch,
                     onValueChange = onToggleShowWornHuds,
@@ -372,8 +373,9 @@ private fun TouchCockpitTabStrip(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Tab,
+                        sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
                         onClick = { onSelectTab(tab) },
                     )
                     .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),

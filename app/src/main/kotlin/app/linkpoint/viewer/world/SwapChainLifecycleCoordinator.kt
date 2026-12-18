@@ -205,3 +205,36 @@ internal class SwapChainLifecycleCoordinator<T : Any>(
         const val DEFAULT_RETRY_DELAY_MS: Long = 50L
     }
 }
+
+/**
+ * Tracks the single Filament `SwapChain` that currently holds the one-shot first-frame completion
+ * callback so teardown paths clear the callback strictly before `Engine.destroySwapChain` runs and
+ * only when the SwapChain being destroyed matches the registered one.
+ */
+internal class FirstFrameSwapChainCallbackTracker<T : Any>(
+    private val attachCallback: (T) -> Unit,
+    private val detachCallback: (T) -> Unit,
+    private val cancelPendingRunnable: () -> Unit = {},
+) {
+    var activeSwapChain: T? = null
+        private set
+
+    fun attachIfNeeded(swapChain: T) {
+        if (activeSwapChain === swapChain) return
+        clear()
+        attachCallback(swapChain)
+        activeSwapChain = swapChain
+    }
+
+    fun clear() {
+        cancelPendingRunnable()
+        activeSwapChain?.let(detachCallback)
+        activeSwapChain = null
+    }
+
+    fun clearIfMatches(swapChain: T): Boolean {
+        if (activeSwapChain !== swapChain) return false
+        clear()
+        return true
+    }
+}

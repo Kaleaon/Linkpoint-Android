@@ -287,7 +287,13 @@ class BackgroundAssetCacheEngine(
 
         fun warmTexture(id: UUID?) {
             if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
-            if (AvatarTextureSlots.isInvisibleTexture(id) || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) return
+            if (
+                AvatarTextureSlots.isInvisibleTexture(id) ||
+                id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+                AvatarTextureSlots.isBomSentinel(id)
+            ) {
+                return
+            }
             if (seenTextures.add(id)) hooks.requestTexture(id)
         }
 
@@ -329,7 +335,10 @@ class BackgroundAssetCacheEngine(
                     }
                     hooks.peekMaterial(matId)?.let { mat ->
                         for (texId in mat.textures.values) {
-                            warmTexture(texId)
+                            val resolved = AvatarAppearanceResolver.resolveTexture(texId, appearance, avatar.textures)
+                            if (!resolved.isInvisible) {
+                                warmTexture(resolved.textureId)
+                            }
                         }
                     }
                 }
