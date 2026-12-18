@@ -445,6 +445,120 @@ class TeleportSessionLifecycleTest {
     }
 
     @Test
+    fun nonSsaAgentSetAppearanceKeepsGridHoverIsolatedFromShapeHoverPreview() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 44,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://sim.test/seed",
+                firstName = "HoverIso",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            delay(80)
+
+            val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+            val baseParams = VisualParams.defaultParams()
+            val _ = session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = baseParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3(0f, 0f, 0.25f),
+                authoritative = true,
+            )
+
+            // Simulate a live Shape Hover slider preview (+1.0m in IDX_HOVER) while Grid Hover is +0.25m.
+            val raisedParams = VisualParams.writeSlider(baseParams, hoverSpec, 0.75f)
+            val prevHover = session.scene.avatarAppearance(sim.agent)!!.hoverHeight
+            val previewHover = VisualParams.resolvePreviewHoverHeight(
+                editedSpec = hoverSpec,
+                visualParams = raisedParams,
+                previousHoverHeight = prevHover,
+                activeGridHoverZ = 0.25f,
+            )
+            val _ = session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = raisedParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = previewHover,
+                authoritative = false,
+            )
+
+            val beforeCount = sim.packets.count { it.first == Msg.AgentSetAppearance }
+            session.syncAvatarAppearance(raisedParams)
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance after Shape Hover preview") { s ->
+                s.packets.count { it.first == Msg.AgentSetAppearance } > beforeCount
+            }
+            val pkt = sim.packets.last { it.first == Msg.AgentSetAppearance }
+            val r = WireReader(pkt.second)
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            r.u32() // SerialNum
+            r.vec3() // Size
+            val wearableCount = r.u8()
+            repeat(wearableCount) {
+                r.uuid()
+                r.u8()
+            }
+            r.bin2() // TextureEntry
+            val vpCount = r.u8()
+            val sentVp = ByteArray(vpCount) { r.u8().toByte() }
+            val sentHover = r.vec3()
+
+            assertEquals(
+                "Non-SSA AgentSetAppearance must transmit pure Grid Hover (+0.25m), not Shape Hover",
+                0.25f,
+                sentHover[2],
+                1e-4f,
+            )
+            assertEquals(
+                "Non-SSA AgentSetAppearance must carry Shape Hover in visualParams[IDX_HOVER]",
+                raisedParams[VisualParams.IDX_HOVER],
+                sentVp[VisualParams.IDX_HOVER],
+            )
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun incomingAvatarAppearanceAppliesImmediatelyAndClearsPendingHoverOverrideOnConfirmGraceAndRegionChange() = runBlocking {
         val sim = FakeSim()
         val sim2 = FakeSim()
