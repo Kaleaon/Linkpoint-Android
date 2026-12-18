@@ -569,7 +569,13 @@ fun WorldScreen(
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
             },
-            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
+            preloadCore = {
+                MobileMaterialCompiler.prepareCoreMaterialPayloads(
+                    ctx,
+                    names = Materials.selectCoreStartupMaterialNames(host.deviceTier),
+                    targetApi = preFlightTargetApi,
+                )
+            },
             createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
             requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
             attachFirstFrameListener = { (engine, _), onRendered ->

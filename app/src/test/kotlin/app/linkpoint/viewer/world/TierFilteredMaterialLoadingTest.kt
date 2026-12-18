@@ -117,10 +117,19 @@ class TierFilteredMaterialLoadingTest {
     }
 
     @Test
-    fun `Materials startup prim_mirror gating and warmCoreVariants filtering respect DeviceTier and isTwoPassBlendAllowed`() {
+    fun `Materials startup core and prim_mirror gating and warmCoreVariants filtering respect DeviceTier and isTwoPassBlendAllowed`() {
         assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.CONSTRAINED))
         assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.STANDARD))
         assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.HIGH_END))
+
+        val constrainedStartupCore = Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedStartupCore)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedStartupCore)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedStartupCore)
+        assertTrue("prim_blend" in constrainedStartupCore)
+        assertEquals(Materials.CORE_MATERIAL_NAMES.size - 3, constrainedStartupCore.size)
+        assertEquals(Materials.CORE_MATERIAL_NAMES, Materials.selectCoreStartupMaterialNames(DeviceTier.STANDARD))
+        assertEquals(Materials.CORE_MATERIAL_NAMES, Materials.selectCoreStartupMaterialNames(DeviceTier.HIGH_END))
 
         val constrainedNormalWarmups = Materials.selectCoreWarmupMaterialNames(
             deviceTier = DeviceTier.CONSTRAINED,
@@ -133,8 +142,9 @@ class TierFilteredMaterialLoadingTest {
             "CONSTRAINED must omit prim_mirror from warmCoreVariants",
             RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedNormalWarmups,
         )
-        assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedNormalWarmups)
-        assertTrue(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedNormalWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedNormalWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedNormalWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedNormalWarmups)
 
         val batterySaverAllowed = WorldRenderOptimization.isTwoPassBlendAllowed(
             batterySaverActive = true,
@@ -146,6 +156,7 @@ class TierFilteredMaterialLoadingTest {
             allowTwoPassBlend = batterySaverAllowed,
         )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in batterySaverWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in batterySaverWarmups)
 
@@ -159,6 +170,7 @@ class TierFilteredMaterialLoadingTest {
             allowTwoPassBlend = conserveAllowed,
         )
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_MIRROR in conserveWarmups)
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in conserveWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in conserveWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in conserveWarmups)
 
@@ -173,7 +185,7 @@ class TierFilteredMaterialLoadingTest {
     }
 
     @Test
-    fun `runtime upgrade from CONSTRAINED to STANDARD stages only missing optional materials and prim_mirror off main thread`() = runBlocking {
+    fun `runtime upgrade from CONSTRAINED to STANDARD stages missing optional, prim_mirror, and blend materials off main thread`() = runBlocking {
         val loaded = linkedSetOf("beacon", "weather_precip", "avatar_silhouette")
         val missing = RenderTierPolicy.forTier(DeviceTier.STANDARD).missingEnabledMaterials(
             candidateNames = Materials.TIER_STAGEABLE_MATERIAL_NAMES,
@@ -185,6 +197,9 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
             ),
             missing,
         )
