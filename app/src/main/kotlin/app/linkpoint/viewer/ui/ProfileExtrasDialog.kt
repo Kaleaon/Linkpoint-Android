@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,14 +53,17 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
+import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -112,7 +116,7 @@ fun ProfileExtrasDialog(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
-    var tab by remember(id) { mutableStateOf(ProfileTab.ABOUT) }
+    var tab by rememberSaveable(id) { mutableStateOf(ProfileTab.ABOUT) }
 
     val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
     val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
@@ -123,15 +127,15 @@ fun ProfileExtrasDialog(
     var profileState by remember(id) { mutableStateOf<AsyncLoadState<AvatarProfile>>(AsyncLoadState.Loading()) }
     var profileLoadAttempt by remember(id) { mutableIntStateOf(0) }
 
-    var editingBio by remember(id) { mutableStateOf(false) }
-    var editAbout by remember(id) { mutableStateOf("") }
-    var editFlAbout by remember(id) { mutableStateOf("") }
-    var editUrl by remember(id) { mutableStateOf("") }
-    var editImageId by remember(id) { mutableStateOf("") }
-    var editFlImageId by remember(id) { mutableStateOf("") }
-    var editAllowPublish by remember(id) { mutableStateOf(true) }
-    var editMaturePublish by remember(id) { mutableStateOf(false) }
-    var showAdvancedUuidFields by remember(id) { mutableStateOf(false) }
+    var editingBio by rememberSaveable(id) { mutableStateOf(false) }
+    var editAbout by rememberSaveable(id) { mutableStateOf("") }
+    var editFlAbout by rememberSaveable(id) { mutableStateOf("") }
+    var editUrl by rememberSaveable(id) { mutableStateOf("") }
+    var editImageId by rememberSaveable(id) { mutableStateOf("") }
+    var editFlImageId by rememberSaveable(id) { mutableStateOf("") }
+    var editAllowPublish by rememberSaveable(id) { mutableStateOf(true) }
+    var editMaturePublish by rememberSaveable(id) { mutableStateOf(false) }
+    var showAdvancedUuidFields by rememberSaveable(id) { mutableStateOf(false) }
     var activeTexturePickerSlot by remember(id) { mutableStateOf<ProfilePortraitSlot?>(null) }
     var showEditDisplayName by remember(id) { mutableStateOf(false) }
     var inspectedGroup by remember(id) { mutableStateOf<AvatarGroupEntry?>(null) }
@@ -143,11 +147,14 @@ fun ProfileExtrasDialog(
     var picksLoadAttempt by remember(id) { mutableIntStateOf(0) }
     var selectedPick by remember(id) { mutableStateOf<AvatarPickDetail?>(null) }
     var pickDetailLoading by remember(id) { mutableStateOf(false) }
-    var showPickForm by remember(id) { mutableStateOf(false) }
-    var editingPickId by remember(id) { mutableStateOf<UUID?>(null) }
-    var pickTitleInput by remember(id) { mutableStateOf("") }
-    var pickDescInput by remember(id) { mutableStateOf("") }
-    var pickUseCurrentLoc by remember(id) { mutableStateOf(true) }
+    var showPickForm by rememberSaveable(id) { mutableStateOf(false) }
+    var editingPickId by rememberSaveable(id) { mutableStateOf<UUID?>(null) }
+    var pickTitleInput by rememberSaveable(id) { mutableStateOf("") }
+    var pickDescInput by rememberSaveable(id) { mutableStateOf("") }
+    var pickUseCurrentLoc by rememberSaveable(id) { mutableStateOf(true) }
+    var pickBaselineTitle by rememberSaveable(id) { mutableStateOf("") }
+    var pickBaselineDesc by rememberSaveable(id) { mutableStateOf("") }
+    var pickBaselineUseCurrentLoc by rememberSaveable(id) { mutableStateOf(true) }
 
     var classifieds by remember(id) { mutableStateOf<List<AvatarClassifiedSummary>>(emptyList()) }
     var classifiedsState by remember(id) {
@@ -156,23 +163,32 @@ fun ProfileExtrasDialog(
     var classifiedsLoadAttempt by remember(id) { mutableIntStateOf(0) }
     var selectedClassified by remember(id) { mutableStateOf<AvatarClassifiedDetail?>(null) }
     var classifiedDetailLoading by remember(id) { mutableStateOf(false) }
-    var showAdForm by remember(id) { mutableStateOf(false) }
-    var editingAdId by remember(id) { mutableStateOf<UUID?>(null) }
-    var adTitleInput by remember(id) { mutableStateOf("") }
-    var adDescInput by remember(id) { mutableStateOf("") }
-    var adFeeInput by remember(id) { mutableStateOf("50") }
+    var showAdForm by rememberSaveable(id) { mutableStateOf(false) }
+    var editingAdId by rememberSaveable(id) { mutableStateOf<UUID?>(null) }
+    var adTitleInput by rememberSaveable(id) { mutableStateOf("") }
+    var adDescInput by rememberSaveable(id) { mutableStateOf("") }
+    var adFeeInput by rememberSaveable(id) { mutableStateOf("50") }
     var slImageUuidError by remember(id) { mutableStateOf<String?>(null) }
     var flImageUuidError by remember(id) { mutableStateOf<String?>(null) }
     var adFeeError by remember(id) { mutableStateOf<String?>(null) }
-    var adCategory by remember(id) { mutableStateOf(ClassifiedCategory.SHOPPING) }
-    var adAutoRenew by remember(id) { mutableStateOf(false) }
-    var adMature by remember(id) { mutableStateOf(false) }
-    var adUseCurrentLoc by remember(id) { mutableStateOf(true) }
+    var adCategory by rememberSaveable(id) { mutableStateOf(ClassifiedCategory.SHOPPING) }
+    var adAutoRenew by rememberSaveable(id) { mutableStateOf(false) }
+    var adMature by rememberSaveable(id) { mutableStateOf(false) }
+    var adUseCurrentLoc by rememberSaveable(id) { mutableStateOf(true) }
+    var adBaselineTitle by rememberSaveable(id) { mutableStateOf("") }
+    var adBaselineDesc by rememberSaveable(id) { mutableStateOf("") }
+    var adBaselineFee by rememberSaveable(id) { mutableStateOf("50") }
+    var adBaselineCategory by rememberSaveable(id) { mutableStateOf(ClassifiedCategory.SHOPPING) }
+    var adBaselineAutoRenew by rememberSaveable(id) { mutableStateOf(false) }
+    var adBaselineMature by rememberSaveable(id) { mutableStateOf(false) }
+    var adBaselineUseCurrentLoc by rememberSaveable(id) { mutableStateOf(true) }
 
-    var notes by remember(id) { mutableStateOf("") }
-    var savedNotes by remember(id) { mutableStateOf("") }
+    var notes by rememberSaveable(id) { mutableStateOf("") }
+    var savedNotes by rememberSaveable(id) { mutableStateOf("") }
+    var notesLoadedOnce by rememberSaveable(id) { mutableStateOf(false) }
     var notesState by remember(id) { mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle) }
     var notesLoadAttempt by remember(id) { mutableIntStateOf(0) }
+    var showDiscardConfirm by remember(id) { mutableStateOf(false) }
 
     var statusText by remember(id) { mutableStateOf<String?>(null) }
     var statusIsError by remember(id) { mutableStateOf(false) }
@@ -217,13 +233,15 @@ fun ProfileExtrasDialog(
             val loaded = host.session.requestProfile(id)
             profile = loaded
             if (loaded != null) {
-                editAbout = loaded.about
-                editFlAbout = loaded.flAbout
-                editUrl = loaded.profileUrl
-                editImageId = loaded.imageId?.toString().orEmpty()
-                editFlImageId = loaded.flImageId?.toString().orEmpty()
-                editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
-                editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                if (!editingBio) {
+                    editAbout = loaded.about
+                    editFlAbout = loaded.flAbout
+                    editUrl = loaded.profileUrl
+                    editImageId = loaded.imageId?.toString().orEmpty()
+                    editFlImageId = loaded.flImageId?.toString().orEmpty()
+                    editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                    editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                }
                 loaded.partnerId?.let { pid -> host.session.requestAgentName(pid) }
                 profileState = AsyncLoadState.Loaded(loaded)
             } else {
@@ -276,8 +294,11 @@ fun ProfileExtrasDialog(
             try {
                 val loadedNotes = host.session.requestAvatarNotes(id)
                 if (loadedNotes != null) {
-                    notes = loadedNotes
+                    if (!notesLoadedOnce || notes == savedNotes) {
+                        notes = loadedNotes
+                    }
                     savedNotes = loadedNotes
+                    notesLoadedOnce = true
                     notesState = AsyncLoadState.Loaded(loadedNotes)
                 } else {
                     notesState = AsyncLoadState.Error(notesLoadFailedMsg)
@@ -311,10 +332,17 @@ fun ProfileExtrasDialog(
         if (!isOwnProfile && isBlocked) append(" · Blocked")
     }
 
+    val hasUnsavedChanges = (notes != savedNotes) ||
+        isProfileBioDirty(profile, editingBio, editAbout, editFlAbout, editUrl, editImageId, editFlImageId, editAllowPublish, editMaturePublish) ||
+        (showPickForm && (pickTitleInput != pickBaselineTitle || pickDescInput != pickBaselineDesc || pickUseCurrentLoc != pickBaselineUseCurrentLoc)) ||
+        isProfileAdDirty(showAdForm, adTitleInput, adDescInput, adFeeInput, adCategory, adAutoRenew, adMature, adUseCurrentLoc, adBaselineTitle, adBaselineDesc, adBaselineFee, adBaselineCategory, adBaselineAutoRenew, adBaselineMature, adBaselineUseCurrentLoc)
+
     ThemedDialog(
         title = resolvedTitle,
         subtitle = resolvedSubtitle,
         onDismissRequest = onDismiss,
+        canDismiss = !hasUnsavedChanges,
+        onDismissBlocked = { showDiscardConfirm = true },
         accentColor = cs.primary,
         maxWidth = 540.dp,
         maxHeight = 660.dp,
@@ -923,9 +951,13 @@ fun ProfileExtrasDialog(
                                     editingPickId = null
                                 } else {
                                     editingPickId = null
-                                    pickTitleInput = currentRegion?.name.orEmpty()
+                                    val defaultTitle = currentRegion?.name.orEmpty()
+                                    pickTitleInput = defaultTitle
                                     pickDescInput = ""
                                     pickUseCurrentLoc = true
+                                    pickBaselineTitle = defaultTitle
+                                    pickBaselineDesc = ""
+                                    pickBaselineUseCurrentLoc = true
                                     showPickForm = true
                                 }
                                 statusText = null
@@ -1187,6 +1219,9 @@ fun ProfileExtrasDialog(
                                         pickTitleInput = d.name
                                         pickDescInput = d.description
                                         pickUseCurrentLoc = false
+                                        pickBaselineTitle = d.name
+                                        pickBaselineDesc = d.description
+                                        pickBaselineUseCurrentLoc = false
                                         showPickForm = true
                                         statusText = null
                                     },
@@ -1237,6 +1272,13 @@ fun ProfileExtrasDialog(
                                     adAutoRenew = false
                                     adMature = false
                                     adUseCurrentLoc = true
+                                    adBaselineTitle = ""
+                                    adBaselineDesc = ""
+                                    adBaselineFee = "50"
+                                    adBaselineCategory = ClassifiedCategory.SHOPPING
+                                    adBaselineAutoRenew = false
+                                    adBaselineMature = false
+                                    adBaselineUseCurrentLoc = true
                                     showAdForm = true
                                 }
                                 statusText = null
@@ -1586,6 +1628,13 @@ fun ProfileExtrasDialog(
                                         adAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
                                         adMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
                                         adUseCurrentLoc = false
+                                        adBaselineTitle = d.name
+                                        adBaselineDesc = d.description
+                                        adBaselineFee = d.priceForListing.toString()
+                                        adBaselineCategory = ClassifiedCategory.fromId(d.category)
+                                        adBaselineAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
+                                        adBaselineMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
+                                        adBaselineUseCurrentLoc = false
                                         showAdForm = true
                                         statusText = null
                                     },
@@ -1862,15 +1911,79 @@ fun ProfileExtrasDialog(
         }
     }
 
+    ProfileExtrasSubDialogs(
+        host = host,
+        id = id,
+        isOwnProfile = isOwnProfile,
+        isConnected = isConnected,
+        resolvedTitle = resolvedTitle,
+        avatarNameEntry = avatarNameEntry,
+        friendRecord = friendRecord,
+        showEditDisplayName = showEditDisplayName,
+        onDismissEditDisplayName = { showEditDisplayName = false },
+        activeTexturePickerSlot = activeTexturePickerSlot,
+        onSelectTexture = { slot, value ->
+            if (slot == ProfilePortraitSlot.SECOND_LIFE) {
+                editImageId = value
+                slImageUuidError = null
+            } else {
+                editFlImageId = value
+                flImageUuidError = null
+            }
+            activeTexturePickerSlot = null
+        },
+        onDismissTexturePicker = { activeTexturePickerSlot = null },
+        inspectedGroup = inspectedGroup,
+        onDismissInspectedGroup = { inspectedGroup = null },
+        showGroupInviteDialog = showGroupInviteDialog,
+        onDismissGroupInviteDialog = { showGroupInviteDialog = false },
+        showFriendControlsDialog = showFriendControlsDialog,
+        onDismissFriendControlsDialog = { showFriendControlsDialog = false },
+        showDiscardConfirm = showDiscardConfirm,
+        onDismissDiscardConfirm = { showDiscardConfirm = false },
+        onConfirmDiscard = {
+            showDiscardConfirm = false
+            onDismiss()
+        },
+        onStatus = { message, isError -> setStatus(message, isError = isError) },
+    )
+}
+
+@Composable
+private fun ProfileExtrasSubDialogs(
+    host: ViewerHost,
+    id: UUID,
+    isOwnProfile: Boolean,
+    isConnected: Boolean,
+    resolvedTitle: String,
+    avatarNameEntry: AvatarName?,
+    friendRecord: Friend?,
+    showEditDisplayName: Boolean,
+    onDismissEditDisplayName: () -> Unit,
+    activeTexturePickerSlot: ProfilePortraitSlot?,
+    onSelectTexture: (ProfilePortraitSlot, String) -> Unit,
+    onDismissTexturePicker: () -> Unit,
+    inspectedGroup: AvatarGroupEntry?,
+    onDismissInspectedGroup: () -> Unit,
+    showGroupInviteDialog: Boolean,
+    onDismissGroupInviteDialog: () -> Unit,
+    showFriendControlsDialog: Boolean,
+    onDismissFriendControlsDialog: () -> Unit,
+    showDiscardConfirm: Boolean,
+    onDismissDiscardConfirm: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
     if (showEditDisplayName) {
         EditDisplayNameDialog(
             host = host,
             currentAvatarName = avatarNameEntry,
             onUpdated = { updatedName ->
-                showEditDisplayName = false
-                setStatus(context.getString(R.string.social_profile_display_name_updated, updatedName))
+                onDismissEditDisplayName()
+                onStatus(context.getString(R.string.social_profile_display_name_updated, updatedName), false)
             },
-            onDismiss = { showEditDisplayName = false },
+            onDismiss = onDismissEditDisplayName,
         )
     }
 
@@ -1878,18 +1991,8 @@ fun ProfileExtrasDialog(
         InventoryTexturePickerDialog(
             host = host,
             slot = slot,
-            onSelectTexture = { selectedUuid ->
-                val value = selectedUuid?.toString().orEmpty()
-                if (slot == ProfilePortraitSlot.SECOND_LIFE) {
-                    editImageId = value
-                    slImageUuidError = null
-                } else {
-                    editFlImageId = value
-                    flImageUuidError = null
-                }
-                activeTexturePickerSlot = null
-            },
-            onDismiss = { activeTexturePickerSlot = null },
+            onSelectTexture = { selectedUuid -> onSelectTexture(slot, selectedUuid?.toString().orEmpty()) },
+            onDismiss = onDismissTexturePicker,
         )
     }
 
@@ -1897,7 +2000,7 @@ fun ProfileExtrasDialog(
         ProfileGroupInspectorDialog(
             host = host,
             group = group,
-            onDismiss = { inspectedGroup = null },
+            onDismiss = onDismissInspectedGroup,
         )
     }
 
@@ -1907,14 +2010,14 @@ fun ProfileExtrasDialog(
             inviteeId = id,
             inviteeName = resolvedTitle,
             onInvited = { message ->
-                showGroupInviteDialog = false
-                setStatus(message)
+                onDismissGroupInviteDialog()
+                onStatus(message, false)
             },
             onError = { message ->
-                showGroupInviteDialog = false
-                setStatus(message, isError = true)
+                onDismissGroupInviteDialog()
+                onStatus(message, true)
             },
-            onDismiss = { showGroupInviteDialog = false },
+            onDismiss = onDismissGroupInviteDialog,
         )
     }
 
@@ -1924,15 +2027,70 @@ fun ProfileExtrasDialog(
             friend = friendRecord,
             residentName = resolvedTitle,
             isConnected = isConnected,
-            onStatus = { message, isError -> setStatus(message, isError = isError) },
+            onStatus = onStatus,
             onFriendRemoved = { message ->
-                showFriendControlsDialog = false
-                setStatus(message)
+                onDismissFriendControlsDialog()
+                onStatus(message, false)
             },
-            onDismiss = { showFriendControlsDialog = false },
+            onDismiss = onDismissFriendControlsDialog,
+        )
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = onConfirmDiscard,
+            onKeepEditing = onDismissDiscardConfirm,
+            discardTestTag = "profile_discard_confirm",
+            keepEditingTestTag = "profile_discard_keep_editing",
         )
     }
 }
+
+private fun isProfileBioDirty(
+    profile: AvatarProfile?,
+    editingBio: Boolean,
+    editAbout: String,
+    editFlAbout: String,
+    editUrl: String,
+    editImageId: String,
+    editFlImageId: String,
+    editAllowPublish: Boolean,
+    editMaturePublish: Boolean,
+): Boolean = editingBio && (
+    editAbout != profile?.about.orEmpty() ||
+        editFlAbout != profile?.flAbout.orEmpty() ||
+        editUrl != profile?.profileUrl.orEmpty() ||
+        editImageId != profile?.imageId?.toString().orEmpty() ||
+        editFlImageId != profile?.flImageId?.toString().orEmpty() ||
+        editAllowPublish != (profile?.let { (it.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L } ?: true) ||
+        editMaturePublish != (profile?.let { (it.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L } ?: false)
+    )
+
+private fun isProfileAdDirty(
+    showAdForm: Boolean,
+    adTitleInput: String,
+    adDescInput: String,
+    adFeeInput: String,
+    adCategory: ClassifiedCategory,
+    adAutoRenew: Boolean,
+    adMature: Boolean,
+    adUseCurrentLoc: Boolean,
+    adBaselineTitle: String,
+    adBaselineDesc: String,
+    adBaselineFee: String,
+    adBaselineCategory: ClassifiedCategory,
+    adBaselineAutoRenew: Boolean,
+    adBaselineMature: Boolean,
+    adBaselineUseCurrentLoc: Boolean,
+): Boolean = showAdForm && (
+    adTitleInput != adBaselineTitle ||
+        adDescInput != adBaselineDesc ||
+        adFeeInput != adBaselineFee ||
+        adCategory != adBaselineCategory ||
+        adAutoRenew != adBaselineAutoRenew ||
+        adMature != adBaselineMature ||
+        adUseCurrentLoc != adBaselineUseCurrentLoc
+    )
 
 @Composable
 private fun ProfilePortraitEditCard(

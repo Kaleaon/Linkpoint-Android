@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -57,6 +58,101 @@ class TextureFetcherConcurrencyTest {
         }
     }
 
+    // Completion-driven waits, same pattern as the benchmark test below and
+    // TextureCompressionTest: observeFullAsync/observeMipAsync fire onReady/onFailed
+    // from the cache Deferred's invokeOnCompletion, so the wakeup is decode
+    // completion itself, not a wall-clock peek/delay poll. Counter waits use
+    // TestSignal: the fake Http signals after each increment and awaitCondition
+    // re-evaluates only on that signal. Every budget below matches the poll
+    // budget it replaces; it is a deadlock guard, not the synchronization.
+    private fun observeFullCompletions(
+        fetcher: TextureFetcher,
+        ids: Collection<UUID>,
+        label: String,
+        expectFailure: Set<UUID> = emptySet(),
+    ): CompletableDeferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        val remaining = AtomicInteger(ids.size)
+
+        fun settled() {
+            if (remaining.decrementAndGet() == 0) {
+                val _ = done.complete(Unit)
+            }
+        }
+        ids.forEach { id ->
+            assertTrue(
+                "$label: observeFullAsync must accept the request for $id",
+                fetcher.observeFullAsync(
+                    id = id,
+                    onReady = {
+                        if (id in expectFailure) {
+                            val _ =
+                                done.completeExceptionally(
+                                    AssertionError("$label: $id unexpectedly decoded (failure=${fetcher.failure(id)})"),
+                                )
+                        } else {
+                            settled()
+                        }
+                    },
+                    onFailed = {
+                        if (id in expectFailure) {
+                            settled()
+                        } else {
+                            val _ =
+                                done.completeExceptionally(
+                                    AssertionError("$label failed for $id (failure=${fetcher.failure(id)})", it),
+                                )
+                        }
+                    },
+                ),
+            )
+        }
+        return done
+    }
+
+    private fun observeMipCompletions(
+        fetcher: TextureFetcher,
+        ids: Collection<UUID>,
+        targetMaxDimension: Int,
+        label: String,
+    ): CompletableDeferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        val remaining = AtomicInteger(ids.size)
+        ids.forEach { id ->
+            assertTrue(
+                "$label: observeMipAsync must accept the request for $id",
+                fetcher.observeMipAsync(
+                    id = id,
+                    targetMaxDimension = targetMaxDimension,
+                    onReady = {
+                        if (remaining.decrementAndGet() == 0) {
+                            val _ = done.complete(Unit)
+                        }
+                    },
+                    onFailed = {
+                        val _ =
+                            done.completeExceptionally(
+                                AssertionError("$label failed for $id (failure=${fetcher.failure(id)})", it),
+                            )
+                    },
+                ),
+            )
+        }
+        return done
+    }
+
+    private suspend fun awaitCompletions(
+        label: String,
+        timeoutMs: Long,
+        vararg dones: CompletableDeferred<Unit>,
+    ) {
+        try {
+            withTimeout(timeoutMs) { dones.forEach { it.await() } }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$label did not complete within ${timeoutMs}ms deadlock guard", e)
+        }
+    }
+
     @Test
     fun threeStalledHttpCallsDoNotBlock40DiskCacheHits(): Unit = runBlocking {
         val diskCache = DiskByteCache(File(tempRoot, "disk_hits"), initialMaxBytes = 16L * 1024 * 1024)
@@ -68,6 +164,7 @@ class TextureFetcherConcurrencyTest {
         val stalledStarted = AtomicInteger(0)
         val releaseStalled = CompletableDeferred<Unit>()
         val httpCallCount = AtomicInteger(0)
+        val httpSignal = TestSignal()
 
         val http =
             object : Http {
@@ -79,6 +176,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse {
                     httpCallCount.incrementAndGet()
                     stalledStarted.incrementAndGet()
+                    httpSignal.signal()
                     releaseStalled.await()
                     return HttpResponse(200, rev5Bytes)
                 }
@@ -104,14 +202,16 @@ class TextureFetcherConcurrencyTest {
                 )
 
             stalledIds.forEach { assertTrue(fetcher.request(it)) }
-            withTimeout(5_000) {
-                while (stalledStarted.get() < 3) delay(5)
+            httpSignal.awaitCondition(timeoutMs = 5_000, what = "3 stalled HTTP calls to start") {
+                stalledStarted.get() >= 3
             }
 
             cachedIds.forEach { assertTrue(fetcher.request(it)) }
-            withTimeout(5_000) {
-                while (cachedIds.any { fetcher.peek(it) == null }) delay(5)
-            }
+            awaitCompletions(
+                "40 disk-cache hits",
+                5_000,
+                observeFullCompletions(fetcher, cachedIds, "40 disk-cache hits"),
+            )
 
             assertEquals("Only the 3 stalled uncached textures should hit HTTP", 3, httpCallCount.get())
             cachedIds.forEach { id ->
@@ -136,6 +236,7 @@ class TextureFetcherConcurrencyTest {
         val peakFastInFlight = AtomicInteger(0)
         val releaseStalled = CompletableDeferred<Unit>()
         val releaseFirstFastBatch = CompletableDeferred<Unit>()
+        val httpSignal = TestSignal()
 
         val http =
             object : Http {
@@ -147,12 +248,14 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse {
                     if (stalledIds.any { url.contains(it.toString()) }) {
                         stalledEntered.incrementAndGet()
+                        httpSignal.signal()
                         releaseStalled.await()
                         return HttpResponse(200, rev5Bytes)
                     }
                     val active = fastInFlight.incrementAndGet()
                     updateMax(peakFastInFlight, active)
                     val seen = fastEntered.incrementAndGet()
+                    httpSignal.signal()
                     try {
                         if (seen <= 5) {
                             releaseFirstFastBatch.await()
@@ -185,20 +288,19 @@ class TextureFetcherConcurrencyTest {
                 )
 
             stalledIds.forEach { assertTrue(fetcher.request(it)) }
-            withTimeout(5_000) {
-                while (stalledEntered.get() < 3) delay(5)
+            httpSignal.awaitCondition(timeoutMs = 5_000, what = "3 stalled HTTP calls to enter") {
+                stalledEntered.get() >= 3
             }
 
             fastIds.forEach { assertTrue(fetcher.request(it)) }
-            withTimeout(5_000) {
-                while (peakFastInFlight.get() < 5) delay(5)
+            httpSignal.awaitCondition(timeoutMs = 5_000, what = "5 fast HTTP calls in flight") {
+                peakFastInFlight.get() >= 5
             }
+            val fastDone = observeFullCompletions(fetcher, fastIds, "15 fast downloads")
             // Release the barrier now that we proved 5 fast downloads run concurrently alongside 3 stalled ones.
             releaseFirstFastBatch.complete(Unit)
 
-            withTimeout(5_000) {
-                while (fastIds.any { fetcher.peek(it) == null }) delay(5)
-            }
+            awaitCompletions("15 fast downloads", 5_000, fastDone)
 
             assertEquals(
                 "Exactly 5 remaining httpGate slots should be active concurrently",
@@ -225,6 +327,7 @@ class TextureFetcherConcurrencyTest {
         val peakViewportInFlight = AtomicInteger(0)
         val releasePreload = CompletableDeferred<Unit>()
         val releaseViewport = CompletableDeferred<Unit>()
+        val httpSignal = TestSignal()
 
         val http =
             object : Http {
@@ -237,6 +340,7 @@ class TextureFetcherConcurrencyTest {
                     if (preloadIds.any { url.contains(it.toString()) }) {
                         val active = preloadInFlight.incrementAndGet()
                         updateMax(peakPreloadInFlight, active)
+                        httpSignal.signal()
                         try {
                             releasePreload.await()
                         } finally {
@@ -246,6 +350,7 @@ class TextureFetcherConcurrencyTest {
                     }
                     val active = viewportInFlight.incrementAndGet()
                     updateMax(peakViewportInFlight, active)
+                    httpSignal.signal()
                     try {
                         releaseViewport.await()
                     } finally {
@@ -274,11 +379,11 @@ class TextureFetcherConcurrencyTest {
                 )
 
             preloadIds.forEach { assertTrue(fetcher.requestMip(it, targetMaxDimension = 32)) }
-            withTimeout(5_000) {
-                while (preloadInFlight.get() < 2) delay(5)
+            httpSignal.awaitCondition(timeoutMs = 5_000, what = "2 preload HTTP calls in flight") {
+                preloadInFlight.get() >= 2
             }
-            // Give any extra preload jobs a brief window to prove they cannot exceed 2 permits.
-            delay(50)
+            // Snapshot only: peak is monotonic, so the deterministic cap proof is the
+            // final peak assert after every preload settles, not a negative sleep here.
             assertEquals(
                 "preloadHttpGate must cap predictive downloads at 2 concurrent HTTP calls",
                 2,
@@ -286,21 +391,18 @@ class TextureFetcherConcurrencyTest {
             )
 
             viewportIds.forEach { assertTrue(fetcher.request(it)) }
-            withTimeout(5_000) {
-                while (viewportInFlight.get() < 6) delay(5)
+            httpSignal.awaitCondition(timeoutMs = 5_000, what = "6 viewport HTTP calls in flight") {
+                viewportInFlight.get() >= 6
             }
             assertEquals("Viewport fetches must retain 6 concurrent httpGate slots", 6, peakViewportInFlight.get())
 
+            val viewportDone = observeFullCompletions(fetcher, viewportIds, "6 viewport downloads")
+            val preloadDone =
+                observeMipCompletions(fetcher, preloadIds, targetMaxDimension = 32, label = "6 preload mips")
             releaseViewport.complete(Unit)
             releasePreload.complete(Unit)
 
-            withTimeout(5_000) {
-                while (viewportIds.any { fetcher.peek(it) == null } ||
-                    preloadIds.any { fetcher.peekMip(it) == null }
-                ) {
-                    delay(5)
-                }
-            }
+            awaitCompletions("viewport and preload downloads", 5_000, viewportDone, preloadDone)
             assertEquals("preloadHttpGate peak concurrency must never exceed 2", 2, peakPreloadInFlight.get())
         } finally {
             releaseViewport.complete(Unit)
@@ -353,14 +455,14 @@ class TextureFetcherConcurrencyTest {
             withTimeout(5_000) { firstCallEntered.await() }
 
             // Request full-res while the predictive download is still in flight.
+            // Snapshot only: the deterministic proof is the final count after the
+            // coalesced decode completes, not a negative sleep here.
             assertTrue(fetcher.request(texId))
-            delay(30)
             assertEquals("inFlightRaw must coalesce requestMip and request into one HTTP call", 1, httpCalls.get())
 
+            val done = observeFullCompletions(fetcher, listOf(texId), "coalesced full-res decode")
             releaseDownload.complete(Unit)
-            withTimeout(5_000) {
-                while (fetcher.peek(texId) == null) delay(5)
-            }
+            awaitCompletions("coalesced full-res decode", 5_000, done)
             assertEquals(128, fetcher.peek(texId)!!.width)
             assertEquals("Still only one HTTP call after both decode paths finish", 1, httpCalls.get())
         } finally {
@@ -441,16 +543,16 @@ class TextureFetcherConcurrencyTest {
             assertTrue(fetcher.request(permanent404Id))
             assertTrue(fetcher.request(alwaysFailId))
 
-            withTimeout(5_000) {
-                while (
-                    fetcher.peek(transientIoId) == null ||
-                    fetcher.peek(transient503Id) == null ||
-                    fetcher.failure(permanent404Id) == null ||
-                    fetcher.failure(alwaysFailId) == null
-                ) {
-                    delay(10)
-                }
-            }
+            awaitCompletions(
+                "retry/404 fetches",
+                5_000,
+                observeFullCompletions(
+                    fetcher,
+                    listOf(transientIoId, transient503Id, permanent404Id, alwaysFailId),
+                    "retry/404 fetches",
+                    expectFailure = setOf(permanent404Id, alwaysFailId),
+                ),
+            )
 
             assertEquals(setOf(15_000), observedTimeouts)
             assertEquals(2, attempts[transientIoId]!!.get())
@@ -698,9 +800,11 @@ class TextureFetcherConcurrencyTest {
                     diskCache = diskCache,
                 )
             ids.forEach { assertTrue(fetcher.request(it)) }
-            withTimeout(10_000) {
-                while (ids.any { fetcher.peek(it) == null }) delay(10)
-            }
+            awaitCompletions(
+                "6 staged disk-cache textures",
+                10_000,
+                observeFullCompletions(fetcher, ids, "6 staged disk-cache textures"),
+            )
             assertEquals("All 6 textures should decode from diskCache without HTTP", 0, httpCalls.get())
             ids.forEach { id ->
                 val tex = fetcher.peek(id)
@@ -799,6 +903,56 @@ class TextureFetcherConcurrencyTest {
             assertNotNull("Non-sentinel texture should still fetch and decode", decoded)
             assertEquals(61, decoded!!.width)
             assertEquals(1, httpCallCount.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun awaitTextureRespectsOptionalTargetMaxDimension(): Unit = runBlocking {
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, rev5Bytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher =
+                TextureFetcher(
+                    http = http,
+                    scope = scope,
+                    capability = { "https://sim.example/GetTexture" },
+                    maxDimension = 512,
+                )
+
+            val cappedId = UUID.randomUUID()
+            val capped = fetcher.awaitTexture(cappedId, targetMaxDimension = 256)
+            assertNotNull(capped)
+            assertEquals(256, fetcher.requestedTargetDimension(cappedId))
+
+            val defaultId = UUID.randomUUID()
+            val defaultDecoded = fetcher.awaitTexture(defaultId)
+            assertNotNull(defaultDecoded)
+            assertEquals(512, fetcher.requestedTargetDimension(defaultId))
+
+            val oversizedId = UUID.randomUUID()
+            val oversized = fetcher.awaitTexture(oversizedId, targetMaxDimension = 2048)
+            assertNotNull(oversized)
+            assertEquals(512, fetcher.requestedTargetDimension(oversizedId))
         } finally {
             scope.cancel()
         }

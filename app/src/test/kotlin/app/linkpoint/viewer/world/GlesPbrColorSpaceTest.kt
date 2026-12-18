@@ -352,6 +352,11 @@ class GlesPbrColorSpaceTest {
         assertTrue(godRaysEs3.contains("uniform float uLinearOutput;"))
         assertTrue(godRaysEs3.contains("srgbToLinear(uRayColor)"))
 
+        val silhouetteEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.AVATAR_SILHOUETTE, useEs3 = true).fragmentSource
+        assertTrue(silhouetteEs3.contains("uniform float uLinearOutput;"))
+        assertTrue(silhouetteEs3.contains("srgbToLinear(uFillColor.rgb)"))
+        assertTrue(silhouetteEs3.contains("srgbToLinear(uSilhouetteColor.rgb)"))
+
         for (id in listOf(
             GlesShaderProgramId.SKY,
             GlesShaderProgramId.TERRAIN,
@@ -359,6 +364,7 @@ class GlesPbrColorSpaceTest {
             GlesShaderProgramId.PARTICLE,
             GlesShaderProgramId.WEATHER_PRECIP,
             GlesShaderProgramId.GOD_RAYS,
+            GlesShaderProgramId.AVATAR_SILHOUETTE,
         )) {
             val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
             assertFalse("${id.name} ES2 must not declare uLinearOutput", es2Fs.contains("uLinearOutput"))

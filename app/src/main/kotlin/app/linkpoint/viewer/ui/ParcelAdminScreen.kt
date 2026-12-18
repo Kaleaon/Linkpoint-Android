@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -10,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -51,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -305,7 +309,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             p != null && host.session.canManageParcel(p)
         }
 
-    var draft by remember { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
+    val draftSaver = remember(host) { parcelEditDraftSaver { host.session.parcel.value } }
+    var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
     LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
     val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
     val activeDraftLocalId = activeDraft?.localId
@@ -314,8 +319,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var passPriceErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
     var passHoursErrorRes by remember(activeDraftLocalId) { mutableStateOf<Int?>(null) }
     var selectedOwnerIds by remember(parcelLocalId) { mutableStateOf<Set<UUID>>(emptySet()) }
-    var residentQuery by remember { mutableStateOf("") }
-    var addUuidText by remember { mutableStateOf("") }
+    var residentQuery by rememberSaveable { mutableStateOf("") }
+    var addUuidText by rememberSaveable { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
     var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
     var residentSearchError by remember { mutableStateOf<String?>(null) }
@@ -324,6 +329,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var retryAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var savingAction by remember { mutableStateOf<ParcelSaveAction?>(null) }
     val saving = savingAction != null
+    ParcelDirtyBackGuard(activeDraft?.hasDirtyFields == true, saving) { draft = activeDraft?.reloadServerValues() ?: p?.let(ParcelEditDraft::fromParcel) }
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
     var pendingReturnSelectedIds by remember { mutableStateOf<List<UUID>?>(null) }
     var pendingBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
@@ -559,7 +565,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
 
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
@@ -661,6 +667,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parcel_draft_switch_banner"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Column(
                         modifier = Modifier
@@ -721,6 +728,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parcel_draft_conflict_banner"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Column(
                         modifier = Modifier
@@ -2082,6 +2090,41 @@ fun ParcelAdminScreen(host: ViewerHost) {
             },
             onDismiss = { pendingReturnSelectedIds = null },
             confirmTestTag = "parcel_confirm_return_selected",
+        )
+    }
+}
+
+@Composable
+private fun ParcelDirtyBackGuard(
+    hasDirtyFields: Boolean,
+    saving: Boolean,
+    onDiscard: () -> Unit,
+) {
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    var pendingBackAfterDiscard by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = hasDirtyFields && !saving) {
+        showDiscardConfirm = true
+    }
+
+    LaunchedEffect(pendingBackAfterDiscard, hasDirtyFields) {
+        if (pendingBackAfterDiscard && !hasDirtyFields) {
+            pendingBackAfterDiscard = false
+            backDispatcher?.onBackPressed()
+        }
+    }
+
+    if (showDiscardConfirm && !saving) {
+        app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDiscard()
+                pendingBackAfterDiscard = true
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "parcel_discard_confirm",
+            keepEditingTestTag = "parcel_discard_keep_editing",
         )
     }
 }

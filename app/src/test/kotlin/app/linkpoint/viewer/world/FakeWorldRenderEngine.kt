@@ -57,6 +57,7 @@ open class FakeWorldRenderEngine(
     override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
     override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
     override var hapticsEnabled: Boolean = true
+    override var sharedMediaEnabled: Boolean = true
     override var predictiveTexturePreloadingEnabled: Boolean = true
     override var backgroundWarmupEnabled: Boolean = true
     override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT

@@ -806,6 +806,7 @@ fun InventoryScreen(
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
                     maxWidth = 840.dp,
+                    contentPadding = PaddingValues(0.dp),
                     contentModifier = Modifier.testTag("inventory_screen_content"),
                 ) {
                     Column(Modifier.fillMaxSize()) {
@@ -1990,7 +1991,7 @@ private fun InventorySearchAndStatusSection(
                 label = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(text = filtersLabel, maxLines = 1)
                         if (activeFilterCount > 0) {
@@ -2059,7 +2060,7 @@ private fun InventorySearchAndStatusSection(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = pluralStringResource(
@@ -2328,6 +2329,7 @@ private fun ColumnScope.InventoryContentListSection(
     val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
     val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
+    val ctx = LocalContext.current
     with(uiState) {
         if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
             val q = filterQuery.trim()
@@ -2430,6 +2432,24 @@ private fun ColumnScope.InventoryContentListSection(
                 outfitMutationBusy = isOutfitMutationBusy,
                 progress = bulkProgress,
                 progressVerb = bulkActionVerb,
+                canCopySelection = InventoryClipboardPolicy.captureSelection(
+                    inv,
+                    selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                ).isNotEmpty(),
+                onCopySelection = {
+                    val entries = InventoryClipboardPolicy.captureSelection(
+                        inv,
+                        selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                    )
+                    if (entries.isNotEmpty()) {
+                        host.inventoryClipboard.value = entries
+                        outfitNotice = if (entries.size == 1) {
+                            ctx.getString(R.string.inventory_clipboard_copied, entries.single().name)
+                        } else {
+                            ctx.getString(R.string.inventory_clipboard_copied_many, entries.size)
+                        }
+                    }
+                },
                 onMove = {
                     showBulkMovePicker = true
                 },
@@ -2742,37 +2762,62 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
-                    host.inventoryClipboard.value = InventoryClipboardItem.from(item)
+                    host.inventoryClipboard.value = listOf(InventoryClipboardItem.from(item))
                     outfitNotice = ctx.getString(R.string.inventory_clipboard_copied, item.name)
                 },
                 onPasteIntoFolder = { folder ->
                     activeSheetTarget = null
-                    val clipboard = host.inventoryClipboard.value
-                    if (clipboard != null && InventoryClipboardPolicy.canPaste(inv, folder.id, clipboard)) {
+                    val entries = InventoryClipboardPolicy.pasteCopyEntries(
+                        inv,
+                        folder.id,
+                        host.inventoryClipboard.value,
+                    )
+                    if (entries.isNotEmpty()) {
                         runMutation("paste") {
-                            host.session.copyInventoryItemAsync(clipboard.itemId, folder.id)
-                            outfitNotice = ctx.getString(
-                                R.string.inventory_clipboard_pasted,
-                                clipboard.name,
-                                folder.name.ifBlank { "My Inventory" },
-                            )
+                            entries.forEach { entry ->
+                                host.session.copyInventoryItemAsync(entry.itemId, folder.id)
+                            }
+                            outfitNotice = if (entries.size == 1) {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted,
+                                    entries.single().name,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            } else {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted_many,
+                                    entries.size,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            }
                         }
                     }
                 },
                 onPasteLinkIntoFolder = { folder ->
                     activeSheetTarget = null
-                    val payload = InventoryClipboardPolicy.resolvePasteLinkTarget(
+                    val payloads = InventoryClipboardPolicy.pasteLinkPayloads(
                         inv,
+                        folder.id,
                         host.inventoryClipboard.value,
                     )
-                    if (payload != null && InventoryClipboardPolicy.canReceivePaste(inv, folder.id)) {
+                    if (payloads.isNotEmpty()) {
                         runMutation("paste as link") {
-                            host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
-                            outfitNotice = ctx.getString(
-                                R.string.inventory_clipboard_pasted_link,
-                                payload.name,
-                                folder.name.ifBlank { "My Inventory" },
-                            )
+                            payloads.forEach { payload ->
+                                host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
+                            }
+                            outfitNotice = if (payloads.size == 1) {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted_link,
+                                    payloads.single().name,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            } else {
+                                ctx.getString(
+                                    R.string.inventory_clipboard_pasted_link_many,
+                                    payloads.size,
+                                    folder.name.ifBlank { "My Inventory" },
+                                )
+                            }
                         }
                     }
                 },
@@ -2840,16 +2885,19 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onMoveToTrash = { t ->
                     activeSheetTarget = null
-                    val clipboard = host.inventoryClipboard.value
-                    if (when (t) {
-                            is InventoryTarget.Item ->
-                                InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+                    host.inventoryClipboard.value = when (t) {
+                        is InventoryTarget.Item ->
+                            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                host.inventoryClipboard.value,
+                                listOf(t.item.id),
+                            )
 
-                            is InventoryTarget.Folder ->
-                                InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
-                        }
-                    ) {
-                        host.inventoryClipboard.value = null
+                        is InventoryTarget.Folder ->
+                            InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                inv,
+                                host.inventoryClipboard.value,
+                                t.folder.id,
+                            )
                     }
                     runMutation("move to Trash") {
                         when (t) {
@@ -3132,7 +3180,7 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { createFolderParentId = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.social_info_inside_folder, LocaleFormatters.isolateBidi(parentName)),
                         style = MaterialTheme.typography.labelMedium,
@@ -3288,16 +3336,19 @@ private fun InventoryOrganizeDialogsHost(
                         ),
                         onClick = {
                             confirmPermanentDelete = null
-                            val clipboard = host.inventoryClipboard.value
-                            if (when (target) {
-                                    is InventoryTarget.Item ->
-                                        InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+                            host.inventoryClipboard.value = when (target) {
+                                is InventoryTarget.Item ->
+                                    InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                        host.inventoryClipboard.value,
+                                        listOf(target.item.id),
+                                    )
 
-                                    is InventoryTarget.Folder ->
-                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
-                                }
-                            ) {
-                                host.inventoryClipboard.value = null
+                                is InventoryTarget.Folder ->
+                                    InventoryClipboardPolicy.pruneOnFolderDeleted(
+                                        inv,
+                                        host.inventoryClipboard.value,
+                                        target.folder.id,
+                                    )
                             }
                             runMutation("delete") {
                                 when (target) {
@@ -3551,7 +3602,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                                     .fillMaxWidth()
                                     .semantics { liveRegion = LiveRegionMode.Polite }
                                     .testTag("inventory_notecard_edit_load_error"),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Text(
                                     text = editingNotecardError!!,
@@ -3649,14 +3700,13 @@ private fun InventoryBulkActionDialogsHost(
                             confirmBulkDelete = false
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                            val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (
-                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                    }
-                                    )
-                            ) {
-                                host.inventoryClipboard.value = null
+                            host.inventoryClipboard.value = folderIds.fold(
+                                InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                    host.inventoryClipboard.value,
+                                    itemIds,
+                                ),
+                            ) { entries, folderId ->
+                                InventoryClipboardPolicy.pruneOnFolderDeleted(inv, entries, folderId)
                             }
                             runBulkOperation(bulkVerbDeleting, bulkPastTrashed) { onProgress ->
                                 host.session.trashInventoryTargetsBulkAsync(
@@ -3697,14 +3747,13 @@ private fun InventoryBulkActionDialogsHost(
                             confirmBulkPermanentDelete = false
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                            val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (
-                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                    }
-                                    )
-                            ) {
-                                host.inventoryClipboard.value = null
+                            host.inventoryClipboard.value = folderIds.fold(
+                                InventoryClipboardPolicy.pruneOnItemsDeleted(
+                                    host.inventoryClipboard.value,
+                                    itemIds,
+                                ),
+                            ) { entries, folderId ->
+                                InventoryClipboardPolicy.pruneOnFolderDeleted(inv, entries, folderId)
                             }
                             runBulkOperation(bulkVerbPurging, bulkPastDeleted) { onProgress ->
                                 host.session.deleteInventoryTargetsPermanentlyBulkAsync(
@@ -3832,6 +3881,8 @@ private fun InventoryBulkActionBar(
     outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
+    canCopySelection: Boolean,
+    onCopySelection: () -> Unit,
     onMove: () -> Unit,
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
@@ -3852,7 +3903,7 @@ private fun InventoryBulkActionBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (busy && progress != null && progressVerb != null) {
                 LinkpointLoadingState(
@@ -3890,6 +3941,22 @@ private fun InventoryBulkActionBar(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.inventory_bulk_move))
+                    }
+                    ThemedButton(
+                        onClick = onCopySelection,
+                        enabled = !busy && canCopySelection,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_copy"),
+                    ) {
+                        Icon(
+                            Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_action_copy))
                     }
                     if (capabilities.canRestoreFromTrash) {
                         ThemedButton(
@@ -4036,7 +4103,7 @@ internal fun FolderRow(
             if (isMultiSelectMode) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                     Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
@@ -4201,7 +4268,7 @@ internal fun ItemRow(
             {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                     if (leadingIcon != null) {
@@ -4367,7 +4434,7 @@ internal fun InventoryCreateMenuBottomSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (currentPage != InventoryCreateMenuPage.ROOT && initialPage == InventoryCreateMenuPage.ROOT) {
                     ThemedIconButton(
@@ -4548,12 +4615,12 @@ private fun InventoryFilterSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val filterHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
                 Text(
@@ -4594,9 +4661,9 @@ private fun InventoryFilterSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_filter_section_category),
                         style = MaterialTheme.typography.labelLarge,
@@ -4604,7 +4671,7 @@ private fun InventoryFilterSheet(
                         modifier = Modifier.semantics { heading() },
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         assetChipItems.forEach { (assetFilter, labelRes) ->
@@ -4627,7 +4694,7 @@ private fun InventoryFilterSheet(
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_filter_section_more_types),
                         style = MaterialTheme.typography.labelLarge,
@@ -4640,7 +4707,7 @@ private fun InventoryFilterSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         extraTypeChips.forEach { chip ->
@@ -4662,7 +4729,7 @@ private fun InventoryFilterSheet(
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_filter_section_permissions),
                         style = MaterialTheme.typography.labelLarge,
@@ -4670,7 +4737,7 @@ private fun InventoryFilterSheet(
                         modifier = Modifier.semantics { heading() },
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         permChipItems.forEach { (permFilter, labelRes) ->
@@ -5002,7 +5069,7 @@ private fun LandmarkSummaryRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -5102,13 +5169,13 @@ internal fun InventoryLandmarkInspectorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Landmark Title & Description
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Row(
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Place,
@@ -5149,7 +5216,7 @@ internal fun InventoryLandmarkInspectorSheet(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("inventory_landmark_inspector_loading"),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CrystalLoader(
@@ -5230,7 +5297,7 @@ internal fun InventoryLandmarkInspectorSheet(
             // 4. Secondary Outlined Action Buttons
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -5248,7 +5315,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Map,
@@ -5280,7 +5347,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
@@ -5321,7 +5388,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         ) {
                             Icon(
                                 imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -5360,7 +5427,7 @@ private fun InventoryActionSheetWornBadge(layerLabel: String) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Box(
@@ -5510,84 +5577,16 @@ internal fun InventoryActionBottomSheet(
                 .fillMaxWidth()
                 .padding(bottom = 24.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                InventoryActionSheetHeaderThumbnail(
-                    host = host,
-                    inv = inv,
-                    target = target,
-                    headerIcon = headerIcon,
-                    isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
-                    Text(
-                        text = target.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (actionHeaderFocusRequester != null) {
-                            Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
-                        } else {
-                            Modifier.linkpointHeading()
-                        },
-                    )
-                    val meta = when (target) {
-                        is InventoryTarget.Folder -> {
-                            if (inv.isLibraryFolder(target.folder.id)) {
-                                "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
-                            } else if (caps.isProtectedSystemFolder) {
-                                "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                            } else {
-                                "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                            }
-                        }
-
-                        is InventoryTarget.Item -> {
-                            val resolvedItem = inv.resolveItem(target.item)
-                            val wt = wornHeaderEntry?.wearableType ?: inv.resolveWearableType(target.item)
-                            val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
-                            val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
-                            if (wt != null) {
-                                "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
-                            } else {
-                                "$typeLabel · $permLabel"
-                            }
-                        }
-                    }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("inventory_sheet_header_meta"),
-                    )
-                    if (wornHeaderEntry != null) {
-                        InventoryActionSheetWornBadge(stringResource(wornHeaderEntry.wearableType.labelRes()))
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_action_sheet_close"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            InventoryActionSheetHeader(
+                host = host,
+                inv = inv,
+                target = target,
+                caps = caps,
+                headerIcon = headerIcon,
+                isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
+                wornWearableType = wornHeaderEntry?.wearableType,
+                onDismiss = onDismiss,
+            )
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -6396,12 +6395,21 @@ internal fun InventoryActionBottomSheet(
                 }
 
                 if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPaste(inv, target.folder.id, inventoryClipboard)
+                    InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
                 ) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
-                        supportingContent = inventoryClipboard?.let { clipboard ->
-                            { Text(clipboard.name) }
+                        supportingContent = {
+                            Text(
+                                if (inventoryClipboard.size == 1) {
+                                    inventoryClipboard.single().name
+                                } else {
+                                    stringResource(
+                                        R.string.inventory_clipboard_count,
+                                        inventoryClipboard.size,
+                                    )
+                                },
+                            )
                         },
                         leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
                         modifier = Modifier
@@ -6411,12 +6419,21 @@ internal fun InventoryActionBottomSheet(
                 }
 
                 if (target is InventoryTarget.Folder &&
-                    InventoryClipboardPolicy.canPasteAsLink(inv, target.folder.id, inventoryClipboard)
+                    InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
                 ) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
-                        supportingContent = inventoryClipboard?.let { clipboard ->
-                            { Text(clipboard.name) }
+                        supportingContent = {
+                            Text(
+                                if (inventoryClipboard.size == 1) {
+                                    inventoryClipboard.single().name
+                                } else {
+                                    stringResource(
+                                        R.string.inventory_clipboard_count,
+                                        inventoryClipboard.size,
+                                    )
+                                },
+                            )
                         },
                         leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
                         modifier = Modifier
@@ -6472,6 +6489,97 @@ internal fun InventoryActionBottomSheet(
                     onEmptyLostAndFoundRequest = onEmptyLostAndFoundRequest,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun InventoryActionSheetHeader(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+    wornWearableType: WearableType?,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+    ) {
+        InventoryActionSheetHeaderThumbnail(
+            host = host,
+            inv = inv,
+            target = target,
+            headerIcon = headerIcon,
+            isHighlighted = isHighlighted,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+            Text(
+                text = target.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (actionHeaderFocusRequester != null) {
+                    Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
+                } else {
+                    Modifier.linkpointHeading()
+                },
+            )
+            val meta = when (target) {
+                is InventoryTarget.Folder -> {
+                    if (inv.isLibraryFolder(target.folder.id)) {
+                        "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else if (caps.isProtectedSystemFolder) {
+                        "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    } else {
+                        "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                    }
+                }
+
+                is InventoryTarget.Item -> {
+                    val resolvedItem = inv.resolveItem(target.item)
+                    val wt = wornWearableType ?: inv.resolveWearableType(target.item)
+                    val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
+                    val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
+                    if (wt != null) {
+                        "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
+                    } else {
+                        "$typeLabel · $permLabel"
+                    }
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("inventory_sheet_header_meta"),
+            )
+            if (wornWearableType != null) {
+                InventoryActionSheetWornBadge(stringResource(wornWearableType.labelRes()))
+            }
+        }
+        ThemedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_action_sheet_close"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -6674,7 +6782,7 @@ private fun InventoryDestinationFolderPickerDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = searchQuery,
@@ -6824,7 +6932,7 @@ fun GroupsScreen(host: ViewerHost) {
             contentModifier = Modifier.testTag("groups_screen_content"),
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -7025,8 +7133,6 @@ private fun GroupsRolesSubView(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_roles_view"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (rolesPickerGroups.size > 1) {
             item(key = "roles_group_picker") {
@@ -7084,8 +7190,8 @@ private fun GroupsRolesSubView(
                     } else {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             roleTitles.forEach { roleTitle ->
                                 ThemedHudChip(
@@ -7610,8 +7716,8 @@ private fun GroupDetailView(
 
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 when (activeTab) {
                     GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
@@ -7706,7 +7812,7 @@ private fun GroupDetailView(
                     .fillMaxWidth()
                     .background(cs.surfaceContainer)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = { host.groupTarget.value = current.id to current.name },
@@ -7799,8 +7905,8 @@ private fun LazyListScope.groupDetailOverviewItems(
             } else {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     groupTitles.forEach { roleTitle ->
                         val label = roleTitle.title.ifBlank { "—" }
@@ -8017,7 +8123,7 @@ private fun LazyListScope.groupDetailNoticesItems(
     item(key = "grp_notices_controls") {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = noticeSearch,
@@ -8150,7 +8256,7 @@ private fun LazyListScope.groupDetailNoticesItems(
                     .padding(vertical = 16.dp)
                     .testTag("group_notices_empty_filter_state"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.group_notices_empty_filter),
@@ -8188,7 +8294,7 @@ private fun LazyListScope.groupDetailNoticesItems(
             }
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -8230,7 +8336,7 @@ private fun LazyListScope.groupDetailNoticesItems(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             Icons.Filled.Campaign,
@@ -8338,7 +8444,7 @@ private fun LazyListScope.groupDetailNoticesItems(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("group_notice_error_${n.noticeId}"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedInlineStatusText(
                                 text = noticeError,
@@ -8417,7 +8523,7 @@ private fun LazyListScope.groupDetailMembersItems(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = memberSearch,
@@ -8805,8 +8911,6 @@ private fun GroupsListAndNoticesView(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_screen"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (groups.isNotEmpty()) {
             item(key = "groups_hdr") {
@@ -8815,8 +8919,8 @@ private fun GroupsListAndNoticesView(
                     subtitle = stringResource(R.string.social_info_groups_panel_subtitle),
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.group_action_create_group),
@@ -8870,7 +8974,7 @@ private fun GroupsListAndNoticesView(
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
                                 Icons.Filled.Groups,
@@ -8939,7 +9043,7 @@ private fun GroupsListAndNoticesView(
         }
 
         item(key = "notices_section_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.social_info_group_notices_count, liveNotices.size),
@@ -9253,8 +9357,8 @@ private fun GroupActiveRoleCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -9293,7 +9397,7 @@ private fun GroupActiveRoleCard(
             if (canSendNotices || canInvite) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (canSendNotices) {
                         ThemedButton(
@@ -9378,7 +9482,7 @@ internal fun GroupChatSilencePreferenceRow(
                 .padding(vertical = 6.dp)
                 .testTag("group_pref_mute_selector"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -9502,9 +9606,9 @@ internal fun GroupMemberCard(
             .testTag("group_member_card_$agentId"),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -9697,11 +9801,20 @@ internal fun PostGroupNoticeDialogContent(
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
         inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
     }
-    var subject by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    var selectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fallbackSelectedItem by remember { mutableStateOf<InventoryItem?>(null) }
+    val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
+        val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: return@remember null
+        inv.items.values.asSequence().flatten().firstOrNull { it.id == parsedId }
+            ?: fallbackSelectedItem?.takeIf { it.id == parsedId }
+    }
     var pickerExpanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val cs = MaterialTheme.colorScheme
@@ -9709,6 +9822,8 @@ internal fun PostGroupNoticeDialogContent(
     ThemedDialog(
         title = stringResource(R.string.group_post_notice_title),
         onDismissRequest = onDismiss,
+        canDismiss = !hasUnsavedDraft,
+        onDismissBlocked = { showDiscardConfirm = true },
         scrollableBody = false,
         modifier = modifier,
         confirmButton = {
@@ -9733,7 +9848,7 @@ internal fun PostGroupNoticeDialogContent(
         },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = { if (hasUnsavedDraft) showDiscardConfirm = true else onDismiss() },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -9743,7 +9858,7 @@ internal fun PostGroupNoticeDialogContent(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_post_notice_reconnecting_banner")
@@ -9783,7 +9898,7 @@ internal fun PostGroupNoticeDialogContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 selectedItem?.let { item ->
                     Icon(
@@ -9805,7 +9920,8 @@ internal fun PostGroupNoticeDialogContent(
                 if (selectedItem != null) {
                     ThemedButton(
                         onClick = {
-                            selectedItem = null
+                            selectedItemId = null
+                            fallbackSelectedItem = null
                             validationError = null
                         },
                         variant = ThemedButtonVariant.TEXT,
@@ -9851,11 +9967,24 @@ internal fun PostGroupNoticeDialogContent(
     if (pickerExpanded) {
         attachmentPickerSheet(
             { item ->
-                selectedItem = item
+                selectedItemId = item.id.toString()
+                fallbackSelectedItem = item
                 validationError = null
                 pickerExpanded = false
             },
             { pickerExpanded = false },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "group_post_notice_discard_confirm",
+            keepEditingTestTag = "group_post_notice_discard_keep_editing",
         )
     }
 }
@@ -9952,7 +10081,7 @@ private fun InviteGroupMemberDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_invite_reconnecting_banner")
@@ -9960,7 +10089,7 @@ private fun InviteGroupMemberDialog(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = searchQuery,
@@ -10042,7 +10171,7 @@ private fun InviteGroupMemberDialog(
             } else {
                 Column(
                     modifier = Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     candidates.forEach { (id, name) ->
                         val isSelected = selectedInvitee?.first == id
@@ -10118,8 +10247,8 @@ internal fun GroupNoticeCard(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -10175,11 +10304,11 @@ internal fun GroupNoticeCard(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel ?: "Attachment"
@@ -10208,7 +10337,7 @@ internal fun GroupNoticeCard(
                             }
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
                                     modifier = Modifier
@@ -10251,7 +10380,7 @@ internal fun GroupNoticeCard(
             noticeReminderFeedback?.let { feedback ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = feedback,
@@ -10278,7 +10407,7 @@ internal fun GroupNoticeCard(
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val onExportIcs: () -> Unit = {
                     if (!isExportingIcs) {
