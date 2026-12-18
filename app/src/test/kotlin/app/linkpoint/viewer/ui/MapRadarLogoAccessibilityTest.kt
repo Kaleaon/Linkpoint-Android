@@ -27,6 +27,7 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.logo.linkpointLogoSemantics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -112,6 +113,59 @@ class MapRadarLogoAccessibilityTest {
         assertEquals("North-East", RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0)) // ~26.6°
         assertEquals("North", RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0)) // ~340.7°
         assertEquals("North-West", RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
+    }
+
+    @Test
+    fun testRadarSaturatingRoundedMetersAndUnknownBearings() {
+        // In-range values round exactly as roundToInt does.
+        assertEquals(14, RadarAccessibility.saturatingRoundedMeters(14.4))
+        assertEquals(15, RadarAccessibility.saturatingRoundedMeters(14.5))
+        assertEquals(-14, RadarAccessibility.saturatingRoundedMeters(-14.4))
+        assertEquals(0, RadarAccessibility.saturatingRoundedMeters(0.0))
+        // Wire-corrupt magnitudes saturate instead of throwing.
+        assertEquals(Int.MAX_VALUE, RadarAccessibility.saturatingRoundedMeters(1e30))
+        assertEquals(
+            Int.MAX_VALUE,
+            RadarAccessibility.saturatingRoundedMeters(Double.POSITIVE_INFINITY),
+        )
+        assertEquals(
+            Int.MIN_VALUE,
+            RadarAccessibility.saturatingRoundedMeters(Double.NEGATIVE_INFINITY),
+        )
+        assertEquals(Int.MAX_VALUE, RadarAccessibility.saturatingRoundedMeters(Float.POSITIVE_INFINITY))
+        // NaN is unknown, never a fabricated distance or direction.
+        assertNull(RadarAccessibility.saturatingRoundedMeters(Double.NaN))
+        assertNull(RadarAccessibility.saturatingRoundedMeters(Float.NaN))
+        assertNull(RadarAccessibility.compassBearing(dx = Double.NaN, dy = 10.0))
+        assertNull(RadarAccessibility.compassBearing(dx = 10.0, dy = Double.POSITIVE_INFINITY))
+
+        // A huge explicit distance saturates in the summary; an unknown
+        // one falls back to the computed distance instead of crashing.
+        val selfPos = floatArrayOf(128f, 128f, 25f)
+        val huge = listOf(
+            NearbyAvatar(UUID(0L, 6L), "Far Resident", x = 200, y = 128, z = 25, distance = 1e30),
+        )
+        assertEquals(
+            "Region radar: 1 avatar nearby, nearest ${Int.MAX_VALUE} meters East",
+            RadarAccessibility.summarizeRadar(huge, selfPos),
+        )
+        val unknown = listOf(
+            NearbyAvatar(UUID(0L, 7L), "Near Resident", x = 138, y = 128, z = 25, distance = Double.NaN),
+        )
+        assertEquals(
+            "Region radar: 1 avatar nearby, nearest 10 meters East",
+            RadarAccessibility.summarizeRadar(unknown, selfPos),
+        )
+        assertEquals(
+            "Near Resident",
+            RadarAccessibility.findNearestAvatar(unknown, selfPos)?.name,
+        )
+        // No usable distance at all: no nearest, count alone.
+        assertNull(RadarAccessibility.findNearestAvatar(unknown, selfPosition = null))
+        assertEquals(
+            "Region radar: 1 avatar nearby",
+            RadarAccessibility.summarizeRadar(unknown, selfPosition = null),
+        )
     }
 
     @Test

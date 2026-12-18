@@ -466,6 +466,10 @@ sealed class ViewerNotice {
         val text: String,
     ) : ViewerNotice()
 
+    data class Info(
+        val text: String,
+    ) : ViewerNotice()
+
     data class Disconnected(
         val reason: String,
         val kicked: Boolean = false,
@@ -494,6 +498,7 @@ data class InventoryFolder(
     val typeDefault: Int,
     val version: Int,
     val descendents: Int = -1,
+    val thumbnailId: UUID? = null,
 ) {
     /** System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`) cannot be renamed, moved, or deleted. */
     val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
@@ -528,6 +533,8 @@ data class InventoryItemPropertiesUpdate(
     val salePrice: Int? = null,
     val groupId: UUID? = null,
     val groupOwned: Boolean? = null,
+    val thumbnailId: UUID? = null,
+    val clearThumbnail: Boolean = false,
 )
 
 /** Progress snapshot for the throttled background inventory folder crawler. */
@@ -562,6 +569,7 @@ data class InventoryItem(
     val salePrice: Int = 0,
     val creationDate: Int = 0,
     val crc32: Long = 0L,
+    val thumbnailId: UUID? = null,
 ) {
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
@@ -895,6 +903,26 @@ sealed interface OutfitActionResult {
     data class Failed(
         val reason: String,
     ) : OutfitActionResult
+
+    /** Formats this outcome into a readable user-facing message while keeping [toString] structured for logs. */
+    fun toUserMessage(): String = when (this) {
+        is Success -> detail?.takeIf { it.isNotBlank() } ?: "Outfit action succeeded."
+
+        NotConnected -> "Not connected to Second Life. Connect first to make outfit changes."
+
+        is BlockedByRlva -> reason?.takeIf { it.isNotBlank() } ?: "Action is restricted by RLVa."
+
+        is MandatoryBodyPart -> wearableType?.let {
+            "Cannot remove required ${it.label} without a replacement."
+        } ?: "Cannot remove required body part without a replacement."
+
+        is UnsupportedItem -> detail?.takeIf { it.isNotBlank() }
+            ?: "This item type cannot be worn, attached, or rezzed."
+
+        is NotWorn -> detail?.takeIf { it.isNotBlank() } ?: "Item is not currently worn."
+
+        is Failed -> reason.takeIf { it.isNotBlank() } ?: "Outfit action failed."
+    }
 }
 
 /** Typed outcome for saving the current outfit into a new outfit folder. */
@@ -1428,6 +1456,26 @@ data class InventoryState(
         return cur.id
     }
 
+    /**
+     * Return the validated target item UUID for [item], or `null` when an `AT_LINK` has a null or
+     * zero (`00000000-0000-0000-0000-000000000000`) target UUID, forms a cycle, or when a direct
+     * item has a zero UUID.
+     */
+    fun validatedLinkTargetId(item: InventoryItem): UUID? {
+        val zeroUuid = UUID(0L, 0L)
+        if (item.assetType != 24) return item.id.takeUnless { it == zeroUuid }
+        var cur = item
+        val visited = HashSet<UUID>()
+        while (cur.assetType == 24) {
+            if (!visited.add(cur.id)) return null
+            val targetId = cur.assetId ?: return null
+            if (targetId == zeroUuid || targetId in visited) return null
+            val next = findItem(targetId) ?: return targetId
+            cur = next
+        }
+        return cur.id.takeUnless { it == zeroUuid }
+    }
+
     /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
     fun resolveLinkedFolderId(item: InventoryItem): UUID? {
         if (item.assetType != 25) return null
@@ -1699,6 +1747,21 @@ data class InventoryState(
     fun isItemInTrash(item: InventoryItem): Boolean {
         if (trashFolderIdCached == null) return false
         return item.parentId in trashSubtreeIds
+    }
+
+    /**
+     * True when [item] or its resolved `AT_LINK` target resides in Trash or inside a subfolder
+     * under Trash. Callers that have already resolved [item] may pass [resolved] to avoid a
+     * duplicate link lookup.
+     */
+    fun isItemOrTargetInTrash(
+        item: InventoryItem,
+        resolved: InventoryItem? = null,
+    ): Boolean {
+        if (trashFolderIdCached == null) return false
+        if (isItemInTrash(item)) return true
+        val target = resolved ?: resolveItem(item)
+        return target !== item && isItemInTrash(target)
     }
 
     /** True when [folderId] is inside Trash (strictly below the Trash root itself). */
@@ -2153,7 +2216,7 @@ class PreparedInventoryQuery private constructor(
         val lsb = uuid.leastSignificantBits
         val len = trimmed.length
         while (mask != 0L) {
-            val start = java.lang.Long.numberOfTrailingZeros(mask)
+            val start = mask.countTrailingZeroBits()
             mask = mask and (mask - 1L)
             var matched = true
             for (i in 0 until len) {
@@ -2252,6 +2315,7 @@ data class BulkInventoryResult(
     val failed: Int,
     val failedIds: Set<UUID> = emptySet(),
     val errors: List<String> = emptyList(),
+    val outfitFailures: List<OutfitActionResult> = emptyList(),
 ) {
     val total: Int get() = succeeded + failed
     val allSucceeded: Boolean get() = failed == 0 && succeeded > 0
@@ -5432,6 +5496,10 @@ data class TaskInventoryItem(
     val ownerMask: Long = 0L,
     val nextOwnerMask: Long = 0L,
     val ownerId: UUID? = null,
+    val baseMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val groupId: UUID? = null,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
@@ -5456,12 +5524,55 @@ data class TaskInventoryItem(
         }
 }
 
-/** Runtime status of an LSL script inside an object (`ScriptRunningReply`). */
+/** High-level scripting language family supported by the mobile script studio. */
+enum class ScriptLanguage {
+    LSL,
+    SLUA,
+}
+
+/**
+ * Compiler/runtime target serialized in `UpdateScriptTask` and `UpdateScriptAgent` LLSD payloads.
+ *
+ * `SLUA` serializes as `"luau"` by default (or `"slua"` when explicitly advertised by the
+ * simulator's `SimulatorFeatures`), while `MONO` and `LSL2` preserve legacy `"mono"` and `"lsl2"`.
+ */
+enum class ScriptTarget(
+    val wireValue: String,
+    val language: ScriptLanguage,
+) {
+    MONO(wireValue = "mono", language = ScriptLanguage.LSL),
+    LSL2(wireValue = "lsl2", language = ScriptLanguage.LSL),
+    SLUA(wireValue = "luau", language = ScriptLanguage.SLUA),
+    ;
+
+    val isMono: Boolean get() = this == MONO
+    val isSlua: Boolean get() = this == SLUA
+
+    /** Resolve the exact `target` wire string for a region's advertised SLua target name. */
+    fun wireValueFor(sluaWireOverride: String? = null): String = when (this) {
+        MONO -> "mono"
+        LSL2 -> "lsl2"
+        SLUA -> sluaWireOverride?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: wireValue
+    }
+
+    companion object {
+        fun fromMonoFlag(isMono: Boolean): ScriptTarget = if (isMono) MONO else LSL2
+
+        fun fromWireValue(raw: String?): ScriptTarget = when (raw?.trim()?.lowercase()) {
+            "lsl2", "lso" -> LSL2
+            "luau", "slua" -> SLUA
+            else -> MONO
+        }
+    }
+}
+
+/** Runtime status of a script inside an object (`ScriptRunningReply` and `UpdateScriptTask`). */
 data class ScriptRunStatus(
     val objectId: UUID,
     val itemId: UUID,
     val running: Boolean,
     val mono: Boolean,
+    val target: ScriptTarget = ScriptTarget.fromMonoFlag(mono),
 )
 
 /** Outcome of compiling/saving an LSL script via `UpdateScriptTask` capability. */
@@ -5552,9 +5663,13 @@ object TaskInventoryParser {
         var assetType = -1
         var invType = -1
         var flags = 0L
+        var baseMask = 0L
         var ownerMask = 0L
+        var groupMask = 0L
+        var everyoneMask = 0L
         var nextMask = 0L
         var ownerId: UUID? = null
+        var groupId: UUID? = null
 
         fun flush() {
             val id = itemId ?: return
@@ -5570,6 +5685,10 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
                 ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                baseMask = baseMask,
+                groupMask = groupMask,
+                everyoneMask = everyoneMask,
+                groupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -5579,9 +5698,13 @@ object TaskInventoryParser {
             assetType = -1
             invType = -1
             flags = 0L
+            baseMask = 0L
             ownerMask = 0L
+            groupMask = 0L
+            everyoneMask = 0L
             nextMask = 0L
             ownerId = null
+            groupId = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -5625,9 +5748,13 @@ object TaskInventoryParser {
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
                         "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "base_mask" -> baseMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "group_mask" -> groupMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "everyone_mask" -> everyoneMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "group_id" -> groupId = runCatching { UUID.fromString(value) }.getOrNull()
                     }
                 }
             }

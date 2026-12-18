@@ -226,6 +226,31 @@
     <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>
     <string name="world_always_run_state_on">打开</string>
+    <string name="world_animation_explorer_action_blacklist">拉黑</string>
+    <string name="world_animation_explorer_action_blacklisted">已拉黑</string>
+    <string name="world_animation_explorer_action_preview">预览</string>
+    <string name="world_animation_explorer_action_preview_stop">停止预览</string>
+    <string name="world_animation_explorer_action_stop">停止</string>
+    <string name="world_animation_explorer_action_stop_revoke">停止并撤销</string>
+    <string name="world_animation_explorer_close_cd">关闭动画浏览器</string>
+    <string name="world_animation_explorer_empty_active">当前没有播放中的动画</string>
+    <string name="world_animation_explorer_empty_recent">暂无最近动画记录</string>
+    <string name="world_animation_explorer_hide_owned">隐藏自有</string>
+    <string name="world_animation_explorer_offline_hint">离线 — 连接后即可停止或撤销模拟器动画</string>
+    <string name="world_animation_explorer_owned_badge">自有</string>
+    <string name="world_animation_explorer_priority_unknown">优先级 —</string>
+    <string name="world_animation_explorer_priority_value">优先级 %1$d</string>
+    <string name="world_animation_explorer_state_playing">播放中</string>
+    <string name="world_animation_explorer_state_stopped">已停止</string>
+    <string name="world_animation_explorer_status_blacklisted">已拉黑 %1$s</string>
+    <string name="world_animation_explorer_status_preview_stopped">已停止本地动画预览</string>
+    <string name="world_animation_explorer_status_previewing">正在预览 %1$s</string>
+    <string name="world_animation_explorer_status_revoked">已停止并撤销 %1$s</string>
+    <string name="world_animation_explorer_status_stopped">已停止来自 %1$s 的 1 个动画</string>
+    <string name="world_animation_explorer_tab_active">播放中 (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">最近 (%1$d)</string>
+    <string name="world_animation_explorer_title">动画浏览器</string>
+    <string name="world_animation_explorer_unknown_source">未知来源</string>
     <string name="world_ao_add_animation_chip">添加动画</string>
     <string name="world_ao_client_enabled_summary">无需脚本 HUD 即可覆盖站立、行走、奔跑、飞行、悬停和坐姿</string>
     <string name="world_ao_client_enabled_title">已启用客户端 AO</string>
@@ -351,6 +376,8 @@
     <plurals name="world_avatar_health_animating_objects">
         <item quantity="other">动画物体</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">查看播放中和最近的动画，单独停止或拉黑来源对象</string>
+    <string name="world_avatar_health_animation_explorer_title">动画浏览器</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">已接管控制</item>
     </plurals>
@@ -396,6 +423,53 @@
     <string name="world_beacon_width_label">信标宽度</string>
     <string name="world_beacons_highlights_section">信标与透明高亮</string>
     <string name="world_beacons_highlights_subtitle">高亮显示透明表面，并在 3D 场景中定位脚本、物理、声音、粒子或媒体对象</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">已跳过全部 %1$d 个锁定或不可修改的链接组</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">所选链接组已对齐</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">已对齐 · 跳过 %1$d 个锁定对象</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">锚定到根对象 (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">锚定到根对象</string>
+    <string name="world_build_align_axis_section">世界坐标轴</string>
+    <string name="world_build_align_distribute_action">均匀分布</string>
+    <string name="world_build_align_distribute_section">间距</string>
+    <string name="world_build_align_edge_center">居中</string>
+    <string name="world_build_align_edge_max">最大</string>
+    <string name="world_build_align_edge_min">最小</string>
+    <string name="world_build_align_edge_section">对齐边缘</string>
+    <string name="world_build_align_edit_kind">对齐</string>
+    <string name="world_build_align_mode_distribute">分布</string>
+    <string name="world_build_align_mode_flush">贴齐</string>
+    <string name="world_build_align_mode_section">对齐模式</string>
+    <string name="world_build_align_mode_stack">堆叠</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">已重做对齐（更新 %1$d 个链接组）</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">已沿 %2$s 分布 %1$d 个链接组 · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">已沿 %2$s 分布 %1$d 个链接组 · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">已将 %1$d 个链接组对齐至 %2$s · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">已将 %1$d 个链接组对齐至 %2$s · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">已沿 %2$s 堆叠 %1$d 个链接组 · 点击撤销可还原</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">已沿 %2$s 堆叠 %1$d 个链接组 · 跳过 %3$d 个锁定对象</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">选择 3 个或更多链接组以均匀分布。</string>
+    <string name="world_build_align_select_two_hint">选择 2 个或更多图元以对齐或堆叠。</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">已撤销对齐（恢复 %1$d 个链接组）</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
@@ -704,6 +778,7 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
     <string name="world_build_studio_tab_create">创建</string>
     <string name="world_build_studio_tab_features">特性</string>
@@ -949,6 +1024,8 @@
     <string name="world_hud_quick_chip">快捷</string>
     <string name="world_hud_reattach_unavailable">无法重新佩戴（不在物品栏中）</string>
     <string name="world_hud_recenter_xr_chip">重置 XR 中心</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa 限制已启用：已穿戴的 HUD 已被隐藏（@showhud=n）。</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa 限制已启用：HUD 交互已被锁定（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">缩小 HUD 比例</string>
     <string name="world_hud_scale_increase_cd">放大 HUD 比例</string>
     <string name="world_hud_scale_reset_cd">重置 HUD 比例与位置</string>
@@ -974,7 +1051,11 @@
     <string name="world_lsl_script_editor_find_toggle">查找和替换</string>
     <string name="world_lsl_script_editor_goto_action">跳转</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行号</string>
+    <string name="world_lsl_script_editor_indent">增加缩进</string>
     <string name="world_lsl_script_editor_jump_to_error_action">跳转到第 %1$d 行，第 %2$d 列</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s 服务器上的直播脚本没有变化.</string>
     <string name="world_lsl_script_editor_load_error_fallback">模拟资产下载失败</string>
     <string name="world_lsl_script_editor_load_error_title">无法装入脚本源</string>
@@ -984,9 +1065,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">无法从模拟器获取脚本资产 ID</string>
     <string name="world_lsl_script_editor_mono">单声道</string>
+    <string name="world_lsl_script_editor_outdent">减少缩进</string>
     <string name="world_lsl_script_editor_read_only_badge">只读</string>
     <string name="world_lsl_script_editor_read_only_body">此脚本未授予修改权限。无法编辑或覆盖其源代码，但你仍可查看或切换其运行状态。</string>
     <string name="world_lsl_script_editor_read_only_title">脚本为只读（不可修改）</string>
+    <string name="world_lsl_script_editor_redo">重做</string>
     <string name="world_lsl_script_editor_replace_action">替换</string>
     <string name="world_lsl_script_editor_replace_all_action">全部</string>
     <string name="world_lsl_script_editor_replace_placeholder">替换为…</string>
@@ -996,6 +1079,9 @@
     <string name="world_lsl_script_editor_running">运行</string>
     <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">此区域不支持 SLua</string>
+    <string name="world_lsl_script_editor_snippets">插入代码片段</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">编译失败( %1$d 错误)</item>
     </plurals>
@@ -1009,6 +1095,12 @@
     <string name="world_lsl_script_editor_status_save_failed">保存失败</string>
     <string name="world_lsl_script_editor_status_stopped">已停止 ^ %1$s</string>
     <string name="world_lsl_script_editor_stopped">已停止</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">插入 %1$s</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">编译器目标：%1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">撤销</string>
     <string name="world_lsl_script_editor_unsaved_changes">未保存的更改</string>
     <string name="world_lsl_source_code_cd">LSL 脚本源代码</string>
     <string name="world_map_action_pan_east">泛东</string>
@@ -1214,6 +1306,15 @@
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">影棚灯色温</string>
+    <string name="world_phototools_studio_light_intensity">影棚灯强度</string>
+    <string name="world_phototools_studio_light_placement_fill">补光</string>
+    <string name="world_phototools_studio_light_placement_front">正面光</string>
+    <string name="world_phototools_studio_light_placement_key">主光</string>
+    <string name="world_phototools_studio_light_placement_overhead">顶光</string>
+    <string name="world_phototools_studio_light_summary">仅本地的人像灯光——绝不发送到网格</string>
+    <string name="world_phototools_studio_light_thermal_cap">热保护正在将影棚灯限制为 %1$d cd。</string>
+    <string name="world_phototools_studio_light_title">影棚灯</string>
     <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
     <string name="world_phototools_sun_elevation">太阳升华</string>
@@ -1314,6 +1415,7 @@
     <string name="world_quick_prefs_gyro_unavailable">此设备不支持旋转传感器</string>
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">隐私护盾开启期间已隐藏（保留已保存的偏好设置）</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
@@ -1344,6 +1446,24 @@
     <string name="world_radial_pie_state_rlva_blocked">已被 RLVa 阻止</string>
     <string name="world_radial_pie_state_unavailable">不可用</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_script_debug_action_clear_all_cd">清除所有脚本调试日志</string>
+    <string name="world_script_debug_action_clear_tab">清除标签页</string>
+    <string name="world_script_debug_action_copy">复制</string>
+    <string name="world_script_debug_action_inspect">检查</string>
+    <string name="world_script_debug_action_mute">静音</string>
+    <string name="world_script_debug_all_tab">全部 (%1$d)</string>
+    <string name="world_script_debug_badge_cd">%1$s 脚本错误 (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">关闭时清除</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
+    <string name="world_script_debug_copy_line_cd">复制错误行</string>
+    <string name="world_script_debug_empty_body">LSL 运行时错误和 DEBUG_CHANNEL 警告将显示在此处，而不是本地聊天中。</string>
+    <string name="world_script_debug_empty_title">无脚本错误</string>
+    <string name="world_script_debug_hud_chip">脚本调试</string>
+    <string name="world_script_debug_hud_chip_cd">脚本调试 (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">同步到本地聊天</string>
+    <string name="world_script_debug_out_of_scene_hint">对象已不在当前活动场景中</string>
+    <string name="world_script_debug_title">脚本调试</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d 字节</string>
     <string name="world_shared_media_action_details">细节</string>
     <string name="world_shared_media_action_focus">焦点</string>
@@ -1435,6 +1555,7 @@
     <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
     <string name="world_tool_dock_drag_handle_cd">调整停靠工具面板大小</string>
     <string name="world_tool_dock_expand">扩展工具面板</string>
+    <string name="world_tools_animation_explorer">动画浏览器</string>
     <string name="world_tools_avatar_health">化身状态</string>
     <string name="world_tools_category_avatar_appearance">化身与外观</string>
     <string name="world_tools_category_camera_photo">相机与摄影</string>

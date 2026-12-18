@@ -288,7 +288,6 @@
     <string name="group_members_loading">ロードメンバーのロスター…</string>
     <string name="group_membership_default_title">グループ会員</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">グループチャットをミュートまたはスヌーズ</string>
     <string name="group_mute_chip_label">ミュート</string>
     <string name="group_mute_option_15m">15分間スヌーズ</string>
     <string name="group_mute_option_1h">1時間スヌーズ</string>
@@ -310,6 +309,7 @@
     <string name="group_post_notice_no_items">添付可能なアイテムをロードする最初の在庫を開きます。</string>
     <string name="group_post_notice_pick_attachment">アイテムを選択</string>
     <string name="group_post_notice_send">送信通知</string>
+    <string name="group_post_notice_send_failed">グループ通知の送信に失敗しました。</string>
     <string name="group_post_notice_subject">演題名:</string>
     <string name="group_post_notice_title">投稿グループ 通知</string>
     <string name="group_pref_mute_chat">グループチャットをミュート</string>
@@ -394,12 +394,15 @@
     <string name="inbound_share_from_app_label">%1$sから共有</string>
     <string name="inbound_share_login_dismiss_cd">待機中の操作を取り消す</string>
     <string name="inbound_share_login_ready_direct_chat">サインイン後に共有メッセージをチャットへ入力します。</string>
+    <string name="inbound_share_login_ready_friend_im">サインイン直後に %1$s とのIMを開きます。</string>
+    <string name="inbound_share_login_ready_friend_profile">サインイン直後に %1$s のプロフィールを開きます。</string>
     <string name="inbound_share_login_ready_home">ログイン直後にホームへテレポートします。</string>
     <string name="inbound_share_login_ready_image">ログイン後にアップロード可能な共有写真: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
         <item quantity="other">サインイン後に%1$d枚の共有写真をアップロードできます。</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">ログイン直後に %1$s へテレポートします。</string>
+    <string name="inbound_share_login_ready_outfit">サインイン直後にアウトフィット「%1$s」を装着します。</string>
     <string name="inbound_share_login_ready_text">ログイン後にアップロード可能な共有ノートがあります。</string>
     <string name="inbound_share_login_ready_text_choose">サインイン後に共有テキストの送信先を選択できます。</string>
     <string name="inbound_share_login_ready_texture_mode">ログイン後にテクスチャアップロードスタジオが開きます。</string>
@@ -752,6 +755,7 @@
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
     <string name="outfits_item_added">%1$s を追加しました</string>
+    <string name="outfits_item_badge_in_trash">ゴミ箱内</string>
     <string name="outfits_item_detached">%1$s を取り外しました</string>
     <string name="outfits_item_remove_from_outfit">アウトフィットから削除</string>
     <string name="outfits_item_remove_from_outfit_failed">アウトフィットから%1$sを削除できませんでした</string>

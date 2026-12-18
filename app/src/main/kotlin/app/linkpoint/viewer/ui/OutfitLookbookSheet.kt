@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -81,9 +83,38 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
+ * Resolves the remote Second Life texture asset UUID for an outfit folder in Official Viewer
+ * priority order (`lloutfitgallery.cpp:L1320-L1371`):
+ * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null and non-nil.
+ * 2. Legacy texture link inside `inv.items[folder.id]` (an item whose resolved asset type is
+ *    `ASSET_TEXTURE = 0` with a non-nil `assetId`).
+ * 3. `null` when neither is present.
+ */
+internal fun resolveOutfitRemoteTextureId(
+    folder: InventoryFolder,
+    inv: InventoryState,
+): UUID? {
+    val synced = folder.thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+    if (synced != null) return synced
+    val children = inv.items[folder.id].orEmpty()
+    for (item in children) {
+        val resolved = inv.resolveItem(item)
+        if (inv.effectiveAssetTypeForResolved(resolved) == InventoryActionLogic.ASSET_TEXTURE) {
+            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+                ?: item.assetId?.takeUnless { it == Messages.NULL_UUID }
+            if (assetId != null) return assetId
+        }
+    }
+    return null
+}
+
+/**
  * Shared 4:3 visual thumbnail container used by both [OutfitLookbookSheet] and
- * [OutfitsAppearanceScreen]. Loads the per-account local WebP thumbnail off the main thread and
- * renders a styled fallback with optional item count when no thumbnail exists.
+ * [OutfitsAppearanceScreen]. Resolves thumbnails in Official Viewer order:
+ * 1. Synced `folder.thumbnailId` via [ViewerHost.textures] (cached per account in [OutfitLookbookStore]).
+ * 2. Legacy texture link inside the outfit folder.
+ * 3. Per-account local WebP preview in [OutfitLookbookStore].
+ * 4. Styled fallback icon with optional item count.
  */
 @Composable
 internal fun OutfitLookbookThumbnailBox(
@@ -99,13 +130,49 @@ internal fun OutfitLookbookThumbnailBox(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val inv by host.session.inventory.collectAsState()
     val accountScope = host.activeAccountKey()
+    val remoteTextureId = remember(folder.id, folder.thumbnailId, inv.items[folder.id]) {
+        resolveOutfitRemoteTextureId(folder, inv)
+    }
     val thumbnailBitmap by produceState<Bitmap?>(
         initialValue = null,
         key1 = accountScope,
         key2 = folder.id,
-        key3 = thumbnailRevision,
+        key3 = Triple(remoteTextureId, thumbnailRevision, folder.thumbnailId),
     ) {
+        if (remoteTextureId != null) {
+            val cachedAssetId = withContext(Dispatchers.IO) {
+                host.outfitLookbookStore.loadSyncedThumbnailAssetId(accountScope, folder.id)
+            }
+            if (cachedAssetId == remoteTextureId) {
+                val cachedBitmap = withContext(Dispatchers.IO) {
+                    host.outfitLookbookStore.loadThumbnailBitmap(accountScope, folder.id)
+                }
+                if (cachedBitmap != null && !cachedBitmap.isRecycled) {
+                    value = cachedBitmap
+                    return@produceState
+                }
+            }
+            val decoded = host.textures.awaitTexture(remoteTextureId)
+            if (decoded != null) {
+                val bounded = withContext(Dispatchers.Default) {
+                    decoded.toBoundedThumbnailBitmap()
+                }
+                if (bounded != null && !bounded.isRecycled) {
+                    withContext(Dispatchers.IO) {
+                        val _ = host.outfitLookbookStore.saveSyncedThumbnail(
+                            accountScope = accountScope,
+                            folderId = folder.id,
+                            assetId = remoteTextureId,
+                            source = bounded,
+                        )
+                    }
+                    value = bounded
+                    return@produceState
+                }
+            }
+        }
         value = withContext(Dispatchers.IO) {
             host.outfitLookbookStore.loadThumbnailBitmap(accountScope, folder.id)
         }
@@ -665,7 +732,9 @@ fun OutfitLookbookSheet(
                                                         isConnected = isConnected,
                                                         successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
                                                         failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
-                                                        removeItem = host.session::removeInventoryItemAsync,
+                                                        removeItem = { itemId ->
+                                                            host.session.removeOutfitItemLinkResult(itemId, folderId = folder.id)
+                                                        },
                                                     )
                                                 }
                                             }
@@ -679,13 +748,13 @@ fun OutfitLookbookSheet(
                                 }
                                 OutfitFolderActionBar(
                                     entityName = folder.name,
-                                    enabled = !isOutfitSwapBusy,
+                                    enabled = isConnected && !isOutfitSwapBusy,
                                     layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
                                     wearTestTag = "lookbook_outfit_wear_${folder.id}",
                                     addTestTag = "lookbook_outfit_add_${folder.id}",
                                     removeTestTag = "lookbook_outfit_remove_${folder.id}",
                                     onWear = {
-                                        if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
                                             status = ctx.executeOutfitWearAction(folder.name, replace = true) {
                                                 host.session.wearOutfitFolderResult(folder.id, replace = true)
@@ -693,7 +762,7 @@ fun OutfitLookbookSheet(
                                         }
                                     },
                                     onAdd = {
-                                        if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
                                             status = ctx.executeOutfitWearAction(folder.name, replace = false) {
                                                 host.session.wearOutfitFolderResult(folder.id, replace = false)
@@ -701,7 +770,7 @@ fun OutfitLookbookSheet(
                                         }
                                     },
                                     onRemove = {
-                                        if (isOutfitSwapBusy) return@OutfitFolderActionBar
+                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
                                         scope.launch {
                                             status = ctx.executeOutfitRemoveAction(
                                                 folderName = folder.name,

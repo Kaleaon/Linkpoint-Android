@@ -1,5 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.webkit.WebView
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,6 +26,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.PlaybackException
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.FaceAppearance
@@ -31,18 +40,22 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.HudOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -139,7 +152,285 @@ class SharedMediaSheetAccessibilityComposeTest {
             .assertExists()
             .assertContentDescriptionContains("Media URL", substring = true)
         composeRule.onNodeWithTag("shared_media_url_input").assertDoesNotExist()
-        composeRule.onNodeWithTag("shared_media_reload").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_back").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_forward").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_home").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shared_media_reload")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun policyNoticeBannerShowsDismissWithoutRetryAndDismissClearsBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "http://127.0.0.1/blocked",
+            currentUrl = "http://127.0.0.1/blocked",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("shared_media_status_banner").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("shared_media_status_banner")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        composeRule.onNodeWithTag("shared_media_banner_retry").assertDoesNotExist()
+        val dismissBtn = composeRule.onNodeWithTag("shared_media_banner_dismiss")
+        val _ = dismissBtn
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shared_media_status_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun retryableBannerExposesRetryAndDismissWhilePoliteBannerUsesPoliteLiveRegion() {
+        var status by mutableStateOf<SharedMediaStatus?>(SharedMediaRecovery.pageLoadError())
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                status?.let { current ->
+                    SharedMediaStatusBanner(
+                        status = current,
+                        onRetry = {
+                            retryClicks++
+                            status = null
+                        },
+                        onDismiss = { status = null },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shared_media_status_banner")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("shared_media_banner_retry")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, retryClicks)
+        composeRule.onNodeWithTag("shared_media_status_banner").assertDoesNotExist()
+
+        status = SharedMediaRecovery.politeInfo(R.string.world_shared_media_status_touched_face, 2)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shared_media_status_banner")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNodeWithTag("shared_media_banner_retry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shared_media_banner_dismiss")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun webViewRenderProcessGoneShowsInCanvasRecoveryClearsRefAndRetryRemountsFreshWebView() {
+        val activeUrl = "https://public4.example/kiosk"
+        var generation by mutableIntStateOf(0)
+        var activeStatus by mutableStateOf<SharedMediaStatus?>(null)
+        var webViewRef: WebView? = null
+        val mountedWebViews = mutableListOf<WebView>()
+        var openExternalClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (activeStatus?.isFatalCanvas == true) {
+                    SharedMediaRecoveryOverlay(
+                        status = activeStatus!!,
+                        canOpenExternal = SharedMediaLogic.isHttpOrHttps(activeUrl),
+                        onRetry = {
+                            activeStatus = null
+                            generation++
+                        },
+                        onOpenExternal = { openExternalClicks++ },
+                    )
+                } else {
+                    SharedMediaWebViewCanvas(
+                        url = activeUrl,
+                        isMuted = false,
+                        gridCacheKey = "test-grid",
+                        generation = generation,
+                        webViewStorage = null,
+                        onWebViewReady = { wv ->
+                            webViewRef = wv
+                            mountedWebViews += wv
+                        },
+                        onWebViewDisposed = { disposed ->
+                            if (webViewRef === disposed) {
+                                webViewRef = null
+                            }
+                        },
+                        onPageTitleChanged = {},
+                        onNavStateChanged = { _, _, _ -> },
+                        onInterceptNavigation = { false },
+                        onError = { status -> activeStatus = status },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, mountedWebViews.size)
+        val firstWebView = mountedWebViews.first()
+        assertNotNull(webViewRef)
+
+        val client = Shadows.shadowOf(firstWebView).webViewClient
+        assertTrue(client.onRenderProcessGone(firstWebView, null))
+        composeRule.waitForIdle()
+
+        assertNull("Expected onRenderProcessGone to clear webViewRef", webViewRef)
+        val _ = composeRule.onNodeWithTag("shared_media_recovery_overlay")
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("shared_media_recovery_open_external")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("shared_media_recovery_retry")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, mountedWebViews.size)
+        val secondWebView = mountedWebViews[1]
+        assertNotSame("Retry must mount a fresh WebView instance", firstWebView, secondWebView)
+        assertTrue("webViewRef must point to the newly mounted WebView", webViewRef === secondWebView)
+        assertEquals(activeUrl, Shadows.shadowOf(secondWebView).lastLoadedUrl)
+        assertEquals(0, openExternalClicks)
+    }
+
+    @Test
+    fun exoPlayerPlaybackErrorShowsLocalizedRecoveryAndRetryRecreatesPlayer() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val streamUrl = "https://public4.example/live.mp4"
+        var reloadNonce by mutableIntStateOf(0)
+        var activeStatus by mutableStateOf<SharedMediaStatus?>(null)
+        val createdPlayers = mutableListOf<ExoPlayer>()
+        val disposedPlayers = mutableListOf<ExoPlayer>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (activeStatus?.isFatalCanvas == true) {
+                    SharedMediaRecoveryOverlay(
+                        status = activeStatus!!,
+                        canOpenExternal = SharedMediaLogic.isHttpOrHttps(streamUrl),
+                        onRetry = {
+                            activeStatus = null
+                            reloadNonce++
+                        },
+                        onOpenExternal = {},
+                    )
+                } else {
+                    SharedMediaExoPlayerCanvas(
+                        host = app.host,
+                        url = streamUrl,
+                        reloadNonce = reloadNonce,
+                        autoLoop = false,
+                        volume = 1f,
+                        onPlayerReady = { exo -> createdPlayers += exo },
+                        onPlayerDisposed = { exo -> disposedPlayers += exo },
+                        onPlayingChanged = {},
+                        onError = { status -> activeStatus = status },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdPlayers.size)
+        val firstPlayer = createdPlayers.first()
+
+        val timeoutError = PlaybackException(
+            "timed out",
+            null,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        )
+        activeStatus = SharedMediaRecovery.classifyPlaybackException(timeoutError)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shared_media_recovery_overlay").assertExists()
+        val _ = composeRule.onNodeWithText("timed out", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText(timeoutError.errorCodeName, substring = true).assertDoesNotExist()
+        assertFalse(
+            "Recovery status must not expose raw PlaybackException.errorCodeName",
+            app.getString(activeStatus!!.message.resId).contains(timeoutError.errorCodeName),
+        )
+
+        val _ = composeRule.onNodeWithTag("shared_media_recovery_retry")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, createdPlayers.size)
+        assertNotSame("Retry must recreate a fresh ExoPlayer instance", firstPlayer, createdPlayers[1])
+        assertTrue("First ExoPlayer must be disposed on recovery", disposedPlayers.contains(firstPlayer))
+    }
+
+    @Test
+    fun playPauseResumeClearsStaleErrorBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Trigger a disconnected-session error banner via Touch
+        val _ = composeRule.onNodeWithTag("shared_media_action_touch")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shared_media_status_banner").assertExists()
+
+        // Pause, then resume via Play/Pause pill -> stale error banner clears immediately
+        val playPause = composeRule.onNodeWithTag("shared_media_play_pause")
+        val _ = playPause.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = playPause.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shared_media_status_banner").assertDoesNotExist()
     }
 
     @Test
@@ -588,22 +879,45 @@ class SharedMediaSheetAccessibilityComposeTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldHudMenuDropdown(
-                    expanded = true,
-                    onDismissRequest = {},
-                    scene = scene,
+                val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+                val hudMediaByLocalId = remember(scene, wornHuds, sceneStructuralRevision) {
+                    wornHuds.associate { option ->
+                        option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
+                            scene = scene,
+                            rootLocalId = option.localId,
+                        )
+                    }
+                }
+                WornHudPanel(
                     wornHuds = wornHuds,
-                    visibleHudIds = setOf(rootId),
+                    visibleHudIds = listOf(rootId),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { option -> hudMediaByLocalId[option.localId] != null },
+                    statusMessage = null,
+                    statusIsError = false,
                     onShowAll = {},
                     onHideAll = {},
-                    onOpenLayoutSettings = {},
-                    onToggleHud = {},
-                    onOpenHudMedia = { _, faceIndex, hit ->
-                        capturedFace = faceIndex
-                        capturedHit = hit
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = { option ->
+                        val hudMediaMatch = hudMediaByLocalId[option.localId]
+                            ?: SharedMediaLogic.findFirstLinksetMediaFace(
+                                scene = scene,
+                                rootLocalId = option.localId,
+                            )
+                        if (hudMediaMatch != null) {
+                            val (mediaObj, faceIndex) = hudMediaMatch
+                            capturedFace = faceIndex
+                            capturedHit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex)
+                        }
                     },
                     onAdjustHud = {},
                     onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
                 )
             }
         }
@@ -691,24 +1005,48 @@ class SharedMediaSheetAccessibilityComposeTest {
         var openedHit: PickHit? = null
         var openedFaceIndex: Int? = null
 
+        val wornHuds = listOf(hudOption)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldHudMenuDropdown(
-                    expanded = true,
-                    onDismissRequest = {},
-                    scene = scene,
-                    wornHuds = listOf(hudOption),
-                    visibleHudIds = setOf(800L),
+                val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+                val hudMediaByLocalId = remember(scene, wornHuds, sceneStructuralRevision) {
+                    wornHuds.associate { option ->
+                        option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
+                            scene = scene,
+                            rootLocalId = option.localId,
+                        )
+                    }
+                }
+                WornHudPanel(
+                    wornHuds = wornHuds,
+                    visibleHudIds = listOf(800L),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { option -> hudMediaByLocalId[option.localId] != null },
+                    statusMessage = null,
+                    statusIsError = false,
                     onShowAll = {},
                     onHideAll = {},
-                    onOpenLayoutSettings = {},
-                    onToggleHud = {},
-                    onOpenHudMedia = { _, faceIndex, hit ->
-                        openedHit = hit
-                        openedFaceIndex = faceIndex
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = { option ->
+                        val hudMediaMatch = hudMediaByLocalId[option.localId]
+                            ?: SharedMediaLogic.findFirstLinksetMediaFace(
+                                scene = scene,
+                                rootLocalId = option.localId,
+                            )
+                        if (hudMediaMatch != null) {
+                            val (mediaObj, faceIndex) = hudMediaMatch
+                            openedHit = SharedMediaLogic.buildHudMenuMediaPickHit(mediaObj, faceIndex)
+                            openedFaceIndex = faceIndex
+                        }
                     },
                     onAdjustHud = {},
                     onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
                 )
             }
         }

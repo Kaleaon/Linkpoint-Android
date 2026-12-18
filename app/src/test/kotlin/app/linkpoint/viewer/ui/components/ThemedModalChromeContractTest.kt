@@ -201,6 +201,11 @@ class ThemedModalChromeContractTest {
                     assertEquals("${pack.key} must use sharp bar handle", SheetDragHandleStyle.SHARP_BAR, handle)
                 }
 
+                CardStyle.CRT -> {
+                    assertTrue("${pack.key} (CRT) must use RoundedCornerShape", shape is RoundedCornerShape)
+                    assertEquals("${pack.key} (CRT) must use terminal rule handle", SheetDragHandleStyle.TERMINAL_RULE, handle)
+                }
+
                 CardStyle.BOX -> {
                     if (pack.cornerSmall == 0.dp) {
                         assertEquals("${pack.key} (0dp BOX) must use RectangleShape", RectangleShape, shape)
@@ -230,7 +235,17 @@ class ThemedModalChromeContractTest {
                     )
                 }
 
-                CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
+                CardStyle.BEVEL -> {
+                    if (pack.cornerSmall == 0.dp || pack.cornerMedium == 0.dp) {
+                        assertEquals("${pack.key} (sharp BEVEL) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (sharp BEVEL) must use sharp bar handle", SheetDragHandleStyle.SHARP_BAR, handle)
+                    } else {
+                        assertTrue("${pack.key} (rounded BEVEL) must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertEquals("${pack.key} (rounded BEVEL) must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    }
+                }
+
+                CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
                     assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
                     assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
                 }
@@ -460,10 +475,50 @@ class ThemedModalChromeContractTest {
         }
 
         assertTrue("Expected at least 30 ThemedBottomSheet call sites under viewer/ui/", totalCallSites >= 30)
-        assertTrue(
+        assertEquals(
             "Every ThemedBottomSheet call site must provide a non-blank title or paneTitleText:\n" +
                 violations.joinToString("\n"),
+            true,
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun panelAndModalChromeStyleHandleWin95TitlebarBevelSkeuomorphAndPipBoyCrt() {
+        val palette = Palettes.ALL.first()
+        val typography = Typography()
+
+        val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val win95Panel = panelChromeStyle(LayoutPacks.WIN95, win95Cs.primary, win95Cs, typography, win95Extra)
+        assertEquals(RectangleShape, win95Panel.shape)
+        assertEquals(win95Cs.primary, win95Panel.headerBackground)
+        assertEquals(PanelDividerStyle.NONE, win95Panel.divider)
+        assertEquals(PanelCloseStyle.BEVELED_SQUARE, win95Panel.closeStyle)
+
+        val win95Modal = modalChromeTokens(LayoutPacks.WIN95, win95Cs.primary, win95Cs, typography, win95Extra)
+        assertEquals(RectangleShape, win95Modal.dialogShape)
+        assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.WIN95))
+        assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.WIN95))
+
+        val skeuoCs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoPanel = panelChromeStyle(LayoutPacks.SKEUOMORPH, skeuoCs.primary, skeuoCs, typography, skeuoExtra)
+        assertTrue(skeuoPanel.shape is RoundedCornerShape)
+        assertTrue(sheetTopShapeFor(LayoutPacks.SKEUOMORPH) is RoundedCornerShape)
+        assertEquals(SheetDragHandleStyle.ROUNDED_PILL, sheetDragHandleStyleFor(LayoutPacks.SKEUOMORPH))
+
+        val pipBoyCs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val pipBoyExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+        val pipBoyPanel = panelChromeStyle(LayoutPacks.PIP_BOY, pipBoyCs.primary, pipBoyCs, typography, pipBoyExtra)
+        assertTrue(pipBoyPanel.shape is RoundedCornerShape)
+        assertEquals("[ STATUS ]", pipBoyPanel.formatTitle("status"))
+        assertEquals("// telemetry", pipBoyPanel.formatSubtitle("telemetry"))
+        assertEquals(PanelSubtitlePlacement.BELOW_HEADER, pipBoyPanel.subtitlePlacement)
+
+        val pipBoyModal = modalChromeTokens(LayoutPacks.PIP_BOY, pipBoyCs.primary, pipBoyCs, typography, pipBoyExtra)
+        assertTrue(pipBoyModal.dialogShape is RoundedCornerShape)
+        assertTrue(sheetTopShapeFor(LayoutPacks.PIP_BOY) is RoundedCornerShape)
+        assertEquals(SheetDragHandleStyle.TERMINAL_RULE, sheetDragHandleStyleFor(LayoutPacks.PIP_BOY))
     }
 }

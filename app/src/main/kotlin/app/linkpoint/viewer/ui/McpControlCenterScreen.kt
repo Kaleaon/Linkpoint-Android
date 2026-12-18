@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -119,6 +119,7 @@ fun McpControlCenterScreen(
     val auditLog by host.mcpAuditLog.collectAsState()
     val killEngaged by host.mcpKillSwitchEngaged.collectAsState()
     val approvalTimeoutMs by host.mcpApprovalTimeoutMs.collectAsState()
+    val appFunctionsSync by host.appFunctionsSyncState.collectAsState()
 
     var showToken by remember { mutableStateOf(false) }
     var showRotateTokenConfirm by remember { mutableStateOf(false) }
@@ -174,16 +175,15 @@ fun McpControlCenterScreen(
         text: String,
         isSensitive: Boolean = false,
     ) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val cm = context.getSystemService(ClipboardManager::class.java) ?: return
         cm.setPrimaryClip(SensitiveClipboard.newPlainText(label, text, isSensitive = isSensitive))
         copiedNotice = "$label copied to clipboard"
     }
 
-    LazyColumn(
-        modifier =
-        modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+    ResponsiveLazyColumn(
+        modifier = modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("mcp_control_center_list"),
+        contentPadding = PaddingValues(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Spacer(Modifier.height(4.dp)) }
@@ -308,6 +308,15 @@ fun McpControlCenterScreen(
                     )
                 }
             }
+        }
+
+        // ---- On-Device AI Agents (Android 17 Platform AppFunctions) ----
+        item {
+            AppFunctionsControlCard(
+                syncState = appFunctionsSync,
+                killEngaged = killEngaged,
+                onToggleEnabled = { host.setAppFunctionsEnabled(it) },
+            )
         }
 
         // ---- Server Endpoint, Internet Access & Security Card ----
@@ -1209,5 +1218,103 @@ fun McpControlCenterScreen(
             onDismiss = { showClearAuditConfirm = false },
             confirmTestTag = "mcp_clear_audit_confirm",
         )
+    }
+}
+
+@Composable
+private fun AppFunctionsControlCard(
+    syncState: app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot,
+    killEngaged: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mcp_app_functions_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_mcp_appfunctions_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val syncSummary = when {
+                        killEngaged -> stringResource(
+                            R.string.settings_mcp_appfunctions_kill_switch_summary,
+                            syncState.totalFunctionCount,
+                        )
+
+                        syncState.masterEnabled -> stringResource(
+                            R.string.settings_mcp_appfunctions_enabled_summary,
+                            syncState.enabledFunctionCount,
+                            syncState.totalFunctionCount,
+                        )
+
+                        else -> stringResource(
+                            R.string.settings_mcp_appfunctions_disabled_summary,
+                            syncState.totalFunctionCount,
+                        )
+                    }
+                    Text(
+                        text = syncSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (killEngaged) cs.error else cs.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    color = if (syncState.enabledFunctionCount > 0) {
+                        cs.primaryContainer
+                    } else {
+                        cs.surfaceVariant
+                    },
+                    shape = look.cardShape,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_mcp_appfunctions_synced_badge,
+                            syncState.enabledFunctionCount,
+                            syncState.totalFunctionCount,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (syncState.enabledFunctionCount > 0) {
+                            cs.onPrimaryContainer
+                        } else {
+                            cs.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("mcp_app_functions_synced_count"),
+                    )
+                }
+            }
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_mcp_appfunctions_master_switch_title),
+                summary = stringResource(R.string.settings_mcp_appfunctions_master_switch_summary),
+                checked = syncState.masterEnabled,
+                onCheckedChange = onToggleEnabled,
+                modifier = Modifier.testTag("mcp_app_functions_switch"),
+            )
+
+            if (!syncState.isPlatformSupported) {
+                Text(
+                    text = stringResource(R.string.settings_mcp_appfunctions_requires_api36),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

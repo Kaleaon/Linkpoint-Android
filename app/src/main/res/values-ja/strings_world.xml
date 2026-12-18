@@ -226,6 +226,31 @@
     <string name="world_always_run_state_locked">RLVaによりロック中</string>
     <string name="world_always_run_state_off">オフ</string>
     <string name="world_always_run_state_on">にほんご</string>
+    <string name="world_animation_explorer_action_blacklist">ブロック</string>
+    <string name="world_animation_explorer_action_blacklisted">ブロック済み</string>
+    <string name="world_animation_explorer_action_preview">プレビュー</string>
+    <string name="world_animation_explorer_action_preview_stop">プレビュー停止</string>
+    <string name="world_animation_explorer_action_stop">停止</string>
+    <string name="world_animation_explorer_action_stop_revoke">停止して取消</string>
+    <string name="world_animation_explorer_close_cd">アニメーションエクスプローラーを閉じる</string>
+    <string name="world_animation_explorer_empty_active">再生中のアニメーションはありません</string>
+    <string name="world_animation_explorer_empty_recent">最近のアニメーション履歴はありません</string>
+    <string name="world_animation_explorer_hide_owned">自分所有を隠す</string>
+    <string name="world_animation_explorer_offline_hint">オフライン — シミュレーターのアニメーション停止・取消には接続が必要です</string>
+    <string name="world_animation_explorer_owned_badge">所有</string>
+    <string name="world_animation_explorer_priority_unknown">優先度 —</string>
+    <string name="world_animation_explorer_priority_value">優先度 %1$d</string>
+    <string name="world_animation_explorer_state_playing">再生中</string>
+    <string name="world_animation_explorer_state_stopped">停止済み</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s をブラックリストに追加しました</string>
+    <string name="world_animation_explorer_status_preview_stopped">ローカルプレビューを停止しました</string>
+    <string name="world_animation_explorer_status_previewing">%1$s をプレビュー中</string>
+    <string name="world_animation_explorer_status_revoked">%1$s を停止して権限を取り消しました</string>
+    <string name="world_animation_explorer_status_stopped">%1$s のアニメーションを1件停止しました</string>
+    <string name="world_animation_explorer_tab_active">再生中 (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">履歴 (%1$d)</string>
+    <string name="world_animation_explorer_title">アニメーションエクスプローラー</string>
+    <string name="world_animation_explorer_unknown_source">不明なソース</string>
     <string name="world_ao_add_animation_chip">アニメーションを追加</string>
     <string name="world_ao_client_enabled_summary">スクリプト HUD なしで立ち・歩き・走り・飛行・浮遊・座りを上書きします</string>
     <string name="world_ao_client_enabled_title">クライアント側 AO を有効化</string>
@@ -351,6 +376,8 @@
     <plurals name="world_avatar_health_animating_objects">
         <item quantity="other">アニメーション実行オブジェクト</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">再生中や最近のアニメーションを確認し、個別に停止やブロックを行います</string>
+    <string name="world_avatar_health_animation_explorer_title">アニメーションエクスプローラー</string>
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">取得済みコントロール</item>
     </plurals>
@@ -396,6 +423,53 @@
     <string name="world_beacon_width_label">ビーコン幅</string>
     <string name="world_beacons_highlights_section">ビーコンとハイライト</string>
     <string name="world_beacons_highlights_subtitle">透明な面を強調表示し、スクリプト・物理・サウンド・パーティクル・メディアを3Dで探します</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">ロック済みの %1$d 件をすべてスキップしました</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">選択したリンクセットはすでに整列されています</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">整列済み · ロック %1$d 件をスキップ</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">ルートに固定 (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">ルートに固定</string>
+    <string name="world_build_align_axis_section">ワールド軸</string>
+    <string name="world_build_align_distribute_action">均等に配置</string>
+    <string name="world_build_align_distribute_section">間隔</string>
+    <string name="world_build_align_edge_center">中央</string>
+    <string name="world_build_align_edge_max">最大</string>
+    <string name="world_build_align_edge_min">最小</string>
+    <string name="world_build_align_edge_section">整列基準</string>
+    <string name="world_build_align_edit_kind">整列</string>
+    <string name="world_build_align_mode_distribute">均等配置</string>
+    <string name="world_build_align_mode_flush">端揃え</string>
+    <string name="world_build_align_mode_section">整列モード</string>
+    <string name="world_build_align_mode_stack">積み重ね</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">整列をやり直しました（%1$d 件更新）</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">%1$d 件を %2$s に均等配置しました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">%1$d 件を %2$s に均等配置 · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">%1$d 件を %2$s に整列しました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">%1$d 件を %2$s に整列 · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">%1$d 件を %2$s に積み重ねました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">%1$d 件を %2$s に積み重ね · %3$d 件スキップ</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">均等配置するには3つ以上のリンクセットを選択してください。</string>
+    <string name="world_build_align_select_two_hint">整列または積み重ねるには2つ以上のプリムを選択してください。</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">整列を元に戻しました（%1$d 件復元）</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">%1$sを%2$s減らす</string>
     <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
@@ -704,6 +778,7 @@
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
+    <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
     <string name="world_build_studio_tab_create">作成する</string>
     <string name="world_build_studio_tab_features">特徴</string>
@@ -949,6 +1024,8 @@
     <string name="world_hud_quick_chip">クイック</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
+    <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
+    <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_scale_decrease_cd">HUD スケールを縮小</string>
     <string name="world_hud_scale_increase_cd">HUD スケールを拡大</string>
     <string name="world_hud_scale_reset_cd">HUD のスケールと位置をリセット</string>
@@ -974,7 +1051,11 @@
     <string name="world_lsl_script_editor_find_toggle">検索と置換</string>
     <string name="world_lsl_script_editor_goto_action">移動</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行番号</string>
+    <string name="world_lsl_script_editor_indent">インデント</string>
     <string name="world_lsl_script_editor_jump_to_error_action">%1$d 行 %2$d 列へ移動</string>
+    <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
+    <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
+    <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>
@@ -984,9 +1065,11 @@
     <string name="world_lsl_script_editor_match_case_short">Aa</string>
     <string name="world_lsl_script_editor_missing_asset_error">シミュレーターからスクリプトのアセットIDを取得できません</string>
     <string name="world_lsl_script_editor_mono">モノクロ</string>
+    <string name="world_lsl_script_editor_outdent">インデント解除</string>
     <string name="world_lsl_script_editor_read_only_badge">読み取り専用</string>
     <string name="world_lsl_script_editor_read_only_body">このスクリプトには編集権限がありません。ソースコードの編集や上書きはできませんが、内容の確認や実行状態の切り替えは可能です。</string>
     <string name="world_lsl_script_editor_read_only_title">スクリプトは読み取り専用です（編集不可）</string>
+    <string name="world_lsl_script_editor_redo">やり直す</string>
     <string name="world_lsl_script_editor_replace_action">置換</string>
     <string name="world_lsl_script_editor_replace_all_action">すべて</string>
     <string name="world_lsl_script_editor_replace_placeholder">置換後の文字列…</string>
@@ -996,6 +1079,9 @@
     <string name="world_lsl_script_editor_running">ランニング</string>
     <string name="world_lsl_script_editor_save_compile">保存&amp;コンパイル</string>
     <string name="world_lsl_script_editor_saving">保存…</string>
+    <string name="world_lsl_script_editor_slua">SLua</string>
+    <string name="world_lsl_script_editor_slua_unavailable">このリージョンでは SLua はサポートされていません</string>
+    <string name="world_lsl_script_editor_snippets">スニペットを挿入</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">コンパイル失敗 (%1$d エラー)</item>
     </plurals>
@@ -1009,6 +1095,12 @@
     <string name="world_lsl_script_editor_status_save_failed">失敗した保存</string>
     <string name="world_lsl_script_editor_status_stopped">停止・%1$s</string>
     <string name="world_lsl_script_editor_stopped">停止</string>
+    <string name="world_lsl_script_editor_symbol_insert_cd">%1$s を挿入</string>
+    <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
+    <string name="world_lsl_script_editor_target_mono">LSL (Mono)</string>
+    <string name="world_lsl_script_editor_target_selector_cd">コンパイラターゲット: %1$s</string>
+    <string name="world_lsl_script_editor_target_slua">SLua (Luau)</string>
+    <string name="world_lsl_script_editor_undo">元に戻す</string>
     <string name="world_lsl_script_editor_unsaved_changes">変更を中止</string>
     <string name="world_lsl_source_code_cd">LSL スクリプトソースコード</string>
     <string name="world_map_action_pan_east">パンイースト</string>
@@ -1214,6 +1306,15 @@
     <string name="world_phototools_shadows">シャドウ</string>
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
+    <string name="world_phototools_studio_light_color_temperature">スタジオライトの色温度</string>
+    <string name="world_phototools_studio_light_intensity">スタジオライトの強さ</string>
+    <string name="world_phototools_studio_light_placement_fill">フィル</string>
+    <string name="world_phototools_studio_light_placement_front">フロント</string>
+    <string name="world_phototools_studio_light_placement_key">キー</string>
+    <string name="world_phototools_studio_light_placement_overhead">オーバーヘッド</string>
+    <string name="world_phototools_studio_light_summary">クライアントのみのポートレートライト — グリッドには送信されません</string>
+    <string name="world_phototools_studio_light_thermal_cap">熱保護によりスタジオライトは %1$d cd に制限されています。</string>
+    <string name="world_phototools_studio_light_title">スタジオライト</string>
     <string name="world_phototools_studio_portrait_backdrop">スタジオポートレートと背景</string>
     <string name="world_phototools_sun_azimuth">サン・アツィムス</string>
     <string name="world_phototools_sun_elevation">太陽の上昇</string>
@@ -1314,6 +1415,7 @@
     <string name="world_quick_prefs_gyro_unavailable">この端末では回転センサーを利用できません</string>
     <string name="world_quick_prefs_hover_text">ホバーテキスト</string>
     <string name="world_quick_prefs_joystick_horizontal_section">ジョイスティック 横</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">プライバシー保護の有効中は非表示（保存した設定は維持されます）</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
@@ -1344,6 +1446,24 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_script_debug_action_clear_all_cd">すべてのスクリプトデバッグログを消去</string>
+    <string name="world_script_debug_action_clear_tab">タブを消去</string>
+    <string name="world_script_debug_action_copy">コピー</string>
+    <string name="world_script_debug_action_inspect">検査</string>
+    <string name="world_script_debug_action_mute">ミュート</string>
+    <string name="world_script_debug_all_tab">すべて (%1$d)</string>
+    <string name="world_script_debug_badge_cd">%1$s のスクリプトエラー (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">閉じるときに消去</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
+    <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
+    <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
+    <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>
+    <string name="world_script_debug_hud_chip">スクリプトデバッグ</string>
+    <string name="world_script_debug_hud_chip_cd">スクリプトデバッグ (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">ローカルチャットにも表示</string>
+    <string name="world_script_debug_out_of_scene_hint">オブジェクトはアクティブなシーンにありません</string>
+    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d バイト</string>
     <string name="world_shared_media_action_details">インフォメーション</string>
     <string name="world_shared_media_action_focus">フォーカス</string>
@@ -1435,6 +1555,7 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_drag_handle_cd">ドックされたツールパネルのサイズを変更</string>
     <string name="world_tool_dock_expand">ツールパネルの拡大</string>
+    <string name="world_tools_animation_explorer">アニメーション一覧</string>
     <string name="world_tools_avatar_health">アバター状態</string>
     <string name="world_tools_category_avatar_appearance">アバターと外観</string>
     <string name="world_tools_category_camera_photo">カメラと写真</string>

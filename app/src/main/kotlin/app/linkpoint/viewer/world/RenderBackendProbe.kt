@@ -61,6 +61,17 @@ data class VulkanCapabilityInfo(
     /** True when the device declares Vulkan 1.1 or newer. */
     val isVulkan11OrHigher: Boolean
         get() = supported && (major > 1 || (major == 1 && minor >= 1))
+
+    /** True when the device declares Vulkan 1.2 or newer. */
+    val isVulkan12OrHigher: Boolean
+        get() = supported && (major > 1 || (major == 1 && minor >= 2))
+
+    /**
+     * True when the device declares a Vulkan driver below 1.2 (for example Vulkan 1.0 or 1.1.x).
+     * Devices without Vulkan (`supported == false`) return `false`.
+     */
+    val isVulkanBelow12: Boolean
+        get() = supported && major > 0 && !isVulkan12OrHigher
 }
 
 /**
@@ -101,6 +112,13 @@ data class RenderBackendStatus(
     /** True when the in-viewport auto-fallback banner should be visible to the user. */
     val showFallbackBanner: Boolean
         get() = fallbackOccurred && !noticeDismissed
+
+    /** True when PBR material and terrain paths are auto-disabled because Vulkan < 1.2 was detected. */
+    val pbrAutoDisabledForVulkan: Boolean
+        get() = RenderBackendProbe.isPbrAutoDisabledForVulkan(vulkanCapability)
+
+    /** Effective PBR enablement combining the user preference with the Vulkan < 1.2 auto-fallback policy. */
+    fun effectivePbrEnabled(userEnabled: Boolean): Boolean = RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled, vulkanCapability)
 }
 
 /**
@@ -128,6 +146,21 @@ object RenderBackendProbe {
 
     /** Packed Vulkan 1.1.0 version (`VK_MAKE_VERSION(1, 1, 0)`). */
     const val VULKAN_1_1_VERSION: Int = (1 shl 22) or (1 shl 12)
+
+    /** Packed Vulkan 1.2.0 version (`VK_MAKE_VERSION(1, 2, 0)`). */
+    const val VULKAN_1_2_VERSION: Int = (1 shl 22) or (2 shl 12)
+
+    /** Returns true when PBR material and terrain paths should be auto-disabled for a Vulkan < 1.2 driver. */
+    fun isPbrAutoDisabledForVulkan(vulkanCapability: VulkanCapabilityInfo): Boolean = vulkanCapability.isVulkanBelow12
+
+    /**
+     * Resolve effective PBR material and terrain enablement from the persisted [userEnabled]
+     * preference and detected [vulkanCapability].
+     */
+    fun resolveEffectivePbrEnabled(
+        userEnabled: Boolean,
+        vulkanCapability: VulkanCapabilityInfo,
+    ): Boolean = userEnabled && !isPbrAutoDisabledForVulkan(vulkanCapability)
 
     /** Minimum Android API level (Android 11 / API 30) for automatic Vulkan backend selection. */
     const val MIN_VULKAN_AUTO_SDK_INT: Int = Build.VERSION_CODES.R
@@ -157,7 +190,7 @@ object RenderBackendProbe {
 
     /** Probe the device's OpenGL ES major/minor version via Android's [ActivityManager] without opening EGL. */
     fun detectDeviceGlEsVersion(context: Context): Pair<Int, Int> = runCatching {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)
         val cfg = am?.deviceConfigurationInfo
         decodeGlEsVersion(cfg?.reqGlEsVersion ?: 0)
     }.getOrDefault(0 to 0)
@@ -168,7 +201,7 @@ object RenderBackendProbe {
      * actual hardware RAM even when `android:largeHeap="true"` is enabled.
      */
     fun detectDeviceMemoryProfile(context: Context): DeviceMemoryProfile = runCatching {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)
         val memInfo = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memInfo)
         DeviceMemoryProfile(
@@ -214,6 +247,7 @@ object RenderBackendProbe {
         val hasVersionFeature = versionFeature != null || pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
         val versionRaw = when {
             versionFeature != null && versionFeature.version > 0 -> versionFeature.version
+            pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_2_VERSION) -> VULKAN_1_2_VERSION
             pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_1_VERSION) -> VULKAN_1_1_VERSION
             hasVersionFeature -> 1 shl 22
             else -> 0
@@ -702,6 +736,8 @@ object RenderBackendProbe {
         detectedGlesMinor: Int? = null,
         detectedVulkanCapability: VulkanCapabilityInfo? = null,
         audioPcmTapProvider: VideoAudioPcmTapProvider? = null,
+        multiHudState: MultiHudState = MultiHudState(),
+        onHudStateMutated: (immediate: Boolean) -> Unit = {},
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = if (detectedGlesMajor != null && detectedGlesMinor != null) {
             detectedGlesMajor to detectedGlesMinor
@@ -733,6 +769,8 @@ object RenderBackendProbe {
                 legacyMaterialFetcher = legacyMaterialFetcher,
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
+                multiHudState = multiHudState,
+                onHudStateMutated = onHudStateMutated,
             )
             return gles to preFlight
         }
@@ -754,6 +792,8 @@ object RenderBackendProbe {
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
                 audioPcmTapProvider = audioPcmTapProvider,
+                multiHudState = multiHudState,
+                onHudStateMutated = onHudStateMutated,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")
@@ -790,6 +830,8 @@ object RenderBackendProbe {
                 legacyMaterialFetcher = legacyMaterialFetcher,
                 memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
+                multiHudState = multiHudState,
+                onHudStateMutated = onHudStateMutated,
             )
             gles to fallbackStatus
         }

@@ -98,6 +98,7 @@ internal class ViewerHostSettingsBackupController(
             host.refreshRenderBackendCapabilityAsync()
         }
         host.dynamicSkyIbl.value = prefs.dynamicSkyIbl
+        host.pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
         host.shadowDetail.value = prefs.shadowDetail
         host.shadowResolutionScale.value = prefs.shadowResolutionScale
         host.glowOn.value = prefs.glowOn
@@ -148,6 +149,7 @@ internal class ViewerHostSettingsBackupController(
             fogDensityMultiplier = prefs.auroraFogDensityMultiplier,
             bloomStrength = prefs.auroraBloomStrength,
             progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
+            avatarLoadingSilhouetteMode = prefs.auroraAvatarLoadingSilhouetteMode,
         ).normalized()
         host.weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
         host.cinematicLook.value = prefs.loadCinematicLook()
@@ -180,6 +182,7 @@ internal class ViewerHostSettingsBackupController(
             mouselookSelfVisibility = reloadedMouselookVis,
         )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
+        host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 

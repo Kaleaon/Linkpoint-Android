@@ -368,12 +368,13 @@ class TerrainRenderer(
     maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
-    private val pbrState = TerrainPbrLayerState(arrayOfNulls<Texture>(4))
+    private val pbrState = TerrainPbrLayerState()
     private var pbrArrayDimension: Int = resolveTerrainPbrArrayDimension(deviceTier, maxTextureDimension)
     private val sliceCache = TerrainPbrSliceCache(
         dim = pbrArrayDimension,
         maxEntries = resolveTerrainPbrSliceCacheMaxEntries(deviceTier),
     )
+    private val uploadedSliceIds = HashSet<UUID>(16)
     private var lastTextureCapabilityUrl: String? = null
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
@@ -382,8 +383,10 @@ class TerrainRenderer(
     private var compositionValues: FloatArray? = null
     private var compositionBytes: ByteArray? = null
     private val compositionUploadBuffers = TerrainCompositionUploadBuffers()
+    private val defaultDetailArray: Texture
     private val defaultNormalArray: Texture
     private val defaultMrArray: Texture
+    private val defaultEmissiveArray: Texture
     private val pbrArrayUploader: TerrainPbrArrayUploader<Texture>
     private val chunkUpdateScratch = HashMap<Int, MeshFace>(4)
     private val instance: MaterialInstance = materials.terrain.createInstance()
@@ -407,6 +410,33 @@ class TerrainRenderer(
         instance.setParameter("uUseTriplanar", if (enabled) 1f else 0f)
     }
 
+    private var appliedUnderwaterCausticsStrength: Float = 0f
+
+    /**
+     * Pushes tier-gated procedural underwater caustics uniforms onto `terrain.mat`.
+     * When [strength] is `<= 0.001f`, zeroes `uUnderwaterCausticsStrength` once and skips all
+     * subsequent JNI parameter updates so low-end / battery-saver tiers pay zero overhead.
+     */
+    fun updateUnderwaterCaustics(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ) {
+        if (strength <= 0.001f) {
+            if (appliedUnderwaterCausticsStrength > 0f) {
+                instance.setParameter("uUnderwaterCausticsStrength", 0f)
+                appliedUnderwaterCausticsStrength = 0f
+            }
+            return
+        }
+        instance.setParameter("uUnderwaterCausticsStrength", strength)
+        instance.setParameter("uUnderwaterCausticsTime", timeSeconds)
+        instance.setParameter("uUnderwaterCausticsColor", colorR, colorG, colorB)
+        appliedUnderwaterCausticsStrength = strength
+    }
+
     fun setVisible(show: Boolean) {
         visible = show
         for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
@@ -423,21 +453,28 @@ class TerrainRenderer(
     }
 
     init {
+        defaultDetailArray = createSolidLayerArrayTexture(255, 255, 255, 255, srgb = true)
         defaultNormalArray = createSolidLayerArrayTexture(128, 128, 255, 255)
         defaultMrArray = createSolidLayerArrayTexture(255, 255, 255, 255)
+        defaultEmissiveArray = createSolidLayerArrayTexture(255, 255, 255, 255, srgb = true)
         pbrArrayUploader = TerrainPbrArrayUploader(
             dim = pbrArrayDimension,
             supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
+            supportsSrgb8A8Mipmaps = resolveTerrainSrgbArrayMipmappable(
+                supportsSrgb8A8 = textures.supportsSrgb8A8,
+                supportsSrgb8A8Mipmaps = textures.supportsSrgb8A8Mipmaps,
+                supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
+            ),
             createTexture = { dim, mipPlan ->
-                Texture.Builder()
-                    .width(dim)
-                    .height(dim)
-                    .depth(4)
-                    .levels(mipPlan.levels)
-                    .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
-                    .format(Texture.InternalFormat.RGBA8)
-                    .usage(Texture.Usage.DEFAULT or mipPlan.usage)
-                    .build(engine)
+                createArrayTexture(dim, mipPlan, Texture.InternalFormat.RGBA8)
+            },
+            createSrgbTexture = { dim, mipPlan ->
+                val format = if (textures.supportsSrgb8A8) {
+                    Texture.InternalFormat.SRGB8_A8
+                } else {
+                    Texture.InternalFormat.RGBA8
+                }
+                createArrayTexture(dim, mipPlan, format)
             },
             bindTexture = { paramName, tex ->
                 instance.setParameter(paramName, tex, materials.sampler)
@@ -466,21 +503,25 @@ class TerrainRenderer(
         )
         instance.setParameter("uComposition", materials.white, clampSampler)
         for (i in 0..3) {
-            instance.setParameter("uDetail$i", materials.white, materials.sampler)
             val c = pbrState.appliedFallbacks[i]
             instance.setParameter("uFallback$i", c[0], c[1], c[2])
             instance.setParameter("uBaseColorFactor$i", 1f, 1f, 1f)
+            instance.setParameter("uEmissiveFactor$i", 0f, 0f, 0f)
             instance.setParameter("uBaseXform$i", 1f, 0f, 0f, 1f)
             instance.setParameter("uNormalXform$i", 1f, 0f, 0f, 1f)
             instance.setParameter("uMrXform$i", 1f, 0f, 0f, 1f)
             instance.setParameter("uOcclusionXform$i", 1f, 0f, 0f, 1f)
+            instance.setParameter("uEmissiveXform$i", 1f, 0f, 0f, 1f)
         }
+        instance.setParameter("uDetailArray", defaultDetailArray, materials.sampler)
         instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
         instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
+        instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
         instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
         instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
         instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
         instance.setParameter("uOcclusionUse", 0f, 0f, 0f, 0f)
+        instance.setParameter("uEmissiveUse", 0f, 0f, 0f, 0f)
         instance.setParameter(
             "uRoughnessFactors",
             TERRAIN_LEGACY_ROUGHNESS,
@@ -505,19 +546,49 @@ class TerrainRenderer(
         instance.setParameter("uMrOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uOcclusionOffset01", 0f, 0f, 0f, 0f)
         instance.setParameter("uOcclusionOffset23", 0f, 0f, 0f, 0f)
+        instance.setParameter("uEmissiveOffset01", 0f, 0f, 0f, 0f)
+        instance.setParameter("uEmissiveOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
         instance.setParameter("uUseTriplanar", 0f)
+        instance.setParameter("uUnderwaterCausticsStrength", 0f)
+        instance.setParameter("uUnderwaterCausticsTime", 0f)
+        instance.setParameter("uUnderwaterCausticsColor", 0f, 0f, 0f)
         materials.registerTerrainInstance(instance)
     }
 
-    private fun createSolidLayerArrayTexture(r: Int, g: Int, b: Int, a: Int): Texture {
+    private fun createArrayTexture(
+        dim: Int,
+        mipPlan: GpuTextures.Companion.UncompressedMipPlan,
+        format: Texture.InternalFormat,
+    ): Texture = Texture.Builder()
+        .width(dim)
+        .height(dim)
+        .depth(4)
+        .levels(mipPlan.levels)
+        .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
+        .format(format)
+        .usage(Texture.Usage.DEFAULT or mipPlan.usage)
+        .build(engine)
+
+    private fun createSolidLayerArrayTexture(
+        r: Int,
+        g: Int,
+        b: Int,
+        a: Int,
+        srgb: Boolean = false,
+    ): Texture {
+        val format = if (srgb && textures.supportsSrgb8A8) {
+            Texture.InternalFormat.SRGB8_A8
+        } else {
+            Texture.InternalFormat.RGBA8
+        }
         val tex = Texture.Builder()
             .width(1)
             .height(1)
             .depth(4)
             .levels(1)
             .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
-            .format(Texture.InternalFormat.RGBA8)
+            .format(format)
             .build(engine)
         val buf = ByteBuffer.allocateDirect(4 * 4).order(ByteOrder.nativeOrder())
         for (layer in 0..3) {
@@ -541,11 +612,18 @@ class TerrainRenderer(
 
     private fun releasePbrArrayTextures() {
         val aliveInstance = safeMaterialNativeObject(instance) != 0L
-        val (oldNormal, oldMr) = pbrArrayUploader.detachArrays()
+        val detached = pbrArrayUploader.detachArrays()
         releaseTerrainPbrArrays(
             state = pbrState,
-            normalArray = oldNormal,
-            mrArray = oldMr,
+            detailArray = detached.detail,
+            normalArray = detached.normal,
+            mrArray = detached.mr,
+            emissiveArray = detached.emissive,
+            rebindDetailDefault = {
+                if (aliveInstance && safeTextureNativeObject(defaultDetailArray) != 0L) {
+                    instance.setParameter("uDetailArray", defaultDetailArray, materials.sampler)
+                }
+            },
             rebindNormalDefault = {
                 if (aliveInstance && safeTextureNativeObject(defaultNormalArray) != 0L) {
                     instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
@@ -556,6 +634,16 @@ class TerrainRenderer(
                     instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
                 }
             },
+            rebindEmissiveDefault = {
+                if (aliveInstance && safeTextureNativeObject(defaultEmissiveArray) != 0L) {
+                    instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
+                }
+            },
+            resetDetailUse = {
+                if (aliveInstance) {
+                    instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
+                }
+            },
             resetNormalUse = {
                 if (aliveInstance) {
                     instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
@@ -564,6 +652,11 @@ class TerrainRenderer(
             resetMrUse = {
                 if (aliveInstance) {
                     instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            resetEmissiveUse = {
+                if (aliveInstance) {
+                    instance.setParameter("uEmissiveUse", 0f, 0f, 0f, 0f)
                 }
             },
             retireTexture = ::retireTexture,
@@ -622,153 +715,172 @@ class TerrainRenderer(
     }
 
     /** Bind legacy diffuse or glTF 2.0 PBR terrain channels as they finish downloading. */
-    fun updateDetail(info: TerrainInfo?, textureCapabilityUrl: String? = null) {
+    fun updateDetail(
+        info: TerrainInfo?,
+        textureCapabilityUrl: String? = null,
+        pbrEnabled: Boolean = true,
+    ) {
         if (textureCapabilityUrl != lastTextureCapabilityUrl) {
             lastTextureCapabilityUrl = textureCapabilityUrl
             sliceCache.clearRetryBackoffs()
         }
         if (info == null) return
         val expectedSliceBytes = pbrArrayDimension * pbrArrayDimension * 4
-        reconcileTerrainPbrLayers(
-            info = info,
-            state = pbrState,
-            fallbackTexture = materials.white,
-            requestMaterial = { id -> val _ = materialFetcher?.request(id) },
-            peekMaterial = { id -> materialFetcher?.peek(id) },
-            resolveBaseColorTexture = { id ->
-                textures.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE, allowCompactRgb565 = false)?.let { it.texture to it.isPreviewMip }
-            },
-            resolveNormalSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            resolveMrSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            resolveOcclusionSlice = { id ->
-                sliceCache.requestOrGet(id, textureFetcher)?.takeIf { it.size == expectedSliceBytes }
-            },
-            bindDetailSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
-            uploadNormalSlice = { slot, rgba -> pbrArrayUploader.uploadNormalSlice(slot, rgba) },
-            uploadMrSlice = { slot, rgba -> pbrArrayUploader.uploadMrSlice(slot, rgba) },
-            uploadOcclusionSlice = { slot, rgba -> pbrArrayUploader.uploadOcclusionSlice(slot, rgba) },
-            updateDetailUse = { applied ->
-                instance.setParameter(
-                    "uDetailUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateNormalUse = { applied ->
-                instance.setParameter(
-                    "uNormalUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateMrUse = { applied ->
-                instance.setParameter(
-                    "uMrUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
-            updateFallbackColor = { slot, r, g, b -> instance.setParameter("uFallback$slot", r, g, b) },
-            updateBaseColorFactor = { slot, r, g, b -> instance.setParameter("uBaseColorFactor$slot", r, g, b) },
-            updateRoughnessFactors = { f -> instance.setParameter("uRoughnessFactors", f[0], f[1], f[2], f[3]) },
-            updateMetallicFactors = { f -> instance.setParameter("uMetallicFactors", f[0], f[1], f[2], f[3]) },
-            updateNormalScales = { f -> instance.setParameter("uNormalScales", f[0], f[1], f[2], f[3]) },
-            updateOcclusionStrengths = { f -> instance.setParameter("uOcclusionStrengths", f[0], f[1], f[2], f[3]) },
-            updateOcclusionUse = { f -> instance.setParameter("uOcclusionUse", f[0], f[1], f[2], f[3]) },
-            updateBaseTransform = { slot, xf -> instance.setParameter("uBaseXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateBaseOffsets = { xfs ->
-                instance.setParameter("uBaseOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uBaseOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateNormalTransform = { slot, xf -> instance.setParameter("uNormalXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateNormalOffsets = { xfs ->
-                instance.setParameter("uNormalOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uNormalOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateMrTransform = { slot, xf -> instance.setParameter("uMrXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateMrOffsets = { xfs ->
-                instance.setParameter("uMrOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uMrOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            updateOcclusionTransform = { slot, xf -> instance.setParameter("uOcclusionXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
-            updateOcclusionOffsets = { xfs ->
-                instance.setParameter("uOcclusionOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
-                instance.setParameter("uOcclusionOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
-            },
-            onUnbindTexture = { textures.touch(it) },
-        )
+        uploadedSliceIds.clear()
+        try {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = pbrState,
+                pbrEnabled = pbrEnabled,
+                requestMaterial = { id -> val _ = materialFetcher?.request(id) },
+                peekMaterial = { id -> materialFetcher?.peek(id) },
+                resolveDetailSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveNormalSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveMrSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveOcclusionSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                resolveEmissiveSlice = { id ->
+                    sliceCache.requestOrGet(id, textureFetcher)
+                        ?.takeIf { it.size == expectedSliceBytes }
+                        ?.also { uploadedSliceIds += id }
+                },
+                uploadDetailSlice = { slot, rgba -> pbrArrayUploader.uploadDetailSlice(slot, rgba) },
+                uploadNormalSlice = { slot, rgba -> pbrArrayUploader.uploadNormalSlice(slot, rgba) },
+                uploadMrSlice = { slot, rgba -> pbrArrayUploader.uploadMrSlice(slot, rgba) },
+                uploadOcclusionSlice = { slot, rgba -> pbrArrayUploader.uploadOcclusionSlice(slot, rgba) },
+                uploadEmissiveSlice = { slot, rgba -> pbrArrayUploader.uploadEmissiveSlice(slot, rgba) },
+                updateDetailUse = { applied ->
+                    instance.setParameter(
+                        "uDetailUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateNormalUse = { applied ->
+                    instance.setParameter(
+                        "uNormalUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateMrUse = { applied ->
+                    instance.setParameter(
+                        "uMrUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateEmissiveUse = { applied ->
+                    instance.setParameter(
+                        "uEmissiveUse",
+                        if (applied[0]) 1f else 0f,
+                        if (applied[1]) 1f else 0f,
+                        if (applied[2]) 1f else 0f,
+                        if (applied[3]) 1f else 0f,
+                    )
+                },
+                updateFallbackColor = { slot, r, g, b -> instance.setParameter("uFallback$slot", r, g, b) },
+                updateBaseColorFactor = { slot, r, g, b -> instance.setParameter("uBaseColorFactor$slot", r, g, b) },
+                updateEmissiveFactor = { slot, r, g, b -> instance.setParameter("uEmissiveFactor$slot", r, g, b) },
+                updateRoughnessFactors = { f -> instance.setParameter("uRoughnessFactors", f[0], f[1], f[2], f[3]) },
+                updateMetallicFactors = { f -> instance.setParameter("uMetallicFactors", f[0], f[1], f[2], f[3]) },
+                updateNormalScales = { f -> instance.setParameter("uNormalScales", f[0], f[1], f[2], f[3]) },
+                updateOcclusionStrengths = { f -> instance.setParameter("uOcclusionStrengths", f[0], f[1], f[2], f[3]) },
+                updateOcclusionUse = { f -> instance.setParameter("uOcclusionUse", f[0], f[1], f[2], f[3]) },
+                updateBaseTransform = { slot, xf -> instance.setParameter("uBaseXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateBaseOffsets = { xfs ->
+                    instance.setParameter("uBaseOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uBaseOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateNormalTransform = { slot, xf -> instance.setParameter("uNormalXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateNormalOffsets = { xfs ->
+                    instance.setParameter("uNormalOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uNormalOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateMrTransform = { slot, xf -> instance.setParameter("uMrXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateMrOffsets = { xfs ->
+                    instance.setParameter("uMrOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uMrOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateOcclusionTransform = { slot, xf -> instance.setParameter("uOcclusionXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateOcclusionOffsets = { xfs ->
+                    instance.setParameter("uOcclusionOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uOcclusionOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                updateEmissiveTransform = { slot, xf -> instance.setParameter("uEmissiveXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+                updateEmissiveOffsets = { xfs ->
+                    instance.setParameter("uEmissiveOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                    instance.setParameter("uEmissiveOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+                },
+                onUnbindTexture = { textures.touch(it) },
+            )
+            sliceCache.evictAll(uploadedSliceIds)
+        } finally {
+            uploadedSliceIds.clear()
+        }
         pbrArrayUploader.flushDirtyMipmaps()
     }
 
     /** Rebind all terrain detail and PBR array samplers with the updated [Materials.sampler]. */
     fun rebindDetailSamplers() {
         if (safeMaterialNativeObject(instance) == 0L) return
-        rebindTerrainDetailSlots(
-            detailTex = pbrState.detailTex,
-            fallbackTexture = materials.white,
-            isTextureAlive = { safeTextureNativeObject(it) != 0L },
-            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
+        rebindTerrainArraySamplers(
+            detailArray = pbrArrayUploader.detailArrayTex,
+            defaultDetailArray = defaultDetailArray,
+            normalArray = pbrArrayUploader.normalArrayTex,
+            defaultNormalArray = defaultNormalArray,
+            mrArray = pbrArrayUploader.mrArrayTex,
+            defaultMrArray = defaultMrArray,
+            emissiveArray = pbrArrayUploader.emissiveArrayTex,
+            defaultEmissiveArray = defaultEmissiveArray,
+            isTextureAlive = {
+                safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
+            },
+            bindSampler = { paramName, tex ->
+                instance.setParameter(paramName, tex, materials.sampler)
+            },
         )
-        val activeNormal = pbrArrayUploader.normalArrayTex?.takeIf {
-            safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
-        } ?: defaultNormalArray
-        if (safeTextureNativeObject(activeNormal) != 0L) {
-            instance.setParameter("uNormalArray", activeNormal, materials.sampler)
-        }
-        val activeMr = pbrArrayUploader.mrArrayTex?.takeIf {
-            safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
-        } ?: defaultMrArray
-        if (safeTextureNativeObject(activeMr) != 0L) {
-            instance.setParameter("uMrArray", activeMr, materials.sampler)
-        }
     }
 
     /** Reset cached PBR slices, resolved materials, and bound detail/PBR uniforms for a live texture/material flush. */
     fun resetPbrCaches() {
-        sliceCache.reset()
-        pbrState.clearAll { textures.touch(it) }
-        if (safeMaterialNativeObject(instance) == 0L) return
-        for (i in 0..3) {
-            instance.setParameter("uDetail$i", materials.white, materials.sampler)
-        }
-        instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uOcclusionUse", 0f, 0f, 0f, 0f)
-    }
-
-    /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
-    fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
-        handleTerrainDetailTextureDestroy(
-            oldTexture = oldTexture,
-            replacement = replacement,
-            detailApplied = pbrState.detailApplied,
-            detailTex = pbrState.detailTex,
-            detailIds = pbrState.detailIds,
-            detailIsPreview = pbrState.detailIsPreview,
-            fallbackTexture = materials.white,
-            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
-            updateDetailUse = { applied ->
-                instance.setParameter(
-                    "uDetailUse",
-                    if (applied[0]) 1f else 0f,
-                    if (applied[1]) 1f else 0f,
-                    if (applied[2]) 1f else 0f,
-                    if (applied[3]) 1f else 0f,
-                )
-            },
+        resetTerrainPbrCaches(
+            state = pbrState,
+            onUnbindTexture = { textures.touch(it) },
+            resetSliceCache = { sliceCache.reset() },
+            isMaterialAlive = { safeMaterialNativeObject(instance) != 0L },
+            setFloat3 = { name, x, y, z -> instance.setParameter(name, x, y, z) },
+            setFloat4 = { name, x, y, z, w -> instance.setParameter(name, x, y, z, w) },
         )
     }
+
+    /**
+     * Hook retained for [GpuTextures.onBeforeDestroyTexture] callers. Terrain detail and emissive
+     * layers now upload into [TerrainRenderer]-owned `uDetailArray`/`uEmissiveArray` textures
+     * rather than binding [GpuTextures]-owned per-slot textures directly.
+     */
+    fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) = Unit
 
     /** Rebuild dirty terrain chunks and composition texture when new patches have arrived or stride changed. */
     fun update(
@@ -961,8 +1073,10 @@ class TerrainRenderer(
         composition?.let { engine.destroyTexture(it) }
         composition = null
         pbrArrayUploader.destroy()
+        engine.destroyTexture(defaultDetailArray)
         engine.destroyTexture(defaultNormalArray)
         engine.destroyTexture(defaultMrArray)
+        engine.destroyTexture(defaultEmissiveArray)
         sliceCache.clear()
         lastTextureCapabilityUrl = null
         pbrState.clearAll { textures.touch(it) }
@@ -1017,16 +1131,31 @@ internal fun resolveTerrainPbrArrayMipPlan(
     )
 }
 
+internal fun resolveTerrainSrgbArrayMipmappable(
+    supportsSrgb8A8: Boolean,
+    supportsSrgb8A8Mipmaps: Boolean,
+    supportsRgba8Mipmaps: Boolean,
+): Boolean = if (supportsSrgb8A8) supportsSrgb8A8Mipmaps else supportsRgba8Mipmaps
+
+internal data class DetachedTerrainArrays<T : Any>(
+    val detail: T?,
+    val normal: T?,
+    val mr: T?,
+    val emissive: T?,
+)
+
 /**
  * Coordinates lazy creation, callback-released [NativeBufferPool] staging uploads, batched
- * `generateMipmaps` calls, and teardown for Filament's 2D-array PBR terrain normal and
- * metallic-roughness textures.
+ * `generateMipmaps` calls, and teardown for Filament's 2D-array terrain detail (sRGB),
+ * normal (linear), metallic-roughness + occlusion (linear), and emissive (sRGB) textures.
  */
 internal class TerrainPbrArrayUploader<T : Any>(
     dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val supportsRgba8Mipmaps: Boolean,
+    private val supportsSrgb8A8Mipmaps: Boolean = supportsRgba8Mipmaps,
     internal val stagingPool: NativeBufferPool = createTerrainPbrStagingPool(),
     private val createTexture: (dim: Int, mipPlan: GpuTextures.Companion.UncompressedMipPlan) -> T,
+    private val createSrgbTexture: (dim: Int, mipPlan: GpuTextures.Companion.UncompressedMipPlan) -> T = createTexture,
     private val bindTexture: (paramName: String, texture: T) -> Unit,
     private val uploadSlice: (
         texture: T,
@@ -1046,13 +1175,23 @@ internal class TerrainPbrArrayUploader<T : Any>(
         resolveTerrainPbrArrayMipPlan(dim = dim, supportsRgba8Mipmaps = supportsRgba8Mipmaps)
         private set
 
+    var srgbMipPlan: GpuTextures.Companion.UncompressedMipPlan =
+        resolveTerrainPbrArrayMipPlan(dim = dim, supportsRgba8Mipmaps = supportsSrgb8A8Mipmaps)
+        private set
+
+    var detailArrayTex: T? = null
+        private set
     var normalArrayTex: T? = null
         private set
     var mrArrayTex: T? = null
         private set
+    var emissiveArrayTex: T? = null
+        private set
 
+    private var detailArrayDirty = false
     private var normalArrayDirty = false
     private var mrArrayDirty = false
+    private var emissiveArrayDirty = false
     private val mrRgbSlices = arrayOfNulls<ByteArray>(4)
     private val occAlphaSlices = arrayOfNulls<ByteArray>(4)
 
@@ -1060,6 +1199,7 @@ internal class TerrainPbrArrayUploader<T : Any>(
         if (newDim == dim) return
         dim = newDim
         mipPlan = resolveTerrainPbrArrayMipPlan(dim = newDim, supportsRgba8Mipmaps = supportsRgba8Mipmaps)
+        srgbMipPlan = resolveTerrainPbrArrayMipPlan(dim = newDim, supportsRgba8Mipmaps = supportsSrgb8A8Mipmaps)
         mrRgbSlices.fill(null)
         occAlphaSlices.fill(null)
     }
@@ -1068,21 +1208,39 @@ internal class TerrainPbrArrayUploader<T : Any>(
         stagingPool.clear()
     }
 
-    fun detachArrays(): Pair<T?, T?> {
-        val oldNormal = normalArrayTex
-        val oldMr = mrArrayTex
+    fun detachArrays(): DetachedTerrainArrays<T> {
+        val detached = DetachedTerrainArrays(
+            detail = detailArrayTex,
+            normal = normalArrayTex,
+            mr = mrArrayTex,
+            emissive = emissiveArrayTex,
+        )
+        detailArrayTex = null
         normalArrayTex = null
         mrArrayTex = null
+        emissiveArrayTex = null
+        detailArrayDirty = false
         normalArrayDirty = false
         mrArrayDirty = false
+        emissiveArrayDirty = false
         mrRgbSlices.fill(null)
         occAlphaSlices.fill(null)
-        return oldNormal to oldMr
+        return detached
+    }
+
+    fun uploadDetailSlice(slot: Int, rgba: ByteArray) {
+        if (rgba.size != dim * dim * 4) return
+        val tex = ensureArrayTexture(detailArrayTex, 255, 255, 255, 255, "uDetailArray", srgb = true)
+        detailArrayTex = tex
+        uploadPooledSlice(tex, slot, rgba.size) { buf ->
+            val _ = buf.put(rgba)
+        }
+        detailArrayDirty = true
     }
 
     fun uploadNormalSlice(slot: Int, rgba: ByteArray) {
         if (rgba.size != dim * dim * 4) return
-        val tex = ensureArrayTexture(normalArrayTex, 128, 128, 255, 255, "uNormalArray")
+        val tex = ensureArrayTexture(normalArrayTex, 128, 128, 255, 255, "uNormalArray", srgb = false)
         normalArrayTex = tex
         uploadPooledSlice(tex, slot, rgba.size) { buf ->
             val _ = buf.put(rgba)
@@ -1102,9 +1260,19 @@ internal class TerrainPbrArrayUploader<T : Any>(
         uploadCompositedMrSlice(slot)
     }
 
+    fun uploadEmissiveSlice(slot: Int, rgba: ByteArray) {
+        if (rgba.size != dim * dim * 4) return
+        val tex = ensureArrayTexture(emissiveArrayTex, 255, 255, 255, 255, "uEmissiveArray", srgb = true)
+        emissiveArrayTex = tex
+        uploadPooledSlice(tex, slot, rgba.size) { buf ->
+            val _ = buf.put(rgba)
+        }
+        emissiveArrayDirty = true
+    }
+
     private fun uploadCompositedMrSlice(slot: Int) {
         val expectedBytes = dim * dim * 4
-        val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray")
+        val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray", srgb = false)
         mrArrayTex = tex
         val mr = mrRgbSlices[slot]?.takeIf { it.size == expectedBytes }
         val occ = occAlphaSlices[slot]?.takeIf { it.size == expectedBytes }
@@ -1127,6 +1295,14 @@ internal class TerrainPbrArrayUploader<T : Any>(
     }
 
     fun flushDirtyMipmaps() {
+        if (srgbMipPlan.generateGpuMipmaps) {
+            if (detailArrayDirty) {
+                detailArrayTex?.let(generateMipmaps)
+            }
+            if (emissiveArrayDirty) {
+                emissiveArrayTex?.let(generateMipmaps)
+            }
+        }
         if (mipPlan.generateGpuMipmaps) {
             if (normalArrayDirty) {
                 normalArrayTex?.let(generateMipmaps)
@@ -1135,17 +1311,25 @@ internal class TerrainPbrArrayUploader<T : Any>(
                 mrArrayTex?.let(generateMipmaps)
             }
         }
+        detailArrayDirty = false
         normalArrayDirty = false
         mrArrayDirty = false
+        emissiveArrayDirty = false
     }
 
     fun destroy() {
+        detailArrayTex?.let(destroyTexture)
+        detailArrayTex = null
         normalArrayTex?.let(destroyTexture)
         normalArrayTex = null
         mrArrayTex?.let(destroyTexture)
         mrArrayTex = null
+        emissiveArrayTex?.let(destroyTexture)
+        emissiveArrayTex = null
+        detailArrayDirty = false
         normalArrayDirty = false
         mrArrayDirty = false
+        emissiveArrayDirty = false
         mrRgbSlices.fill(null)
         occAlphaSlices.fill(null)
         stagingPool.clear()
@@ -1158,9 +1342,10 @@ internal class TerrainPbrArrayUploader<T : Any>(
         b: Int,
         a: Int,
         paramName: String,
+        srgb: Boolean,
     ): T {
         if (existing != null) return existing
-        val created = createTexture(dim, mipPlan)
+        val created = if (srgb) createSrgbTexture(dim, srgbMipPlan) else createTexture(dim, mipPlan)
         val sliceBytes = dim * dim * 4
         val rb = r.toByte()
         val gb = g.toByte()
@@ -1434,6 +1619,16 @@ internal class TerrainPbrSliceCache(
         trim()
     }
 
+    /** Evict specific cached slices (e.g. immediately after uploading them into GPU texture arrays). */
+    fun evictAll(ids: Collection<UUID>) {
+        if (ids.isEmpty()) return
+        synchronized(stateLock) {
+            for (id in ids) {
+                val _ = ready.remove(id)
+            }
+        }
+    }
+
     /**
      * Update target slice dimension and entry cap. Returns true when [newDim] changed (in which
      * case existing cached slices and in-flight downloads are trimmed so callers re-upload at the
@@ -1496,12 +1691,11 @@ internal class TerrainPbrSliceCache(
 }
 
 /**
- * Unbind terrain PBR normal and metallic-roughness array samplers to default textures, reset
- * applied flags and shader use uniforms, and retire the old array textures in strict
- * unbind-before-retire order.
+ * Unbind terrain detail and PBR array samplers to default textures, reset applied flags and shader
+ * use uniforms, and retire the old array textures in strict unbind-before-retire order.
  */
 internal inline fun <T : Any> releaseTerrainPbrArrays(
-    state: TerrainPbrLayerState<T>,
+    state: TerrainPbrLayerState,
     normalArray: T?,
     mrArray: T?,
     rebindNormalDefault: () -> Unit,
@@ -1509,14 +1703,26 @@ internal inline fun <T : Any> releaseTerrainPbrArrays(
     resetNormalUse: () -> Unit,
     resetMrUse: () -> Unit,
     retireTexture: (T) -> Unit,
+    detailArray: T? = null,
+    rebindDetailDefault: () -> Unit = {},
+    resetDetailUse: () -> Unit = {},
+    emissiveArray: T? = null,
+    rebindEmissiveDefault: () -> Unit = {},
+    resetEmissiveUse: () -> Unit = {},
     occlusionArray: T? = null,
     rebindOcclusionDefault: () -> Unit = {},
     resetOcclusionUse: () -> Unit = {},
 ) {
+    var detailChanged = false
     var normalChanged = false
     var mrChanged = false
     var occlusionChanged = false
+    var emissiveChanged = false
     for (i in 0..3) {
+        if (state.detailApplied[i]) {
+            state.detailApplied[i] = false
+            detailChanged = true
+        }
         if (state.normalApplied[i]) {
             state.normalApplied[i] = false
             normalChanged = true
@@ -1530,6 +1736,13 @@ internal inline fun <T : Any> releaseTerrainPbrArrays(
             state.appliedOcclusionUse[i] = 0f
             occlusionChanged = true
         }
+        if (state.emissiveApplied[i]) {
+            state.emissiveApplied[i] = false
+            emissiveChanged = true
+        }
+    }
+    if (detailArray != null) {
+        rebindDetailDefault()
     }
     if (normalArray != null) {
         rebindNormalDefault()
@@ -1540,6 +1753,12 @@ internal inline fun <T : Any> releaseTerrainPbrArrays(
     if (occlusionArray != null) {
         rebindOcclusionDefault()
     }
+    if (emissiveArray != null) {
+        rebindEmissiveDefault()
+    }
+    if (detailChanged || detailArray != null) {
+        resetDetailUse()
+    }
     if (normalChanged || normalArray != null) {
         resetNormalUse()
     }
@@ -1548,6 +1767,12 @@ internal inline fun <T : Any> releaseTerrainPbrArrays(
     }
     if (occlusionChanged || occlusionArray != null) {
         resetOcclusionUse()
+    }
+    if (emissiveChanged || emissiveArray != null) {
+        resetEmissiveUse()
+    }
+    if (detailArray != null) {
+        retireTexture(detailArray)
     }
     if (normalArray != null) {
         retireTexture(normalArray)
@@ -1558,14 +1783,14 @@ internal inline fun <T : Any> releaseTerrainPbrArrays(
     if (occlusionArray != null) {
         retireTexture(occlusionArray)
     }
+    if (emissiveArray != null) {
+        retireTexture(emissiveArray)
+    }
 }
 
-internal class TerrainPbrLayerState<T : Any>(
-    val detailTex: Array<T?>,
-) {
+internal class TerrainPbrLayerState {
     val detailApplied = BooleanArray(4)
     val detailIds = arrayOfNulls<UUID>(4)
-    val detailIsPreview = BooleanArray(4)
 
     val normalApplied = BooleanArray(4)
     val normalIds = arrayOfNulls<UUID>(4)
@@ -1576,11 +1801,15 @@ internal class TerrainPbrLayerState<T : Any>(
     val occlusionApplied = BooleanArray(4)
     val occlusionIds = arrayOfNulls<UUID>(4)
 
+    val emissiveApplied = BooleanArray(4)
+    val emissiveIds = arrayOfNulls<UUID>(4)
+
     val activeMaterialIds = arrayOfNulls<UUID>(4)
     val resolvedMaterials = arrayOfNulls<GltfMaterial>(4)
 
     val appliedFallbacks = Array(4) { TERRAIN_LINEAR_FALLBACK_COLORS[it].copyOf() }
     val appliedBaseColorFactors = Array(4) { floatArrayOf(1f, 1f, 1f) }
+    val appliedEmissiveFactors = Array(4) { floatArrayOf(0f, 0f, 0f) }
     val appliedRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
     val appliedMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
     val appliedNormalScale = FloatArray(4) { 1f }
@@ -1590,10 +1819,9 @@ internal class TerrainPbrLayerState<T : Any>(
     val appliedNormalTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedMrTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedOcclusionTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
+    val appliedEmissiveTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedRegionTransforms = Array(4) { TERRAIN_IDENTITY_TRANSFORM }
     val appliedTransformMaterials = arrayOfNulls<GltfMaterial>(4)
-
-    val resolvedBaseColorIds = MutableList(4) { FaceAppearance.NULL_ID }
 
     fun collectActiveTextures(out: MutableSet<UUID>) {
         for (i in 0..3) {
@@ -1609,6 +1837,9 @@ internal class TerrainPbrLayerState<T : Any>(
             if (occlusionApplied[i]) {
                 occlusionIds[i]?.let { out += it }
             }
+            if (emissiveApplied[i]) {
+                emissiveIds[i]?.let { out += it }
+            }
         }
     }
 
@@ -1618,37 +1849,101 @@ internal class TerrainPbrLayerState<T : Any>(
             if (normalApplied[i]) normalIds[i]?.let(onUnbindTexture)
             if (mrApplied[i]) mrIds[i]?.let(onUnbindTexture)
             if (occlusionApplied[i]) occlusionIds[i]?.let(onUnbindTexture)
-            detailTex[i] = null
+            if (emissiveApplied[i]) emissiveIds[i]?.let(onUnbindTexture)
             detailApplied[i] = false
             detailIds[i] = null
-            detailIsPreview[i] = false
             normalApplied[i] = false
             normalIds[i] = null
             mrApplied[i] = false
             mrIds[i] = null
             occlusionApplied[i] = false
             occlusionIds[i] = null
+            emissiveApplied[i] = false
+            emissiveIds[i] = null
+            appliedEmissiveFactors[i].fill(0f)
             appliedOcclusionUse[i] = 0f
             appliedOcclusionTransforms[i] = TerrainAffineTransform.IDENTITY
+            appliedEmissiveTransforms[i] = TerrainAffineTransform.IDENTITY
             activeMaterialIds[i] = null
             resolvedMaterials[i] = null
             appliedRegionTransforms[i] = TERRAIN_IDENTITY_TRANSFORM
             appliedTransformMaterials[i] = null
-            resolvedBaseColorIds[i] = FaceAppearance.NULL_ID
         }
     }
 }
 
-internal inline fun <T : Any> reconcileTerrainPbrLayers(
+internal fun resolveTerrainEmissiveFactor(
+    emissive: FloatArray,
+    emissiveStrength: Float,
+): FloatArray {
+    val strength = emissiveStrength.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 1f
+    return floatArrayOf(
+        (emissive.getOrElse(0) { 0f }.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) * strength,
+        (emissive.getOrElse(1) { 0f }.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) * strength,
+        (emissive.getOrElse(2) { 0f }.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) * strength,
+    )
+}
+
+internal inline fun reconcileTerrainSlice(
+    slot: Int,
+    desiredId: UUID?,
+    applied: BooleanArray,
+    ids: Array<UUID?>,
+    resolveSlice: (UUID) -> ByteArray?,
+    uploadSlice: (slot: Int, rgba: ByteArray) -> Unit,
+    onUnbindTexture: (UUID) -> Unit,
+): Boolean {
+    var changed = false
+    if (desiredId == null) {
+        if (applied[slot]) {
+            ids[slot]?.let(onUnbindTexture)
+            applied[slot] = false
+            changed = true
+        }
+        ids[slot] = null
+        return changed
+    }
+    if (ids[slot] != desiredId) {
+        if (applied[slot]) {
+            ids[slot]?.let(onUnbindTexture)
+            applied[slot] = false
+            changed = true
+        }
+        ids[slot] = desiredId
+    }
+    if (!applied[slot]) {
+        val slice = resolveSlice(desiredId)
+        if (slice != null) {
+            uploadSlice(slot, slice)
+            applied[slot] = true
+            changed = true
+        }
+    }
+    return changed
+}
+
+internal inline fun applyTerrainTransform(
+    slot: Int,
+    desired: TerrainAffineTransform,
+    applied: Array<TerrainAffineTransform>,
+    updateTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit,
+): Boolean {
+    val prev = applied[slot]
+    if (prev == desired) return false
+    applied[slot] = desired
+    updateTransform(slot, desired)
+    return prev.offsetU != desired.offsetU || prev.offsetV != desired.offsetV
+}
+
+internal inline fun reconcileTerrainPbrLayers(
     info: TerrainInfo,
-    state: TerrainPbrLayerState<T>,
-    fallbackTexture: T,
+    state: TerrainPbrLayerState,
     requestMaterial: (UUID) -> Unit,
     peekMaterial: (UUID) -> GltfMaterial?,
-    resolveBaseColorTexture: (UUID) -> Pair<T, Boolean>?,
+    resolveDetailSlice: (UUID) -> ByteArray?,
     resolveNormalSlice: (UUID) -> ByteArray?,
     resolveMrSlice: (UUID) -> ByteArray?,
-    bindDetailSlot: (slot: Int, texture: T) -> Unit,
+    uploadDetailSlice: (slot: Int, rgba: ByteArray) -> Unit,
     uploadNormalSlice: (slot: Int, rgba: ByteArray) -> Unit,
     uploadMrSlice: (slot: Int, rgba: ByteArray) -> Unit,
     updateDetailUse: (BooleanArray) -> Unit,
@@ -1672,10 +1967,19 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     updateOcclusionUse: (FloatArray) -> Unit = {},
     updateOcclusionTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
     updateOcclusionOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
+    resolveEmissiveSlice: (UUID) -> ByteArray? = { null },
+    uploadEmissiveSlice: (slot: Int, rgba: ByteArray) -> Unit = { _, _ -> },
+    updateEmissiveUse: (BooleanArray) -> Unit = {},
+    updateEmissiveFactor: (slot: Int, r: Float, g: Float, b: Float) -> Unit = { _, _, _, _ -> },
+    updateEmissiveTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
+    updateEmissiveOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
+    pbrEnabled: Boolean = true,
 ) {
+    var detailUseChanged = false
     var normalUseChanged = false
     var mrUseChanged = false
     var occlusionUseChanged = false
+    var emissiveUseChanged = false
     var roughnessChanged = false
     var metallicChanged = false
     var normalScaleChanged = false
@@ -1684,9 +1988,14 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     var normalOffsetsChanged = false
     var mrOffsetsChanged = false
     var occlusionOffsetsChanged = false
+    var emissiveOffsetsChanged = false
 
     for (i in 0..3) {
-        val rawMatId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        val rawMatId = if (pbrEnabled) {
+            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+        } else {
+            null
+        }
         if (state.activeMaterialIds[i] != rawMatId) {
             state.activeMaterialIds[i] = rawMatId
             state.resolvedMaterials[i] = null
@@ -1701,13 +2010,16 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
         }
         val regionXform = info.materialTransforms.getOrNull(i) ?: TERRAIN_IDENTITY_TRANSFORM
 
-        val desiredBaseColorId: UUID
+        val desiredDetailId: UUID?
         val desiredFallbackR: Float
         val desiredFallbackG: Float
         val desiredFallbackB: Float
         val desiredFactorR: Float
         val desiredFactorG: Float
         val desiredFactorB: Float
+        val desiredEmissiveR: Float
+        val desiredEmissiveG: Float
+        val desiredEmissiveB: Float
         val desiredRoughness: Float
         val desiredMetallic: Float
         val desiredNormalScale: Float
@@ -1715,15 +2027,17 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
         val desiredNormalId: UUID?
         val desiredMrId: UUID?
         val desiredOccId: UUID?
+        val desiredEmissiveId: UUID?
         val desiredBaseXform: TerrainAffineTransform
         val desiredNormalXform: TerrainAffineTransform
         val desiredMrXform: TerrainAffineTransform
         val desiredOccXform: TerrainAffineTransform
+        val desiredEmissiveXform: TerrainAffineTransform
 
         if (mat != null) {
             val matBaseTex = mat.textures[TextureSlot.BASE_COLOR]?.takeIf { it != FaceAppearance.NULL_ID }
             if (matBaseTex != null) {
-                desiredBaseColorId = matBaseTex
+                desiredDetailId = matBaseTex
                 val defFb = TERRAIN_LINEAR_FALLBACK_COLORS[i]
                 desiredFallbackR = defFb[0]
                 desiredFallbackG = defFb[1]
@@ -1732,7 +2046,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
                 desiredFactorG = mat.baseColor.getOrElse(1) { 1f }
                 desiredFactorB = mat.baseColor.getOrElse(2) { 1f }
             } else {
-                desiredBaseColorId = FaceAppearance.NULL_ID
+                desiredDetailId = null
                 desiredFallbackR = mat.baseColor.getOrElse(0) { 1f }
                 desiredFallbackG = mat.baseColor.getOrElse(1) { 1f }
                 desiredFallbackB = mat.baseColor.getOrElse(2) { 1f }
@@ -1740,18 +2054,24 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
                 desiredFactorG = 1f
                 desiredFactorB = 1f
             }
+            val emissiveFactor = resolveTerrainEmissiveFactor(mat.emissive, mat.emissiveStrength)
+            desiredEmissiveR = emissiveFactor[0]
+            desiredEmissiveG = emissiveFactor[1]
+            desiredEmissiveB = emissiveFactor[2]
             desiredRoughness = mat.roughnessFactor
             desiredMetallic = mat.metallicFactor
             desiredNormalScale = mat.normalScale
             desiredNormalId = mat.textures[TextureSlot.NORMAL]?.takeIf { it != FaceAppearance.NULL_ID }
             desiredMrId = mat.textures[TextureSlot.METALLIC_ROUGHNESS]?.takeIf { it != FaceAppearance.NULL_ID }
             desiredOccId = mat.textures[TextureSlot.OCCLUSION]?.takeIf { it != FaceAppearance.NULL_ID }
+            desiredEmissiveId = mat.textures[TextureSlot.EMISSIVE]?.takeIf { it != FaceAppearance.NULL_ID }
             desiredOcclusion = if (desiredOccId != null) mat.occlusionStrength else 0f
             if (state.appliedTransformMaterials[i] !== mat || state.appliedRegionTransforms[i] != regionXform) {
                 desiredBaseXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.BASE_COLOR] ?: TERRAIN_IDENTITY_TRANSFORM)
                 desiredNormalXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.NORMAL] ?: TERRAIN_IDENTITY_TRANSFORM)
                 desiredMrXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.METALLIC_ROUGHNESS] ?: TERRAIN_IDENTITY_TRANSFORM)
                 desiredOccXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.OCCLUSION] ?: TERRAIN_IDENTITY_TRANSFORM)
+                desiredEmissiveXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.EMISSIVE] ?: TERRAIN_IDENTITY_TRANSFORM)
                 state.appliedTransformMaterials[i] = mat
                 state.appliedRegionTransforms[i] = regionXform
             } else {
@@ -1759,9 +2079,10 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
                 desiredNormalXform = state.appliedNormalTransforms[i]
                 desiredMrXform = state.appliedMrTransforms[i]
                 desiredOccXform = state.appliedOcclusionTransforms[i]
+                desiredEmissiveXform = state.appliedEmissiveTransforms[i]
             }
         } else {
-            desiredBaseColorId = info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
+            desiredDetailId = info.detailTextureIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
             val defFb = TERRAIN_LINEAR_FALLBACK_COLORS[i]
             desiredFallbackR = defFb[0]
             desiredFallbackG = defFb[1]
@@ -1769,6 +2090,9 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             desiredFactorR = 1f
             desiredFactorG = 1f
             desiredFactorB = 1f
+            desiredEmissiveR = 0f
+            desiredEmissiveG = 0f
+            desiredEmissiveB = 0f
             desiredRoughness = TERRAIN_LEGACY_ROUGHNESS
             desiredMetallic = TERRAIN_LEGACY_METALLIC
             desiredNormalScale = 1f
@@ -1776,15 +2100,15 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             desiredNormalId = null
             desiredMrId = null
             desiredOccId = null
+            desiredEmissiveId = null
             desiredBaseXform = TerrainAffineTransform.IDENTITY
             desiredNormalXform = TerrainAffineTransform.IDENTITY
             desiredMrXform = TerrainAffineTransform.IDENTITY
             desiredOccXform = TerrainAffineTransform.IDENTITY
+            desiredEmissiveXform = TerrainAffineTransform.IDENTITY
             state.appliedTransformMaterials[i] = null
             state.appliedRegionTransforms[i] = TERRAIN_IDENTITY_TRANSFORM
         }
-
-        state.resolvedBaseColorIds[i] = desiredBaseColorId
 
         val curFb = state.appliedFallbacks[i]
         if (curFb[0] != desiredFallbackR || curFb[1] != desiredFallbackG || curFb[2] != desiredFallbackB) {
@@ -1799,6 +2123,13 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             curFactor[1] = desiredFactorG
             curFactor[2] = desiredFactorB
             updateBaseColorFactor(i, desiredFactorR, desiredFactorG, desiredFactorB)
+        }
+        val curEmissive = state.appliedEmissiveFactors[i]
+        if (curEmissive[0] != desiredEmissiveR || curEmissive[1] != desiredEmissiveG || curEmissive[2] != desiredEmissiveB) {
+            curEmissive[0] = desiredEmissiveR
+            curEmissive[1] = desiredEmissiveG
+            curEmissive[2] = desiredEmissiveB
+            updateEmissiveFactor(i, desiredEmissiveR, desiredEmissiveG, desiredEmissiveB)
         }
         if (state.appliedRoughness[i] != desiredRoughness) {
             state.appliedRoughness[i] = desiredRoughness
@@ -1816,91 +2147,35 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             state.appliedOcclusionStrength[i] = desiredOcclusion
             occlusionChanged = true
         }
-        if (state.appliedBaseTransforms[i] != desiredBaseXform) {
-            val prev = state.appliedBaseTransforms[i]
-            if (prev.offsetU != desiredBaseXform.offsetU || prev.offsetV != desiredBaseXform.offsetV) {
-                baseOffsetsChanged = true
-            }
-            state.appliedBaseTransforms[i] = desiredBaseXform
-            updateBaseTransform(i, desiredBaseXform)
+        if (applyTerrainTransform(i, desiredBaseXform, state.appliedBaseTransforms, updateBaseTransform)) {
+            baseOffsetsChanged = true
         }
-        if (state.appliedNormalTransforms[i] != desiredNormalXform) {
-            val prev = state.appliedNormalTransforms[i]
-            if (prev.offsetU != desiredNormalXform.offsetU || prev.offsetV != desiredNormalXform.offsetV) {
-                normalOffsetsChanged = true
-            }
-            state.appliedNormalTransforms[i] = desiredNormalXform
-            updateNormalTransform(i, desiredNormalXform)
+        if (applyTerrainTransform(i, desiredNormalXform, state.appliedNormalTransforms, updateNormalTransform)) {
+            normalOffsetsChanged = true
         }
-        if (state.appliedMrTransforms[i] != desiredMrXform) {
-            val prev = state.appliedMrTransforms[i]
-            if (prev.offsetU != desiredMrXform.offsetU || prev.offsetV != desiredMrXform.offsetV) {
-                mrOffsetsChanged = true
-            }
-            state.appliedMrTransforms[i] = desiredMrXform
-            updateMrTransform(i, desiredMrXform)
+        if (applyTerrainTransform(i, desiredMrXform, state.appliedMrTransforms, updateMrTransform)) {
+            mrOffsetsChanged = true
         }
-        if (state.appliedOcclusionTransforms[i] != desiredOccXform) {
-            val prev = state.appliedOcclusionTransforms[i]
-            if (prev.offsetU != desiredOccXform.offsetU || prev.offsetV != desiredOccXform.offsetV) {
-                occlusionOffsetsChanged = true
-            }
-            state.appliedOcclusionTransforms[i] = desiredOccXform
-            updateOcclusionTransform(i, desiredOccXform)
+        if (applyTerrainTransform(i, desiredOccXform, state.appliedOcclusionTransforms, updateOcclusionTransform)) {
+            occlusionOffsetsChanged = true
+        }
+        if (applyTerrainTransform(i, desiredEmissiveXform, state.appliedEmissiveTransforms, updateEmissiveTransform)) {
+            emissiveOffsetsChanged = true
+        }
+
+        // Reconcile sRGB detail / baseColor slice for layer i.
+        if (reconcileTerrainSlice(i, desiredDetailId, state.detailApplied, state.detailIds, resolveDetailSlice, uploadDetailSlice, onUnbindTexture)) {
+            detailUseChanged = true
         }
 
         // Reconcile linear normal map slice for layer i.
-        if (desiredNormalId == null) {
-            if (state.normalApplied[i]) {
-                state.normalIds[i]?.let(onUnbindTexture)
-                state.normalApplied[i] = false
-                normalUseChanged = true
-            }
-            state.normalIds[i] = null
-        } else {
-            if (state.normalIds[i] != desiredNormalId) {
-                if (state.normalApplied[i]) {
-                    state.normalIds[i]?.let(onUnbindTexture)
-                    state.normalApplied[i] = false
-                    normalUseChanged = true
-                }
-                state.normalIds[i] = desiredNormalId
-            }
-            if (!state.normalApplied[i]) {
-                val slice = resolveNormalSlice(desiredNormalId)
-                if (slice != null) {
-                    uploadNormalSlice(i, slice)
-                    state.normalApplied[i] = true
-                    normalUseChanged = true
-                }
-            }
+        if (reconcileTerrainSlice(i, desiredNormalId, state.normalApplied, state.normalIds, resolveNormalSlice, uploadNormalSlice, onUnbindTexture)) {
+            normalUseChanged = true
         }
 
         // Reconcile linear metallic-roughness-AO map slice for layer i.
-        if (desiredMrId == null) {
-            if (state.mrApplied[i]) {
-                state.mrIds[i]?.let(onUnbindTexture)
-                state.mrApplied[i] = false
-                mrUseChanged = true
-            }
-            state.mrIds[i] = null
-        } else {
-            if (state.mrIds[i] != desiredMrId) {
-                if (state.mrApplied[i]) {
-                    state.mrIds[i]?.let(onUnbindTexture)
-                    state.mrApplied[i] = false
-                    mrUseChanged = true
-                }
-                state.mrIds[i] = desiredMrId
-            }
-            if (!state.mrApplied[i]) {
-                val slice = resolveMrSlice(desiredMrId)
-                if (slice != null) {
-                    uploadMrSlice(i, slice)
-                    state.mrApplied[i] = true
-                    mrUseChanged = true
-                }
-            }
+        if (reconcileTerrainSlice(i, desiredMrId, state.mrApplied, state.mrIds, resolveMrSlice, uploadMrSlice, onUnbindTexture)) {
+            mrUseChanged = true
         }
 
         // Reconcile ambient occlusion for layer i:
@@ -1910,28 +2185,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             desiredOccId == desiredMrId &&
             desiredOccXform == desiredMrXform
         val separateOccId = if (desiredOccId != null && !isPackedOrm) desiredOccId else null
-        if (separateOccId == null) {
-            if (state.occlusionApplied[i]) {
-                state.occlusionIds[i]?.let(onUnbindTexture)
-                state.occlusionApplied[i] = false
-            }
-            state.occlusionIds[i] = null
-        } else {
-            if (state.occlusionIds[i] != separateOccId) {
-                if (state.occlusionApplied[i]) {
-                    state.occlusionIds[i]?.let(onUnbindTexture)
-                    state.occlusionApplied[i] = false
-                }
-                state.occlusionIds[i] = separateOccId
-            }
-            if (!state.occlusionApplied[i]) {
-                val slice = resolveOcclusionSlice(separateOccId)
-                if (slice != null) {
-                    uploadOcclusionSlice(i, slice)
-                    state.occlusionApplied[i] = true
-                }
-            }
-        }
+        val _ = reconcileTerrainSlice(i, separateOccId, state.occlusionApplied, state.occlusionIds, resolveOcclusionSlice, uploadOcclusionSlice, onUnbindTexture)
         val desiredOcclusionUse = when {
             desiredOcclusion <= 0f || desiredOccId == null -> 0f
             isPackedOrm && state.mrApplied[i] -> 1f
@@ -1942,24 +2196,18 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             state.appliedOcclusionUse[i] = desiredOcclusionUse
             occlusionUseChanged = true
         }
+
+        // Reconcile sRGB emissive map slice for layer i.
+        if (reconcileTerrainSlice(i, desiredEmissiveId, state.emissiveApplied, state.emissiveIds, resolveEmissiveSlice, uploadEmissiveSlice, onUnbindTexture)) {
+            emissiveUseChanged = true
+        }
     }
 
-    reconcileTerrainDetailSlots(
-        detailTextureIds = state.resolvedBaseColorIds,
-        detailApplied = state.detailApplied,
-        detailTex = state.detailTex,
-        detailIds = state.detailIds,
-        detailIsPreview = state.detailIsPreview,
-        fallbackTexture = fallbackTexture,
-        resolveTexture = resolveBaseColorTexture,
-        bindSlot = bindDetailSlot,
-        updateDetailUse = updateDetailUse,
-        onUnbindTexture = onUnbindTexture,
-    )
-
+    if (detailUseChanged) updateDetailUse(state.detailApplied)
     if (normalUseChanged) updateNormalUse(state.normalApplied)
     if (mrUseChanged) updateMrUse(state.mrApplied)
     if (occlusionUseChanged) updateOcclusionUse(state.appliedOcclusionUse)
+    if (emissiveUseChanged) updateEmissiveUse(state.emissiveApplied)
     if (roughnessChanged) updateRoughnessFactors(state.appliedRoughness)
     if (metallicChanged) updateMetallicFactors(state.appliedMetallic)
     if (normalScaleChanged) updateNormalScales(state.appliedNormalScale)
@@ -1968,6 +2216,34 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     if (normalOffsetsChanged) updateNormalOffsets(state.appliedNormalTransforms)
     if (mrOffsetsChanged) updateMrOffsets(state.appliedMrTransforms)
     if (occlusionOffsetsChanged) updateOcclusionOffsets(state.appliedOcclusionTransforms)
+    if (emissiveOffsetsChanged) updateEmissiveOffsets(state.appliedEmissiveTransforms)
+}
+
+internal fun resetTerrainPbrCaches(
+    state: TerrainPbrLayerState,
+    onUnbindTexture: (UUID) -> Unit = {},
+    resetSliceCache: () -> Unit = {},
+    isMaterialAlive: () -> Boolean = { true },
+    setFloat3: (name: String, x: Float, y: Float, z: Float) -> Unit,
+    setFloat4: (name: String, x: Float, y: Float, z: Float, w: Float) -> Unit,
+) {
+    resetSliceCache()
+    state.clearAll(onUnbindTexture)
+    if (!isMaterialAlive()) return
+    for (i in 0..3) {
+        setFloat3("uEmissiveFactor$i", 0f, 0f, 0f)
+        setFloat4("uOcclusionXform$i", 1f, 0f, 0f, 1f)
+        setFloat4("uEmissiveXform$i", 1f, 0f, 0f, 1f)
+    }
+    setFloat4("uOcclusionOffset01", 0f, 0f, 0f, 0f)
+    setFloat4("uOcclusionOffset23", 0f, 0f, 0f, 0f)
+    setFloat4("uEmissiveOffset01", 0f, 0f, 0f, 0f)
+    setFloat4("uEmissiveOffset23", 0f, 0f, 0f, 0f)
+    setFloat4("uDetailUse", 0f, 0f, 0f, 0f)
+    setFloat4("uNormalUse", 0f, 0f, 0f, 0f)
+    setFloat4("uMrUse", 0f, 0f, 0f, 0f)
+    setFloat4("uOcclusionUse", 0f, 0f, 0f, 0f)
+    setFloat4("uEmissiveUse", 0f, 0f, 0f, 0f)
 }
 
 internal fun linearizeTerrainFallbackColor(srgb: FloatArray): FloatArray = floatArrayOf(
@@ -1976,123 +2252,24 @@ internal fun linearizeTerrainFallbackColor(srgb: FloatArray): FloatArray = float
     DynamicSH.srgbToLinear(srgb[2].toDouble()).toFloat(),
 )
 
-internal inline fun <T : Any> reconcileTerrainDetailSlots(
-    detailTextureIds: List<UUID>,
-    detailApplied: BooleanArray,
-    detailTex: Array<T?>,
-    detailIds: Array<UUID?>,
-    detailIsPreview: BooleanArray,
-    fallbackTexture: T,
-    resolveTexture: (UUID) -> Pair<T, Boolean>?,
-    bindSlot: (slot: Int, texture: T) -> Unit,
-    updateDetailUse: (BooleanArray) -> Unit,
-    onUnbindTexture: (UUID) -> Unit = {},
-) {
-    var detailUseChanged = false
-    for (i in 0..3) {
-        val id = detailTextureIds.getOrNull(i) ?: app.linkpoint.core.scene.FaceAppearance.NULL_ID
-        if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) {
-            if (detailApplied[i] || detailTex[i] != null) {
-                detailIds[i]?.let(onUnbindTexture)
-            }
-            if (detailTex[i] != null) {
-                bindSlot(i, fallbackTexture)
-                detailTex[i] = null
-            }
-            if (detailApplied[i]) {
-                detailApplied[i] = false
-                detailUseChanged = true
-            }
-            detailIds[i] = null
-            detailIsPreview[i] = false
-            continue
-        }
-        if (detailIds[i] != id) {
-            if (detailApplied[i] || detailTex[i] != null) {
-                detailIds[i]?.let(onUnbindTexture)
-            }
-            if (detailTex[i] != null) {
-                bindSlot(i, fallbackTexture)
-                detailTex[i] = null
-            }
-            if (detailApplied[i]) {
-                detailApplied[i] = false
-                detailUseChanged = true
-            }
-            detailIds[i] = id
-            detailIsPreview[i] = false
-        }
-        if (detailApplied[i] && !detailIsPreview[i]) continue
-        val resolved = resolveTexture(id)
-        if (resolved == null) {
-            if (detailTex[i] != null) {
-                bindSlot(i, fallbackTexture)
-                detailTex[i] = null
-            }
-            if (detailApplied[i]) {
-                detailApplied[i] = false
-                detailUseChanged = true
-            }
-            detailIsPreview[i] = false
-            continue
-        }
-        val (texture, isPreview) = resolved
-        if (detailTex[i] !== texture || !detailApplied[i] || detailIsPreview[i] != isPreview) {
-            bindSlot(i, texture)
-            detailTex[i] = texture
-            detailIds[i] = id
-            detailIsPreview[i] = isPreview
-            if (!detailApplied[i]) {
-                detailApplied[i] = true
-                detailUseChanged = true
-            }
-        }
-    }
-    if (detailUseChanged) {
-        updateDetailUse(detailApplied)
-    }
-}
-
-internal fun <T : Any> handleTerrainDetailTextureDestroy(
-    oldTexture: T,
-    replacement: T?,
-    detailApplied: BooleanArray,
-    detailTex: Array<T?>,
-    detailIds: Array<UUID?>,
-    detailIsPreview: BooleanArray,
-    fallbackTexture: T,
-    bindSlot: (slot: Int, texture: T) -> Unit,
-    updateDetailUse: (BooleanArray) -> Unit,
-) {
-    var changed = false
-    val target = replacement ?: fallbackTexture
-    for (i in 0..3) {
-        if (detailTex[i] === oldTexture) {
-            bindSlot(i, target)
-            detailTex[i] = replacement
-            if (replacement == null) {
-                detailApplied[i] = false
-                detailIds[i] = null
-                detailIsPreview[i] = false
-                changed = true
-            } else {
-                detailIsPreview[i] = false
-            }
-        }
-    }
-    if (changed) {
-        updateDetailUse(detailApplied)
-    }
-}
-
-internal fun <T : Any> rebindTerrainDetailSlots(
-    detailTex: Array<T?>,
-    fallbackTexture: T,
+internal fun <T : Any> rebindTerrainArraySamplers(
+    detailArray: T?,
+    defaultDetailArray: T,
+    normalArray: T?,
+    defaultNormalArray: T,
+    mrArray: T?,
+    defaultMrArray: T,
+    emissiveArray: T?,
+    defaultEmissiveArray: T,
     isTextureAlive: (T) -> Boolean = { true },
-    bindSlot: (slot: Int, texture: T) -> Unit,
+    bindSampler: (paramName: String, texture: T) -> Unit,
 ) {
-    for (i in 0..3) {
-        val target = detailTex[i]?.takeIf(isTextureAlive) ?: fallbackTexture
-        bindSlot(i, target)
-    }
+    val activeDetail = detailArray?.takeIf(isTextureAlive) ?: defaultDetailArray
+    if (isTextureAlive(activeDetail)) bindSampler("uDetailArray", activeDetail)
+    val activeNormal = normalArray?.takeIf(isTextureAlive) ?: defaultNormalArray
+    if (isTextureAlive(activeNormal)) bindSampler("uNormalArray", activeNormal)
+    val activeMr = mrArray?.takeIf(isTextureAlive) ?: defaultMrArray
+    if (isTextureAlive(activeMr)) bindSampler("uMrArray", activeMr)
+    val activeEmissive = emissiveArray?.takeIf(isTextureAlive) ?: defaultEmissiveArray
+    if (isTextureAlive(activeEmissive)) bindSampler("uEmissiveArray", activeEmissive)
 }

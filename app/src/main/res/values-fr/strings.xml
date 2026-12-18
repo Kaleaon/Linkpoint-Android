@@ -290,7 +290,6 @@
     <string name="group_members_loading">Chargement de la liste des membres…</string>
     <string name="group_membership_default_title">Composition du groupe</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Mettre en sourdine ou suspendre la discussion de groupe</string>
     <string name="group_mute_chip_label">Sourdine</string>
     <string name="group_mute_option_15m">Suspendre 15 min</string>
     <string name="group_mute_option_1h">Suspendre 1 heure</string>
@@ -314,6 +313,7 @@
     <string name="group_post_notice_no_items">Ouvrez d\'abord l\'inventaire pour charger les éléments attachables.</string>
     <string name="group_post_notice_pick_attachment">Choisir l\'élément</string>
     <string name="group_post_notice_send">Envoyer un avis</string>
+    <string name="group_post_notice_send_failed">Échec de l\'envoi de l\'avis de groupe.</string>
     <string name="group_post_notice_subject">Sujet</string>
     <string name="group_post_notice_title">Avis de post-groupe</string>
     <string name="group_pref_mute_chat">Mettre la discussion de groupe en sourdine</string>
@@ -408,6 +408,8 @@
     <string name="inbound_share_from_app_label">Partagé depuis %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Annuler l\'action en file d\'attente</string>
     <string name="inbound_share_login_ready_direct_chat">Message partagé prêt pour le chat après connexion.</string>
+    <string name="inbound_share_login_ready_friend_im">Un message privé avec %1$s s\'ouvrira juste après la connexion.</string>
+    <string name="inbound_share_login_ready_friend_profile">Le profil de %1$s s\'ouvrira juste après la connexion.</string>
     <string name="inbound_share_login_ready_home">Téléportation à la maison juste après la connexion.</string>
     <string name="inbound_share_login_ready_image">Photo partagée prête à importer après connexion : %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -416,6 +418,7 @@
         <item quantity="other">%1$d photos partagées prêtes à être envoyées après connexion.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Téléportation vers %1$s juste après la connexion.</string>
+    <string name="inbound_share_login_ready_outfit">La tenue %1$s sera portée juste après la connexion.</string>
     <string name="inbound_share_login_ready_text">Note partagée prête à importer après la connexion.</string>
     <string name="inbound_share_login_ready_text_choose">Texte partagé prêt à être envoyé après connexion.</string>
     <string name="inbound_share_login_ready_texture_mode">Le studio d\'importation de textures s\'ouvrira après la connexion.</string>
@@ -792,6 +795,7 @@
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
     <string name="outfits_item_added">%1$s ajouté</string>
+    <string name="outfits_item_badge_in_trash">Dans la corbeille</string>
     <string name="outfits_item_detached">%1$s détaché</string>
     <string name="outfits_item_remove_from_outfit">Retirer de la tenue</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossible de retirer %1$s de la tenue</string>

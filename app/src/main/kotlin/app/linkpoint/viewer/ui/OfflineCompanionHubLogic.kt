@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
@@ -9,9 +10,12 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -202,6 +206,119 @@ internal object OfflineCompanionHubLogic {
         }
     }
 
+    fun filterOutfits(
+        entries: List<OfflineOutfitEntry>,
+        query: String,
+        pinnedOnly: Boolean,
+        fallbackTitle: String,
+    ): List<OfflineOutfitEntry> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        return entries.filter { entry ->
+            if (pinnedOnly && !entry.isPinned) return@filter false
+            if (q.isEmpty()) return@filter true
+            val effectiveTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
+            effectiveTitle.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    /**
+     * Builds deduplicated [LandmarkIndexEntry] records for AppSearch from live favorite landmark
+     * inventory items, cached favorite landmarks, and recent teleport locations.
+     */
+    fun buildIndexableLandmarks(
+        favoriteItems: List<InventoryItem>,
+        cachedFavorites: List<CachedFavoriteLandmark>,
+        recentTeleports: List<TeleportHistoryEntry>,
+    ): List<LandmarkIndexEntry> {
+        val out = ArrayList<LandmarkIndexEntry>()
+        val seenIds = HashSet<String>()
+        val seenFavNames = HashSet<String>()
+
+        for (item in favoriteItems) {
+            val cleanName = item.name.trim()
+            val assetId = item.assetId ?: continue
+            if (cleanName.isEmpty()) continue
+            val matchedCached = cachedFavorites.firstOrNull { it.name.trim().equals(cleanName, ignoreCase = true) }
+            val offline = matchedCached?.let(::favoriteToOfflineItem)
+            val id = AppSearchIndexManager.deterministicLandmarkId(
+                assetId = assetId,
+                name = cleanName,
+                regionName = offline?.regionName.orEmpty(),
+                x = offline?.x ?: 128,
+                y = offline?.y ?: 128,
+                z = offline?.z ?: 25,
+            )
+            if (seenIds.add(id)) {
+                val _ = seenFavNames.add(cleanName.lowercase(Locale.ROOT))
+                out += LandmarkIndexEntry(
+                    id = id,
+                    name = cleanName,
+                    regionName = offline?.regionName.orEmpty(),
+                    x = offline?.x ?: 128,
+                    y = offline?.y ?: 128,
+                    z = offline?.z ?: 25,
+                    assetId = assetId,
+                    startLocationUri = offline?.startLocationUri.orEmpty(),
+                    isFavorite = true,
+                )
+            }
+        }
+
+        for (cached in cachedFavorites) {
+            val offline = favoriteToOfflineItem(cached) ?: continue
+            if (offline.title.lowercase(Locale.ROOT) in seenFavNames) continue
+            val id = AppSearchIndexManager.deterministicLandmarkId(
+                assetId = null,
+                name = offline.title,
+                regionName = offline.regionName,
+                x = offline.x,
+                y = offline.y,
+                z = offline.z,
+            )
+            if (seenIds.add(id)) {
+                val _ = seenFavNames.add(offline.title.lowercase(Locale.ROOT))
+                out += LandmarkIndexEntry(
+                    id = id,
+                    name = offline.title,
+                    regionName = offline.regionName,
+                    x = offline.x,
+                    y = offline.y,
+                    z = offline.z,
+                    assetId = null,
+                    startLocationUri = offline.startLocationUri,
+                    isFavorite = true,
+                )
+            }
+        }
+
+        for (recent in recentTeleports) {
+            val offline = recentToOfflineItem(recent) ?: continue
+            val id = AppSearchIndexManager.deterministicLandmarkId(
+                assetId = null,
+                name = offline.title,
+                regionName = offline.regionName,
+                x = offline.x,
+                y = offline.y,
+                z = offline.z,
+            )
+            if (seenIds.add(id)) {
+                out += LandmarkIndexEntry(
+                    id = id,
+                    name = offline.title,
+                    regionName = offline.regionName,
+                    x = offline.x,
+                    y = offline.y,
+                    z = offline.z,
+                    assetId = null,
+                    startLocationUri = offline.startLocationUri,
+                    isFavorite = false,
+                )
+            }
+        }
+
+        return out
+    }
+
     /**
      * Evaluates whether tapping `Connect & Teleport` in the offline hub may immediately launch
      * login, or should instead stop at [LoginScreen] with the destination pre-filled.
@@ -220,7 +337,7 @@ internal object OfflineCompanionHubLogic {
         val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(grid.key)
         if (requiresTos && !tosAccepted) return false
         if (loginUi is LoginUi.NeedsMfa) return false
-        if (biometricDecision is GateDecision.RequirePrompt && !isAccountAlreadyUnlocked) return false
+        if (biometricDecision.blocksCredentialRelease && !isAccountAlreadyUnlocked) return false
         val passwordOptional = LoginMfaUiLogic.isPasswordOptional(grid.key)
         return hasUsablePassword || passwordOptional
     }

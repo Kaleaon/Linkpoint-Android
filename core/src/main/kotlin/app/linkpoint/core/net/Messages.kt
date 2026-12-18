@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -52,6 +53,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
+import kotlin.math.PI
 
 /** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
 private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
@@ -101,6 +103,7 @@ object ChatType {
     const val SHOUT = 2
     const val START_TYPING = 4
     const val STOP_TYPING = 5
+    const val DEBUG_MSG = 6
 }
 
 /** A message ready to be sent on a circuit. */
@@ -837,11 +840,11 @@ object Messages {
 
     /** Wrap an angle to [-pi, pi] so the quaternion's implied w (cos of half the angle) is never negative. */
     fun wrapAngle(a: Float): Float {
-        val twoPi = (2.0 * Math.PI).toFloat()
+        val twoPi = (2.0 * PI).toFloat()
         var x = a % twoPi
-        if (x > Math.PI) {
+        if (x > PI) {
             x -= twoPi
-        } else if (x < -Math.PI) {
+        } else if (x < -PI) {
             x += twoPi
         }
         return x
@@ -1168,6 +1171,12 @@ object Messages {
         return ParsedGroupNotice(fromAgentId, subject, body, false, null, null)
     }
 
+    /**
+     * Encode an **inbound** simulator display bucket for `IM_GROUP_NOTICE`
+     * (`[U8 hasInv][U8 assetType][UUID groupId][itemName\0]`).
+     *
+     * Use [encodeOutboundGroupNoticeBucket] for client-to-simulator group notice sends.
+     */
     fun encodeGroupNoticeBucket(groupId: UUID, hasAttachment: Boolean = false, assetType: Int = 0, itemName: String = ""): ByteArray {
         val w = WireWriter().u8(if (hasAttachment) 1 else 0).u8(assetType and 0xFF).uuid(groupId)
         if (hasAttachment && itemName.isNotEmpty()) {
@@ -1176,6 +1185,25 @@ object Messages {
             w.u8(0)
         }
         return w.toByteArray()
+    }
+
+    /**
+     * Encode the **outbound** `IM_GROUP_NOTICE` (`dialog = 32`) binary bucket sent to the simulator.
+     *
+     * Serializes `item_id` and `owner_id` as UTF-8 LLSD XML when an attachment is provided, or
+     * returns an empty [ByteArray] when [itemId] is null.
+     */
+    fun encodeOutboundGroupNoticeBucket(itemId: UUID? = null, ownerId: UUID? = null): ByteArray {
+        if (itemId == null) return ByteArray(0)
+        val resolvedOwnerId = requireNotNull(ownerId) { "ownerId is required when attaching an inventory item" }
+        val xml =
+            Llsd.toXml(
+                linkedMapOf(
+                    "item_id" to itemId,
+                    "owner_id" to resolvedOwnerId,
+                ),
+            )
+        return xml.toByteArray(Charsets.UTF_8)
     }
 
     private val INVITE_COLON_GROUP = Regex("""invited you to join (?:(?:a|the)\s+)?group:\s*\r?\n\s*([^\r\n]+)""", RegexOption.IGNORE_CASE)
@@ -1431,6 +1459,80 @@ object Messages {
             .u8(type)
             .bin1(data.toByteArray())
         return Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
+    }
+
+    /** Safe maximum message body size for `MultipleObjectUpdate` batches so UDP packets stay under the 1200-byte SL MTU. */
+    const val MAX_MULTI_UPDATE_BODY_BYTES = 1100
+
+    /** Single object transform entry for [multipleObjectUpdateBatch]. */
+    data class ObjectTransformUpdate(
+        val localId: Long,
+        val position: Vec3? = null,
+        val rotationXyz: Vec3? = null,
+        val scale: Vec3? = null,
+    )
+
+    /**
+     * Encode multiple object transform updates into one or more MTU-safe `MultipleObjectUpdate`
+     * (Medium 2) packets, chunking `ObjectData` blocks under [maxBodyBytes] (default 1100 bytes)
+     * and the 255-block `u8` count ceiling.
+     */
+    fun multipleObjectUpdateBatch(
+        agentId: UUID,
+        sessionId: UUID,
+        updates: List<ObjectTransformUpdate>,
+        maxBodyBytes: Int = MAX_MULTI_UPDATE_BODY_BYTES,
+    ): List<Outgoing> {
+        val encodedEntries = ArrayList<Pair<Long, Pair<Int, ByteArray>>>(updates.size)
+        for (update in updates) {
+            var type = 0
+            val data = WireWriter()
+            if (update.position != null) {
+                type = type or 0x01
+                data.vec3(update.position.x, update.position.y, update.position.z)
+            }
+            if (update.rotationXyz != null) {
+                type = type or 0x02
+                data.quat(update.rotationXyz.x, update.rotationXyz.y, update.rotationXyz.z)
+            }
+            if (update.scale != null) {
+                type = type or 0x04
+                data.vec3(update.scale.x, update.scale.y, update.scale.z)
+            }
+            if (type == 0) continue
+            encodedEntries += update.localId to (type to data.toByteArray())
+        }
+        if (encodedEntries.isEmpty()) return emptyList()
+
+        val fixedHeaderBytes = 32 + 1 // AgentData (32) + ObjectData count u8 (1)
+        val packets = mutableListOf<Outgoing>()
+        val currentChunk = mutableListOf<Pair<Long, Pair<Int, ByteArray>>>()
+        var currentBytes = fixedHeaderBytes
+
+        fun flushChunk() {
+            if (currentChunk.isEmpty()) return
+            val w = agentData(agentId, sessionId).u8(currentChunk.size)
+            for ((localId, typeAndPayload) in currentChunk) {
+                w.u32(localId)
+                    .u8(typeAndPayload.first)
+                    .bin1(typeAndPayload.second)
+            }
+            packets += Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
+            currentChunk.clear()
+            currentBytes = fixedHeaderBytes
+        }
+
+        for (entry in encodedEntries) {
+            // ObjectLocalID (4) + Type (1) + Data length u8 (1) + payload bytes
+            val entryBytes = 6 + entry.second.second.size
+            if (currentChunk.isNotEmpty() && (currentChunk.size >= 255 || currentBytes + entryBytes > maxBodyBytes)) {
+                flushChunk()
+            }
+            currentChunk += entry
+            currentBytes += entryBytes
+        }
+        flushChunk()
+        return packets
     }
 
     /** Bit flag OR'd into `AttachmentPt` / `AttachmentPoint` to stack instead of replacing existing attachments. */
@@ -5581,6 +5683,8 @@ object Messages {
                 success = r.bool(),
             )
 
+            // ScriptRunningReply (Low 245): fixed SL UDP wire layout (ObjectID, ItemID, Running, Mono).
+            // SLua scripts report Mono=false on the wire; ViewerSession preserves SLUA target state.
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),

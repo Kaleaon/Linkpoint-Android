@@ -72,6 +72,7 @@ class SharedFramePacingCoordinator(
         mode = VSyncMode.DEFAULT,
         displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
         power = DevicePowerState(),
+        deviceTier = deviceTier,
     )
         private set
 
@@ -100,8 +101,6 @@ class SharedFramePacingCoordinator(
 
     @Volatile var lastPresentedFrameNanos: Long = 0L
         private set
-
-    private var lastPresentedUsedTargetTimestamp: Boolean = false
 
     /** True when [vsyncController] has stepped down due to sustained GPU or deadline-miss load. */
     val isGpuOverloaded: Boolean
@@ -198,6 +197,7 @@ class SharedFramePacingCoordinator(
             displayRefreshHz = telemetry.refreshRateHz,
             power = telemetry.powerState,
             userFrameRateCap = frameRateCap,
+            deviceTier = currentDeviceTier,
         )
         val previousDecision = currentVSyncDecision
         val decisionChanged = decision != previousDecision || forceSync
@@ -207,7 +207,6 @@ class SharedFramePacingCoordinator(
                 decision.vsyncInterval != previousDecision.vsyncInterval
             ) {
                 lastPresentedFrameNanos = 0L
-                lastPresentedUsedTargetTimestamp = false
             }
         }
 
@@ -240,12 +239,19 @@ class SharedFramePacingCoordinator(
 
     /**
      * Records a completed rendered frame, computes [FrameCompletionResult.presentedIntervalNanos]
-     * from consecutive presented timestamps, feeds GPU/deadline health into [vsyncController],
-     * computes [AdaptiveFrameGovernor.effectiveFrameDurationNanos], and updates [frameGovernor].
+     * from consecutive real [frameTimeNanos] timestamps, feeds GPU/deadline health into
+     * [vsyncController], computes [AdaptiveFrameGovernor.effectiveFrameDurationNanos], and updates
+     * [frameGovernor].
      *
      * Pass [explicitGpuFallenBehind] on Filament (from `renderer.hasGpuFallenBehind()`); leave it
-     * `null` on OpenGL ES to detect deadline misses from [workNanos] and `presentedIntervalNanos`.
+     * `null` on OpenGL ES to detect deadline misses from [workNanos], [gpuWaitNanos] (when
+     * [swapInterval] `<= 1`), and real `presentedIntervalNanos` with pulldown-aware tolerance.
+     *
+     * [presentationTimeNanos] is retained only for source compatibility and is intentionally
+     * ignored for deadline detection because synthetic SurfaceFlinger presentation timestamps
+     * would mask real GPU stalls.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun recordRenderedFrame(
         frameTimeNanos: Long,
         workNanos: Long,
@@ -256,23 +262,17 @@ class SharedFramePacingCoordinator(
         targetFps: Float = currentVSyncDecision.targetFps,
         gpuWaitNanos: Long = 0L,
         presentationTimeNanos: Long? = null,
+        displayRefreshHz: Float = currentVSyncDecision.displayRefreshHz,
+        swapInterval: Int = 1,
     ): FrameCompletionResult {
         val presentedIntervalNanos = if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
-            lastPresentedUsedTargetTimestamp = false
             0L
         } else {
-            val useTargetTimestamp = presentationTimeNanos != null && presentationTimeNanos > 0L
-            val presentedTimestampNanos = if (useTargetTimestamp) presentationTimeNanos else frameTimeNanos
             val previousPresented = lastPresentedFrameNanos
-            val previousUsedTarget = lastPresentedUsedTargetTimestamp
-            lastPresentedFrameNanos = presentedTimestampNanos
-            lastPresentedUsedTargetTimestamp = useTargetTimestamp
-            if (previousPresented > 0L &&
-                previousUsedTarget == useTargetTimestamp &&
-                presentedTimestampNanos > previousPresented
-            ) {
-                presentedTimestampNanos - previousPresented
+            lastPresentedFrameNanos = frameTimeNanos
+            if (previousPresented > 0L && frameTimeNanos > previousPresented) {
+                frameTimeNanos - previousPresented
             } else {
                 0L
             }
@@ -280,10 +280,18 @@ class SharedFramePacingCoordinator(
 
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
         val safeGpuWaitNanos = gpuWaitNanos.coerceAtLeast(0L)
+        val countedGpuWaitNanos = if (swapInterval <= 1) safeGpuWaitNanos else 0L
+        val effectiveWorkNanos = safeWorkNanos + countedGpuWaitNanos
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
-        val deadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
-        val deadlineMissed = presentedIntervalNanos > deadlineThresholdNanos || safeWorkNanos > deadlineThresholdNanos
+        val workDeadlineThresholdNanos = targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS
+        val presentedDeadlineThresholdNanos = AdaptiveFrameGovernor.presentedDeadlineThresholdNanos(
+            targetFps = safeTargetFps,
+            displayRefreshHz = displayRefreshHz,
+        )
+        val deadlineMissed =
+            presentedIntervalNanos > presentedDeadlineThresholdNanos ||
+                effectiveWorkNanos > workDeadlineThresholdNanos
         val gpuFallenBehind = explicitGpuFallenBehind ?: deadlineMissed
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
@@ -297,13 +305,16 @@ class SharedFramePacingCoordinator(
             workNanos = safeWorkNanos,
             presentedIntervalNanos = presentedIntervalNanos,
             targetFps = targetFps,
+            gpuWaitNanos = safeGpuWaitNanos,
+            displayRefreshHz = displayRefreshHz,
+            swapInterval = swapInterval,
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
         val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
         val baseTotalNanos = maxOf(effectiveFrameDurationNanos, safeWorkNanos + safeGpuWaitNanos)
         val adpfTotalDurationNanos = if (backpressureActive) {
-            val backpressureFloorNanos = maxOf(deadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
+            val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
             maxOf(baseTotalNanos, backpressureFloorNanos)
         } else {
             baseTotalNanos
@@ -353,7 +364,6 @@ class SharedFramePacingCoordinator(
     ): FrameCompletionResult {
         if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
-            lastPresentedUsedTargetTimestamp = false
         }
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
@@ -415,7 +425,6 @@ class SharedFramePacingCoordinator(
             lastRenderedFrameNanos = 0L
         }
         lastPresentedFrameNanos = 0L
-        lastPresentedUsedTargetTimestamp = false
         return if (resetLoadState) {
             resetLoadState()
         } else {
@@ -426,7 +435,6 @@ class SharedFramePacingCoordinator(
     /** Clears only [lastPresentedFrameNanos] (e.g., on surface resize, missing swapchain, or cubemap override). */
     fun resetPresentedTimestamp() {
         lastPresentedFrameNanos = 0L
-        lastPresentedUsedTargetTimestamp = false
     }
 
     /** Clears [vsyncController] load hysteresis and returns whether it was stepped down prior to reset. */

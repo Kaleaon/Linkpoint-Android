@@ -327,8 +327,10 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
@@ -368,6 +370,16 @@ class UiLocalizationCoverageTest {
             "ThemedHudChip" to setOf("label"),
             "showSnackbar" to setOf("message", "actionLabel"),
         )
+        val dialogAndPanelWrapperSpecs = listOf(
+            "ThemedDialog" to setOf("title", "subtitle", "closeContentDescription", "paneTitleText"),
+            "ThemedCommerceConfirmationDialog" to setOf("title", "subtitle", "closeContentDescription", "paneTitleText"),
+            "ThemedToolPanel" to setOf("title", "subtitle", "closeContentDescription"),
+            "LinkpointAsyncStateContainer" to setOf("loadingLabel", "emptyMessage", "timeoutMessage", "errorMessage", "retryLabel"),
+        )
+        val zeroWrapperGuardedFiles = setOf(
+            "LindenPaymentModal.kt",
+            "GridSearchScreen.kt",
+        )
 
         var totalHardcoded = 0
         val breakdown = linkedMapOf(
@@ -378,6 +390,14 @@ class UiLocalizationCoverageTest {
             "contentDescription" to 0,
             "showSnackbar" to 0,
         )
+        var dialogAndPanelHardcoded = 0
+        val dialogAndPanelBreakdown = linkedMapOf(
+            "ThemedDialog" to 0,
+            "ThemedCommerceConfirmationDialog" to 0,
+            "ThemedToolPanel" to 0,
+            "LinkpointAsyncStateContainer" to 0,
+        )
+        val guardedSurfaceWrapperOffenders = mutableListOf<String>()
 
         for (file in ktFiles) {
             val src = file.readText()
@@ -397,6 +417,25 @@ class UiLocalizationCoverageTest {
                     }
                 }
             }
+            for ((callName, paramNames) in dialogAndPanelWrapperSpecs) {
+                for (argList in extractCallArgs(src, callName)) {
+                    for ((index, arg) in splitTopLevelArgs(argList).withIndex()) {
+                        val named = namedStringArgRegex.matchEntire(arg)
+                        val rawLiteral = when {
+                            named != null && named.groupValues[1] in paramNames -> named.groupValues[2]
+                            index == 0 -> stringLiteralRegex.matchEntire(arg)?.groupValues?.get(1)
+                            else -> null
+                        }
+                        if (rawLiteral != null && isNonExemptEnglishLiteral(rawLiteral)) {
+                            dialogAndPanelHardcoded++
+                            dialogAndPanelBreakdown[callName] = dialogAndPanelBreakdown.getValue(callName) + 1
+                            if (file.name in zeroWrapperGuardedFiles) {
+                                guardedSurfaceWrapperOffenders += "${file.name}:$callName(\"$rawLiteral\")"
+                            }
+                        }
+                    }
+                }
+            }
             for (match in contentDescriptionRegex.findAll(src)) {
                 if (isNonExemptEnglishLiteral(match.groupValues[1])) {
                     totalHardcoded++
@@ -411,6 +450,18 @@ class UiLocalizationCoverageTest {
                 "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown). " +
                 "Extract new strings to values/strings_*.xml instead of adding hardcoded English literals.",
             totalHardcoded <= maxAllowed,
+        )
+        assertTrue(
+            "Guarded localized surfaces must contain zero hardcoded English dialog/panel/async wrapper literals " +
+                "(found $guardedSurfaceWrapperOffenders).",
+            guardedSurfaceWrapperOffenders.isEmpty(),
+        )
+        val maxAllowedDialogAndPanel = 42
+        assertTrue(
+            "Hardcoded English literals in dialog/panel/async wrapper composables exceeded ratchet ceiling of " +
+                "$maxAllowedDialogAndPanel (found $dialogAndPanelHardcoded; breakdown=$dialogAndPanelBreakdown). " +
+                "Extract new strings to values/strings_*.xml instead of adding hardcoded English literals.",
+            dialogAndPanelHardcoded <= maxAllowedDialogAndPanel,
         )
     }
 

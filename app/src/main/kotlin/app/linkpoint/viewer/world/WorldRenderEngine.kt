@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
@@ -33,6 +34,12 @@ private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnaps
 
 private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
     MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
+
+private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptErrorBadge>> =
+    MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList()).asStateFlow()
+
+private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
 
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
@@ -148,6 +155,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
 
+    /**
+     * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.
+     * When false, renderers fall back cleanly to standard non-PBR legacy diffuse rendering.
+     */
+    var pbrMaterialsEnabled: Boolean
+        get() = true
+        set(_) {}
+
     /** Interior bounce-light level 0..2 (core/scene/InteriorLight.kt). */
     var bounceLightLevel: Int
 
@@ -175,6 +190,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
+
+    /**
+     * Suspend until at least one post-sync frame has finished rendering for the active
+     * [cubemapPoseOverride], or return `false` if [timeoutMs] elapses or the renderer stops.
+     */
+    suspend fun awaitCubemapFaceReady(
+        timeoutMs: Long = app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
+    ): Boolean
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
@@ -215,10 +238,30 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = BanLineMode.HIDE
         set(_) {}
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
+    val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>>
+        get() = DefaultEmptyScriptErrorBadgesState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
 
+    /**
+     * True exactly while the renderer is reducing the client-only studio
+     * light's effective intensity below the requested value for thermal
+     * protection. Renderers without a studio light report false.
+     */
+    val studioLightThermalCapActive: StateFlow<Boolean>
+        get() = DefaultStudioLightThermalCapState
+
     val stats: WorldStats
+    val isDisplayP3OutputActive: Boolean
+        get() = false
+
+    fun isHdrSnapshotEligible(batterySaverActive: Boolean = batterySaverEnabled): Boolean = false
+
+    suspend fun captureHdrLinearFrame(
+        maxEdgePx: Int = 2048,
+        timeoutMs: Long = 3_000L,
+    ): HdrLinearFrame? = null
+
     val supportsViewportVideoRecording: Boolean
         get() = false
     val videoRecordingState: StateFlow<VideoRecordingSnapshot>
@@ -256,6 +299,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun toggleHudVisibility(id: Long)
     fun showAllHuds()
     fun hideAllHuds()
+    fun onRlvaRestrictionsChanged() = Unit
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)
@@ -285,6 +329,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?
     fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = null
+    fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = null
     fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? = null
     fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean = false
     fun pickDiagnosticCenter(): Boolean
@@ -329,6 +374,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(flushTextures: Boolean = true, flushGeometry: Boolean = true)
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
     fun destroy()
 }

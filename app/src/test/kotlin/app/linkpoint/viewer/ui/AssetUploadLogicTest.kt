@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.viewer.R
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +20,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.UUID
 
 class AssetUploadLogicTest {
@@ -102,7 +104,41 @@ class AssetUploadLogicTest {
             UploadAssetKind.TEXT,
             AssetUploadLogic.detectKind("door.lsl", "default { state_entry() {} }".toByteArray(), UploadAssetKind.MESH),
         )
+        assertEquals(
+            UploadAssetKind.TEXT,
+            AssetUploadLogic.detectKind("greeter.slua", "local x = 1\nll.Say(0, 'hi')".toByteArray(), UploadAssetKind.MESH),
+        )
+        assertEquals(
+            UploadAssetKind.TEXT,
+            AssetUploadLogic.detectKind("controller.luau", "local function run()\nend".toByteArray(), UploadAssetKind.MESH),
+        )
         assertEquals(6, UploadAssetKind.MESH.defaultFolderType)
+    }
+
+    @Test
+    fun inspectTextDistinguishesSluaLslAndPlainNotecards() {
+        val sluaBytes = "-- SLua\nlocal function main()\n    ll.Say(0, \"hello\")\nend\n".toByteArray(Charsets.UTF_8)
+        val sluaInspection = AssetUploadLogic.inspectText(sluaBytes, "greeter.slua")
+        assertTrue(sluaInspection.isSluaScript)
+        assertFalse(sluaInspection.isLslScript)
+        assertTrue(sluaInspection.isScript)
+
+        val luauInspection = AssetUploadLogic.inspectText("local n = 1".toByteArray(Charsets.UTF_8), "helper.luau")
+        assertTrue(luauInspection.isSluaScript)
+        assertFalse(luauInspection.isLslScript)
+        assertTrue(luauInspection.isScript)
+
+        val lslBytes = "default\n{\n    state_entry() { llSay(0, \"hi\"); }\n}\n".toByteArray(Charsets.UTF_8)
+        val lslInspection = AssetUploadLogic.inspectText(lslBytes, "door.lsl")
+        assertTrue(lslInspection.isLslScript)
+        assertFalse(lslInspection.isSluaScript)
+        assertTrue(lslInspection.isScript)
+
+        val notecardBytes = "Welcome to our sim!\nPlease enjoy your stay.\n".toByteArray(Charsets.UTF_8)
+        val notecardInspection = AssetUploadLogic.inspectText(notecardBytes, "welcome.txt")
+        assertFalse(notecardInspection.isLslScript)
+        assertFalse(notecardInspection.isSluaScript)
+        assertFalse(notecardInspection.isScript)
     }
 
     @Test
@@ -534,7 +570,15 @@ class AssetUploadLogicTest {
         val insufficient = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 23, currentBalance = 10)
         assertEquals(PaymentValidationResult.InsufficientBalance(available = 10, requested = 23), insufficient)
         assertFalse(LindenPaymentModalDefaults.canTransmitMoneyTransfer(PaymentModalStep.CONFIRM, insufficient))
-        assertTrue(LindenPaymentModalDefaults.validationMessage(insufficient)!!.contains("L$ 23"))
+        assertEquals(R.string.commerce_linden_payment_error_insufficient_balance, LindenPaymentModalDefaults.validationMessageRes(insufficient))
+        assertEquals(
+            "L$ 23|L$ 10",
+            LindenPaymentModalDefaults.validationMessage(
+                validation = insufficient,
+                resolveString = { _, args -> args.joinToString("|") },
+                locale = Locale.US,
+            ),
+        )
 
         // Unavailable balance blocks paid upload confirmation
         val unavailable = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 10, currentBalance = null)

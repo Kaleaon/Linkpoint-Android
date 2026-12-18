@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -380,6 +379,7 @@ object AlertToastAccessibility {
 fun AlertToastHost(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    applyTopInsetPadding: Boolean = true,
 ) {
     val toasts by host.activeAlertToasts.collectAsState()
     val privacyShield by host.privacyShieldState.collectAsState()
@@ -390,10 +390,22 @@ fun AlertToastHost(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .safeTopBarPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.safeTopBarPadding()
+                } else {
+                    Modifier
+                },
+            )
             .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("alert_toast_host"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -766,7 +778,7 @@ fun LoadUrlCautionModal(
                     val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
                     ThemedButton(
                         onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val cm = context.getSystemService(ClipboardManager::class.java)
                             cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
                             linkCopied = true
                         },
@@ -1706,46 +1718,13 @@ private fun NotificationCard(
 
                         NotificationKind.SIMULATOR_ALERT -> {
                             if (RegionRestartAlertDetector.isRegionRestartAlert(item)) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    ThemedButton(
-                                        onClick = {
-                                            if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                    host.session.teleportHome()
-                                                }
-                                            ) {
-                                                host.session.dismissNotification(item.id)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("notif_region_restart_teleport_home"),
-                                    ) {
-                                        Text(stringResource(R.string.region_restart_teleport_home))
-                                    }
-                                    ThemedButton(
-                                        onClick = { host.session.dismissNotification(item.id) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("notif_region_restart_stay"),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) {
-                                        Text(stringResource(R.string.region_restart_stay))
-                                    }
-                                    ThemedButton(
-                                        onClick = { host.session.dismissNotification(item.id) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("notif_region_restart_dismiss"),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) {
-                                        Text(stringResource(R.string.region_restart_dismiss))
-                                    }
-                                }
+                                NotificationRegionRestartEvacuationHost(
+                                    host = host,
+                                    item = item,
+                                    isConnected = isConnected,
+                                    disconnectedMsg = disconnectedMsg,
+                                    onDisconnected = onDisconnected,
+                                )
                             } else {
                                 DismissActionRow { host.session.dismissNotification(item.id) }
                             }
@@ -1803,6 +1782,60 @@ private fun NotificationCard(
             }
         }
     }
+}
+
+@Composable
+private fun NotificationRegionRestartEvacuationHost(
+    host: ViewerHost,
+    item: NotificationRecord,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    onDisconnected: (String) -> Unit,
+) {
+    val regionRestartState by host.session.regionRestartState.collectAsState()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
+    val allLandmarks by host.session.allLandmarks.collectAsState()
+    val inventory by host.session.inventory.collectAsState()
+    LaunchedEffect(isConnected, item.id) {
+        if (isConnected && favoriteLandmarks.isEmpty() && allLandmarks.isEmpty()) {
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.loadPlacesFolders()
+            }
+        }
+    }
+    val landmarks = remember(favoriteLandmarks, allLandmarks, inventory) {
+        buildRestartLandmarkOptions(
+            favorites = favoriteLandmarks,
+            allLandmarks = allLandmarks,
+            inventory = inventory,
+        )
+    }
+    val matchedRestart = regionRestartState?.takeIf { it.notificationId == item.id }
+        ?: regionRestartState
+    NotificationRegionRestartEvacuationSection(
+        item = item,
+        restartState = matchedRestart,
+        landmarks = landmarks,
+        isConnected = isConnected,
+        onTeleportToLandmark = { option ->
+            if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                    host.session.teleportToLandmark(option.assetId, option.name)
+                }
+            ) {
+                host.session.dismissNotification(item.id)
+            }
+        },
+        onTeleportHome = {
+            if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                    host.session.teleportHome()
+                }
+            ) {
+                host.session.dismissNotification(item.id)
+            }
+        },
+        onStay = { host.session.dismissNotification(item.id) },
+        onDismiss = { host.session.dismissNotification(item.id) },
+    )
 }
 
 @Composable

@@ -127,6 +127,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     val gamepads by host.worldInput.connectedGamepads.collectAsState()
     val gamepadLive by host.worldInput.gamepadLive.collectAsState()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
+    val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
@@ -432,6 +433,18 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                     stateDescription = if (config.invertLookX) "On" else "Off"
                                 }
                                 .testTag("controls_invert_x_toggle"),
+                        )
+
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
+                            summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
+                            checked = disableCameraConstraints,
+                            onCheckedChange = host::setDisableCameraConstraints,
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {
+                                    stateDescription = if (disableCameraConstraints) "On" else "Off"
+                                }
+                                .testTag("controls_disable_camera_constraints_toggle"),
                         )
 
                         HorizontalDivider(color = cs.outlineVariant)

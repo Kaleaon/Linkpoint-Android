@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -1053,9 +1052,12 @@ fun AssetUploadScreen(
     }
 
     val targetFolderId: UUID? = if (useCurrentFolder) initialFolderId else null
-    val targetFolderName = remember(targetFolderId, inventory, kind, ctx) {
+    val isDetectedScript = (inspection as? AssetInspection.Text)?.isScript == true
+    val targetFolderName = remember(targetFolderId, inventory, kind, isDetectedScript, ctx) {
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
+        } else if (kind == UploadAssetKind.TEXT && isDetectedScript) {
+            inventory.personalSystemFolder(10)?.name ?: "Scripts"
         } else {
             inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabelLocalized(ctx)
@@ -1141,7 +1143,7 @@ fun AssetUploadScreen(
 
                         UploadAssetKind.TEXT -> {
                             val textInfo = currentInspection as? AssetInspection.Text
-                            if (textInfo?.isLslScript == true) {
+                            if (textInfo?.isScript == true) {
                                 host.session.requestScriptUploadQuote(
                                     name = cleanName,
                                     description = cleanDesc,
@@ -1240,7 +1242,7 @@ fun AssetUploadScreen(
                     val textInfo = currentInspection as? AssetInspection.Text
                     if (bytes == null) {
                         null
-                    } else if (textInfo?.isLslScript == true) {
+                    } else if (textInfo?.isScript == true) {
                         bytes
                     } else {
                         NotecardParser.ensureLindenNotecard(bytes)
@@ -1616,7 +1618,7 @@ fun AssetUploadScreen(
             UploadReceiptsCard(
                 receipts = receipts,
                 onCopyUuid = { uuid ->
-                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val cm = ctx.getSystemService(ClipboardManager::class.java)
                     cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
                     statusNotice = "Copied UUID $uuid to clipboard."
                 },

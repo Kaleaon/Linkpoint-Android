@@ -290,7 +290,6 @@
     <string name="group_members_loading">Carregando lista de membros…</string>
     <string name="group_membership_default_title">Membro do grupo</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenciar ou adiar chat de grupo</string>
     <string name="group_mute_chip_label">Silenciar</string>
     <string name="group_mute_option_15m">Adiar por 15 min</string>
     <string name="group_mute_option_1h">Adiar por 1 hora</string>
@@ -314,6 +313,7 @@
     <string name="group_post_notice_no_items">Primeiro, abra o Inventário para carregar itens anexáveis.</string>
     <string name="group_post_notice_pick_attachment">Escolha o Item</string>
     <string name="group_post_notice_send">Enviar aviso.</string>
+    <string name="group_post_notice_send_failed">Falha ao enviar o aviso do grupo.</string>
     <string name="group_post_notice_subject">Assunto</string>
     <string name="group_post_notice_title">Aviso do Grupo Postal</string>
     <string name="group_pref_mute_chat">Silenciar chat de grupo</string>
@@ -408,6 +408,8 @@
     <string name="inbound_share_from_app_label">Compartilhado de %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Dispensar ação na fila</string>
     <string name="inbound_share_login_ready_direct_chat">Mensagem compartilhada pronta para o chat após entrar.</string>
+    <string name="inbound_share_login_ready_friend_im">A conversa IM com %1$s será aberta logo após entrar.</string>
+    <string name="inbound_share_login_ready_friend_profile">O perfil de %1$s será aberto logo após entrar.</string>
     <string name="inbound_share_login_ready_home">Teleportará para casa logo após o login.</string>
     <string name="inbound_share_login_ready_image">Foto compartilhada pronta para envio após o login: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -416,6 +418,7 @@
         <item quantity="other">%1$d fotos compartilhadas prontas para envio após entrar.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Teleportará para %1$s logo após o login.</string>
+    <string name="inbound_share_login_ready_outfit">A roupa %1$s será equipada logo após entrar.</string>
     <string name="inbound_share_login_ready_text">Nota compartilhada pronta para envio após o login.</string>
     <string name="inbound_share_login_ready_text_choose">Texto compartilhado pronto para escolher o destino após entrar.</string>
     <string name="inbound_share_login_ready_texture_mode">O estúdio de envio de texturas será aberto após o login.</string>
@@ -792,6 +795,7 @@
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
     <string name="outfits_item_added">Adicionado %1$s</string>
+    <string name="outfits_item_badge_in_trash">Na Lixeira</string>
     <string name="outfits_item_detached">Desanexado %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remover do traje</string>
     <string name="outfits_item_remove_from_outfit_failed">Não foi possível remover %1$s do traje</string>

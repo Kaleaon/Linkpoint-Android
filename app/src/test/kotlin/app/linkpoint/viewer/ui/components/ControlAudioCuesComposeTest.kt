@@ -70,7 +70,6 @@ import app.linkpoint.viewer.ui.AdaptiveSplitCockpitPane
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.GroupChatSilencePreferenceRow
 import app.linkpoint.viewer.ui.GroupLandAndMoneyTab
-import app.linkpoint.viewer.ui.GroupMuteSnoozeHeaderChip
 import app.linkpoint.viewer.ui.HeaderActionIcons
 import app.linkpoint.viewer.ui.InboundShareDestinationSheetContent
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1926,7 +1925,7 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
-    fun groupMuteHeaderChipAndPreferenceMenusEmitButtonTapForEveryAction() {
+    fun groupMutePreferenceMenuEmitsButtonTapForEveryAction() {
         val captured = mutableListOf<UiInteractionSound>()
         var activeRule by mutableStateOf<GroupSilenceRule?>(GroupSilenceRule.Indefinite)
         val silencedDurations = mutableListOf<GroupSilenceDuration>()
@@ -1936,50 +1935,15 @@ class ControlAudioCuesComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
-                    Column {
-                        GroupMuteSnoozeHeaderChip(
-                            activeRule = activeRule,
-                            nowMs = fixedNow,
-                            onSilence = { silencedDurations += it },
-                            onUnmute = { unmuteCalls++ },
-                        )
-                        GroupChatSilencePreferenceRow(
-                            groupName = "Builders Guild",
-                            activeRule = activeRule,
-                            nowMs = fixedNow,
-                            onSilence = { silencedDurations += it },
-                            onUnmute = { unmuteCalls++ },
-                        )
-                    }
+                    GroupChatSilencePreferenceRow(
+                        groupName = "Builders Guild",
+                        activeRule = activeRule,
+                        nowMs = fixedNow,
+                        onSilence = { silencedDurations += it },
+                        onUnmute = { unmuteCalls++ },
+                    )
                 }
             }
-        }
-
-        val headerMenuTags = listOf(
-            "group_mute_option_unmute",
-            "group_mute_option_15m",
-            "group_mute_option_1h",
-            "group_mute_option_until_relog",
-            "group_mute_option_indefinite",
-        )
-        for (optionTag in headerMenuTags) {
-            captured.clear()
-            val _ = composeRule.onNodeWithTag("group_mute_snooze_chip").performClick()
-            composeRule.waitForIdle()
-            assertEquals(
-                "Opening group_mute_snooze_chip must emit BUTTON_TAP",
-                listOf(UiInteractionSound.BUTTON_TAP),
-                captured,
-            )
-
-            captured.clear()
-            val _ = composeRule.onNodeWithTag(optionTag).performClick()
-            composeRule.waitForIdle()
-            assertEquals(
-                "Selecting $optionTag must emit BUTTON_TAP",
-                listOf(UiInteractionSound.BUTTON_TAP),
-                captured,
-            )
         }
 
         val prefMenuTags = listOf(
@@ -2002,8 +1966,8 @@ class ControlAudioCuesComposeTest {
             )
         }
 
-        assertEquals(2, unmuteCalls)
-        assertEquals(8, silencedDurations.size)
+        assertEquals(1, unmuteCalls)
+        assertEquals(4, silencedDurations.size)
     }
 
     @Test

@@ -288,7 +288,6 @@
     <string name="group_members_loading">로드 멤버 roster …</string>
     <string name="group_membership_default_title">그룹 회원</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">그룹 채팅 음소거 또는 일시 중지</string>
     <string name="group_mute_chip_label">음소거</string>
     <string name="group_mute_option_15m">15분 일시 중지</string>
     <string name="group_mute_option_1h">1시간 일시 중지</string>
@@ -310,6 +309,7 @@
     <string name="group_post_notice_no_items">첫 번째 Inventory를 사용하여 첨부 가능한 항목을로드하십시오.</string>
     <string name="group_post_notice_pick_attachment">제품 선택</string>
     <string name="group_post_notice_send">공지사항</string>
+    <string name="group_post_notice_send_failed">그룹 공지를 보내지 못했습니다.</string>
     <string name="group_post_notice_subject">제목</string>
     <string name="group_post_notice_title">포스트 그룹 공지</string>
     <string name="group_pref_mute_chat">그룹 채팅 음소거</string>
@@ -394,12 +394,15 @@
     <string name="inbound_share_from_app_label">%1$s에서 공유됨</string>
     <string name="inbound_share_login_dismiss_cd">대기 중인 작업 닫기</string>
     <string name="inbound_share_login_ready_direct_chat">로그인 후 공유 메시지가 채팅에 준비됩니다.</string>
+    <string name="inbound_share_login_ready_friend_im">로그인 직후 %1$s님과의 IM을 엽니다.</string>
+    <string name="inbound_share_login_ready_friend_profile">로그인 직후 %1$s님의 프로필을 엽니다.</string>
     <string name="inbound_share_login_ready_home">로그인 직후 홈으로 텔레포트합니다.</string>
     <string name="inbound_share_login_ready_image">로그인 후 업로드할 공유 사진 준비됨: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
         <item quantity="other">로그인 후 공유 사진 %1$d장을 업로드할 수 있습니다.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">로그인 직후 %1$s(으)로 텔레포트합니다.</string>
+    <string name="inbound_share_login_ready_outfit">로그인 직후 %1$s 의상을 착용합니다.</string>
     <string name="inbound_share_login_ready_text">로그인 후 업로드할 공유 노트가 준비되었습니다.</string>
     <string name="inbound_share_login_ready_text_choose">로그인 후 공유 텍스트의 대상을 선택할 수 있습니다.</string>
     <string name="inbound_share_login_ready_texture_mode">로그인 후 텍스처 업로드 스튜디오가 열립니다.</string>
@@ -752,6 +755,7 @@
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
     <string name="outfits_item_added">%1$s 추가됨</string>
+    <string name="outfits_item_badge_in_trash">휴지통에 있음</string>
     <string name="outfits_item_detached">%1$s 분리됨</string>
     <string name="outfits_item_remove_from_outfit">의상에서 제거</string>
     <string name="outfits_item_remove_from_outfit_failed">의상에서 %1$s을(를) 제거할 수 없습니다</string>

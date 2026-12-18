@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -36,15 +39,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +60,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -77,7 +86,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
@@ -99,6 +111,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
@@ -286,13 +299,164 @@ internal object MinimapAccessibility {
     }
 }
 
+internal class MinimapPerfProbe {
+    var overlayCompositions: Int = 0
+    var headerCompositions: Int = 0
+    var menuCompositions: Int = 0
+    var bottomChipsCompositions: Int = 0
+    var radarCanvasDraws: Int = 0
+    var parcelGridRenders: Int = 0
+    var parcelOverlayDraws: Int = 0
+}
+
+internal val LocalMinimapPerfProbe = staticCompositionLocalOf<MinimapPerfProbe?> { null }
+
+internal data class ParcelOverlayCacheKey(
+    val version: Int,
+    val receivedChunkMask: Int,
+    val showLandOwners: Boolean,
+    val showPropertyLines: Boolean,
+    val zoomScaleBucket: Int,
+    val widthPx: Int,
+    val heightPx: Int,
+)
+
+internal class MinimapParcelOverlayCache {
+    private val propertyLineColor = Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.PROPERTY_LINE, alphaOverride = 0.92f))
+    private val ownershipPalette = Array(6) { code ->
+        Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.ownershipRgba(code), alphaOverride = 0.36f))
+    }
+    private val drawScope = CanvasDrawScope()
+    private var cachedKey: ParcelOverlayCacheKey? = null
+    private var cachedBitmap: ImageBitmap? = null
+
+    var renderCount: Int = 0
+        private set
+
+    fun getOrRender(
+        snapshot: ParcelOverlaySnapshot,
+        showLandOwners: Boolean,
+        showPropertyLines: Boolean,
+        zoomScale: Float,
+        widthPx: Int,
+        heightPx: Int,
+        density: Density,
+        layoutDirection: LayoutDirection,
+        onGridRender: (() -> Unit)? = null,
+    ): ImageBitmap? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        val safeScale = zoomScale.coerceAtLeast(0.5f)
+        val key = ParcelOverlayCacheKey(
+            version = snapshot.version,
+            receivedChunkMask = snapshot.receivedChunkMask,
+            showLandOwners = showLandOwners,
+            showPropertyLines = showPropertyLines,
+            zoomScaleBucket = (safeScale * 100f).roundToInt(),
+            widthPx = widthPx,
+            heightPx = heightPx,
+        )
+        if (key == cachedKey && cachedBitmap != null) {
+            return cachedBitmap
+        }
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+        val gridSize = ParcelOverlayRenderGrid.GRID_SIZE
+        val cellW = w / gridSize
+        val cellH = h / gridSize
+        val strokePx = (1.25f / safeScale).coerceIn(0.6f, 2.5f)
+        drawScope.draw(
+            density = density,
+            layoutDirection = layoutDirection,
+            canvas = canvas,
+            size = Size(w, h),
+        ) {
+            for (cy in 0 until gridSize) {
+                val top = (gridSize - 1 - cy) * cellH
+                val bottom = top + cellH
+                for (cx in 0 until gridSize) {
+                    val cell = snapshot.cellAt(cx, cy)
+                    val left = cx * cellW
+                    if (showLandOwners && snapshot.receivedChunkMask != 0) {
+                        val code = ParcelOverlayFlags.ownershipCode(cell)
+                        if (code in ownershipPalette.indices) {
+                            drawRect(
+                                color = ownershipPalette[code],
+                                topLeft = Offset(left, top),
+                                size = Size(cellW, cellH),
+                            )
+                        }
+                    }
+                    if (showPropertyLines) {
+                        if (ParcelOverlayFlags.hasWestLine(cell)) {
+                            drawLine(
+                                color = propertyLineColor,
+                                start = Offset(left, top),
+                                end = Offset(left, bottom),
+                                strokeWidth = strokePx,
+                            )
+                        }
+                        if (ParcelOverlayFlags.hasSouthLine(cell)) {
+                            drawLine(
+                                color = propertyLineColor,
+                                start = Offset(left, bottom),
+                                end = Offset(left + cellW, bottom),
+                                strokeWidth = strokePx,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        renderCount++
+        onGridRender?.invoke()
+        cachedKey = key
+        cachedBitmap = bitmap
+        return bitmap
+    }
+}
+
+private data class QuantizedSelfPos(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+)
+
+private data class MinimapAccessibilitySnapshot(
+    val nearestPip: MiniMapAvatarPip?,
+    val description: String,
+    val stateDescription: String,
+)
+
 /**
  * Floating 3D Mini-Map HUD overlay modeled on Firestorm & Lumiya:
  * - Translucent radar canvas with aligned region map tile or procedural terrain backdrop, camera FOV cone, and rotating/North-up modes
  * - Relationship- and altitude-coded avatar pips (friend diamond, blocked crossed square, resident `▲`/`●`/`▼`)
  * - Tap an avatar pip to inspect with Walk/TP callout pill; tap empty terrain to walk via autopilot; long-press to local teleport
  * - Respects RLVa `@showminimap=n`, `@showloc=n`, and `@shownames=n`
+ *
+ * Backward-compatible overload accepting raw [selfPos] and [cameraYawRad] values.
  */
+private val MINIMAP_MIN_COORDS_WIDTH_DP: Dp = 80.dp
+private val MINIMAP_HEADER_BUTTON_WIDTH_DP: Dp = 48.dp
+
+/**
+ * Returns `true` when keeping the coordinate label on the same row as the minimap header
+ * icon buttons would leave less than `80.dp * fontScale` of horizontal width for the
+ * coordinate readout.
+ */
+internal fun shouldStackMinimapHeader(
+    containerWidthDp: Dp,
+    fontScale: Float,
+    buttonCount: Int = 2,
+    horizontalPaddingDp: Dp = 16.dp,
+): Boolean {
+    val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
+    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * fontScale.coerceAtLeast(1f)
+    return remainingWidthDp < requiredWidthDp
+}
+
 @Composable
 fun WorldMinimapOverlay(
     state: MiniMapState,
@@ -343,9 +507,120 @@ fun WorldMinimapOverlay(
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
 ) {
+    val selfPosState = rememberUpdatedState(selfPos)
+    val cameraYawRadState = rememberUpdatedState(cameraYawRad)
+    WorldMinimapOverlay(
+        state = state,
+        selfPosState = selfPosState,
+        selfId = selfId,
+        cameraYawRadState = cameraYawRadState,
+        nearbyAvatars = nearbyAvatars,
+        rlvaCanShowMinimap = rlvaCanShowMinimap,
+        rlvaCanShowLocation = rlvaCanShowLocation,
+        onTapWalk = onTapWalk,
+        onLongPressTeleport = onLongPressTeleport,
+        onCycleZoom = onCycleZoom,
+        onToggleRotate = onToggleRotate,
+        onClose = onClose,
+        modifier = modifier,
+        compact = compact,
+        canvasSizeOverride = canvasSizeOverride,
+        collapsedToPill = collapsedToPill,
+        restoreFocusRequester = restoreFocusRequester,
+        rlvaCanShowNames = rlvaCanShowNames,
+        region = region,
+        mapServerUrl = mapServerUrl,
+        terrainTileBitmapFlow = terrainTileBitmapFlow,
+        parcelOverlaySnapshot = parcelOverlaySnapshot,
+        showPropertyLines = showPropertyLines,
+        showLandOwners = showLandOwners,
+        friendIds = friendIds,
+        mutedIds = mutedIds,
+        onTeleportToAvatar = onTeleportToAvatar,
+        onFocusAvatar = onFocusAvatar,
+        onOpenProfile = onOpenProfile,
+        onStartIm = onStartIm,
+        chatRanges = chatRanges,
+        parcelOverlay = parcelOverlay,
+        sceneObjects = sceneObjects,
+        onPan = onPan,
+        onRecenter = onRecenter,
+        onToggleAutoCenter = onToggleAutoCenter,
+        onToggleChatRings = onToggleChatRings,
+        onToggleWhisperRing = onToggleWhisperRing,
+        onToggleChatRing = onToggleChatRing,
+        onToggleShoutRing = onToggleShoutRing,
+        onToggleShowObjects = onToggleShowObjects,
+        onToggleShowPropertyLines = onToggleShowPropertyLines,
+        onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+        onStartTracking = onStartTracking,
+        onStopTracking = onStopTracking,
+        onOpenAboutLand = onOpenAboutLand,
+        onOpenWorldMap = onOpenWorldMap,
+    )
+}
+
+/**
+ * Floating 3D Mini-Map HUD overlay accepting [State] holders for [selfPosState] and
+ * [cameraYawRadState] so high-frequency pose and yaw updates stay in the draw/graphics-layer
+ * and pointer-input phases without recomposing the surrounding HUD chrome.
+ */
+@Composable
+fun WorldMinimapOverlay(
+    state: MiniMapState,
+    selfPosState: State<Vec3>,
+    selfId: UUID?,
+    cameraYawRadState: State<Float>,
+    nearbyAvatars: List<NearbyAvatar>,
+    rlvaCanShowMinimap: Boolean,
+    rlvaCanShowLocation: Boolean,
+    onTapWalk: (x: Float, y: Float) -> Unit,
+    onLongPressTeleport: (x: Float, y: Float) -> Unit,
+    onCycleZoom: () -> Unit,
+    onToggleRotate: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    canvasSizeOverride: Dp? = null,
+    collapsedToPill: Boolean = false,
+    restoreFocusRequester: FocusRequester? = null,
+    rlvaCanShowNames: Boolean = true,
+    region: RegionInfo? = null,
+    mapServerUrl: String? = null,
+    terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
+    parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
+    showPropertyLines: Boolean = false,
+    showLandOwners: Boolean = false,
+    friendIds: Set<UUID> = emptySet(),
+    mutedIds: Set<UUID> = emptySet(),
+    onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)? = null,
+    onFocusAvatar: (MiniMapAvatarPip) -> Unit = {},
+    onOpenProfile: (MiniMapAvatarPip) -> Unit = {},
+    onStartIm: (MiniMapAvatarPip) -> Unit = {},
+    chatRanges: MiniMapChatRanges = MiniMapChatRanges(),
+    parcelOverlay: ParcelOverlayGrid = ParcelOverlayGrid.EMPTY,
+    sceneObjects: List<MiniMapObjectDot> = emptyList(),
+    onPan: (panOffsetX: Float, panOffsetY: Float) -> Unit = { _, _ -> },
+    onRecenter: () -> Unit = {},
+    onToggleAutoCenter: (Boolean) -> Unit = {},
+    onToggleChatRings: (Boolean) -> Unit = {},
+    onToggleWhisperRing: (Boolean) -> Unit = {},
+    onToggleChatRing: (Boolean) -> Unit = {},
+    onToggleShoutRing: (Boolean) -> Unit = {},
+    onToggleShowObjects: (Boolean) -> Unit = {},
+    onToggleShowPropertyLines: (Boolean) -> Unit = {},
+    onToggleShowParcelsForSale: (Boolean) -> Unit = {},
+    onStartTracking: (MiniMapAvatarPip) -> Unit = {},
+    onStopTracking: () -> Unit = {},
+    onOpenAboutLand: () -> Unit = {},
+    onOpenWorldMap: () -> Unit = {},
+) {
     if (!state.visible || !rlvaCanShowMinimap) return
+    val perfProbe = LocalMinimapPerfProbe.current
+    perfProbe?.let { it.overlayCompositions++ }
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
     val look = LocalLinkpointLook.current
     val headerFocusRequester = remember { FocusRequester() }
     NonModalPanelFocusEffect(
@@ -353,44 +628,46 @@ fun WorldMinimapOverlay(
         restoreFocusRequester = restoreFocusRequester,
         focusKey = state.visible,
     )
-    val (viewCenterX, viewCenterY) = MiniMapNavigation.viewportCenter(
-        selfPos = selfPos,
-        panOffsetX = state.panOffsetX,
-        panOffsetY = state.panOffsetY,
-    )
-    val currentSelfPos by rememberUpdatedState(selfPos)
-    val currentViewCenterX by rememberUpdatedState(viewCenterX)
-    val currentViewCenterY by rememberUpdatedState(viewCenterY)
+    val currentSelfPosState by rememberUpdatedState(selfPosState)
+    val currentCameraYawRadState by rememberUpdatedState(cameraYawRadState)
     val currentPanOffsetX by rememberUpdatedState(state.panOffsetX)
     val currentPanOffsetY by rememberUpdatedState(state.panOffsetY)
-    val currentCameraYawRad by rememberUpdatedState(cameraYawRad)
     val currentZoom by rememberUpdatedState(state.zoom)
     val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
     val currentOnTapWalk by rememberUpdatedState(onTapWalk)
     val currentOnLongPressTeleport by rememberUpdatedState(onLongPressTeleport)
     val currentOnPan by rememberUpdatedState(onPan)
-    var menuExpanded by remember { mutableStateOf(false) }
     val parcelGeometry = remember(parcelOverlay.revision) {
         MiniMapNavigation.buildParcelGeometry(parcelOverlay)
     }
-    val pips = remember(nearbyAvatars, selfId, selfPos.z, friendIds, mutedIds) {
-        MiniMapNavigation.buildAvatarPips(
-            nearby = nearbyAvatars,
-            selfId = selfId,
-            selfZ = selfPos.z,
-            friendIds = friendIds,
-            mutedIds = mutedIds,
-        )
+    val quantizedSelfZState = remember(selfPosState) {
+        derivedStateOf { selfPosState.value.z.roundToInt() }
     }
-    val currentPips by rememberUpdatedState(pips)
+    val quantizedSelfPosState = remember(selfPosState) {
+        derivedStateOf {
+            val pos = selfPosState.value
+            QuantizedSelfPos(
+                x = pos.x.roundToInt(),
+                y = pos.y.roundToInt(),
+                z = pos.z.roundToInt(),
+            )
+        }
+    }
+    val pipsState = remember(nearbyAvatars, selfId, friendIds, mutedIds, quantizedSelfZState) {
+        derivedStateOf {
+            MiniMapNavigation.buildAvatarPips(
+                nearby = nearbyAvatars,
+                selfId = selfId,
+                selfZ = quantizedSelfZState.value.toFloat(),
+                friendIds = friendIds,
+                mutedIds = mutedIds,
+            )
+        }
+    }
+    val currentPipsState by rememberUpdatedState(pipsState)
     val hitRadiusPx = with(LocalDensity.current) { 24.dp.toPx() }
     val currentHitRadiusPx by rememberUpdatedState(hitRadiusPx)
     var selectedPipId by remember { mutableStateOf<UUID?>(null) }
-    val selectedPip = remember(pips, selectedPipId) {
-        selectedPipId?.let { id -> pips.firstOrNull { it.id == id } }
-    }
-    val friendCount = remember(pips) { pips.count { it.relationship == MiniMapRelationshipKind.FRIEND } }
-    val blockedCount = remember(pips) { pips.count { it.relationship == MiniMapRelationshipKind.BLOCKED } }
 
     val backdropUrl = remember(region?.handle, region?.gridX, region?.gridY, mapServerUrl) {
         if (region != null && region.handle != 0L) {
@@ -400,10 +677,18 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val widthModifier = if (compact) Modifier.width(168.dp) else Modifier.width(196.dp)
+    val fontScale = LocalDensity.current.fontScale
+    val overlayWidthDp = if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
     if (collapsedToPill) {
+        val stackCollapsedHeader = shouldStackMinimapHeader(
+            containerWidthDp = overlayWidthDp,
+            fontScale = fontScale,
+            buttonCount = 1,
+            horizontalPaddingDp = 12.dp,
+        )
         ThemedHudSurface(
             modifier = modifier
                 .then(widthModifier)
@@ -413,35 +698,56 @@ fun WorldMinimapOverlay(
             accentColor = cs.primary,
             showTopStrip = true,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (rlvaCanShowLocation) {
-                        "${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}"
-                    } else {
-                        "Mini-Map"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (stackCollapsedHeader) {
+                Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .linkpointFocusableHeader(headerFocusRequester),
-                )
-                ThemedIconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("minimap_close_button"),
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    MinimapCoordinateHeader(
+                        selfPosState = selfPosState,
+                        rlvaCanShowLocation = rlvaCanShowLocation,
+                        headerFocusRequester = headerFocusRequester,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedIconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("minimap_close_button"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MinimapCoordinateHeader(
+                        selfPosState = selfPosState,
+                        rlvaCanShowLocation = rlvaCanShowLocation,
+                        headerFocusRequester = headerFocusRequester,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    ThemedIconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("minimap_close_button"),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -454,6 +760,49 @@ fun WorldMinimapOverlay(
         null
     }
 
+    val stackExpandedHeader = shouldStackMinimapHeader(
+        containerWidthDp = overlayWidthDp,
+        fontScale = fontScale,
+        buttonCount = 2,
+        horizontalPaddingDp = 16.dp,
+    )
+
+    val accessibilitySnapshotState = remember(
+        quantizedSelfPosState,
+        pipsState,
+        rlvaCanShowLocation,
+        state.zoom.label,
+        state.rotateWithCamera,
+        state.activeWaypoint,
+    ) {
+        derivedStateOf {
+            val qPos = quantizedSelfPosState.value
+            val quantizedVec = Vec3(qPos.x.toFloat(), qPos.y.toFloat(), qPos.z.toFloat())
+            val pips = pipsState.value
+            val nearestPip = MinimapAccessibility.findNearestPip(pips, quantizedVec)
+            val friendCount = pips.count { it.relationship == MiniMapRelationshipKind.FRIEND }
+            val blockedCount = pips.count { it.relationship == MiniMapRelationshipKind.BLOCKED }
+            val description = MinimapAccessibility.formatContentDescription(
+                selfPos = quantizedVec,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+                pipCount = pips.size,
+                zoomLabel = state.zoom.label,
+                friendCount = friendCount,
+                blockedCount = blockedCount,
+            )
+            val stateDescription = MinimapAccessibility.formatStateDescription(
+                rotateWithCamera = state.rotateWithCamera,
+                activeWaypoint = state.activeWaypoint,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+            )
+            MinimapAccessibilitySnapshot(
+                nearestPip = nearestPip,
+                description = description,
+                stateDescription = stateDescription,
+            )
+        }
+    }
+
     ThemedHudSurface(
         modifier = modifier
             .then(widthModifier)
@@ -462,925 +811,1090 @@ fun WorldMinimapOverlay(
         accentColor = cs.primary,
         showTopStrip = true,
     ) {
-        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (rlvaCanShowLocation) {
-                        "${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}"
-                    } else {
-                        "Mini-Map"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointFocusableHeader(headerFocusRequester),
-                )
-                Box {
-                    ThemedIconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("minimap_menu_button"),
+        Box {
+            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (stackExpandedHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.world_minimap_menu_cd),
-                            modifier = Modifier.size(18.dp),
+                        MinimapCoordinateHeader(
+                            selfPosState = selfPosState,
+                            rlvaCanShowLocation = rlvaCanShowLocation,
+                            headerFocusRequester = headerFocusRequester,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MinimapOverflowMenuButton(
+                                state = state,
+                                onToggleChatRings = onToggleChatRings,
+                                onToggleWhisperRing = onToggleWhisperRing,
+                                onToggleChatRing = onToggleChatRing,
+                                onToggleShoutRing = onToggleShoutRing,
+                                onToggleAutoCenter = onToggleAutoCenter,
+                                onRecenter = onRecenter,
+                                onStopTracking = onStopTracking,
+                                onToggleShowObjects = onToggleShowObjects,
+                                onToggleShowPropertyLines = onToggleShowPropertyLines,
+                                onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                                onOpenAboutLand = onOpenAboutLand,
+                                onOpenWorldMap = onOpenWorldMap,
+                            )
+                            ThemedIconButton(
+                                onClick = onClose,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("minimap_close_button"),
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
-                    ThemedDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        modifier = Modifier.testTag("minimap_overflow_menu"),
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_chat_rings)) },
-                            leadingIcon = {
-                                if (state.showChatRings) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showChatRings,
-                            onClick = { onToggleChatRings(!state.showChatRings) },
-                            modifier = Modifier.testTag("minimap_menu_chat_rings"),
+                        MinimapCoordinateHeader(
+                            selfPosState = selfPosState,
+                            rlvaCanShowLocation = rlvaCanShowLocation,
+                            headerFocusRequester = headerFocusRequester,
+                            modifier = Modifier.weight(1f),
                         )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_ring_whisper)) },
-                            enabled = state.showChatRings,
-                            leadingIcon = {
-                                if (state.showWhisperRing) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showWhisperRing,
-                            onClick = { onToggleWhisperRing(!state.showWhisperRing) },
-                            modifier = Modifier.testTag("minimap_menu_whisper_ring"),
+                        MinimapOverflowMenuButton(
+                            state = state,
+                            onToggleChatRings = onToggleChatRings,
+                            onToggleWhisperRing = onToggleWhisperRing,
+                            onToggleChatRing = onToggleChatRing,
+                            onToggleShoutRing = onToggleShoutRing,
+                            onToggleAutoCenter = onToggleAutoCenter,
+                            onRecenter = onRecenter,
+                            onStopTracking = onStopTracking,
+                            onToggleShowObjects = onToggleShowObjects,
+                            onToggleShowPropertyLines = onToggleShowPropertyLines,
+                            onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                            onOpenAboutLand = onOpenAboutLand,
+                            onOpenWorldMap = onOpenWorldMap,
                         )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_ring_chat)) },
-                            enabled = state.showChatRings,
-                            leadingIcon = {
-                                if (state.showChatRing) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showChatRing,
-                            onClick = { onToggleChatRing(!state.showChatRing) },
-                            modifier = Modifier.testTag("minimap_menu_chat_ring"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_ring_shout)) },
-                            enabled = state.showChatRings,
-                            leadingIcon = {
-                                if (state.showShoutRing) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showShoutRing,
-                            onClick = { onToggleShoutRing(!state.showShoutRing) },
-                            modifier = Modifier.testTag("minimap_menu_shout_ring"),
-                        )
-                        HorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_auto_center)) },
-                            leadingIcon = {
-                                if (state.autoCenter) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.autoCenter,
-                            onClick = { onToggleAutoCenter(!state.autoCenter) },
-                            modifier = Modifier.testTag("minimap_menu_auto_center"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_recenter)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onRecenter()
-                            },
-                            modifier = Modifier.testTag("minimap_menu_recenter"),
-                        )
-                        if (state.trackedAvatarId != null) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.world_minimap_stop_tracking)) },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        ThemedIconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("minimap_close_button"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(radarCanvasSize)
+                        .align(Alignment.CenterHorizontally)
+                        .clip(look.tileShape)
+                        .background(Color(MapTiles.WATER_COLOR))
+                        .linkpointFocusable(shape = look.tileShape)
+                        .onKeyEvent { event ->
+                            MinimapAccessibility.handleMinimapKeyEvent(
+                                key = event.key,
+                                type = event.type,
+                                isShiftPressed = event.isShiftPressed,
+                                onWalk = {
+                                    val target = accessibilitySnapshotState.value.nearestPip
+                                    if (target != null) {
+                                        onTapWalk(target.x, target.y)
+                                    } else {
+                                        onTapWalk(
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                        )
+                                    }
                                 },
-                                onClick = {
-                                    menuExpanded = false
-                                    onStopTracking()
+                                onTeleport = {
+                                    val target = accessibilitySnapshotState.value.nearestPip
+                                    if (target != null) {
+                                        if (onTeleportToAvatar != null) {
+                                            onTeleportToAvatar(target)
+                                        } else {
+                                            onLongPressTeleport(target.x, target.y)
+                                        }
+                                    } else {
+                                        onLongPressTeleport(
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                        )
+                                    }
                                 },
-                                modifier = Modifier.testTag("minimap_menu_stop_tracking"),
                             )
                         }
-                        HorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_show_objects)) },
-                            leadingIcon = {
-                                if (state.showObjects) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showObjects,
-                            onClick = { onToggleShowObjects(!state.showObjects) },
-                            modifier = Modifier.testTag("minimap_menu_show_objects"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_show_property_lines)) },
-                            leadingIcon = {
-                                if (state.showPropertyLines) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showPropertyLines,
-                            onClick = { onToggleShowPropertyLines(!state.showPropertyLines) },
-                            modifier = Modifier.testTag("minimap_menu_show_property_lines"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_show_parcels_for_sale)) },
-                            leadingIcon = {
-                                if (state.showParcelsForSale) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            selected = state.showParcelsForSale,
-                            onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
-                            modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
-                        )
-                        HorizontalDivider()
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_about_land)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Landscape, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenAboutLand()
-                            },
-                            modifier = Modifier.testTag("minimap_menu_about_land"),
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_minimap_world_map)) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenWorldMap()
-                            },
-                            modifier = Modifier.testTag("minimap_menu_world_map"),
-                        )
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("minimap_close_button"),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
-                }
-            }
-
-            val nearestPip = remember(pips, selfPos) {
-                MinimapAccessibility.findNearestPip(pips, selfPos)
-            }
-            val minimapDescription = remember(selfPos, rlvaCanShowLocation, pips.size, state.zoom.label, friendCount, blockedCount) {
-                MinimapAccessibility.formatContentDescription(
-                    selfPos = selfPos,
-                    rlvaCanShowLocation = rlvaCanShowLocation,
-                    pipCount = pips.size,
-                    zoomLabel = state.zoom.label,
-                    friendCount = friendCount,
-                    blockedCount = blockedCount,
-                )
-            }
-            val minimapState = remember(state.rotateWithCamera, state.activeWaypoint, rlvaCanShowLocation) {
-                MinimapAccessibility.formatStateDescription(
-                    rotateWithCamera = state.rotateWithCamera,
-                    activeWaypoint = state.activeWaypoint,
-                    rlvaCanShowLocation = rlvaCanShowLocation,
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(radarCanvasSize)
-                    .align(Alignment.CenterHorizontally)
-                    .clip(look.tileShape)
-                    .background(Color(MapTiles.WATER_COLOR))
-                    .linkpointFocusable(shape = look.tileShape)
-                    .onKeyEvent { event ->
-                        MinimapAccessibility.handleMinimapKeyEvent(
-                            key = event.key,
-                            type = event.type,
-                            isShiftPressed = event.isShiftPressed,
-                            onWalk = {
-                                val target = nearestPip
-                                if (target != null) {
-                                    onTapWalk(target.x, target.y)
-                                } else {
+                        .semantics {
+                            val snapshot = accessibilitySnapshotState.value
+                            MinimapAccessibility.buildMinimapCanvasSemantics(
+                                description = snapshot.description,
+                                state = snapshot.stateDescription,
+                                nearestPip = snapshot.nearestPip,
+                                onWalkToCenter = {
                                     onTapWalk(
                                         MinimapAccessibility.REGION_CENTER_COORD,
                                         MinimapAccessibility.REGION_CENTER_COORD,
                                     )
-                                }
-                            },
-                            onTeleport = {
-                                val target = nearestPip
-                                if (target != null) {
-                                    if (onTeleportToAvatar != null) {
-                                        onTeleportToAvatar(target)
-                                    } else {
-                                        onLongPressTeleport(target.x, target.y)
-                                    }
-                                } else {
+                                },
+                                onTeleportToCenter = {
                                     onLongPressTeleport(
                                         MinimapAccessibility.REGION_CENTER_COORD,
                                         MinimapAccessibility.REGION_CENTER_COORD,
                                     )
-                                }
-                            },
-                        )
-                    }
-                    .semantics(
-                        properties = MinimapAccessibility.buildMinimapCanvasSemantics(
-                            description = minimapDescription,
-                            state = minimapState,
-                            nearestPip = nearestPip,
-                            onWalkToCenter = {
-                                onTapWalk(
-                                    MinimapAccessibility.REGION_CENTER_COORD,
-                                    MinimapAccessibility.REGION_CENTER_COORD,
-                                )
-                            },
-                            onTeleportToCenter = {
-                                onLongPressTeleport(
-                                    MinimapAccessibility.REGION_CENTER_COORD,
-                                    MinimapAccessibility.REGION_CENTER_COORD,
-                                )
-                            },
-                            onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
-                            onTeleportToNearest = { pip ->
-                                if (onTeleportToAvatar != null) {
-                                    onTeleportToAvatar(pip)
-                                } else {
-                                    onLongPressTeleport(pip.x, pip.y)
-                                }
-                            },
-                            rlvaCanShowNames = rlvaCanShowNames,
-                            onSelectNearest = { pip -> selectedPipId = pip.id },
-                        ),
-                    )
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { offset ->
-                                val hit = MiniMapNavigation.hitTestPip(
-                                    pips = currentPips,
-                                    tapX = offset.x,
-                                    tapY = offset.y,
-                                    canvasWidth = size.width.toFloat(),
-                                    canvasHeight = size.height.toFloat(),
-                                    centerX = currentViewCenterX,
-                                    centerY = currentViewCenterY,
-                                    zoom = currentZoom,
-                                    rotateWithCamera = currentRotateWithCamera,
-                                    cameraYawRad = currentCameraYawRad,
-                                    hitRadiusPx = currentHitRadiusPx,
-                                )
-                                if (hit != null) {
-                                    selectedPipId = hit.id
-                                } else {
+                                },
+                                onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
+                                onTeleportToNearest = { pip ->
+                                    if (onTeleportToAvatar != null) {
+                                        onTeleportToAvatar(pip)
+                                    } else {
+                                        onLongPressTeleport(pip.x, pip.y)
+                                    }
+                                },
+                                rlvaCanShowNames = rlvaCanShowNames,
+                                onSelectNearest = { pip -> selectedPipId = pip.id },
+                            ).invoke(this)
+                        }
+                        .pointerInput(Unit) {
+                            var dragPanX = 0f
+                            var dragPanY = 0f
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragPanX = currentPanOffsetX
+                                    dragPanY = currentPanOffsetY
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val (nextX, nextY) = MiniMapNavigation.applyDragPan(
+                                        selfPos = currentSelfPosState.value,
+                                        currentPanOffsetX = dragPanX,
+                                        currentPanOffsetY = dragPanY,
+                                        dragDeltaPxX = dragAmount.x,
+                                        dragDeltaPxY = dragAmount.y,
+                                        canvasWidthPx = size.width.toFloat(),
+                                        canvasHeightPx = size.height.toFloat(),
+                                        zoom = currentZoom,
+                                        rotateWithCamera = currentRotateWithCamera,
+                                        cameraYawRad = currentCameraYawRadState.value,
+                                    )
+                                    dragPanX = nextX
+                                    dragPanY = nextY
+                                    currentOnPan(nextX, nextY)
+                                },
+                            )
+                        }
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { offset ->
+                                    val liveSelfPos = currentSelfPosState.value
+                                    val liveCameraYawRad = currentCameraYawRadState.value
+                                    val (cx, cy) = MiniMapNavigation.viewportCenter(
+                                        selfPos = liveSelfPos,
+                                        panOffsetX = currentPanOffsetX,
+                                        panOffsetY = currentPanOffsetY,
+                                    )
+                                    val hit = MiniMapNavigation.hitTestPip(
+                                        pips = currentPipsState.value,
+                                        tapX = offset.x,
+                                        tapY = offset.y,
+                                        canvasWidth = size.width.toFloat(),
+                                        canvasHeight = size.height.toFloat(),
+                                        centerX = cx,
+                                        centerY = cy,
+                                        zoom = currentZoom,
+                                        rotateWithCamera = currentRotateWithCamera,
+                                        cameraYawRad = liveCameraYawRad,
+                                        hitRadiusPx = currentHitRadiusPx,
+                                    )
+                                    if (hit != null) {
+                                        selectedPipId = hit.id
+                                    } else {
+                                        selectedPipId = null
+                                        val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                        val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
+                                            u = u,
+                                            v = v,
+                                            centerX = cx,
+                                            centerY = cy,
+                                            zoom = currentZoom,
+                                            rotateWithCamera = currentRotateWithCamera,
+                                            cameraYawRad = liveCameraYawRad,
+                                        )
+                                        currentOnTapWalk(rx, ry)
+                                    }
+                                },
+                                onLongPress = { offset ->
                                     selectedPipId = null
+                                    val liveSelfPos = currentSelfPosState.value
+                                    val liveCameraYawRad = currentCameraYawRadState.value
+                                    val (cx, cy) = MiniMapNavigation.viewportCenter(
+                                        selfPos = liveSelfPos,
+                                        panOffsetX = currentPanOffsetX,
+                                        panOffsetY = currentPanOffsetY,
+                                    )
                                     val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                     val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
                                     val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
                                         u = u,
                                         v = v,
-                                        centerX = currentViewCenterX,
-                                        centerY = currentViewCenterY,
+                                        centerX = cx,
+                                        centerY = cy,
                                         zoom = currentZoom,
                                         rotateWithCamera = currentRotateWithCamera,
-                                        cameraYawRad = currentCameraYawRad,
+                                        cameraYawRad = liveCameraYawRad,
                                     )
-                                    currentOnTapWalk(rx, ry)
-                                }
-                            },
-                            onLongPress = { offset ->
-                                selectedPipId = null
-                                val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
-                                val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
-                                    u = u,
-                                    v = v,
-                                    centerX = currentViewCenterX,
-                                    centerY = currentViewCenterY,
-                                    zoom = currentZoom,
-                                    rotateWithCamera = currentRotateWithCamera,
-                                    cameraYawRad = currentCameraYawRad,
-                                )
-                                currentOnLongPressTeleport(rx, ry)
-                            },
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        var dragPanX = 0f
-                        var dragPanY = 0f
-                        detectDragGestures(
-                            onDragStart = {
-                                dragPanX = currentPanOffsetX
-                                dragPanY = currentPanOffsetY
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                val (nextX, nextY) = MiniMapNavigation.applyDragPan(
-                                    selfPos = currentSelfPos,
-                                    currentPanOffsetX = dragPanX,
-                                    currentPanOffsetY = dragPanY,
-                                    dragDeltaPxX = dragAmount.x,
-                                    dragDeltaPxY = dragAmount.y,
-                                    canvasWidthPx = size.width.toFloat(),
-                                    canvasHeightPx = size.height.toFloat(),
-                                    zoom = currentZoom,
-                                    rotateWithCamera = currentRotateWithCamera,
-                                    cameraYawRad = currentCameraYawRad,
-                                )
-                                dragPanX = nextX
-                                dragPanY = nextY
-                                currentOnPan(nextX, nextY)
-                            },
-                        )
-                    }
-                    .testTag("minimap_canvas"),
-            ) {
-                val backdropTransform = MiniMapNavigation.computeBackdropTransform(
-                    centerX = viewCenterX,
-                    centerY = viewCenterY,
-                    zoom = state.zoom,
-                    rotateWithCamera = state.rotateWithCamera,
-                    cameraYawRad = cameraYawRad,
-                )
-                val backdropModifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin.Center
-                        scaleX = backdropTransform.scale
-                        scaleY = backdropTransform.scale
-                        rotationZ = backdropTransform.rotationDeg
-                        translationX = backdropTransform.translationFractionX * size.width
-                        translationY = backdropTransform.translationFractionY * size.height
-                    }
-                if (terrainBitmap != null) {
-                    Image(
-                        bitmap = terrainBitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = backdropModifier,
-                    )
-                }
-                if (backdropUrl != null) {
-                    AsyncImage(
-                        model = backdropUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = backdropModifier,
-                    )
-                }
-                if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
-                    val propertyLineColor = Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.PROPERTY_LINE, alphaOverride = 0.92f))
-                    val ownershipPalette = remember {
-                        Array(6) { code ->
-                            Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.ownershipRgba(code), alphaOverride = 0.36f))
+                                    currentOnLongPressTeleport(rx, ry)
+                                },
+                            )
                         }
+                        .testTag("minimap_canvas"),
+                ) {
+                    val backdropModifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val liveSelfPos = selfPosState.value
+                            val (cx, cy) = MiniMapNavigation.viewportCenter(
+                                selfPos = liveSelfPos,
+                                panOffsetX = state.panOffsetX,
+                                panOffsetY = state.panOffsetY,
+                            )
+                            val backdropTransform = MiniMapNavigation.computeBackdropTransform(
+                                centerX = cx,
+                                centerY = cy,
+                                zoom = state.zoom,
+                                rotateWithCamera = state.rotateWithCamera,
+                                cameraYawRad = cameraYawRadState.value,
+                            )
+                            transformOrigin = TransformOrigin.Center
+                            scaleX = backdropTransform.scale
+                            scaleY = backdropTransform.scale
+                            rotationZ = backdropTransform.rotationDeg
+                            translationX = backdropTransform.translationFractionX * size.width
+                            translationY = backdropTransform.translationFractionY * size.height
+                        }
+                    if (terrainBitmap != null) {
+                        Image(
+                            bitmap = terrainBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = backdropModifier,
+                        )
                     }
-                    Canvas(modifier = backdropModifier.testTag("minimap_parcel_overlay")) {
+                    if (backdropUrl != null) {
+                        AsyncImage(
+                            model = backdropUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = backdropModifier,
+                        )
+                    }
+                    if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
+                        val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
+                        val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / state.zoom.spanMeters
+                        Box(
+                            modifier = backdropModifier
+                                .testTag("minimap_parcel_overlay")
+                                .drawWithCache {
+                                    val widthPx = size.width.roundToInt()
+                                    val heightPx = size.height.roundToInt()
+                                    val cachedBitmap = parcelOverlayCache.getOrRender(
+                                        snapshot = parcelOverlaySnapshot,
+                                        showLandOwners = showLandOwners,
+                                        showPropertyLines = showPropertyLines,
+                                        zoomScale = zoomScale,
+                                        widthPx = widthPx,
+                                        heightPx = heightPx,
+                                        density = this,
+                                        layoutDirection = layoutDirection,
+                                        onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
+                                    )
+                                    onDrawBehind {
+                                        perfProbe?.let { it.parcelOverlayDraws++ }
+                                        if (cachedBitmap != null && widthPx > 0 && heightPx > 0) {
+                                            drawImage(
+                                                image = cachedBitmap,
+                                                dstSize = IntSize(widthPx, heightPx),
+                                            )
+                                        }
+                                    }
+                                },
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(mapPalette.overlayScrim.copy(alpha = 0.42f)),
+                    )
+
+                    val haloColor = cs.background
+                    val friendColor = lp.ok
+                    val blockedColor = cs.outlineVariant
+                    val residentColor = cs.secondary
+                    val whisperRingColor = lp.ok.copy(alpha = 0.72f)
+                    val chatRingColor = cs.primary.copy(alpha = 0.76f)
+                    val shoutRingColor = cs.tertiary.copy(alpha = 0.68f)
+                    val propertyLineColor = cs.onSurface.copy(alpha = 0.62f)
+                    val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
+                    val auctionFillColor = cs.tertiary.copy(alpha = 0.34f)
+                    val objectDotColor = cs.onSurfaceVariant.copy(alpha = 0.72f)
+                    val trackingColor = lp.warn
+                    val shoutDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f) }
+                    val whisperDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f) }
+                    val scratchForSaleQuadPath = remember { Path() }
+                    val scratchConePath = remember { Path() }
+                    val scratchPipHaloPath = remember { Path() }
+                    val scratchPipFillPath = remember { Path() }
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        perfProbe?.let { it.radarCanvasDraws++ }
                         val w = size.width
                         val h = size.height
-                        val gridSize = ParcelOverlayRenderGrid.GRID_SIZE
-                        val cellW = w / gridSize
-                        val cellH = h / gridSize
-                        val strokePx = (1.25f / backdropTransform.scale.coerceAtLeast(0.5f)).coerceIn(0.6f, 2.5f)
-                        for (cy in 0 until gridSize) {
-                            val top = ((gridSize - 1 - cy) * cellH)
-                            val bottom = top + cellH
-                            for (cx in 0 until gridSize) {
-                                val cell = parcelOverlaySnapshot.cellAt(cx, cy)
-                                val left = cx * cellW
-                                if (showLandOwners && parcelOverlaySnapshot.receivedChunkMask != 0) {
-                                    val code = ParcelOverlayFlags.ownershipCode(cell)
-                                    if (code in ownershipPalette.indices) {
-                                        drawRect(
-                                            color = ownershipPalette[code],
-                                            topLeft = Offset(left, top),
-                                            size = androidx.compose.ui.geometry.Size(cellW, cellH),
-                                        )
-                                    }
+                        val liveSelfPos = selfPosState.value
+                        val liveCameraYawRad = cameraYawRadState.value
+                        val (viewCenterX, viewCenterY) = MiniMapNavigation.viewportCenter(
+                            selfPos = liveSelfPos,
+                            panOffsetX = state.panOffsetX,
+                            panOffsetY = state.panOffsetY,
+                        )
+                        val pips = pipsState.value
+                        val selectedId = selectedPipId
+                        val (selfU, selfV) = MiniMapNavigation.projectToNormalized(
+                            worldX = liveSelfPos.x,
+                            worldY = liveSelfPos.y,
+                            centerX = viewCenterX,
+                            centerY = viewCenterY,
+                            zoom = state.zoom,
+                            rotateWithCamera = state.rotateWithCamera,
+                            cameraYawRad = liveCameraYawRad,
+                        )
+                        val selfPt = Offset(selfU * w, selfV * h)
+
+                        // 2D Parcels for Sale / Auction overlay (rotated quad per 4m cell)
+                        if (state.showParcelsForSale && parcelGeometry.forSaleCells.isNotEmpty()) {
+                            for (cell in parcelGeometry.forSaleCells) {
+                                val (u1, v1) = MiniMapNavigation.projectToNormalized(
+                                    cell.westX,
+                                    cell.southY,
+                                    viewCenterX,
+                                    viewCenterY,
+                                    state.zoom,
+                                    state.rotateWithCamera,
+                                    liveCameraYawRad,
+                                )
+                                val (u2, v2) = MiniMapNavigation.projectToNormalized(
+                                    cell.eastX,
+                                    cell.southY,
+                                    viewCenterX,
+                                    viewCenterY,
+                                    state.zoom,
+                                    state.rotateWithCamera,
+                                    liveCameraYawRad,
+                                )
+                                val (u3, v3) = MiniMapNavigation.projectToNormalized(
+                                    cell.eastX,
+                                    cell.northY,
+                                    viewCenterX,
+                                    viewCenterY,
+                                    state.zoom,
+                                    state.rotateWithCamera,
+                                    liveCameraYawRad,
+                                )
+                                val (u4, v4) = MiniMapNavigation.projectToNormalized(
+                                    cell.westX,
+                                    cell.northY,
+                                    viewCenterX,
+                                    viewCenterY,
+                                    state.zoom,
+                                    state.rotateWithCamera,
+                                    liveCameraYawRad,
+                                )
+                                val minU = minOf(u1, u2, u3, u4)
+                                val maxU = maxOf(u1, u2, u3, u4)
+                                val minV = minOf(v1, v2, v3, v4)
+                                val maxV = maxOf(v1, v2, v3, v4)
+                                if (maxU < 0f || minU > 1f || maxV < 0f || minV > 1f) continue
+                                scratchForSaleQuadPath.reset()
+                                scratchForSaleQuadPath.moveTo(u1 * w, v1 * h)
+                                scratchForSaleQuadPath.lineTo(u2 * w, v2 * h)
+                                scratchForSaleQuadPath.lineTo(u3 * w, v3 * h)
+                                scratchForSaleQuadPath.lineTo(u4 * w, v4 * h)
+                                scratchForSaleQuadPath.close()
+                                drawPath(scratchForSaleQuadPath, color = if (cell.isAuction) auctionFillColor else forSaleFillColor)
+                            }
+                        }
+
+                        // 2D Parcel Property Lines (precomputed merged segments)
+                        if (state.showPropertyLines && parcelGeometry.boundarySegments.isNotEmpty()) {
+                            for (seg in parcelGeometry.boundarySegments) {
+                                val (u1, v1) = MiniMapNavigation.projectToNormalized(
+                                    seg.x1,
+                                    seg.y1,
+                                    viewCenterX,
+                                    viewCenterY,
+                                    state.zoom,
+                                    state.rotateWithCamera,
+                                    liveCameraYawRad,
+                                )
+                                val (u2, v2) = MiniMapNavigation.projectToNormalized(
+                                    seg.x2,
+                                    seg.y2,
+                                    viewCenterX,
+                                    viewCenterY,
+                                    state.zoom,
+                                    state.rotateWithCamera,
+                                    liveCameraYawRad,
+                                )
+                                if ((u1 < -0.1f && u2 < -0.1f) || (u1 > 1.1f && u2 > 1.1f) ||
+                                    (v1 < -0.1f && v2 < -0.1f) || (v1 > 1.1f && v2 > 1.1f)
+                                ) {
+                                    continue
                                 }
-                                if (showPropertyLines) {
-                                    if (ParcelOverlayFlags.hasWestLine(cell)) {
-                                        drawLine(
-                                            color = propertyLineColor,
-                                            start = Offset(left, top),
-                                            end = Offset(left, bottom),
-                                            strokeWidth = strokePx,
-                                        )
-                                    }
-                                    if (ParcelOverlayFlags.hasSouthLine(cell)) {
-                                        drawLine(
-                                            color = propertyLineColor,
-                                            start = Offset(left, bottom),
-                                            end = Offset(left + cellW, bottom),
-                                            strokeWidth = strokePx,
-                                        )
-                                    }
+                                drawLine(
+                                    color = propertyLineColor,
+                                    start = Offset(u1 * w, v1 * h),
+                                    end = Offset(u2 * w, v2 * h),
+                                    strokeWidth = 1.4f,
+                                )
+                            }
+                        }
+
+                        // 2D Scene Objects overlay (culled to visible canvas bounds)
+                        if (state.showObjects && sceneObjects.isNotEmpty()) {
+                            for (obj in sceneObjects) {
+                                val (ou, ov) = MiniMapNavigation.projectToNormalized(
+                                    worldX = obj.x,
+                                    worldY = obj.y,
+                                    centerX = viewCenterX,
+                                    centerY = viewCenterY,
+                                    zoom = state.zoom,
+                                    rotateWithCamera = state.rotateWithCamera,
+                                    cameraYawRad = liveCameraYawRad,
+                                )
+                                if (ou !in 0.02f..0.98f || ov !in 0.02f..0.98f) continue
+                                drawCircle(color = objectDotColor, radius = 1.8f, center = Offset(ou * w, ov * h))
+                            }
+                        }
+
+                        // Subtle viewport crosshairs
+                        drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
+                        drawLine(lp.trackOutline, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
+
+                        // Meter-scaled simulator Whisper, Chat, and Shout rings centered on projected user avatar
+                        if (state.showChatRings) {
+                            val canvasSpanPx = minOf(w, h)
+                            if (state.showShoutRing) {
+                                val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
+                                if (shoutPx > 1f) {
+                                    drawCircle(
+                                        color = shoutRingColor,
+                                        radius = shoutPx,
+                                        center = selfPt,
+                                        style = Stroke(width = 1.25f, pathEffect = shoutDashEffect),
+                                    )
+                                }
+                            }
+                            if (state.showChatRing) {
+                                val chatPx = MiniMapNavigation.metersToPixels(chatRanges.sayMeters, canvasSpanPx, state.zoom)
+                                if (chatPx > 1f) {
+                                    drawCircle(
+                                        color = chatRingColor,
+                                        radius = chatPx,
+                                        center = selfPt,
+                                        style = Stroke(width = 1.4f),
+                                    )
+                                }
+                            }
+                            if (state.showWhisperRing) {
+                                val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
+                                if (whisperPx > 1f) {
+                                    drawCircle(
+                                        color = whisperRingColor,
+                                        radius = whisperPx,
+                                        center = selfPt,
+                                        style = Stroke(width = 1.25f, pathEffect = whisperDashEffect),
+                                    )
                                 }
                             }
                         }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(lp.overlayScrim.copy(alpha = 0.42f)),
-                )
 
-                val haloColor = cs.background
-                val friendColor = lp.ok
-                val blockedColor = cs.outlineVariant
-                val residentColor = cs.secondary
-                val whisperRingColor = lp.ok.copy(alpha = 0.72f)
-                val chatRingColor = cs.primary.copy(alpha = 0.76f)
-                val shoutRingColor = cs.tertiary.copy(alpha = 0.68f)
-                val propertyLineColor = cs.onSurface.copy(alpha = 0.62f)
-                val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
-                val auctionFillColor = cs.tertiary.copy(alpha = 0.34f)
-                val objectDotColor = cs.onSurfaceVariant.copy(alpha = 0.72f)
-                val trackingColor = lp.warn
-                val shoutDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f) }
-                val whisperDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f) }
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val (selfU, selfV) = MiniMapNavigation.projectToNormalized(
-                        worldX = selfPos.x,
-                        worldY = selfPos.y,
-                        centerX = viewCenterX,
-                        centerY = viewCenterY,
-                        zoom = state.zoom,
-                        rotateWithCamera = state.rotateWithCamera,
-                        cameraYawRad = cameraYawRad,
-                    )
-                    val selfPt = Offset(selfU * w, selfV * h)
-
-                    // 2D Parcels for Sale / Auction overlay (rotated quad per 4m cell)
-                    if (state.showParcelsForSale && parcelGeometry.forSaleCells.isNotEmpty()) {
-                        for (cell in parcelGeometry.forSaleCells) {
-                            val (u1, v1) = MiniMapNavigation.projectToNormalized(
-                                cell.westX,
-                                cell.southY,
-                                viewCenterX,
-                                viewCenterY,
-                                state.zoom,
-                                state.rotateWithCamera,
-                                cameraYawRad,
-                            )
-                            val (u2, v2) = MiniMapNavigation.projectToNormalized(
-                                cell.eastX,
-                                cell.southY,
-                                viewCenterX,
-                                viewCenterY,
-                                state.zoom,
-                                state.rotateWithCamera,
-                                cameraYawRad,
-                            )
-                            val (u3, v3) = MiniMapNavigation.projectToNormalized(
-                                cell.eastX,
-                                cell.northY,
-                                viewCenterX,
-                                viewCenterY,
-                                state.zoom,
-                                state.rotateWithCamera,
-                                cameraYawRad,
-                            )
-                            val (u4, v4) = MiniMapNavigation.projectToNormalized(
-                                cell.westX,
-                                cell.northY,
-                                viewCenterX,
-                                viewCenterY,
-                                state.zoom,
-                                state.rotateWithCamera,
-                                cameraYawRad,
-                            )
-                            val minU = minOf(u1, u2, u3, u4)
-                            val maxU = maxOf(u1, u2, u3, u4)
-                            val minV = minOf(v1, v2, v3, v4)
-                            val maxV = maxOf(v1, v2, v3, v4)
-                            if (maxU < 0f || minU > 1f || maxV < 0f || minV > 1f) continue
-                            val quad = Path().apply {
-                                moveTo(u1 * w, v1 * h)
-                                lineTo(u2 * w, v2 * h)
-                                lineTo(u3 * w, v3 * h)
-                                lineTo(u4 * w, v4 * h)
-                                close()
-                            }
-                            drawPath(quad, color = if (cell.isAuction) auctionFillColor else forSaleFillColor)
+                        // Camera FOV cone centered on projected user avatar
+                        val coneAngle = if (state.rotateWithCamera) {
+                            -PI.toFloat() * 0.5f
+                        } else {
+                            -liveCameraYawRad
                         }
-                    }
+                        val coneLen = w * 0.34f
+                        val halfFov = 0.42f
+                        scratchConePath.reset()
+                        scratchConePath.moveTo(selfPt.x, selfPt.y)
+                        scratchConePath.lineTo(selfPt.x + cos(coneAngle - halfFov) * coneLen, selfPt.y + sin(coneAngle - halfFov) * coneLen)
+                        scratchConePath.lineTo(selfPt.x + cos(coneAngle + halfFov) * coneLen, selfPt.y + sin(coneAngle + halfFov) * coneLen)
+                        scratchConePath.close()
+                        drawPath(scratchConePath, color = cs.primary.copy(alpha = 0.22f))
 
-                    // 2D Parcel Property Lines (precomputed merged segments)
-                    if (state.showPropertyLines && parcelGeometry.boundarySegments.isNotEmpty()) {
-                        for (seg in parcelGeometry.boundarySegments) {
-                            val (u1, v1) = MiniMapNavigation.projectToNormalized(
-                                seg.x1,
-                                seg.y1,
-                                viewCenterX,
-                                viewCenterY,
-                                state.zoom,
-                                state.rotateWithCamera,
-                                cameraYawRad,
-                            )
-                            val (u2, v2) = MiniMapNavigation.projectToNormalized(
-                                seg.x2,
-                                seg.y2,
-                                viewCenterX,
-                                viewCenterY,
-                                state.zoom,
-                                state.rotateWithCamera,
-                                cameraYawRad,
-                            )
-                            if ((u1 < -0.1f && u2 < -0.1f) || (u1 > 1.1f && u2 > 1.1f) ||
-                                (v1 < -0.1f && v2 < -0.1f) || (v1 > 1.1f && v2 > 1.1f)
-                            ) {
-                                continue
-                            }
-                            drawLine(
-                                color = propertyLineColor,
-                                start = Offset(u1 * w, v1 * h),
-                                end = Offset(u2 * w, v2 * h),
-                                strokeWidth = 1.4f,
-                            )
-                        }
-                    }
-
-                    // 2D Scene Objects overlay (culled to visible canvas bounds)
-                    if (state.showObjects && sceneObjects.isNotEmpty()) {
-                        for (obj in sceneObjects) {
-                            val (ou, ov) = MiniMapNavigation.projectToNormalized(
-                                worldX = obj.x,
-                                worldY = obj.y,
+                        // Active Waypoint Beacon
+                        state.activeWaypoint?.let { wp ->
+                            val (wu, wv) = MiniMapNavigation.projectToNormalized(
+                                worldX = wp.x,
+                                worldY = wp.y,
                                 centerX = viewCenterX,
                                 centerY = viewCenterY,
                                 zoom = state.zoom,
                                 rotateWithCamera = state.rotateWithCamera,
-                                cameraYawRad = cameraYawRad,
+                                cameraYawRad = liveCameraYawRad,
                             )
-                            if (ou !in 0.02f..0.98f || ov !in 0.02f..0.98f) continue
-                            drawCircle(color = objectDotColor, radius = 1.8f, center = Offset(ou * w, ov * h))
-                        }
-                    }
-
-                    // Subtle viewport crosshairs
-                    drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
-                    drawLine(lp.trackOutline, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
-
-                    // Meter-scaled simulator Whisper, Chat, and Shout rings centered on projected user avatar
-                    if (state.showChatRings) {
-                        val canvasSpanPx = minOf(w, h)
-                        if (state.showShoutRing) {
-                            val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
-                            if (shoutPx > 1f) {
-                                drawCircle(
-                                    color = shoutRingColor,
-                                    radius = shoutPx,
-                                    center = selfPt,
-                                    style = Stroke(width = 1.25f, pathEffect = shoutDashEffect),
-                                )
-                            }
-                        }
-                        if (state.showChatRing) {
-                            val chatPx = MiniMapNavigation.metersToPixels(chatRanges.sayMeters, canvasSpanPx, state.zoom)
-                            if (chatPx > 1f) {
-                                drawCircle(
-                                    color = chatRingColor,
-                                    radius = chatPx,
-                                    center = selfPt,
-                                    style = Stroke(width = 1.4f),
-                                )
-                            }
-                        }
-                        if (state.showWhisperRing) {
-                            val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
-                            if (whisperPx > 1f) {
-                                drawCircle(
-                                    color = whisperRingColor,
-                                    radius = whisperPx,
-                                    center = selfPt,
-                                    style = Stroke(width = 1.25f, pathEffect = whisperDashEffect),
-                                )
-                            }
-                        }
-                    }
-
-                    // Camera FOV cone centered on projected user avatar
-                    val coneAngle = if (state.rotateWithCamera) {
-                        -PI.toFloat() * 0.5f
-                    } else {
-                        -cameraYawRad
-                    }
-                    val coneLen = w * 0.34f
-                    val halfFov = 0.42f
-                    val conePath = Path().apply {
-                        moveTo(selfPt.x, selfPt.y)
-                        lineTo(selfPt.x + cos(coneAngle - halfFov) * coneLen, selfPt.y + sin(coneAngle - halfFov) * coneLen)
-                        lineTo(selfPt.x + cos(coneAngle + halfFov) * coneLen, selfPt.y + sin(coneAngle + halfFov) * coneLen)
-                        close()
-                    }
-                    drawPath(conePath, color = cs.primary.copy(alpha = 0.22f))
-
-                    // Active Waypoint Beacon
-                    state.activeWaypoint?.let { wp ->
-                        val (wu, wv) = MiniMapNavigation.projectToNormalized(
-                            worldX = wp.x,
-                            worldY = wp.y,
-                            centerX = viewCenterX,
-                            centerY = viewCenterY,
-                            zoom = state.zoom,
-                            rotateWithCamera = state.rotateWithCamera,
-                            cameraYawRad = cameraYawRad,
-                        )
-                        val wpPt = Offset(wu.coerceIn(0.05f, 0.95f) * w, wv.coerceIn(0.05f, 0.95f) * h)
-                        drawLine(cs.tertiary.copy(alpha = 0.65f), selfPt, wpPt, strokeWidth = 2f)
-                        drawCircle(cs.tertiary, radius = 5f, center = wpPt)
-                    }
-
-                    // Live tracked resident indicator line & reticle
-                    val trackedPip = state.trackedAvatarId?.let { id -> pips.firstOrNull { it.id == id } }
-                    if (trackedPip != null) {
-                        val (tu, tv) = MiniMapNavigation.projectToNormalized(
-                            worldX = trackedPip.x,
-                            worldY = trackedPip.y,
-                            centerX = viewCenterX,
-                            centerY = viewCenterY,
-                            zoom = state.zoom,
-                            rotateWithCamera = state.rotateWithCamera,
-                            cameraYawRad = cameraYawRad,
-                        )
-                        val clampedTrackPt = Offset(tu.coerceIn(0.05f, 0.95f) * w, tv.coerceIn(0.05f, 0.95f) * h)
-                        drawLine(
-                            color = trackingColor.copy(alpha = 0.85f),
-                            start = selfPt,
-                            end = clampedTrackPt,
-                            strokeWidth = 2f,
-                        )
-                        drawCircle(
-                            color = trackingColor,
-                            radius = 9f,
-                            center = clampedTrackPt,
-                            style = Stroke(width = 2f),
-                        )
-                    }
-
-                    // Relationship- and altitude-coded nearby avatar pips
-                    for (pip in pips) {
-                        val (u, v) = MiniMapNavigation.projectToNormalized(
-                            worldX = pip.x,
-                            worldY = pip.y,
-                            centerX = viewCenterX,
-                            centerY = viewCenterY,
-                            zoom = state.zoom,
-                            rotateWithCamera = state.rotateWithCamera,
-                            cameraYawRad = cameraYawRad,
-                        )
-                        if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
-                        val pt = Offset(u * w, v * h)
-                        val isSelected = selectedPip?.id == pip.id
-                        if (isSelected) {
-                            val ringColor = when (pip.relationship) {
-                                MiniMapRelationshipKind.FRIEND -> friendColor
-                                MiniMapRelationshipKind.BLOCKED -> blockedColor
-                                MiniMapRelationshipKind.RESIDENT -> residentColor
-                            }
-                            drawCircle(color = haloColor.copy(alpha = 0.72f), radius = 11f, center = pt)
-                            drawCircle(color = ringColor, radius = 11f, center = pt, style = Stroke(width = 2.2f))
+                            val wpPt = Offset(wu.coerceIn(0.05f, 0.95f) * w, wv.coerceIn(0.05f, 0.95f) * h)
+                            drawLine(cs.tertiary.copy(alpha = 0.65f), selfPt, wpPt, strokeWidth = 2f)
+                            drawCircle(cs.tertiary, radius = 5f, center = wpPt)
                         }
 
-                        when (pip.relationship) {
-                            MiniMapRelationshipKind.FRIEND -> {
-                                val haloPath = Path().apply {
-                                    moveTo(pt.x, pt.y - 7.5f)
-                                    lineTo(pt.x + 7.5f, pt.y)
-                                    lineTo(pt.x, pt.y + 7.5f)
-                                    lineTo(pt.x - 7.5f, pt.y)
-                                    close()
+                        // Live tracked resident indicator line & reticle
+                        val trackedPip = state.trackedAvatarId?.let { id -> pips.firstOrNull { it.id == id } }
+                        if (trackedPip != null) {
+                            val (tu, tv) = MiniMapNavigation.projectToNormalized(
+                                worldX = trackedPip.x,
+                                worldY = trackedPip.y,
+                                centerX = viewCenterX,
+                                centerY = viewCenterY,
+                                zoom = state.zoom,
+                                rotateWithCamera = state.rotateWithCamera,
+                                cameraYawRad = liveCameraYawRad,
+                            )
+                            val clampedTrackPt = Offset(tu.coerceIn(0.05f, 0.95f) * w, tv.coerceIn(0.05f, 0.95f) * h)
+                            drawLine(
+                                color = trackingColor.copy(alpha = 0.85f),
+                                start = selfPt,
+                                end = clampedTrackPt,
+                                strokeWidth = 2f,
+                            )
+                            drawCircle(
+                                color = trackingColor,
+                                radius = 9f,
+                                center = clampedTrackPt,
+                                style = Stroke(width = 2f),
+                            )
+                        }
+
+                        // Relationship- and altitude-coded nearby avatar pips
+                        for (pip in pips) {
+                            val (u, v) = MiniMapNavigation.projectToNormalized(
+                                worldX = pip.x,
+                                worldY = pip.y,
+                                centerX = viewCenterX,
+                                centerY = viewCenterY,
+                                zoom = state.zoom,
+                                rotateWithCamera = state.rotateWithCamera,
+                                cameraYawRad = liveCameraYawRad,
+                            )
+                            if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
+                            val pt = Offset(u * w, v * h)
+                            val isSelected = selectedId == pip.id
+                            if (isSelected) {
+                                val ringColor = when (pip.relationship) {
+                                    MiniMapRelationshipKind.FRIEND -> friendColor
+                                    MiniMapRelationshipKind.BLOCKED -> blockedColor
+                                    MiniMapRelationshipKind.RESIDENT -> residentColor
                                 }
-                                val diamondPath = Path().apply {
-                                    moveTo(pt.x, pt.y - 5.5f)
-                                    lineTo(pt.x + 5.5f, pt.y)
-                                    lineTo(pt.x, pt.y + 5.5f)
-                                    lineTo(pt.x - 5.5f, pt.y)
-                                    close()
+                                drawCircle(color = haloColor.copy(alpha = 0.72f), radius = 11f, center = pt)
+                                drawCircle(color = ringColor, radius = 11f, center = pt, style = Stroke(width = 2.2f))
+                            }
+
+                            when (pip.relationship) {
+                                MiniMapRelationshipKind.FRIEND -> {
+                                    scratchPipHaloPath.reset()
+                                    scratchPipHaloPath.moveTo(pt.x, pt.y - 7.5f)
+                                    scratchPipHaloPath.lineTo(pt.x + 7.5f, pt.y)
+                                    scratchPipHaloPath.lineTo(pt.x, pt.y + 7.5f)
+                                    scratchPipHaloPath.lineTo(pt.x - 7.5f, pt.y)
+                                    scratchPipHaloPath.close()
+
+                                    scratchPipFillPath.reset()
+                                    scratchPipFillPath.moveTo(pt.x, pt.y - 5.5f)
+                                    scratchPipFillPath.lineTo(pt.x + 5.5f, pt.y)
+                                    scratchPipFillPath.lineTo(pt.x, pt.y + 5.5f)
+                                    scratchPipFillPath.lineTo(pt.x - 5.5f, pt.y)
+                                    scratchPipFillPath.close()
+
+                                    drawPath(scratchPipHaloPath, color = haloColor)
+                                    drawPath(scratchPipFillPath, color = friendColor)
+                                    drawPath(scratchPipFillPath, color = haloColor, style = Stroke(width = 1f))
+                                    drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = friendColor, offsetPx = 8.5f)
                                 }
-                                drawPath(haloPath, color = haloColor)
-                                drawPath(diamondPath, color = friendColor)
-                                drawPath(diamondPath, color = haloColor, style = Stroke(width = 1f))
-                                drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = friendColor, offsetPx = 8.5f)
-                            }
 
-                            MiniMapRelationshipKind.BLOCKED -> {
-                                val haloHalf = 6.5f
-                                val half = 5f
-                                drawRect(
-                                    color = haloColor,
-                                    topLeft = Offset(pt.x - haloHalf, pt.y - haloHalf),
-                                    size = Size(haloHalf * 2f, haloHalf * 2f),
-                                )
-                                drawRect(
-                                    color = blockedColor,
-                                    topLeft = Offset(pt.x - half, pt.y - half),
-                                    size = Size(half * 2f, half * 2f),
-                                    style = Stroke(width = 1.75f),
-                                )
-                                val cross = 3.2f
-                                drawLine(
-                                    color = blockedColor,
-                                    start = Offset(pt.x - cross, pt.y - cross),
-                                    end = Offset(pt.x + cross, pt.y + cross),
-                                    strokeWidth = 1.75f,
-                                )
-                                drawLine(
-                                    color = blockedColor,
-                                    start = Offset(pt.x + cross, pt.y - cross),
-                                    end = Offset(pt.x - cross, pt.y + cross),
-                                    strokeWidth = 1.75f,
-                                )
-                                drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = blockedColor, offsetPx = 8f)
-                            }
+                                MiniMapRelationshipKind.BLOCKED -> {
+                                    val haloHalf = 6.5f
+                                    val half = 5f
+                                    drawRect(
+                                        color = haloColor,
+                                        topLeft = Offset(pt.x - haloHalf, pt.y - haloHalf),
+                                        size = Size(haloHalf * 2f, haloHalf * 2f),
+                                    )
+                                    drawRect(
+                                        color = blockedColor,
+                                        topLeft = Offset(pt.x - half, pt.y - half),
+                                        size = Size(half * 2f, half * 2f),
+                                        style = Stroke(width = 1.75f),
+                                    )
+                                    val cross = 3.2f
+                                    drawLine(
+                                        color = blockedColor,
+                                        start = Offset(pt.x - cross, pt.y - cross),
+                                        end = Offset(pt.x + cross, pt.y + cross),
+                                        strokeWidth = 1.75f,
+                                    )
+                                    drawLine(
+                                        color = blockedColor,
+                                        start = Offset(pt.x + cross, pt.y - cross),
+                                        end = Offset(pt.x - cross, pt.y + cross),
+                                        strokeWidth = 1.75f,
+                                    )
+                                    drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = blockedColor, offsetPx = 8f)
+                                }
 
-                            MiniMapRelationshipKind.RESIDENT -> {
-                                when (pip.altitude) {
-                                    AltitudeRelation.LEVEL -> {
-                                        drawCircle(haloColor, radius = 5.5f, center = pt)
-                                        drawCircle(residentColor, radius = 4f, center = pt)
-                                    }
+                                MiniMapRelationshipKind.RESIDENT -> {
+                                    when (pip.altitude) {
+                                        AltitudeRelation.LEVEL -> {
+                                            drawCircle(haloColor, radius = 5.5f, center = pt)
+                                            drawCircle(residentColor, radius = 4f, center = pt)
+                                        }
 
-                                    AltitudeRelation.ABOVE -> {
-                                        val haloTri = Path().apply {
-                                            moveTo(pt.x, pt.y - 6.8f)
-                                            lineTo(pt.x - 6f, pt.y + 5.2f)
-                                            lineTo(pt.x + 6f, pt.y + 5.2f)
-                                            close()
-                                        }
-                                        val tri = Path().apply {
-                                            moveTo(pt.x, pt.y - 5f)
-                                            lineTo(pt.x - 4.5f, pt.y + 4f)
-                                            lineTo(pt.x + 4.5f, pt.y + 4f)
-                                            close()
-                                        }
-                                        drawPath(haloTri, color = haloColor)
-                                        drawPath(tri, color = residentColor)
-                                    }
+                                        AltitudeRelation.ABOVE -> {
+                                            scratchPipHaloPath.reset()
+                                            scratchPipHaloPath.moveTo(pt.x, pt.y - 6.8f)
+                                            scratchPipHaloPath.lineTo(pt.x - 6f, pt.y + 5.2f)
+                                            scratchPipHaloPath.lineTo(pt.x + 6f, pt.y + 5.2f)
+                                            scratchPipHaloPath.close()
 
-                                    AltitudeRelation.BELOW -> {
-                                        val haloTri = Path().apply {
-                                            moveTo(pt.x, pt.y + 6.8f)
-                                            lineTo(pt.x - 6f, pt.y - 5.2f)
-                                            lineTo(pt.x + 6f, pt.y - 5.2f)
-                                            close()
+                                            scratchPipFillPath.reset()
+                                            scratchPipFillPath.moveTo(pt.x, pt.y - 5f)
+                                            scratchPipFillPath.lineTo(pt.x - 4.5f, pt.y + 4f)
+                                            scratchPipFillPath.lineTo(pt.x + 4.5f, pt.y + 4f)
+                                            scratchPipFillPath.close()
+
+                                            drawPath(scratchPipHaloPath, color = haloColor)
+                                            drawPath(scratchPipFillPath, color = residentColor)
                                         }
-                                        val tri = Path().apply {
-                                            moveTo(pt.x, pt.y + 5f)
-                                            lineTo(pt.x - 4.5f, pt.y - 4f)
-                                            lineTo(pt.x + 4.5f, pt.y - 4f)
-                                            close()
+
+                                        AltitudeRelation.BELOW -> {
+                                            scratchPipHaloPath.reset()
+                                            scratchPipHaloPath.moveTo(pt.x, pt.y + 6.8f)
+                                            scratchPipHaloPath.lineTo(pt.x - 6f, pt.y - 5.2f)
+                                            scratchPipHaloPath.lineTo(pt.x + 6f, pt.y - 5.2f)
+                                            scratchPipHaloPath.close()
+
+                                            scratchPipFillPath.reset()
+                                            scratchPipFillPath.moveTo(pt.x, pt.y + 5f)
+                                            scratchPipFillPath.lineTo(pt.x - 4.5f, pt.y - 4f)
+                                            scratchPipFillPath.lineTo(pt.x + 4.5f, pt.y - 4f)
+                                            scratchPipFillPath.close()
+
+                                            drawPath(scratchPipHaloPath, color = haloColor)
+                                            drawPath(scratchPipFillPath, color = residentColor)
                                         }
-                                        drawPath(haloTri, color = haloColor)
-                                        drawPath(tri, color = residentColor)
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // Self dot at projected user avatar position
-                    if (selfU in -0.05f..1.05f && selfV in -0.05f..1.05f) {
-                        drawCircle(haloColor, radius = 6.5f, center = selfPt)
-                        drawCircle(cs.primary, radius = 5f, center = selfPt)
-                        drawCircle(cs.onPrimary, radius = 2f, center = selfPt)
+                        // Self dot at projected user avatar position
+                        if (selfU in -0.05f..1.05f && selfV in -0.05f..1.05f) {
+                            drawCircle(haloColor, radius = 6.5f, center = selfPt)
+                            drawCircle(cs.primary, radius = 5f, center = selfPt)
+                            drawCircle(cs.onPrimary, radius = 2f, center = selfPt)
+                        }
                     }
                 }
-            }
 
-            if (selectedPip != null) {
-                val distMeters = hypot(
-                    (selectedPip.x - selfPos.x).toDouble(),
-                    (selectedPip.y - selfPos.y).toDouble(),
-                ).roundToInt()
-                val isTracked = state.trackedAvatarId == selectedPip.id
-                MinimapResidentCalloutPill(
-                    pip = selectedPip,
-                    distanceMeters = distMeters,
-                    selfPosZ = selfPos.z,
-                    rlvaCanShowNames = rlvaCanShowNames,
-                    rlvaCanShowLocation = rlvaCanShowLocation,
-                    isTracked = isTracked,
-                    onWalk = {
-                        onTapWalk(selectedPip.x, selectedPip.y)
-                        selectedPipId = null
-                    },
-                    onTeleport = {
-                        if (onTeleportToAvatar != null) {
-                            onTeleportToAvatar(selectedPip)
-                        } else {
-                            onLongPressTeleport(selectedPip.x, selectedPip.y)
-                        }
-                        selectedPipId = null
-                    },
-                    onFocusAvatar = {
-                        onFocusAvatar(selectedPip)
-                        selectedPipId = null
-                    },
-                    onOpenProfile = {
-                        onOpenProfile(selectedPip)
-                        selectedPipId = null
-                    },
-                    onStartIm = {
-                        onStartIm(selectedPip)
-                        selectedPipId = null
-                    },
-                    onToggleTracking = {
-                        if (isTracked) {
-                            onStopTracking()
-                        } else {
-                            onStartTracking(selectedPip)
-                        }
-                        selectedPipId = null
-                    },
-                    onDismiss = { selectedPipId = null },
+                MinimapBottomControls(
+                    state = state,
+                    onRecenter = onRecenter,
+                    onCycleZoom = onCycleZoom,
+                    onToggleRotate = onToggleRotate,
+                )
+
+                Text(
+                    text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
 
-            if (state.isPanned) {
-                ThemedHudChip(
-                    label = stringResource(R.string.world_minimap_recenter),
-                    icon = Icons.Filled.MyLocation,
-                    active = true,
-                    accent = cs.primary,
-                    onClick = onRecenter,
+            val activeSelectedPipId = selectedPipId
+            if (activeSelectedPipId != null) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("minimap_recenter_button"),
+                        .matchParentSize()
+                        .padding(6.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    MinimapSelectedPipCallout(
+                        selectedPipId = activeSelectedPipId,
+                        pipsState = pipsState,
+                        selfPosState = selfPosState,
+                        trackedAvatarId = state.trackedAvatarId,
+                        rlvaCanShowNames = rlvaCanShowNames,
+                        rlvaCanShowLocation = rlvaCanShowLocation,
+                        onTapWalk = onTapWalk,
+                        onLongPressTeleport = onLongPressTeleport,
+                        onTeleportToAvatar = onTeleportToAvatar,
+                        onFocusAvatar = onFocusAvatar,
+                        onOpenProfile = onOpenProfile,
+                        onStartIm = onStartIm,
+                        onStartTracking = onStartTracking,
+                        onStopTracking = onStopTracking,
+                        onDismiss = { selectedPipId = null },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimapCoordinateHeader(
+    selfPosState: State<Vec3>,
+    rlvaCanShowLocation: Boolean,
+    headerFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
+    val headerText by remember(selfPosState, rlvaCanShowLocation) {
+        derivedStateOf {
+            if (rlvaCanShowLocation) {
+                val pos = selfPosState.value
+                "${pos.x.roundToInt()}, ${pos.y.roundToInt()}"
+            } else {
+                "Mini-Map"
+            }
+        }
+    }
+    Text(
+        text = headerText,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .linkpointFocusableHeader(headerFocusRequester)
+            .testTag("minimap_coords_label"),
+    )
+}
+
+@Composable
+private fun MinimapOverflowMenuButton(
+    state: MiniMapState,
+    onToggleChatRings: (Boolean) -> Unit,
+    onToggleWhisperRing: (Boolean) -> Unit,
+    onToggleChatRing: (Boolean) -> Unit,
+    onToggleShoutRing: (Boolean) -> Unit,
+    onToggleAutoCenter: (Boolean) -> Unit,
+    onRecenter: () -> Unit,
+    onStopTracking: () -> Unit,
+    onToggleShowObjects: (Boolean) -> Unit,
+    onToggleShowPropertyLines: (Boolean) -> Unit,
+    onToggleShowParcelsForSale: (Boolean) -> Unit,
+    onOpenAboutLand: () -> Unit,
+    onOpenWorldMap: () -> Unit,
+) {
+    LocalMinimapPerfProbe.current?.let { it.menuCompositions++ }
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box {
+        ThemedIconButton(
+            onClick = { menuExpanded = true },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("minimap_menu_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.world_minimap_menu_cd),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            modifier = Modifier.testTag("minimap_overflow_menu"),
+        ) {
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_chat_rings)) },
+                leadingIcon = {
+                    if (state.showChatRings) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showChatRings,
+                onClick = { onToggleChatRings(!state.showChatRings) },
+                modifier = Modifier.testTag("minimap_menu_chat_rings"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_ring_whisper)) },
+                enabled = state.showChatRings,
+                leadingIcon = {
+                    if (state.showWhisperRing) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showWhisperRing,
+                onClick = { onToggleWhisperRing(!state.showWhisperRing) },
+                modifier = Modifier.testTag("minimap_menu_whisper_ring"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_ring_chat)) },
+                enabled = state.showChatRings,
+                leadingIcon = {
+                    if (state.showChatRing) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showChatRing,
+                onClick = { onToggleChatRing(!state.showChatRing) },
+                modifier = Modifier.testTag("minimap_menu_chat_ring"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_ring_shout)) },
+                enabled = state.showChatRings,
+                leadingIcon = {
+                    if (state.showShoutRing) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showShoutRing,
+                onClick = { onToggleShoutRing(!state.showShoutRing) },
+                modifier = Modifier.testTag("minimap_menu_shout_ring"),
+            )
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_auto_center)) },
+                leadingIcon = {
+                    if (state.autoCenter) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.autoCenter,
+                onClick = { onToggleAutoCenter(!state.autoCenter) },
+                modifier = Modifier.testTag("minimap_menu_auto_center"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_recenter)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    menuExpanded = false
+                    onRecenter()
+                },
+                modifier = Modifier.testTag("minimap_menu_recenter"),
+            )
+            if (state.trackedAvatarId != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.world_minimap_stop_tracking)) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onStopTracking()
+                    },
+                    modifier = Modifier.testTag("minimap_menu_stop_tracking"),
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ThemedHudChip(
-                    label = state.zoom.label,
-                    onClick = onCycleZoom,
-                    accent = cs.primary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("minimap_zoom_button"),
-                )
-                ThemedHudChip(
-                    label = if (state.rotateWithCamera) "Cam" else "N↑",
-                    icon = Icons.Filled.Explore,
-                    checked = !state.rotateWithCamera,
-                    stateDescription = if (state.rotateWithCamera) "Rotate with camera" else "North up",
-                    accent = cs.primary,
-                    onClick = onToggleRotate,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("minimap_rotate_button"),
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_show_objects)) },
+                leadingIcon = {
+                    if (state.showObjects) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showObjects,
+                onClick = { onToggleShowObjects(!state.showObjects) },
+                modifier = Modifier.testTag("minimap_menu_show_objects"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_show_property_lines)) },
+                leadingIcon = {
+                    if (state.showPropertyLines) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showPropertyLines,
+                onClick = { onToggleShowPropertyLines(!state.showPropertyLines) },
+                modifier = Modifier.testTag("minimap_menu_show_property_lines"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_show_parcels_for_sale)) },
+                leadingIcon = {
+                    if (state.showParcelsForSale) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                selected = state.showParcelsForSale,
+                onClick = { onToggleShowParcelsForSale(!state.showParcelsForSale) },
+                modifier = Modifier.testTag("minimap_menu_show_parcels_for_sale"),
+            )
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_about_land)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Landscape, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    menuExpanded = false
+                    onOpenAboutLand()
+                },
+                modifier = Modifier.testTag("minimap_menu_about_land"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_world_map)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    menuExpanded = false
+                    onOpenWorldMap()
+                },
+                modifier = Modifier.testTag("minimap_menu_world_map"),
             )
         }
     }
+}
+
+@Composable
+private fun MinimapBottomControls(
+    state: MiniMapState,
+    onRecenter: () -> Unit,
+    onCycleZoom: () -> Unit,
+    onToggleRotate: () -> Unit,
+) {
+    LocalMinimapPerfProbe.current?.let { it.bottomChipsCompositions++ }
+    val cs = MaterialTheme.colorScheme
+    if (state.isPanned) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_minimap_recenter),
+            icon = Icons.Filled.MyLocation,
+            active = true,
+            accent = cs.primary,
+            onClick = onRecenter,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("minimap_recenter_button"),
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedHudChip(
+            label = state.zoom.label,
+            onClick = onCycleZoom,
+            accent = cs.primary,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("minimap_zoom_button"),
+        )
+        ThemedHudChip(
+            label = if (state.rotateWithCamera) "Cam" else "N↑",
+            icon = Icons.Filled.Explore,
+            checked = !state.rotateWithCamera,
+            stateDescription = if (state.rotateWithCamera) "Rotate with camera" else "North up",
+            accent = cs.primary,
+            onClick = onToggleRotate,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("minimap_rotate_button"),
+        )
+    }
+}
+
+@Composable
+private fun MinimapSelectedPipCallout(
+    selectedPipId: UUID,
+    pipsState: State<List<MiniMapAvatarPip>>,
+    selfPosState: State<Vec3>,
+    trackedAvatarId: UUID?,
+    rlvaCanShowNames: Boolean,
+    rlvaCanShowLocation: Boolean,
+    onTapWalk: (x: Float, y: Float) -> Unit,
+    onLongPressTeleport: (x: Float, y: Float) -> Unit,
+    onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)?,
+    onFocusAvatar: (MiniMapAvatarPip) -> Unit,
+    onOpenProfile: (MiniMapAvatarPip) -> Unit,
+    onStartIm: (MiniMapAvatarPip) -> Unit,
+    onStartTracking: (MiniMapAvatarPip) -> Unit,
+    onStopTracking: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val selectedPip by remember(selectedPipId, pipsState) {
+        derivedStateOf { pipsState.value.firstOrNull { it.id == selectedPipId } }
+    }
+    val pip = selectedPip ?: return
+    val distMeters by remember(pip.x, pip.y, selfPosState) {
+        derivedStateOf {
+            val pos = selfPosState.value
+            hypot((pip.x - pos.x).toDouble(), (pip.y - pos.y).toDouble()).roundToInt()
+        }
+    }
+    val quantizedSelfZ by remember(selfPosState) {
+        derivedStateOf { selfPosState.value.z.roundToInt().toFloat() }
+    }
+    val isTracked = trackedAvatarId == pip.id
+    MinimapResidentCalloutPill(
+        pip = pip,
+        distanceMeters = distMeters,
+        selfPosZ = quantizedSelfZ,
+        rlvaCanShowNames = rlvaCanShowNames,
+        rlvaCanShowLocation = rlvaCanShowLocation,
+        isTracked = isTracked,
+        onWalk = {
+            onTapWalk(pip.x, pip.y)
+            onDismiss()
+        },
+        onTeleport = {
+            if (onTeleportToAvatar != null) {
+                onTeleportToAvatar(pip)
+            } else {
+                onLongPressTeleport(pip.x, pip.y)
+            }
+            onDismiss()
+        },
+        onFocusAvatar = {
+            onFocusAvatar(pip)
+            onDismiss()
+        },
+        onOpenProfile = {
+            onOpenProfile(pip)
+            onDismiss()
+        },
+        onStartIm = {
+            onStartIm(pip)
+            onDismiss()
+        },
+        onToggleTracking = {
+            if (isTracked) {
+                onStopTracking()
+            } else {
+                onStartTracking(pip)
+            }
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 private fun DrawScope.drawPipAltitudeCaret(
@@ -1465,7 +1979,9 @@ private fun MinimapResidentCalloutPill(
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(

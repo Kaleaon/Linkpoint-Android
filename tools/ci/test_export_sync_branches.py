@@ -9,7 +9,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -70,6 +72,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/testFixtures/kotlin/FakeGrid.kt": ("class FakeGrid\n", False),
             "core/src/liveTest/kotlin/LiveTest.kt": ("class LiveTest\n", False),
             "core/src/benchmarkTest/kotlin/CoreBench.kt": ("class CoreBench\n", False),
+            "core/src/settingsTest/kotlin/SettingsTest.kt": ("class SettingsTest\n", False),
             "mockgrid/src/main/kotlin/MockGrid.kt": ("class MockGrid\n", False),
             "test-vectors/sample.bin": ("vector-data\n", False),
             "tools/opensim/live.py": ("print('opensim')\n", False),
@@ -148,6 +151,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "app/src/androidTest/kotlin/AppAndroidTest.kt",
             "core/src/test/kotlin/CoreTest.kt",
             "core/src/testFixtures/kotlin/FakeGrid.kt",
+            "core/src/settingsTest/kotlin/SettingsTest.kt",
             "README.md",
             "tools/ci/helper.py",
             "tools/opensim/live.py",
@@ -159,11 +163,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 12)  # 11 test/fixture/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 13)  # 12 test/fixture/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("mockgrid/src/main/kotlin/MockGrid.kt", tests_files)
         self.assertIn("test-vectors/sample.bin", tests_files)
         self.assertIn("core/src/testFixtures/kotlin/FakeGrid.kt", tests_files)
+        self.assertIn("core/src/settingsTest/kotlin/SettingsTest.kt", tests_files)
         self.assertIn("tools/opensim/live.py", tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", tests_files)
         self.assertTrue(os.access(tests_dir / "tools/j2k/make-fixtures.sh", os.X_OK))
@@ -175,8 +180,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 18)
-        self.assertEqual(manifest["tests_only_file_count"], 11)
-        self.assertEqual(manifest["tests_only_total_files"], 12)
+        self.assertEqual(manifest["tests_only_file_count"], 12)
+        self.assertEqual(manifest["tests_only_total_files"], 13)
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
@@ -235,7 +240,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 12)
+        self.assertEqual(len(remote_tests_files), 13)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("tools/opensim/live.py", remote_tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
@@ -295,6 +300,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertNotIn("/src/androidTest/", rel)
             self.assertNotIn("/src/benchmarkTest/", rel)
             self.assertNotIn("/src/liveTest/", rel)
+            self.assertNotIn("/src/settingsTest/", rel)
             self.assertNotIn("/src/testFixtures/", rel)
 
         self.assertTrue(
@@ -425,7 +431,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 12)
+            self.assertEqual(len(ext_files), 13)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
@@ -804,7 +810,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("schedule:", text)
         self.assertIn("cron:", text)
         self.assertIn("workflow_dispatch:", text)
-        self.assertIn("cancel-in-progress: true", text)
+        self.assertIn("group: sync-branches-${{ github.workflow }}", text)
+        self.assertIn("cancel-in-progress: false", text)
+        self.assertNotIn("cancel-in-progress: true", text)
         self.assertIn("contents: read", text)
         self.assertIn("contents: write", text)
         self.assertIn("LINKPOINT_TESTS_REPO", text)
@@ -826,8 +834,138 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn(":app:assembleDebug", verify_section)
         self.assertIn(":app:assembleRelease", verify_section)
         self.assertIn("--dependency-verification=strict", verify_section)
+        self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", verify_section)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", verify_section)
         self.assertIn("assets/materials/", verify_section)
         self.assertIn(".filamat", verify_section)
+
+    def _extract_verify_import_build_shader_script(self) -> str:
+        text = SYNC_WORKFLOW.read_text(encoding="utf-8")
+        _, sep, verify_section = text.partition("\n  verify-import-build:")
+        self.assertTrue(sep, msg="verify-import-build job must be defined")
+        marker = "python3 - <<'PY'\n"
+        self.assertIn(marker, verify_section)
+        _, after_start = verify_section.split(marker, 1)
+        script_body, end_sep, _ = after_start.partition("\n          PY")
+        self.assertTrue(end_sep, msg="Expected heredoc terminator for shader verification snippet")
+        return textwrap.dedent(script_body)
+
+    def _write_apk_with_entries(self, apk_path: Path, entries: tuple[str, ...]) -> None:
+        apk_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(apk_path, "w") as zf:
+            for entry in entries:
+                zf.writestr(entry, b"stub")
+
+    def test_verify_import_build_shader_step_handles_unsigned_and_signed_release_apks(self) -> None:
+        script = self._extract_verify_import_build_shader_script()
+
+        def setup_workspace() -> Path:
+            ws = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            (ws / "materials").mkdir(parents=True, exist_ok=True)
+            (ws / "materials/prim.mat").write_text("material { name : Prim }\n", encoding="utf-8")
+            self._write_apk_with_entries(
+                ws / "app/build/outputs/apk/debug/app-debug.apk",
+                ("assets/materials/prim.filamat",),
+            )
+            return ws
+
+        # 1. Unsigned release APK (produced by :app:assembleRelease without RELEASE_KEYSTORE_*).
+        ws_unsigned = setup_workspace()
+        self._write_apk_with_entries(
+            ws_unsigned / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_unsigned,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("app/build/outputs/apk/release/app-release-unsigned.apk", proc.stdout)
+
+        # 2. Signed release APK fallback when unsigned APK is absent.
+        ws_signed = setup_workspace()
+        self._write_apk_with_entries(
+            ws_signed / "app/build/outputs/apk/release/app-release.apk",
+            ("assets/materials/prim.filamat",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_signed,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", proc.stdout)
+
+        # 3. Neither release APK exists -> fails clearly listing both candidates.
+        ws_missing = setup_workspace()
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_missing,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("app-release-unsigned.apk", proc.stderr)
+        self.assertIn("app-release.apk", proc.stderr)
+
+        # 4. Unsigned release APK missing expected compiled shader -> fails clearly.
+        ws_missing_shader = setup_workspace()
+        self._write_apk_with_entries(
+            ws_missing_shader / "app/build/outputs/apk/release/app-release-unsigned.apk",
+            ("assets/other.txt",),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=ws_missing_shader,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("assets/materials/prim.filamat", proc.stderr)
+
+    def test_import_build_tunes_gradle_xmx_while_main_keeps_5120m(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        main_props_path = work / "gradle.properties"
+        main_props_content = (
+            "org.gradle.jvmargs=-Xmx5120m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8\n"
+            "kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n"
+            "org.gradle.parallel=true\n"
+        )
+        main_props_path.write_text(main_props_content, encoding="utf-8")
+        self._git(work, "add", "gradle.properties")
+        self._git(work, "commit", "-m", "set main gradle heap to 5120m")
+
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "tuned-export"
+        result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        # Source (main) gradle.properties must remain untouched at -Xmx5120m.
+        self.assertEqual(main_props_path.read_text(encoding="utf-8"), main_props_content)
+
+        # Exported import-build gradle.properties must lower Gradle heap to -Xmx2560m
+        # while preserving kotlin.daemon.jvmargs=-Xmx4g and all other flags.
+        exported_props = (result.import_build_dir / "gradle.properties").read_text(encoding="utf-8")
+        self.assertIn(
+            "org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8\n",
+            exported_props,
+        )
+        self.assertNotIn("-Xmx5120m", exported_props)
+        self.assertIn("kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n", exported_props)
+        self.assertIn("org.gradle.parallel=true\n", exported_props)
+
+        # Verify the real repository's gradle.properties contract as well.
+        repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
+        self.assertRegex(repo_main_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx5120m\b")
+        self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+        repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
+        self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
+        self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
 
 
 if __name__ == "__main__":

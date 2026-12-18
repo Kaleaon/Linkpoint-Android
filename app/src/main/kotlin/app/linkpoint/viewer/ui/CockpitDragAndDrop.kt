@@ -38,9 +38,15 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -118,6 +124,8 @@ sealed interface WorldDropAction {
     data class RezObject(
         val item: InventoryItem,
         override val label: String,
+        val targetPosition: Vec3? = null,
+        val rayTargetId: UUID? = null,
     ) : WorldDropAction
 
     data class ApplyTexture(
@@ -165,11 +173,43 @@ sealed interface ChatDropAction {
     }
 }
 
+/** Outcome of confirming a chat drag-and-drop inventory share action. */
+internal data class ChatDropShareOutcome(
+    val message: String,
+    val isError: Boolean,
+)
+
 /**
  * Pure, JVM-testable drop-action router for cross-pane cockpit drag-and-drop.
  * Enforces RLVa restrictions, Second Life object modify permissions, and inventory share rules.
  */
 internal object CockpitDropRouter {
+
+    /** Bounded wait for simulator `ObjectProperties` when dropping a texture onto an uninspected prim. */
+    const val OBJECT_PROPERTIES_DROP_WAIT_MS: Long = 2_500L
+
+    /** Feedback shown when simulator `ObjectProperties` do not arrive before [OBJECT_PROPERTIES_DROP_WAIT_MS]. */
+    const val OBJECT_PROPERTIES_TIMEOUT_REASON: String =
+        "Timed out checking prim permissions. Try dropping again."
+
+    /**
+     * Returns cached [ObjectPropertiesInfo] for [targetId] if already present in [objectProperties],
+     * otherwise invokes [requestProperties] and awaits [targetId] in [objectProperties] up to
+     * [timeoutMs]. Returns `null` if [timeoutMs] elapses before properties arrive.
+     */
+    suspend fun awaitObjectPropertiesForDrop(
+        targetId: UUID,
+        objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>>,
+        requestProperties: () -> Unit,
+        timeoutMs: Long = OBJECT_PROPERTIES_DROP_WAIT_MS,
+    ): ObjectPropertiesInfo? {
+        objectProperties.value[targetId]?.let { return it }
+        requestProperties()
+        objectProperties.value[targetId]?.let { return it }
+        return withTimeoutOrNull(timeoutMs) {
+            objectProperties.first { it.containsKey(targetId) }[targetId]
+        }
+    }
 
     fun resolveWorldDropAction(
         payload: InventoryDragPayload,
@@ -185,6 +225,7 @@ internal object CockpitDropRouter {
         rlvaAllowsEdit: Boolean = true,
         rlvaAllowsAddOutfit: Boolean = true,
         rlvaAllowsAddAttach: Boolean = true,
+        terrainPoint: Vec3? = null,
     ): WorldDropAction {
         if (!isConnected) {
             return WorldDropAction.Rejected("Reconnect to interact with the 3D world.")
@@ -228,9 +269,17 @@ internal object CockpitDropRouter {
                 } else if (rlvaEnabled && !rlvaAllowsRez) {
                     WorldDropAction.Rejected("Rezzing objects is restricted by RLVa.")
                 } else {
+                    val targetPosition = hit?.worldPoint ?: terrainPoint
+                    val rayTargetId = if (hit != null && !hit.isAvatar) {
+                        (hit.fullId ?: hit.obj.fullId)?.takeUnless { it == UUID(0L, 0L) }
+                    } else {
+                        null
+                    }
                     WorldDropAction.RezObject(
                         item = item,
                         label = "Rez ${item.name}",
+                        targetPosition = targetPosition,
+                        rayTargetId = rayTargetId,
                     )
                 }
             }
@@ -283,6 +332,33 @@ internal object CockpitDropRouter {
      * Disabled RLVa never blocks.
      */
     fun isShareBlockedByRlva(rlvaEnabled: Boolean, rlvaAllowsShare: Boolean): Boolean = rlvaEnabled && !rlvaAllowsShare
+
+    /**
+     * Executes the confirmed chat drag-and-drop inventory share action inside a `try/catch`
+     * so runtime failures from `ViewerSession.shareInventoryItem` (such as disconnect or
+     * ineligible-item exceptions) surface actionable error feedback instead of crashing.
+     *
+     * Rethrows [CancellationException], preserves the defensive [Messages.NULL_UUID] check,
+     * and falls back to [shareFailedMessage] when an exception has a null or blank message.
+     */
+    fun executeConfirmedShare(
+        successMessage: String,
+        shareFailedMessage: String,
+        share: () -> UUID,
+    ): ChatDropShareOutcome = try {
+        val ok = share() != Messages.NULL_UUID
+        ChatDropShareOutcome(
+            message = if (ok) successMessage else shareFailedMessage,
+            isError = !ok,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ChatDropShareOutcome(
+            message = e.message?.takeIf { it.isNotBlank() } ?: shareFailedMessage,
+            isError = true,
+        )
+    }
 
     fun resolveChatDropAction(
         payload: InventoryDragPayload,
@@ -402,6 +478,46 @@ internal object CockpitDropRouter {
         viewportOriginX: Float,
         viewportOriginY: Float,
     ): Pair<Float, Float> = (rootX - viewportOriginX) to (rootY - viewportOriginY)
+
+    /**
+     * Resolves terrain occlusion between a picked scene object ([picked]) and a heightmap hit
+     * ([terrainPoint]) along the same drop ray from [eyePosition].
+     *
+     * Matching `SharedViewportPickCoordinator.dispatchViewportDoubleTap`, ties favor the object
+     * hit (`objectDist <= terrainDist`); when [terrainPoint] is strictly closer to [eyePosition]
+     * than [picked], [picked] is discarded in favor of [terrainPoint].
+     */
+    fun resolveOccludedWorldDropTarget(
+        picked: PickHit?,
+        terrainPoint: Vec3?,
+        eyePosition: Vec3,
+    ): Pair<PickHit?, Vec3?> {
+        if (picked == null || terrainPoint == null) {
+            return picked to terrainPoint
+        }
+        val objPoint = picked.worldPoint
+        if (!eyePosition.x.isFinite() || !eyePosition.y.isFinite() || !eyePosition.z.isFinite() ||
+            !terrainPoint.x.isFinite() || !terrainPoint.y.isFinite() || !terrainPoint.z.isFinite() ||
+            !objPoint.x.isFinite() || !objPoint.y.isFinite() || !objPoint.z.isFinite()
+        ) {
+            return picked to terrainPoint
+        }
+        val objDx = (objPoint.x - eyePosition.x).toDouble()
+        val objDy = (objPoint.y - eyePosition.y).toDouble()
+        val objDz = (objPoint.z - eyePosition.z).toDouble()
+        val objDistSq = objDx * objDx + objDy * objDy + objDz * objDz
+
+        val terDx = (terrainPoint.x - eyePosition.x).toDouble()
+        val terDy = (terrainPoint.y - eyePosition.y).toDouble()
+        val terDz = (terrainPoint.z - eyePosition.z).toDouble()
+        val terDistSq = terDx * terDx + terDy * terDy + terDz * terDz
+
+        return if (terDistSq < objDistSq) {
+            null to terrainPoint
+        } else {
+            picked to terrainPoint
+        }
+    }
 }
 
 /**

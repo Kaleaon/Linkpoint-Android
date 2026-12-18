@@ -291,7 +291,6 @@
     <string name="group_members_loading">Загрузка списка участников…</string>
     <string name="group_membership_default_title">Членство в группе</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Отключить звук или отложить групповой чат</string>
     <string name="group_mute_chip_label">Без звука</string>
     <string name="group_mute_option_15m">Отложить на 15 мин</string>
     <string name="group_mute_option_1h">Отложить на 1 час</string>
@@ -316,6 +315,7 @@
     <string name="group_post_notice_no_items">Сначала откройте Инвентарь, чтобы загрузить предметы для вложения.</string>
     <string name="group_post_notice_pick_attachment">Выбрать предмет</string>
     <string name="group_post_notice_send">Отправить уведомление</string>
+    <string name="group_post_notice_send_failed">Не удалось отправить уведомление группы.</string>
     <string name="group_post_notice_subject">Тема</string>
     <string name="group_post_notice_title">Отправить уведомление группы</string>
     <string name="group_pref_mute_chat">Отключить звук группового чата</string>
@@ -415,6 +415,8 @@
     <string name="inbound_share_from_app_label">Отправлено из %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Отменить отложенное действие</string>
     <string name="inbound_share_login_ready_direct_chat">Сообщение готово для чата после входа.</string>
+    <string name="inbound_share_login_ready_friend_im">ЛС с %1$s откроется сразу после входа.</string>
+    <string name="inbound_share_login_ready_friend_profile">Профиль %1$s откроется сразу после входа.</string>
     <string name="inbound_share_login_ready_home">Телепортация домой сразу после входа.</string>
     <string name="inbound_share_login_ready_image">Фото готово к загрузке после входа: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -424,6 +426,7 @@
         <item quantity="other">%1$d фото готовы к загрузке после входа.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Телепортация в %1$s сразу после входа.</string>
+    <string name="inbound_share_login_ready_outfit">Наряд «%1$s» будет надет сразу после входа.</string>
     <string name="inbound_share_login_ready_text">Заметка готова к загрузке после входа.</string>
     <string name="inbound_share_login_ready_text_choose">Текст готов к выбору получателя после входа.</string>
     <string name="inbound_share_login_ready_texture_mode">Студия загрузки текстур откроется после входа.</string>
@@ -812,6 +815,7 @@
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
     <string name="outfits_item_added">Добавлено: %1$s</string>
+    <string name="outfits_item_badge_in_trash">В корзине</string>
     <string name="outfits_item_detached">Откреплено: %1$s</string>
     <string name="outfits_item_remove_from_outfit">Удалить из наряда</string>
     <string name="outfits_item_remove_from_outfit_failed">Не удалось удалить %1$s из наряда</string>

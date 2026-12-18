@@ -7,9 +7,11 @@ name: Sync Import-Build & Tests-Only Branches
 #
 # Mirroring is intentionally decoupled from heavy Android SDK / Gradle / check
 # toolsets (already enforced on `main` by `verify / Verify Gate`) so mirroring
-# completes in seconds and never queue-starves behind PR bursts. An opt-in
-# `verify-import-build` job is available on `workflow_dispatch` (`verify_build: true`)
-# for on-demand end-to-end APK compilation checks of the exported tree.
+# completes in seconds. The shared concurrency group uses `cancel-in-progress: false`
+# to prevent merge-burst starvation while GitHub Actions coalesces queued runs
+# to at most one latest pending run. An opt-in `verify-import-build` job is
+# available on `workflow_dispatch` (`verify_build: true`) for on-demand
+# end-to-end APK compilation checks of the exported tree.
 
 on:
   push:
@@ -32,7 +34,7 @@ permissions:
 
 concurrency:
   group: sync-branches-${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sync-branches:
@@ -203,9 +205,18 @@ jobs:
           if not expected:
               sys.exit("ERROR: No .mat shader sources found under materials/")
 
+          release_candidates = (
+              Path("app/build/outputs/apk/release/app-release-unsigned.apk"),
+              Path("app/build/outputs/apk/release/app-release.apk"),
+          )
+          release_apk = next((p for p in release_candidates if p.is_file()), None)
+          if release_apk is None:
+              tried = ", ".join(str(p) for p in release_candidates)
+              sys.exit(f"ERROR: Expected release APK not found (checked: {tried})")
+
           apks = (
               Path("app/build/outputs/apk/debug/app-debug.apk"),
-              Path("app/build/outputs/apk/release/app-release.apk"),
+              release_apk,
           )
           for apk in apks:
               if not apk.is_file():

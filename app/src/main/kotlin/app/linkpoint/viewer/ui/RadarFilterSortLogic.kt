@@ -71,7 +71,17 @@ internal object RadarFilterSortLogic {
     fun avatarDistanceMeters(avatar: NearbyAvatar, selfX: Float, selfY: Float): Float = avatar.distance?.toFloat()
         ?: hypot((avatar.x - selfX).toDouble(), (avatar.y - selfY).toDouble()).toFloat()
 
-    fun isSameAltitude(targetZ: Float, selfZ: Float): Boolean = abs(RadarElevationLogic.computeElevationDeltaMeters(targetZ, selfZ)) <= SAME_ALTITUDE_THRESHOLD_METERS
+    fun isSameAltitude(targetZ: Float, selfZ: Float): Boolean = RadarElevationLogic.computeElevationDeltaMeters(targetZ, selfZ)
+        ?.let { altitudeSortKey(it) <= SAME_ALTITUDE_THRESHOLD_METERS } == true
+
+    /**
+     * Altitude sort key: unknown (null) and saturated-extreme deltas sort
+     * last; abs(Int.MIN_VALUE) would overflow negative and sort first.
+     */
+    private fun altitudeSortKey(deltaMeters: Int?): Int = when {
+        deltaMeters == null || deltaMeters == Int.MIN_VALUE -> Int.MAX_VALUE
+        else -> abs(deltaMeters)
+    }
 
     fun filterAndSortAvatars(
         avatars: List<NearbyAvatar>,
@@ -132,9 +142,9 @@ internal object RadarFilterSortLogic {
             RadarAvatarSort.ALTITUDE -> Comparator<NearbyAvatar> { a, b ->
                 val deltaA = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), selfZ)
                 val deltaB = RadarElevationLogic.computeElevationDeltaMeters(b.z.toFloat(), selfZ)
-                val absCmp = abs(deltaA).compareTo(abs(deltaB))
+                val absCmp = altitudeSortKey(deltaA).compareTo(altitudeSortKey(deltaB))
                 if (absCmp != 0) return@Comparator absCmp
-                val signedCmp = deltaA.compareTo(deltaB)
+                val signedCmp = (deltaA ?: Int.MAX_VALUE).compareTo(deltaB ?: Int.MAX_VALUE)
                 if (signedCmp != 0) return@Comparator signedCmp
                 val distCmp = avatarDistanceMeters(a, selfX, selfY)
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
@@ -217,9 +227,9 @@ internal object RadarFilterSortLogic {
             RadarObjectSort.ALTITUDE -> Comparator<AreaSearchItem> { a, b ->
                 val deltaA = RadarElevationLogic.computeElevationDeltaMeters(a.worldPos.z, selfZ)
                 val deltaB = RadarElevationLogic.computeElevationDeltaMeters(b.worldPos.z, selfZ)
-                val absCmp = abs(deltaA).compareTo(abs(deltaB))
+                val absCmp = altitudeSortKey(deltaA).compareTo(altitudeSortKey(deltaB))
                 if (absCmp != 0) return@Comparator absCmp
-                val signedCmp = deltaA.compareTo(deltaB)
+                val signedCmp = (deltaA ?: Int.MAX_VALUE).compareTo(deltaB ?: Int.MAX_VALUE)
                 if (signedCmp != 0) return@Comparator signedCmp
                 val distCmp = a.distanceMeters.compareTo(b.distanceMeters)
                 if (distCmp != 0) return@Comparator distCmp

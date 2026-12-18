@@ -53,9 +53,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 17 core and 5 optional materials without overlap`() {
+    fun `material catalog partitions 17 core and 6 optional materials without overlap`() {
         assertEquals(17, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(5, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(6, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertTrue("Core materials must include prim_mask", "prim_mask" in Materials.CORE_MATERIAL_NAMES)
@@ -69,6 +69,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "god_rays",
                 "weather_precip",
                 "probe_ggx_prefilter",
+                "avatar_silhouette",
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )
@@ -515,7 +516,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
     }
 
     @Test
-    fun `variant warmup masks target active scene variants, unlit masks, skinning, and SSR`() {
+    fun `variant warmup masks target active scene variants, unlit masks, skinning, SSR, and VSM`() {
         val expectedSceneMask =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
@@ -528,10 +529,10 @@ class AsyncMaterialPreloadAndStagedInitTest {
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
                 Material.UserVariantFilterBit.SHADOW_RECEIVER or
-                Material.UserVariantFilterBit.SSR
+                Material.UserVariantFilterBit.SSR or
+                Material.UserVariantFilterBit.VSM
         val alwaysUnusedBits =
-            Material.UserVariantFilterBit.VSM or
-                Material.UserVariantFilterBit.STE or
+            Material.UserVariantFilterBit.STE or
                 Material.UserVariantFilterBit.MOTION_VECTORS
 
         assertEquals(
@@ -558,50 +559,92 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(expectedUnlitFogMask, MaterialVariantWarmupCoordinator.UNLIT_FOG_VARIANT_MASK)
         assertEquals(expectedUnlitSkinnedMask, MaterialVariantWarmupCoordinator.UNLIT_SKINNED_VARIANT_MASK)
 
-        for (litSkinnedName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass")) {
-            val maskNoSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedName, ssrEnabled = false)
-            assertEquals("Lit skinned material $litSkinnedName must include SKINNING", expectedSkinnedMask, maskNoSsr)
-            assertEquals("Lit skinned material $litSkinnedName must omit SSR when disabled", 0, maskNoSsr and Material.UserVariantFilterBit.SSR)
-            assertEquals("Lit skinned material $litSkinnedName must omit unused bits", 0, maskNoSsr and alwaysUnusedBits)
+        for (litSkinnedVsmName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend")) {
+            val maskNoSsrNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedVsmName, ssrEnabled = false, vsmEnabled = false)
+            assertEquals("Lit skinned material $litSkinnedVsmName must include SKINNING", expectedSkinnedMask, maskNoSsrNoVsm)
+            assertEquals("Lit skinned material $litSkinnedVsmName must omit SSR when disabled", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.SSR)
+            assertEquals("Lit skinned material $litSkinnedVsmName must omit VSM when disabled", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.VSM)
+            assertEquals("Lit skinned material $litSkinnedVsmName must omit unused bits", 0, maskNoSsrNoVsm and alwaysUnusedBits)
 
-            val maskSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedName, ssrEnabled = true)
+            val maskSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedVsmName, ssrEnabled = true, vsmEnabled = false)
             assertEquals(
-                "Lit skinned material $litSkinnedName must add SSR when enabled",
+                "Lit skinned material $litSkinnedVsmName must add SSR when enabled",
                 expectedSkinnedMask or Material.UserVariantFilterBit.SSR,
                 maskSsr,
             )
+
+            val maskVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedVsmName, ssrEnabled = false, vsmEnabled = true)
+            assertEquals(
+                "Lit skinned material $litSkinnedVsmName must add VSM when enabled",
+                expectedSkinnedMask or Material.UserVariantFilterBit.VSM,
+                maskVsm,
+            )
+
+            val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litSkinnedVsmName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "Lit skinned material $litSkinnedVsmName must add SSR and VSM when both enabled",
+                expectedSkinnedMask or Material.UserVariantFilterBit.SSR or Material.UserVariantFilterBit.VSM,
+                maskSsrAndVsm,
+            )
         }
 
-        for (litStaticName in listOf("terrain", "prim_mirror")) {
-            val maskNoSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = false)
-            assertEquals("Lit static material $litStaticName must use active scene mask", expectedSceneMask, maskNoSsr)
-            assertEquals("Lit static material $litStaticName must not include SKINNING", 0, maskNoSsr and Material.UserVariantFilterBit.SKINNING)
-            assertEquals("Lit static material $litStaticName must omit unused bits", 0, maskNoSsr and alwaysUnusedBits)
+        val twoPassNoSsr = MaterialVariantWarmupCoordinator.variantMaskFor("prim_lit_blend_2pass", ssrEnabled = false, vsmEnabled = true)
+        assertEquals(
+            "prim_lit_blend_2pass must include SKINNING and omit VSM even when vsmEnabled is true",
+            expectedSkinnedMask,
+            twoPassNoSsr,
+        )
+        assertEquals(
+            "prim_lit_blend_2pass must add SSR and still omit VSM when both enabled",
+            expectedSkinnedMask or Material.UserVariantFilterBit.SSR,
+            MaterialVariantWarmupCoordinator.variantMaskFor("prim_lit_blend_2pass", ssrEnabled = true, vsmEnabled = true),
+        )
 
-            val maskSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = true)
+        for (litStaticName in listOf("terrain", "prim_mirror", "unknown_lit_material")) {
+            val maskNoSsrNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = false, vsmEnabled = false)
+            assertEquals("Lit static material $litStaticName must use active scene mask", expectedSceneMask, maskNoSsrNoVsm)
+            assertEquals("Lit static material $litStaticName must not include SKINNING", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.SKINNING)
+            assertEquals("Lit static material $litStaticName must omit VSM when disabled", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.VSM)
+            assertEquals("Lit static material $litStaticName must omit unused bits", 0, maskNoSsrNoVsm and alwaysUnusedBits)
+
+            val maskSsr = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = true, vsmEnabled = false)
             assertEquals(
                 "Lit static material $litStaticName must add SSR when enabled",
                 expectedSceneMask or Material.UserVariantFilterBit.SSR,
                 maskSsr,
             )
+
+            val maskVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = false, vsmEnabled = true)
+            assertEquals(
+                "Lit static material $litStaticName must add VSM when enabled",
+                expectedSceneMask or Material.UserVariantFilterBit.VSM,
+                maskVsm,
+            )
+
+            val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "Lit static material $litStaticName must add SSR and VSM when both enabled",
+                expectedSceneMask or Material.UserVariantFilterBit.SSR or Material.UserVariantFilterBit.VSM,
+                maskSsrAndVsm,
+            )
         }
 
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass")) {
-            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true)
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true, vsmEnabled = true)
             assertEquals("Unlit skinned prim $unlitSkinnedName must warm FOG | SKINNING only", expectedUnlitSkinnedMask, mask)
-            assertEquals("Unlit skinned prim $unlitSkinnedName must omit lit/shadow/SSR bits", 0, mask and litOnlyBits)
+            assertEquals("Unlit skinned prim $unlitSkinnedName must omit lit/shadow/SSR/VSM bits", 0, mask and litOnlyBits)
             assertEquals("Unlit skinned prim $unlitSkinnedName must omit unused bits", 0, mask and alwaysUnusedBits)
         }
 
-        for (domeName in listOf("sky", "clouds", "stars", "aurora_sky", "god_rays", "water", "underwater", "probe_ggx_prefilter")) {
-            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(domeName, ssrEnabled = true)
+        for (domeName in listOf("sky", "clouds", "stars", "aurora_sky", "god_rays", "underwater", "probe_ggx_prefilter")) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(domeName, ssrEnabled = true, vsmEnabled = true)
             assertEquals("Unlit dome/self-scattering material $domeName must use base mask 0", 0, mask)
         }
 
-        for (unlitWorldName in listOf("weather_precip", "beacon", "particle", "particle_add", "flat")) {
-            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitWorldName, ssrEnabled = true)
+        for (unlitWorldName in listOf("water", "weather_precip", "beacon", "particle", "particle_add", "flat")) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitWorldName, ssrEnabled = true, vsmEnabled = true)
             assertEquals("Unlit world material $unlitWorldName must warm FOG only", expectedUnlitFogMask, mask)
-            assertEquals("Unlit world material $unlitWorldName must omit lit/shadow/SSR bits", 0, mask and litOnlyBits)
+            assertEquals("Unlit world material $unlitWorldName must omit lit/shadow/SSR/VSM bits", 0, mask and litOnlyBits)
             assertEquals("Unlit world material $unlitWorldName must omit SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
         }
 

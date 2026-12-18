@@ -288,7 +288,6 @@
     <string name="group_members_loading">正在装入会员名册…</string>
     <string name="group_membership_default_title">集团成员</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">静音或暂停群聊提醒</string>
     <string name="group_mute_chip_label">静音</string>
     <string name="group_mute_option_15m">暂停 15 分钟</string>
     <string name="group_mute_option_1h">暂停 1 小时</string>
@@ -310,6 +309,7 @@
     <string name="group_post_notice_no_items">打开目录先装入可附加的物品.</string>
     <string name="group_post_notice_pick_attachment">选择项目</string>
     <string name="group_post_notice_send">发送通知</string>
+    <string name="group_post_notice_send_failed">发送群组通知失败。</string>
     <string name="group_post_notice_subject">议题</string>
     <string name="group_post_notice_title">邮政集团通知</string>
     <string name="group_pref_mute_chat">静音群聊</string>
@@ -394,12 +394,15 @@
     <string name="inbound_share_from_app_label">来自 %1$s 的分享</string>
     <string name="inbound_share_login_dismiss_cd">取消排队操作</string>
     <string name="inbound_share_login_ready_direct_chat">登录后即可将分享消息填入聊天。</string>
+    <string name="inbound_share_login_ready_friend_im">登录后将立即打开与 %1$s 的私聊。</string>
+    <string name="inbound_share_login_ready_friend_profile">登录后将立即打开 %1$s 的个人资料。</string>
     <string name="inbound_share_login_ready_home">登录后将立即传送回家。</string>
     <string name="inbound_share_login_ready_image">登录后可上传的分享照片：%1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
         <item quantity="other">登录后可上传 %1$d 张分享照片。</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">登录后将立即传送至 %1$s。</string>
+    <string name="inbound_share_login_ready_outfit">登录后将立即换上服装 %1$s。</string>
     <string name="inbound_share_login_ready_text">登录后可上传的分享笔记已就绪。</string>
     <string name="inbound_share_login_ready_text_choose">登录后即可为分享文本选择目标。</string>
     <string name="inbound_share_login_ready_texture_mode">登录后将打开贴图上传工作室。</string>
@@ -752,6 +755,7 @@
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
     <string name="outfits_item_added">已添加 %1$s</string>
+    <string name="outfits_item_badge_in_trash">在回收站中</string>
     <string name="outfits_item_detached">已取下 %1$s</string>
     <string name="outfits_item_remove_from_outfit">从装扮中移除</string>
     <string name="outfits_item_remove_from_outfit_failed">无法从装扮中移除 %1$s</string>

@@ -173,6 +173,7 @@ internal fun InventoryTexturePickerDialog(
     slot: ProfilePortraitSlot,
     onSelectTexture: (UUID?) -> Unit,
     onDismiss: () -> Unit,
+    titleOverride: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -211,7 +212,7 @@ internal fun InventoryTexturePickerDialog(
         collectProfilePickerTextures(inventory, query = query, useLibrary = effectiveUseLibrary, locale = defaultLocale)
     }
 
-    val title = stringResource(
+    val title = titleOverride ?: stringResource(
         if (slot == ProfilePortraitSlot.SECOND_LIFE) {
             R.string.social_texture_picker_title_sl
         } else {

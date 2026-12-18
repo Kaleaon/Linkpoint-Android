@@ -289,7 +289,6 @@
     <string name="group_members_loading">Mitgliedslisten laden…</string>
     <string name="group_membership_default_title">Gruppenmitgliedschaft</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Gruppenchat stummschalten oder pausieren</string>
     <string name="group_mute_chip_label">Stumm</string>
     <string name="group_mute_option_15m">15 Min. pausieren</string>
     <string name="group_mute_option_1h">1 Stunde pausieren</string>
@@ -312,6 +311,7 @@
     <string name="group_post_notice_no_items">Öffnen Sie zunächst das Inventar, um anhängbare Gegenstände zu laden.</string>
     <string name="group_post_notice_pick_attachment">Wählen Sie Item</string>
     <string name="group_post_notice_send">Übermittlungsbekanntmachung</string>
+    <string name="group_post_notice_send_failed">Gruppenmitteilung konnte nicht gesendet werden.</string>
     <string name="group_post_notice_subject">Thema</string>
     <string name="group_post_notice_title">Gruppenmitteilung</string>
     <string name="group_pref_mute_chat">Gruppenchat stummschalten</string>
@@ -401,6 +401,8 @@
     <string name="inbound_share_from_app_label">Geteilt aus %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Wartende Aktion verwerfen</string>
     <string name="inbound_share_login_ready_direct_chat">Geteilte Nachricht nach der Anmeldung für den Chat bereit.</string>
+    <string name="inbound_share_login_ready_friend_im">IM mit %1$s wird direkt nach der Anmeldung geöffnet.</string>
+    <string name="inbound_share_login_ready_friend_profile">Profil von %1$s wird direkt nach der Anmeldung geöffnet.</string>
     <string name="inbound_share_login_ready_home">Teleportiert direkt nach der Anmeldung nach Hause.</string>
     <string name="inbound_share_login_ready_image">Geteiltes Foto nach Anmeldung zum Hochladen bereit: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -408,6 +410,7 @@
         <item quantity="other">%1$d geteilte Fotos nach der Anmeldung zum Hochladen bereit.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Teleportiert direkt nach der Anmeldung nach %1$s.</string>
+    <string name="inbound_share_login_ready_outfit">Outfit %1$s wird direkt nach der Anmeldung angelegt.</string>
     <string name="inbound_share_login_ready_text">Geteilte Notiz nach Anmeldung zum Hochladen bereit.</string>
     <string name="inbound_share_login_ready_text_choose">Geteilter Text nach der Anmeldung zur Auswahl bereit.</string>
     <string name="inbound_share_login_ready_texture_mode">Das Textur-Upload-Studio öffnet sich nach der Anmeldung.</string>
@@ -772,6 +775,7 @@
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
     <string name="outfits_item_added">%1$s hinzugefügt</string>
+    <string name="outfits_item_badge_in_trash">Im Papierkorb</string>
     <string name="outfits_item_detached">%1$s abgenommen</string>
     <string name="outfits_item_remove_from_outfit">Aus Outfit entfernen</string>
     <string name="outfits_item_remove_from_outfit_failed">%1$s konnte nicht aus dem Outfit entfernt werden</string>

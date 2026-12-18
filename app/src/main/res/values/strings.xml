@@ -171,8 +171,10 @@
     <string name="group_action_unban">Unban</string>
     <string name="group_active_role_label">Active Role</string>
     <string name="group_assign_roles_empty">Loading group roles…</string>
+    <string name="group_assign_roles_failed">Failed to update member roles.</string>
     <string name="group_assign_roles_locked_everyone">Default role for all members</string>
     <string name="group_assign_roles_locked_owner">Owners role cannot be removed here</string>
+    <string name="group_assign_roles_rejected">Role changes could not be applied.</string>
     <string name="group_assign_roles_save">Save Roles</string>
     <string name="group_assign_roles_subtitle">Toggle the roles assigned to this member.</string>
     <string name="group_assign_roles_title">Assign Roles · %1$s</string>
@@ -218,6 +220,7 @@
     <string name="group_create_submit">Review &amp; Create</string>
     <string name="group_create_title">Create Group</string>
     <string name="group_edit_info_save">Save Info</string>
+    <string name="group_edit_info_save_failed">Failed to save group info.</string>
     <string name="group_edit_info_title">Edit %1$s</string>
     <string name="group_eject_confirm_action">Eject Member</string>
     <string name="group_eject_confirm_body">This will remove %1$s from %2$s immediately.</string>
@@ -230,6 +233,7 @@
     <string name="group_filter_roles_cd">Filter members by role</string>
     <string name="group_filter_roles_state_active">Filtered by %1$s</string>
     <string name="group_invite_candidates_empty">Select a friend, nearby avatar, or search by name.</string>
+    <string name="group_invite_failed">Failed to send group invite.</string>
     <string name="group_invite_role_everyone">Everyone</string>
     <string name="group_invite_role_label">Assign Role</string>
     <string name="group_invite_search_action">Search</string>
@@ -292,7 +296,6 @@
     <string name="group_members_loading">Loading member roster…</string>
     <string name="group_membership_default_title">Group Membership</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Mute or snooze group chat</string>
     <string name="group_mute_chip_label">Mute</string>
     <string name="group_mute_option_15m">Snooze 15 min</string>
     <string name="group_mute_option_1h">Snooze 1 hour</string>
@@ -307,6 +310,8 @@
     <string name="group_mute_status_until_relog">Until relog</string>
     <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
     <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
+    <string name="group_notice_load_failed">Could not load notice body.</string>
+    <string name="group_notice_load_timeout">Timed out loading notice.</string>
     <string name="group_post_notice_attachment_label">Inventory Attachment (Optional)</string>
     <string name="group_post_notice_attachment_none">None</string>
     <string name="group_post_notice_body">Message</string>
@@ -315,6 +320,7 @@
     <string name="group_post_notice_no_items">Open Inventory first to load attachable items.</string>
     <string name="group_post_notice_pick_attachment">Choose Item</string>
     <string name="group_post_notice_send">Send Notice</string>
+    <string name="group_post_notice_send_failed">Failed to send group notice.</string>
     <string name="group_post_notice_subject">Subject</string>
     <string name="group_post_notice_title">Post Group Notice</string>
     <string name="group_pref_mute_chat">Mute group chat</string>
@@ -330,6 +336,7 @@
     <string name="group_pref_receive_notices_desc">Deliver incoming notices and attachments from this group</string>
     <string name="group_pref_show_in_profile">Show in profile</string>
     <string name="group_pref_show_in_profile_desc">List this group publicly on your resident profile</string>
+    <string name="group_preference_update_failed">Failed to update group preference.</string>
     <string name="group_preferences_subtitle">Control notifications and profile listing for this group</string>
     <string name="group_preferences_title">Preferences</string>
     <string name="group_role_abilities_heading">Abilities</string>
@@ -342,6 +349,8 @@
     <string name="group_role_delete_confirm_action">Delete Role</string>
     <string name="group_role_delete_confirm_body">This will permanently remove the %1$s role from %2$s.</string>
     <string name="group_role_delete_confirm_title">Delete %1$s?</string>
+    <string name="group_role_delete_failed">Failed to delete group role.</string>
+    <string name="group_role_delete_rejected">This role cannot be deleted.</string>
     <string name="group_role_description_label">Description</string>
     <string name="group_role_editor_create_title">New Role</string>
     <string name="group_role_editor_edit_title">Edit Role</string>
@@ -353,12 +362,17 @@
     <string name="group_role_name_required">Enter a role name before saving.</string>
     <string name="group_role_owners_locked_hint">Owners role abilities are managed by Second Life and cannot be removed.</string>
     <string name="group_role_save">Save Role</string>
+    <string name="group_role_save_failed">Failed to save group role.</string>
     <string name="group_role_title_label">Role Title</string>
+    <string name="group_role_title_load_failed">Could not load role titles.</string>
+    <string name="group_role_title_load_timeout">Timed out loading role titles.</string>
     <string name="group_role_title_loading">Loading available role titles…</string>
     <string name="group_role_title_prefix">Title: %1$s</string>
     <string name="group_role_title_section">Active Role Title</string>
     <string name="group_roles_empty">No roles loaded for this group yet.</string>
     <string name="group_roles_empty_hint">Join a group to inspect active group roles and titles.</string>
+    <string name="group_roles_load_failed">Could not load group roles.</string>
+    <string name="group_roles_load_timeout">Timed out loading group roles.</string>
     <string name="group_roles_loading_hint">No roles loaded yet for %1$s.</string>
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
@@ -381,6 +395,7 @@
     <string name="group_tab_notices">Notices</string>
     <string name="group_tab_overview">Overview</string>
     <string name="group_tab_roles">Roles</string>
+    <string name="group_title_update_failed">Failed to update group title.</string>
     <string name="group_unban_failed">Could not remove resident from group ban list.</string>
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
@@ -404,6 +419,8 @@
     <string name="inbound_share_from_app_label">Shared from %1$s</string>
     <string name="inbound_share_login_dismiss_cd">Dismiss queued action</string>
     <string name="inbound_share_login_ready_direct_chat">Shared message ready for chat after sign-in.</string>
+    <string name="inbound_share_login_ready_friend_im">Will open IM with %1$s right after sign-in.</string>
+    <string name="inbound_share_login_ready_friend_profile">Will open profile for %1$s right after sign-in.</string>
     <string name="inbound_share_login_ready_home">Will teleport Home right after sign-in.</string>
     <string name="inbound_share_login_ready_image">Shared photo ready to upload after sign-in: %1$s</string>
     <plurals name="inbound_share_login_ready_image_batch">
@@ -411,6 +428,7 @@
         <item quantity="other">%1$d shared photos ready to upload after sign-in.</item>
     </plurals>
     <string name="inbound_share_login_ready_landmark">Will teleport to %1$s right after sign-in.</string>
+    <string name="inbound_share_login_ready_outfit">Will equip outfit %1$s right after sign-in.</string>
     <string name="inbound_share_login_ready_text">Shared note ready to upload after sign-in.</string>
     <string name="inbound_share_login_ready_text_choose">Shared text ready to route after sign-in.</string>
     <string name="inbound_share_login_ready_texture_mode">Texture upload studio will open after sign-in.</string>
@@ -423,6 +441,8 @@
     <string name="inbound_share_sheet_close_cd">Close share sheet</string>
     <string name="inbound_share_sheet_title">Share to Linkpoint</string>
     <string name="inbound_share_text_banner">Shared text · Ready as Notecard (.txt)</string>
+    <string name="inventory_action_change_thumbnail">Change Thumbnail</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Set or clear synced AISv3 thumbnail</string>
     <string name="inventory_action_copy_to_my_inventory">Copy to My Inventory…</string>
     <string name="inventory_action_find_original">Find Original</string>
     <string name="inventory_action_find_original_subtitle">Jump to the original item or folder in Inventory</string>
@@ -758,7 +778,7 @@
     <string name="outfits_action_more">More</string>
     <string name="outfits_action_not_connected">Not connected to Second Life. Connect first to make outfit changes.</string>
     <string name="outfits_action_not_worn">Item is not currently worn.</string>
-    <string name="outfits_action_refresh_thumbnail">Refresh Thumbnail</string>
+    <string name="outfits_action_refresh_thumbnail">Change Thumbnail</string>
     <string name="outfits_action_rename">Rename</string>
     <string name="outfits_action_unsupported_item">This item type cannot be worn, attached, or rezzed.</string>
     <string name="outfits_action_wear_count">Wear (%1$d)</string>
@@ -775,6 +795,7 @@
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
     <string name="outfits_item_added">Added %1$s</string>
+    <string name="outfits_item_badge_in_trash">In Trash</string>
     <string name="outfits_item_detached">Detached %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remove from outfit</string>
     <string name="outfits_item_remove_from_outfit_failed">Could not remove %1$s from outfit</string>
@@ -1075,6 +1096,36 @@
     <string name="system_dialog_unblock_object">Unblock object</string>
     <string name="system_dialog_unblock_owner">Unblock owner</string>
     <string name="system_dialog_unknown_fallback">Unknown</string>
+    <string name="thumbnail_picker_dialog_title">Choose Thumbnail Texture</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">AISv3 thumbnail sync unavailable on this grid · Local preview only</string>
+    <string name="thumbnail_sheet_capture_upload_subtitle">3D viewport or device photo · L$10 upload fee</string>
+    <string name="thumbnail_sheet_capture_upload_title">Capture &amp; Upload Snapshot</string>
+    <string name="thumbnail_sheet_clear_action">Clear Thumbnail</string>
+    <string name="thumbnail_sheet_close_cd">Close Change Thumbnail</string>
+    <string name="thumbnail_sheet_pick_inventory_subtitle">Use an existing texture · Free</string>
+    <string name="thumbnail_sheet_pick_inventory_title">Pick Inventory Texture</string>
+    <string name="thumbnail_sheet_save_local_subtitle">Stored on this device only · Free</string>
+    <string name="thumbnail_sheet_save_local_title">Save Local Preview Only</string>
+    <string name="thumbnail_sheet_synced_caption">Synced across Second Life viewers</string>
+    <string name="thumbnail_sheet_title">Change Thumbnail: %1$s</string>
+    <string name="thumbnail_status_ais_unavailable">AISv3 thumbnail sync is unavailable on this grid. Local preview capture still works.</string>
+    <string name="thumbnail_status_cleared">Cleared thumbnail for %1$s.</string>
+    <string name="thumbnail_status_cleared_local_only">Cleared local thumbnail for %1$s (AISv3 sync unavailable on this grid).</string>
+    <string name="thumbnail_status_synced">Synced thumbnail for %1$s.</string>
+    <string name="thumbnail_status_update_failed">Could not update thumbnail for %1$s: %2$s</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Texture upload capability is unavailable on this region.</string>
+    <string name="thumbnail_upload_confirm_balance">Balance: L$%1$d · Remaining: L$%2$d</string>
+    <string name="thumbnail_upload_confirm_body_fee">Uploading this thumbnail texture to Second Life costs L$%1$d. Confirm to upload and sync it across viewers.</string>
+    <string name="thumbnail_upload_confirm_body_free">Uploading this thumbnail texture is free (L$0). Confirm to upload and sync it across viewers.</string>
+    <string name="thumbnail_upload_confirm_btn_fee">Upload for L$%1$d</string>
+    <string name="thumbnail_upload_confirm_btn_free">Upload (Free)</string>
+    <string name="thumbnail_upload_confirm_insufficient">Insufficient L$ balance (short L$%1$d).</string>
+    <string name="thumbnail_upload_confirm_title">Confirm Thumbnail Upload</string>
+    <string name="thumbnail_upload_quoting">Requesting upload fee quote…</string>
+    <string name="thumbnail_upload_source_device">Choose Device Photo</string>
+    <string name="thumbnail_upload_source_title">Snapshot Source</string>
+    <string name="thumbnail_upload_source_viewport">Capture 3D Viewport</string>
+    <string name="thumbnail_upload_uploading">Uploading &amp; syncing thumbnail…</string>
     <string name="transactions_buy_linden">Buy L$</string>
     <string name="transactions_buy_lindex_error">Could not open LindeX billing page.</string>
     <string name="transactions_no_matches">No transfers match your current filter.</string>
