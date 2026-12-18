@@ -194,7 +194,7 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, and gradle/verification-metadata.xml.
+# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, and Wear XML when wear/build.gradle.kts exists.
 if ! command -v python3 >/dev/null 2>&1; then
     echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
@@ -203,11 +203,15 @@ if ! python3 -c 'import sys, xml.etree.ElementTree as ET
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
-required_files = (
+has_wear = (repo_root / "wear/build.gradle.kts").is_file()
+required_files = [
     "app/src/main/AndroidManifest.xml",
     "gradle/verification-metadata.xml",
-)
-res_rel = "app/src/main/res"
+]
+res_dirs = ["app/src/main/res"]
+if has_wear:
+    required_files.append("wear/src/main/AndroidManifest.xml")
+    res_dirs.append("wear/src/main/res")
 
 errors: list[str] = []
 xml_files: list[Path] = []
@@ -219,18 +223,19 @@ for rel in required_files:
     else:
         xml_files.append(path)
 
-res_dir = repo_root / res_rel
-if not res_dir.is_dir():
-    errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' is missing.")
-else:
-    res_xml = sorted(
-        (p for p in res_dir.rglob("*.xml") if not p.is_dir()),
-        key=lambda p: p.relative_to(repo_root).as_posix(),
-    )
-    if not res_xml:
-        errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
+for res_rel in res_dirs:
+    res_dir = repo_root / res_rel
+    if not res_dir.is_dir():
+        errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' is missing.")
     else:
-        xml_files.extend(res_xml)
+        res_xml = sorted(
+            (p for p in res_dir.rglob("*.xml") if not p.is_dir()),
+            key=lambda p: p.relative_to(repo_root).as_posix(),
+        )
+        if not res_xml:
+            errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
+        else:
+            xml_files.extend(res_xml)
 
 xml_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
 
@@ -254,9 +259,15 @@ if errors:
         sys.stderr.write(f"{err}\n")
     sys.exit(1)
 
+checked_scope = (
+    "app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, "
+    "wear/src/main/AndroidManifest.xml, wear/src/main/res/**/*.xml, "
+    "gradle/verification-metadata.xml"
+    if has_wear
+    else "app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml"
+)
 print(
-    f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed "
-    "(app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml)."
+    f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed ({checked_scope})."
 )
 ' "$REPO_ROOT"; then
     exit 1
@@ -924,6 +935,7 @@ else
           gradle/verification-keyring.keys
           core/build.gradle.kts
           mockgrid/build.gradle.kts
+          wear/build.gradle.kts
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
@@ -1230,6 +1242,7 @@ else
 end
 
 required_ci_tasks = %w[
+  :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   :mockgrid:test
@@ -1245,6 +1258,14 @@ required_ci_tasks.each do |task|
   end
 end
 
+required_wear_local_tasks = %w[
+  :wear:testDebugUnitTest
+  :wear:checkDebugAarMetadata
+  :wear:checkReleaseAarMetadata
+  :wear:lintDebug
+  :wear:lintRelease
+]
+
 required_local_checks = [
   "python3 -m unittest discover -s tools/ci",
   "python3 -m unittest discover -s tools/opensim"
@@ -1255,6 +1276,11 @@ required_local_checks = [
   required_ci_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required CI task #{task.inspect}"
+    end
+  end
+  required_wear_local_tasks.each do |task|
+    unless file_text.include?(task)
+      errors << "#{rel_path}: missing required Wear local task #{task.inspect}"
     end
   end
   required_local_checks.each do |check|
