@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
+import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.LoginFailureReason
+import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
@@ -22,7 +24,9 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -31,6 +35,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
 import java.util.UUID
 
@@ -408,5 +416,88 @@ class LocalizedCoreMessagesTest {
             .formatStatusLocalized(context)!!
         assertTrue(attempting.contains("3"))
         assertTrue(attempting.contains("5"))
+    }
+
+    @Test
+    fun throwableToUserFacingErrorClassifiesCommonFailuresWithoutLeakingInternals() {
+        val timeoutMsg = SocketTimeoutException("Read timed out after 30000ms on cap FetchInventory2")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_timeout), timeoutMsg)
+        assertFalse(timeoutMsg.contains("FetchInventory2"))
+        assertFalse(timeoutMsg.contains("30000ms"))
+
+        val offlineDns = UnknownHostException("sim1234.agni.lindenlab.com")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_offline), offlineDns)
+        assertFalse(offlineDns.contains("agni.lindenlab.com"))
+
+        val offlineConnect = ConnectException("Failed to connect to /10.0.0.1:443")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_offline), offlineConnect)
+
+        val httpFailure = IOException("HTTP 503 Service Unavailable for 11111111-2222-3333-4444-555555555555")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_server_request_failed), httpFailure)
+        assertFalse(httpFailure.contains("503"))
+        assertFalse(httpFailure.contains("11111111-2222-3333-4444-555555555555"))
+
+        val missingCap = IOException("ViewerAsset capability not available for asset 11111111-2222-3333-4444-555555555555")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_capability_unavailable), missingCap)
+        assertFalse(missingCap.contains("ViewerAsset"))
+        assertFalse(missingCap.contains("11111111-2222-3333-4444-555555555555"))
+
+        val invFetchCapMissing = InventoryFetchException(
+            message = "FetchInventoryDescendents2 capability is not available.",
+        ).toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_capability_unavailable), invFetchCapMissing)
+        assertFalse(invFetchCapMissing.contains("FetchInventoryDescendents2"))
+
+        val invFetchHttp = InventoryFetchException(
+            message = "Inventory service answered HTTP 502",
+            statusCode = 502,
+        ).toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_server_request_failed), invFetchHttp)
+        assertFalse(invFetchHttp.contains("502"))
+
+        val wrappedTimeout = RuntimeException(
+            "Wrapper message",
+            SocketTimeoutException("connect timed out"),
+        ).toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_timeout), wrappedTimeout)
+
+        val unknown = IllegalArgumentException("Internal stack detail: bad pcode=47")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_generic), unknown)
+        assertFalse(unknown.contains("pcode=47"))
+
+        val deConfig = Configuration(context.resources.configuration).apply {
+            setLocale(Locale.GERMAN)
+        }
+        val deContext = context.createConfigurationContext(deConfig)
+        val deTimeout = SocketTimeoutException("timed out").toUserFacingError(deContext)
+        assertNotEquals(timeoutMsg, deTimeout)
+    }
+
+    @Test
+    fun capabilityResourceErrorMapsWithoutLeakingHttpCodesOrInternalFields() {
+        val httpErr = CapabilityResourceResult.Error(
+            "LandResources HTTP 500: missing script_memory_used field",
+        ).toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_server_request_failed), httpErr)
+        assertFalse(httpErr.contains("500"))
+        assertFalse(httpErr.contains("script_memory_used"))
+
+        val capErr = CapabilityResourceResult.Error(
+            "ObjectMedia capability is not available in this region.",
+        ).toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_capability_unavailable), capErr)
+        assertFalse(capErr.contains("ObjectMedia"))
+
+        val unknownErr = CapabilityResourceResult.Error(
+            "Unexpected LLSD map key: parcel_prim_capacity",
+        ).toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_generic), unknownErr)
+        assertFalse(unknownErr.contains("parcel_prim_capacity"))
     }
 }

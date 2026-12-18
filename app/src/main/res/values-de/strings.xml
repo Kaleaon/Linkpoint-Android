@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">Vom Simulator getrennt: %1$s</string>
     <string name="core_disconnect_kicked_generic">Du wurdest vom Simulator getrennt</string>
     <string name="core_disconnect_simulator_unresponsive">Verbindung zum Simulator verloren (keine Antwort)</string>
+    <string name="core_error_capability_unavailable">Diese Funktion ist in dieser Region derzeit nicht verfügbar.</string>
+    <string name="core_error_generic">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="core_error_offline">Der Server ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.</string>
+    <string name="core_error_server_request_failed">Der Server konnte diese Anfrage nicht abschließen. Bitte versuche es erneut.</string>
+    <string name="core_error_timeout">Zeitüberschreitung bei der Anfrage. Bitte versuche es erneut.</string>
     <string name="core_login_account_disabled">Das Konto ist gesperrt oder deaktiviert</string>
     <string name="core_login_already_logged_in">Das Konto meldet sich noch aus einer anderen Sitzung ab. Bitte kurz warten und erneut versuchen.</string>
     <string name="core_login_bad_credentials">Falscher Benutzername oder falsches Passwort</string>

@@ -2108,7 +2108,7 @@ class GlesWorldRenderer(
         val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
             deviceTier = deviceTier,
             thermalTier = framePacing.appliedThermalTier,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
         )
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees

@@ -1165,6 +1165,16 @@
     <string name="settings_outfits_revert_shape_undo">تمت إعادة شكل الجسم إلى حالته قبل التعديل</string>
     <string name="settings_outfits_shape_discard_body">لم تتم مزامنة تعديلات شكل الجسم غير المحفوظة مع الشبكة بعد. سيؤدي الإغلاق الآن إلى التراجع عن المعاينة وتجاهلها.</string>
     <string name="settings_outfits_shape_discard_title">تجاهل تغييرات الشكل غير المحفوظة؟</string>
+    <string name="settings_panel_category_appearance">المظهر</string>
+    <string name="settings_panel_category_connectivity">الاتصال</string>
+    <string name="settings_panel_category_controls">عناصر التحكم</string>
+    <string name="settings_panel_category_diagnostics">التشخيصات</string>
+    <string name="settings_panel_category_graphics">الرسوميات</string>
+    <string name="settings_panel_category_integrations">التكاملات</string>
+    <string name="settings_panel_category_notifications">الإشعارات</string>
+    <string name="settings_panel_category_overview">نظرة عامة</string>
+    <string name="settings_panel_category_security">الأمان</string>
+    <string name="settings_panel_category_storage">التخزين</string>
     <string name="settings_panel_collapse_cd">طي %1$s</string>
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>

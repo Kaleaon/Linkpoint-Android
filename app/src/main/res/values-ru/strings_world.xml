@@ -355,8 +355,8 @@
     <string name="world_action_sheet_blocked_by_rlva">Заблокировано RLVa</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">Грань %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">Владелец: %1$s · %2$s м · Грань %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">Владелец: %1$s · %2$s м · Грань %3$d · Продаётся L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">Владелец: %1$s · %2$s м</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">Владелец: %1$s · %2$s м · Продаётся L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">Резидент · %1$s м</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">Посадка заблокирована RLVa (макс. %1$s)</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">Касание заблокировано RLVa (макс. %1$s)</string>
@@ -376,6 +376,7 @@
     <string name="world_action_status_updated_name_desc">Название и описание обновлены</string>
     <string name="world_action_take_chip">Взять</string>
     <string name="world_action_take_copy_chip">Взять копию</string>
+    <string name="world_action_touched_object">Объект затронут</string>
     <string name="world_action_unpack_chip">Распаковать</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
     <string name="world_always_run_off_cd">Постоянный бег выключен. Нажмите для бега</string>
@@ -1626,6 +1627,7 @@
     <string name="world_minimap_world_map">Карта мира</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
+    <string name="world_nearby_resident">Резидент поблизости</string>
     <string name="world_notecard_tp_chip">Телепорт: %1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="one">Содержимое (%1$d объект)</item>
@@ -1638,6 +1640,7 @@
     <string name="world_object_buy_error_balance_timeout">Не удалось проверить баланс L$. Симулятор не ответил за 10 секунд.</string>
     <string name="world_object_buy_error_contents_timeout">Не удалось загрузить содержимое объекта. Симулятор не ответил за 10 секунд.</string>
     <string name="world_object_buy_error_missing_id">Не удалось загрузить содержимое объекта. Отсутствует идентификатор.</string>
+    <string name="world_object_kind_generic">Объект</string>
     <string name="world_object_weights_download">Загрузка</string>
     <string name="world_object_weights_error">Не удалось загрузить вес объекта (%1$s).</string>
     <string name="world_object_weights_land_impact">Влияние на землю</string>
@@ -2018,7 +2021,12 @@
     <string name="world_radial_pie_slice_unmute">РАЗБЛОК</string>
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
+    <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
+    <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
+    <string name="world_rlva_location_locked_title">Местоположение скрыто</string>
     <string name="world_rlva_locked_state">Заблокировано RLVa</string>
+    <string name="world_rlva_world_map_locked_message">Доступ к карте мира сейчас ограничен активным сеансом RLVa.</string>
+    <string name="world_rlva_world_map_locked_title">Карта мира</string>
     <string name="world_screen_banner_focused_on">Фокус на %1$s</string>
     <string name="world_screen_banner_sitting_on">Посадка на %1$s</string>
     <string name="world_screen_banner_touch_blocked_rlva">Слишком далеко для касания (лимит RLVa: %1$.1f м)</string>
@@ -2288,6 +2296,7 @@
     <string name="world_tp_history_close_recent_cd">Закрыть недавнюю историю телепортов</string>
     <string name="world_tp_history_teleport_to_cd">Телепортироваться в %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">Безымянный объект</string>
     <string name="world_upload_convert_z_up_summary">Поворачивает координаты Collada Z-Up в правостороннее пространство glTF 2.0 Y-Up</string>
     <string name="world_upload_convert_z_up_title">Преобразовать Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Непрерывно повторяет воспроизведение от начала до конца</string>
