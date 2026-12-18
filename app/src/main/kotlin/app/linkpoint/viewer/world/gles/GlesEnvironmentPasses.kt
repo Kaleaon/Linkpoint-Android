@@ -563,6 +563,13 @@ internal class GlesEnvironmentPasses(
         nowNanos: Long,
         step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
+        camX: Float = Float.NaN,
+        camY: Float = Float.NaN,
+        camZ: Float = Float.NaN,
+        effectiveLodFactor: Float = Float.NaN,
+        budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier =
+            app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
+        minStep: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
     ) {
         if (info != null) {
             resolveGlesTerrainDetailTextureIds(
@@ -590,6 +597,12 @@ internal class GlesEnvironmentPasses(
                 gridY = gridY,
                 nowNanos = nowNanos,
                 step = step,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                effectiveLodFactor = effectiveLodFactor,
+                budgetTier = budgetTier,
+                minStep = minStep,
             )
         if (uploadedChunks > 0) {
             shadowCacheValid = false

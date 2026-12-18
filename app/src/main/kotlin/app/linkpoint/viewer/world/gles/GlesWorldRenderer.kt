@@ -1659,19 +1659,21 @@ class GlesWorldRenderer(
                 glowEnabled = glowOn,
             )
         if (region != null) {
-            val terrainStep = TerrainLodPolicy.selectStep(
-                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
-                budgetTier = currentBudget.tier,
-                minStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
-            )
+            val minTerrainStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
                 region.gridX,
                 region.gridY,
                 nowNanos,
-                step = terrainStep,
+                step = minTerrainStep,
                 resolveMaterialBaseColor = if (pbrMaterialsEnabled) resolveTerrainMaterialBaseColor else null,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
+                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
+                budgetTier = currentBudget.tier,
+                minStep = minTerrainStep,
             )
         }
 
