@@ -65,6 +65,43 @@ data class LinkBulkProgress(
     val currentFolderName: String? = null,
 )
 
+/** Structured failure kind for a bulk inventory link operation. */
+enum class LinkBulkFailureKind {
+    PARTIAL_CREATE,
+    CREATE_FAILED,
+    PARTIAL_DELETE,
+    REMOVE_OLD_FAILED,
+    DELETE_FAILED,
+    UNEXPECTED_DELETE_FAILED,
+    UNEXPECTED_REPLACE_FAILED,
+}
+
+/**
+ * Pure-JVM typed failure entry for [LinkBulkOperationResult], formatted to localized Android
+ * string resources in `:app` while preserving raw English [debugMessage] for telemetry/logs.
+ */
+data class LinkBulkOperationError(
+    val kind: LinkBulkFailureKind,
+    val folderId: UUID? = null,
+    val folderName: String? = null,
+    val detail: String? = null,
+) {
+    /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
+    val debugMessage: String
+        get() {
+            val target = folderName ?: folderId?.toString()
+            return detail?.takeIf { it.isNotBlank() } ?: when (kind) {
+                LinkBulkFailureKind.PARTIAL_CREATE -> "Partial link creation failure in ${target ?: "folder"}"
+                LinkBulkFailureKind.CREATE_FAILED -> "Could not create replacement links in ${target ?: "folder"}"
+                LinkBulkFailureKind.PARTIAL_DELETE -> "Partial link delete failure in ${target ?: "folder"}"
+                LinkBulkFailureKind.REMOVE_OLD_FAILED -> "Could not remove old links in ${target ?: "folder"}"
+                LinkBulkFailureKind.DELETE_FAILED -> "Could not delete links in ${target ?: "folder"}"
+                LinkBulkFailureKind.UNEXPECTED_DELETE_FAILED -> "Link deletion failed"
+                LinkBulkFailureKind.UNEXPECTED_REPLACE_FAILED -> "Link replacement failed"
+            }
+        }
+}
+
 /** Exact terminal outcome for a bulk link replace or delete operation. */
 data class LinkBulkOperationResult(
     val succeededCount: Int,
@@ -72,7 +109,7 @@ data class LinkBulkOperationResult(
     val failedCount: Int,
     val cancelled: Boolean,
     val affectedFolderIds: Set<UUID>,
-    val errors: List<String> = emptyList(),
+    val errors: List<LinkBulkOperationError> = emptyList(),
 )
 
 /**
@@ -388,7 +425,7 @@ class InventoryLinkManagerCoordinator(
         var failedCount = 0
         var cancelled = false
         val affectedFolderIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
+        val errors = ArrayList<LinkBulkOperationError>()
 
         for ((folderId, folderLinks) in byFolder) {
             if (!currentCoroutineContext().isActive) {
@@ -437,10 +474,20 @@ class InventoryLinkManagerCoordinator(
                     val createdId = partial.value[i]
                     createdMask[i] = !createdId.isNullOrBlank() || !partial.usedAis
                 }
-                errors += e.firstError.message ?: "Partial link creation failure in ${folderName ?: folderId}"
+                errors += LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.PARTIAL_CREATE,
+                    folderId = folderId,
+                    folderName = folderName,
+                    detail = e.firstError.message?.takeIf { it.isNotBlank() },
+                )
             } catch (e: Exception) {
                 failedCount += folderLinks.size
-                errors += e.message ?: "Could not create replacement links in ${folderName ?: folderId}"
+                errors += LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.CREATE_FAILED,
+                    folderId = folderId,
+                    folderName = folderName,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
                 completedFolders++
                 continue
             }
@@ -488,10 +535,20 @@ class InventoryLinkManagerCoordinator(
                             failedCount++
                         }
                     }
-                    errors += e.firstError.message ?: "Partial link delete failure in ${folderName ?: folderId}"
+                    errors += LinkBulkOperationError(
+                        kind = LinkBulkFailureKind.PARTIAL_DELETE,
+                        folderId = folderId,
+                        folderName = folderName,
+                        detail = e.firstError.message?.takeIf { it.isNotBlank() },
+                    )
                 } catch (e: Exception) {
                     failedCount += oldLinksToDelete.size
-                    errors += e.message ?: "Could not remove old links in ${folderName ?: folderId}"
+                    errors += LinkBulkOperationError(
+                        kind = LinkBulkFailureKind.REMOVE_OLD_FAILED,
+                        folderId = folderId,
+                        folderName = folderName,
+                        detail = e.message?.takeIf { it.isNotBlank() },
+                    )
                 }
             }
 
@@ -555,7 +612,7 @@ class InventoryLinkManagerCoordinator(
         var failedCount = 0
         var cancelled = false
         val affectedFolderIds = LinkedHashSet<UUID>()
-        val errors = ArrayList<String>()
+        val errors = ArrayList<LinkBulkOperationError>()
 
         for ((folderId, folderLinks) in byFolder) {
             if (!currentCoroutineContext().isActive) {
@@ -615,10 +672,20 @@ class InventoryLinkManagerCoordinator(
                 if (anyDeleted) {
                     val _ = affectedFolderIds.add(folderId)
                 }
-                errors += e.firstError.message ?: "Partial link delete failure in ${folderName ?: folderId}"
+                errors += LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.PARTIAL_DELETE,
+                    folderId = folderId,
+                    folderName = folderName,
+                    detail = e.firstError.message?.takeIf { it.isNotBlank() },
+                )
             } catch (e: Exception) {
                 failedCount += folderLinks.size
-                errors += e.message ?: "Could not delete links in ${folderName ?: folderId}"
+                errors += LinkBulkOperationError(
+                    kind = LinkBulkFailureKind.DELETE_FAILED,
+                    folderId = folderId,
+                    folderName = folderName,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
 
             completedFolders++

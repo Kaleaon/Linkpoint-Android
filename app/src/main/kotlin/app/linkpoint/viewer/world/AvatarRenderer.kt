@@ -48,6 +48,12 @@ internal class AvatarRenderer(
             coordinator.selfPoserOverrides = value
         }
 
+    var selfPoserPositionOverrides: Map<String, Vec3>
+        get() = coordinator.selfPoserPositionOverrides
+        set(value) {
+            coordinator.selfPoserPositionOverrides = value
+        }
+
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
         animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,6 +63,12 @@ class LslScriptEditorLogicBenchmarkTest {
         }
         samplesNanos.sort()
         val medianMs = samplesNanos[samplesNanos.size / 2] / 1_000_000.0
+        BenchmarkReporter.recordNanos(
+            suite = "LslScriptEditorLogicBenchmarkTest",
+            metric = "syntax_highlight_64kib",
+            samplesNanos = samplesNanos,
+            unit = "ms",
+        )
 
         assertTrue("Expected highlighted tokens in 64 KiB script", lastSpanCount > 1000)
         assertTrue(

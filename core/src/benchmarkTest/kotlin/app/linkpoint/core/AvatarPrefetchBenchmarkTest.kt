@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
@@ -149,13 +150,37 @@ class AvatarPrefetchBenchmarkTest {
             val _ = measureNs(sparseScene, 30)
             val _ = measureNs(denseScene, 30)
 
-            val sparseNs = measureNs(sparseScene, 150)
-            val denseNs = measureNs(denseScene, 150)
-            val ratio = denseNs.toDouble() / sparseNs.coerceAtLeast(1L).toDouble()
-            println(
-                "AvatarPrefetchBenchmarkTest: sparse=${sparseNs / 150_000.0}us/pass, " +
-                    "dense(15k prims)=${denseNs / 150_000.0}us/pass, ratio=${"%.2f".format(ratio)}x",
+            val batches = 15
+            val passesPerBatch = 10
+            val sparseSamplesUs = DoubleArray(batches) {
+                measureNs(sparseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+            }
+            val denseSamplesUs = DoubleArray(batches) {
+                measureNs(denseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+            }
+            val sparseMedianUs = sparseSamplesUs.sorted()[batches / 2]
+            val denseMedianUs = denseSamplesUs.sorted()[batches / 2]
+            val ratio = denseMedianUs / sparseMedianUs.coerceAtLeast(1e-6)
+
+            BenchmarkReporter.recordSamples(
+                suite = "AvatarPrefetchBenchmarkTest",
+                metric = "sparse_prefetch_pass",
+                unit = "us/pass",
+                samples = sparseSamplesUs,
             )
+            BenchmarkReporter.recordSamples(
+                suite = "AvatarPrefetchBenchmarkTest",
+                metric = "dense_15k_prefetch_pass",
+                unit = "us/pass",
+                samples = denseSamplesUs,
+            )
+            BenchmarkReporter.recordValue(
+                suite = "AvatarPrefetchBenchmarkTest",
+                metric = "dense_to_sparse_ratio",
+                unit = "ratio",
+                value = ratio,
+            )
+
             // Adding 15,000 world prims must not cause O(worldPrims) scaling (full snapshot would be >10x slower).
             assertTrue(
                 "Expected dense/sparse ratio < 4.0x with indexed queries, got ${"%.2f".format(ratio)}x",

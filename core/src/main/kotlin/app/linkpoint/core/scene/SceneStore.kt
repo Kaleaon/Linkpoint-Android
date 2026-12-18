@@ -671,6 +671,7 @@ class SceneStore(
         animationSources: List<java.util.UUID> = emptyList(),
         animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
         timestampMs: Long = System.currentTimeMillis(),
+        recordHistory: Boolean = true,
     ) {
         val cleanSources = animationSources.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }.distinct()
         val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
@@ -695,7 +696,9 @@ class SceneStore(
             animationEntries = pairedEntries,
         )
         serverAvatarAnimations[avatarId] = serverState
-        updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        if (recordHistory) {
+            updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        }
         recomputeAvatarAnimationState(avatarId, serverState)
     }
 
@@ -714,6 +717,29 @@ class SceneStore(
             val _ = recentAvatarAnimations.remove(avatarId)
         }
         _appearanceRevision.update { it + 1L }
+    }
+
+    /**
+     * Prune inactive (stopped) animation history entries while retaining currently playing
+     * (`active == true`) entries so the Animation Explorer Active tab stays intact after
+     * aggressive memory trims.
+     */
+    fun trimRecentAvatarAnimations() {
+        var removedAny = false
+        for (avatarId in recentAvatarAnimations.keys.toList()) {
+            val _ = recentAvatarAnimations.computeIfPresent(avatarId) { _, current ->
+                val activeOnly = current.filter { it.active }
+                if (activeOnly.size == current.size) {
+                    current
+                } else {
+                    removedAny = true
+                    activeOnly.ifEmpty { null }
+                }
+            }
+        }
+        if (removedAny) {
+            _appearanceRevision.update { it + 1L }
+        }
     }
 
     /**
@@ -1725,7 +1751,8 @@ class SceneStore(
         if (removed.isAvatar && removed.fullId != null) {
             serverAvatarAnimations.remove(removed.fullId)
             localPreviewAnimations.remove(removed.fullId)
-            return avatarStates.remove(removed.fullId) != null
+            val removedRecent = recentAvatarAnimations.remove(removed.fullId) != null
+            return avatarStates.remove(removed.fullId) != null || removedRecent
         }
         return false
     }
