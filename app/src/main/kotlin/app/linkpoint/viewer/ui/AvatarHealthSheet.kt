@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -323,9 +324,8 @@ fun AvatarHealthSheet(
         }
 
         // Self Avatar Complexity (ARC) breakdown & one-tap detach
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerLow,
+        ThemedSurface(
+            containerColor = cs.surfaceContainerLow,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
             modifier = Modifier
                 .fillMaxWidth()

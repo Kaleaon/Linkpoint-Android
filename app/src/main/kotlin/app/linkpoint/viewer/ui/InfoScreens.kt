@@ -2843,6 +2843,7 @@ private fun InventoryContextualActionSheetHost(
                     if (when (t) {
                             is InventoryTarget.Item ->
                                 InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+
                             is InventoryTarget.Folder ->
                                 InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
                         }
@@ -3290,6 +3291,7 @@ private fun InventoryOrganizeDialogsHost(
                             if (when (target) {
                                     is InventoryTarget.Item ->
                                         InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+
                                     is InventoryTarget.Folder ->
                                         InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
                                 }
@@ -3647,9 +3649,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -3693,9 +3697,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }

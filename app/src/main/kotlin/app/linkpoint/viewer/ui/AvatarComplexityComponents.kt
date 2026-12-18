@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -63,9 +63,8 @@ internal fun SelfAvatarComplexitySummaryCard(
     unavailableTestTag: String = "outfits_self_arc_unavailable",
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
+    ThemedSurface(
+        containerColor = cs.surfaceContainer,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -102,6 +101,7 @@ internal fun SelfAvatarComplexityMetricsContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val hasLimit = maxAvatarComplexity > 0
     val isAboveLimit = hasLimit && report.score > maxAvatarComplexity
     val formattedScore = formatArcInteger(report.score)
@@ -147,9 +147,9 @@ internal fun SelfAvatarComplexityMetricsContent(
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
             )
-            Surface(
-                shape = CircleShape,
-                color = badgeAccent.copy(alpha = 0.15f),
+            ThemedSurface(
+                shape = look.badgeShape,
+                containerColor = badgeAccent.copy(alpha = 0.15f),
                 border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.35f)),
             ) {
                 Text(
@@ -184,14 +184,14 @@ internal fun SelfAvatarComplexityMetricsContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)
-                    .clip(CircleShape)
+                    .clip(look.badgeShape)
                     .background(cs.surfaceContainerHighest),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fillFraction)
                         .fillMaxHeight()
-                        .clip(CircleShape)
+                        .clip(look.badgeShape)
                         .background(badgeAccent),
                 )
                 if (ceilingFraction != null) {
