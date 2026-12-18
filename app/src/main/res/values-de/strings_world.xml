@@ -1375,6 +1375,11 @@
     <string name="world_phototools_three_way_color_grading">3-Wege-Farbkorrektur</string>
     <string name="world_phototools_tint">Farbton</string>
     <string name="world_phototools_tone">Ton: %1$s</string>
+    <string name="world_phototools_vignette_feather">Weichheit</string>
+    <string name="world_phototools_vignette_midpoint">Mittelpunkt</string>
+    <string name="world_phototools_vignette_roundness">Rundung</string>
+    <string name="world_phototools_vignette_summary">Fotografische Randabdunklung ohne Zusatzdurchgang</string>
+    <string name="world_phototools_vignette_title">Objektivvignette</string>
     <string name="world_phototools_white_balance">Weißabgleich</string>
     <string name="world_phototools_wind_strength">Windstärke</string>
     <string name="world_places_action_copy_slurl">SLurl kopieren</string>

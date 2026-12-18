@@ -1314,6 +1314,8 @@ class WorldRenderer(
     private var appliedDofEnabled: Boolean = false
     private var appliedDofFocusDistanceMeters: Float = Float.NaN
     private var appliedDofInitialized: Boolean = false
+    private var appliedDofPlan: FilamentDepthOfFieldPlan? = null
+    private var appliedVignettePlan: FilamentVignettePlan? = null
     private var appliedPostProcessingEnabled: Boolean? = null
     private var appliedCameraExposurePlan: FilamentCameraExposurePlan? = null
     private var lastInteriorSyncNanos: Long = 0L
@@ -10159,6 +10161,20 @@ class WorldRenderer(
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
         ).requiresPostProcessing
+        val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
+        val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = grade.dofEnabled && postRequiredByPasses,
+            deviceTier = deviceTier,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            capOptionalPostFx = capOptionalPostFx,
+            powerPolicy = powerPolicy,
+        )
+        val vignettePlan = FilamentRenderPolicy.resolveVignette(
+            enabled = grade.vignetteEnabled,
+            midPoint = grade.vignetteMidPoint,
+            roundness = grade.vignetteRoundness,
+            feather = grade.vignetteFeather,
+        )
         val pendingUltraPromotion =
             appliedColorGradingKey != null &&
                 appliedColorGradingKey?.lutQuality != colorGradingProfile.lutQuality
@@ -10168,7 +10184,9 @@ class WorldRenderer(
             appliedCinematicGrade == grade &&
             appliedColorGradingProfile == colorGradingProfile &&
             appliedQualityPostRequiresPost == qualityRequiresPost &&
-            appliedPostFxCapped == capOptionalPostFx
+            appliedPostFxCapped == capOptionalPostFx &&
+            appliedDofPlan == dofPlan &&
+            appliedVignettePlan == vignettePlan
         ) {
             return
         }
@@ -10201,24 +10219,50 @@ class WorldRenderer(
             appliedBloomEnabled = bloom.enabled
         }
 
-        val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
-        val dofEnabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
+        val dofEnabled = dofPlan.enabled
         val dofDirty =
             !appliedDofInitialized ||
-                appliedDofEnabled != dofEnabled ||
+                appliedDofPlan != dofPlan ||
                 (dofEnabled && appliedDofFocusDistanceMeters != grade.dofFocusDistanceMeters)
         if (dofDirty) {
             val dof = View.DepthOfFieldOptions()
-            dof.enabled = dofEnabled
+            dof.enabled = dofPlan.enabled
+            dof.cocScale = dofPlan.cocScale
+            dof.filter = when (dofPlan.filter) {
+                FilamentDofFilter.NONE -> View.DepthOfFieldOptions.Filter.NONE
+                FilamentDofFilter.MEDIAN -> View.DepthOfFieldOptions.Filter.MEDIAN
+            }
+            dof.nativeResolution = dofPlan.nativeResolution
+            dof.foregroundRingCount = dofPlan.foregroundRingCount
+            dof.backgroundRingCount = dofPlan.backgroundRingCount
+            dof.fastGatherRingCount = dofPlan.fastGatherRingCount
+            dof.maxForegroundCOC = dofPlan.maxForegroundCoc
+            dof.maxBackgroundCOC = dofPlan.maxBackgroundCoc
             appliedDofEnabled = dof.enabled
             appliedDofFocusDistanceMeters = grade.dofFocusDistanceMeters
+            appliedDofPlan = dofPlan
             appliedDofInitialized = true
             syncCameraExposure()
             if (dof.enabled) {
-                dof.cocScale = 1.0f
                 camera.setFocusDistance(grade.dofFocusDistanceMeters)
             }
             view.setDepthOfFieldOptions(dof)
+        }
+
+        if (appliedVignettePlan != vignettePlan) {
+            val vignette = View.VignetteOptions()
+            vignette.enabled = vignettePlan.enabled
+            vignette.midPoint = vignettePlan.midPoint
+            vignette.roundness = vignettePlan.roundness
+            vignette.feather = vignettePlan.feather
+            vignette.color = floatArrayOf(
+                vignettePlan.colorR,
+                vignettePlan.colorG,
+                vignettePlan.colorB,
+                vignettePlan.colorA,
+            )
+            view.setVignetteOptions(vignette)
+            appliedVignettePlan = vignettePlan
         }
 
         val nowNanos = System.nanoTime()

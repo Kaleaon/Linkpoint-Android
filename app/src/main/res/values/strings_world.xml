@@ -1376,6 +1376,11 @@
     <string name="world_phototools_three_way_color_grading">3-Way Color Grading</string>
     <string name="world_phototools_tint">Tint</string>
     <string name="world_phototools_tone">Tone: %1$s</string>
+    <string name="world_phototools_vignette_feather">Feather</string>
+    <string name="world_phototools_vignette_midpoint">Midpoint</string>
+    <string name="world_phototools_vignette_roundness">Roundness</string>
+    <string name="world_phototools_vignette_summary">Zero-pass photographic edge darkening</string>
+    <string name="world_phototools_vignette_title">Lens Vignette</string>
     <string name="world_phototools_white_balance">White Balance</string>
     <string name="world_phototools_wind_strength">Wind Strength</string>
     <string name="world_places_action_copy_slurl">Copy SLurl</string>

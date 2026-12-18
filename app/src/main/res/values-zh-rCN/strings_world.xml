@@ -1327,6 +1327,11 @@
     <string name="world_phototools_three_way_color_grading">三向调色</string>
     <string name="world_phototools_tint">色调</string>
     <string name="world_phototools_tone">音调: %1$s</string>
+    <string name="world_phototools_vignette_feather">羽化</string>
+    <string name="world_phototools_vignette_midpoint">中点</string>
+    <string name="world_phototools_vignette_roundness">圆度</string>
+    <string name="world_phototools_vignette_summary">零额外渲染通道的摄影边缘压暗</string>
+    <string name="world_phototools_vignette_title">镜头暗角</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
     <string name="world_places_action_copy_slurl">复制 SLurl</string>

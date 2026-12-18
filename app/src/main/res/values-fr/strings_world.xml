@@ -1423,6 +1423,11 @@
     <string name="world_phototools_three_way_color_grading">Étalonnage couleur 3 voies</string>
     <string name="world_phototools_tint">Teinte</string>
     <string name="world_phototools_tone">Tonalité : %1$s</string>
+    <string name="world_phototools_vignette_feather">Adoucissement</string>
+    <string name="world_phototools_vignette_midpoint">Point médian</string>
+    <string name="world_phototools_vignette_roundness">Arrondi</string>
+    <string name="world_phototools_vignette_summary">Assombrissement photographique des bords sans passe supplémentaire</string>
+    <string name="world_phototools_vignette_title">Vignettage optique</string>
     <string name="world_phototools_white_balance">Balance des blancs</string>
     <string name="world_phototools_wind_strength">Force du vent</string>
     <string name="world_places_action_copy_slurl">Copier la SLurl</string>

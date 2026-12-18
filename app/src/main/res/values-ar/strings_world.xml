@@ -1567,6 +1567,11 @@
     <string name="world_phototools_three_way_color_grading">تدرج الألوان الثلاثي</string>
     <string name="world_phototools_tint">الصبغة</string>
     <string name="world_phototools_tone">الدرجة اللونية: %1$s</string>
+    <string name="world_phototools_vignette_feather">النعومة</string>
+    <string name="world_phototools_vignette_midpoint">نقطة المنتصف</string>
+    <string name="world_phototools_vignette_roundness">الاستدارة</string>
+    <string name="world_phototools_vignette_summary">تعتيم فوتوغرافي للحواف دون تمريرة إضافية</string>
+    <string name="world_phototools_vignette_title">تظليل حواف العدسة</string>
     <string name="world_phototools_white_balance">توازن اللون الأبيض</string>
     <string name="world_phototools_wind_strength">قوة الرياح</string>
     <string name="world_places_action_copy_slurl">نسخ SLurl</string>

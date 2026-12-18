@@ -61,6 +61,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -1123,6 +1124,7 @@ fun PhototoolsDrawer(
                                 sliderModifier = Modifier.testTag("phototools_dof_aperture"),
                             )
                         }
+                        PhototoolsLensVignetteControls(cinematicLook, offscreenPostEnabled, host::updateCinematicLook)
                     }
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                     Text(
@@ -1992,5 +1994,50 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PhototoolsLensVignetteControls(
+    cinematicLook: CinematicLookSettings,
+    offscreenPostEnabled: Boolean,
+    onUpdateCinematicLook: (CinematicLookSettings) -> Unit,
+) {
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_vignette_title),
+        summary = stringResource(R.string.world_phototools_vignette_summary),
+        checked = cinematicLook.vignetteEnabled,
+        enabled = offscreenPostEnabled,
+        onCheckedChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteEnabled = it)) },
+        modifier = Modifier.testTag("phototools_vignette_switch"),
+    )
+    if (cinematicLook.vignetteEnabled) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_midpoint),
+            value = cinematicLook.vignetteMidPoint,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteMidPoint = it)) },
+            valueRange = 0.0f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_midpoint"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_roundness),
+            value = cinematicLook.vignetteRoundness,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteRoundness = it)) },
+            valueRange = 0.0f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_roundness"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_feather),
+            value = cinematicLook.vignetteFeather,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteFeather = it)) },
+            valueRange = 0.05f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_feather"),
+        )
     }
 }
