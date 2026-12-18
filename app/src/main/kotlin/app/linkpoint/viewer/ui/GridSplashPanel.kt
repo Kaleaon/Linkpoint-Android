@@ -59,6 +59,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -413,6 +414,7 @@ fun GridSplashPanel(
             stringResource(R.string.shell_grid_destinations_webview_cd, grid.label)
         }
         val webController = rememberSlurlWebViewController()
+        val appLanguageTag by host.appLanguageTag.collectAsState()
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
@@ -451,6 +453,7 @@ fun GridSplashPanel(
                     webViewStorage = host.webViewStorage,
                     controller = webController,
                     contentDescription = webViewDescription,
+                    appLanguageTag = appLanguageTag,
                     onSlurlSelected = { dest ->
                         onSelectDestination(dest)
                         dismissOverlay()
@@ -890,20 +893,21 @@ internal fun SlurlWebView(
     webViewStorage: GridWebViewStorageManager? = null,
     controller: SlurlWebViewController = rememberSlurlWebViewController(),
     contentDescription: String? = null,
+    appLanguageTag: String = "",
 ) {
     val latestCallback by rememberUpdatedState(onSlurlSelected)
     val resolvedContentDescription = contentDescription?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.shell_slurl_webview_default_cd)
     var lastLoaded by remember(gridCacheKey) { mutableStateOf("") }
-    var retryCount by remember(reloadKey, url, gridCacheKey) { mutableIntStateOf(0) }
-    var crashOrErrorMessage by remember(reloadKey, url, retryCount, gridCacheKey) { mutableStateOf<String?>(null) }
-    var webViewRef by remember(reloadKey, url, retryCount, gridCacheKey) { mutableStateOf<WebView?>(null) }
+    var retryCount by remember(reloadKey, url, gridCacheKey, appLanguageTag) { mutableIntStateOf(0) }
+    var crashOrErrorMessage by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<String?>(null) }
+    var webViewRef by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<WebView?>(null) }
 
     BackHandler(enabled = controller.canGoBack) {
         controller.goBack()
     }
 
-    DisposableEffect(controller, reloadKey, url, retryCount, gridCacheKey) {
+    DisposableEffect(controller, reloadKey, url, retryCount, gridCacheKey, appLanguageTag) {
         controller.onGoBack = {
             webViewRef?.let { wv ->
                 if (wv.canGoBack()) {
@@ -929,7 +933,7 @@ internal fun SlurlWebView(
         }
     }
 
-    DisposableEffect(reloadKey, url, retryCount, gridCacheKey) {
+    DisposableEffect(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) {
         onDispose {
             webViewRef?.let { wv ->
                 val _ = runCatching {
@@ -978,7 +982,7 @@ internal fun SlurlWebView(
                     .testTag("slurl_webview_loading_banner"),
             )
         }
-        key(reloadKey, url, retryCount, gridCacheKey) {
+        key(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) {
             AndroidView(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -986,7 +990,7 @@ internal fun SlurlWebView(
                     .semantics { this.contentDescription = resolvedContentDescription }
                     .testTag("slurl_webview_android_view"),
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    WebViewLocaleGuard.createWebView(ctx).apply {
                         webViewRef = this
                         this.contentDescription = resolvedContentDescription
                         val _ = webViewStorage?.attachWebView(this, gridCacheKey)
@@ -1074,10 +1078,14 @@ internal fun SlurlWebView(
                 },
                 update = { webView ->
                     webView.contentDescription = resolvedContentDescription
-                    val loadKey = "$reloadKey|$url|$retryCount|$gridCacheKey"
+                    val loadKey = "$reloadKey|$url|$retryCount|$gridCacheKey|$appLanguageTag"
                     if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                         lastLoaded = loadKey
-                        webView.loadUrl(url)
+                        val headers = WebViewLocaleGuard.acceptLanguageHeaders(
+                            context = webView.context,
+                            explicitLanguageTag = appLanguageTag.takeIf { it.isNotBlank() },
+                        )
+                        webView.loadUrl(url, headers)
                     }
                 },
             )
