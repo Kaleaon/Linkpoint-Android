@@ -76,6 +76,10 @@
             android:name="android.game_mode_config"
             android:resource="@xml/game_mode_config" />
 
+        <meta-data
+            android:name="asset_statements"
+            android:resource="@string/asset_statements" />
+
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.Linkpoint.Splash"

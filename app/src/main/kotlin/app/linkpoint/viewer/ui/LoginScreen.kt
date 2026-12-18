@@ -938,7 +938,7 @@ private fun LoginStartupOverlay(
 
 @Composable
 private fun LoginFormCardContainer(
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LoginCardShell(
@@ -4284,7 +4284,7 @@ private fun LoginCardShell(
     layout: app.linkpoint.viewer.theme.LayoutPack,
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme

@@ -10,6 +10,7 @@
     <string name="appearance_grid_hover_title">Grid Hover Offset</string>
     <string name="appearance_wearable_shape_hover_label">Wearable Shape Hover</string>
     <string name="appearance_wearable_shape_hover_summary">Preserved separately while Grid Hover Offset is active</string>
+    <string name="asset_statements" translatable="false">[{\"include\": \"https://secondlife.com/.well-known/assetlinks.json\"}]</string>
     <string name="async_state_empty_default">Nothing to display yet.</string>
     <string name="async_state_error_default">Something went wrong. Please try again.</string>
     <string name="async_state_timeout_default">This request timed out. Please try again.</string>
