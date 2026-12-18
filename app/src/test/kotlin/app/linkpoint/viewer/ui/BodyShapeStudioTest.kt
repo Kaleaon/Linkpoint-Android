@@ -487,12 +487,12 @@ class BodyShapeStudioTest {
         assertTrue("BodyShapeStudio must render Failed banner with Retry", studioSrc.contains("AppearanceSyncState.Failed") && studioSrc.contains("shape_sync_retry_button"))
         assertFalse("BodyShapeStudio must not use optimistic syncedMessage", studioSrc.contains("syncedMessage"))
 
-        // 5-second Undo snackbar on Reset Neutral restoring previous state & scene preview.
-        assertTrue("BodyShapeStudio must wrap Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
+        // 5-second Undo snackbar on Revert / Reset Neutral restoring only the SHAPE slot & scene preview.
+        assertTrue("BodyShapeStudio must wrap Revert / Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
         assertTrue(
-            "BodyShapeStudio must restore previousState on Undo",
-            studioSrc.contains("host.appearanceDraft.restoreStateSnapshot(previousState)") &&
-                studioSrc.contains("applyParamsToScene(previousState.params)"),
+            "BodyShapeStudio must restore SHAPE slot snapshot on Undo",
+            studioSrc.contains("host.appearanceDraft.restoreSlotSnapshot(") &&
+                studioSrc.contains("applyParamsToScene(restored.params)"),
         )
 
         // 48dp minimum touch targets (no 40.dp / 44.dp sub-48dp chips/buttons).
@@ -1908,6 +1908,105 @@ class BodyShapeStudioTest {
         )
         assertEquals(VisualParams.STANDARD_PARAM_COUNT, restoredFromShort.params.size)
         assertEquals("Short previousParams must not wipe concurrent Skin byte", concurrentSkinByte, restoredFromShort.params[skinSpec.paramIndex])
+    }
+
+    @Test
+    fun undoAfterRevertPreservesConcurrentNonShapeEditsSavesAndLoadStates() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555575")
+        val shapeItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111101")
+        val skinItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111102")
+        val hairItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111103")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val hairSpec = VisualParams.slidersFor(WearableType.HAIR).first { it.paramIndex >= 0 }
+        val neutralDefaults = VisualParams.defaultParams()
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        val serverParams = neutralDefaults.copyOf().also {
+            it[VisualParams.IDX_HEIGHT] = 145.toByte()
+            it[skinSpec.paramIndex] = 60.toByte()
+            it[hairSpec.paramIndex] = 80.toByte()
+        }
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L))
+
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Studio Shape").withSliderNormalized(heightSpec, 145f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Studio Skin").withSliderNormalized(skinSpec, 60f / 255f)
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        controller.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+        controller.onWearableLoading(WearableType.HAIR, hairItemId)
+
+        // Edit SHAPE, capture slot snapshot (as BodyShapeStudio.handleRevert does), then revert SHAPE.
+        val editedShapeState = controller.onSliderChanged(heightSpec, 0.88f, shapeItemId)
+        val preRevertHeightByte = editedShapeState.params[VisualParams.IDX_HEIGHT]
+        val previousWearable = editedShapeState.activeWearableFor(WearableType.SHAPE, shapeItemId)
+            ?: editedShapeState.activeWearableFor(WearableType.SHAPE)
+        val previousParams = editedShapeState.params.copyOf()
+        val wasSlotDirty = editedShapeState.hasDirtyLayerInSlot(WearableType.SHAPE)
+
+        val revertedState = controller.onRevert()
+        assertEquals(145.toByte(), revertedState.params[VisualParams.IDX_HEIGHT])
+        assertFalse(revertedState.hasDirtyLayerInSlot(WearableType.SHAPE))
+
+        // While the 5-second Undo snackbar is visible:
+        // 1. User makes a concurrent Skin edit.
+        val concurrentSkin = baseSkin.withSliderNormalized(skinSpec, 0.90f)
+        val concurrentSkinParams = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.90f)
+        controller.onWearableEdited(WearableType.SKIN, concurrentSkin, concurrentSkinParams, skinItemId)
+        val concurrentSkinByte = controller.state.value.params[skinSpec.paramIndex]
+
+        // 2. Hair finishes loading, is edited, and is saved (updating load state, savedWearables, and baselineParams).
+        val loadedHair = LLWearable.createDefault(WearableType.HAIR, "Studio Hair").withSliderNormalized(hairSpec, 80f / 255f)
+        controller.onWearableLoaded(WearableType.HAIR, loadedHair, hairItemId)
+        val savedHair = loadedHair.withSliderNormalized(hairSpec, 0.25f)
+        val savedHairParams = VisualParams.writeSlider(controller.state.value.params, hairSpec, 0.25f)
+        controller.onWearableEdited(WearableType.HAIR, savedHair, savedHairParams, hairItemId)
+        controller.onWearableSaved(WearableType.HAIR, savedHair, hairItemId)
+        val savedHairByte = controller.state.value.params[hairSpec.paramIndex]
+        val expectedBaseline = controller.state.value.baselineParams?.copyOf()
+
+        // 3. Another sync starts (syncPending becomes true).
+        controller.onSyncStarted()
+        assertTrue(controller.state.value.syncPending)
+
+        // Undo Revert via slot-scoped restoreSlotSnapshot with explicit shapeItemId.
+        val restored = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = previousWearable,
+            previousParams = previousParams,
+            wasSlotDirty = wasSlotDirty,
+            itemId = shapeItemId,
+        )
+        assertEquals("Undo must restore pre-revert Shape byte", preRevertHeightByte, restored.params[VisualParams.IDX_HEIGHT])
+        assertEquals("Undo must preserve concurrent Skin edit byte", concurrentSkinByte, restored.params[skinSpec.paramIndex])
+        assertEquals("Undo must preserve saved Hair byte", savedHairByte, restored.params[hairSpec.paramIndex])
+        assertTrue("Undo must restore Shape dirty flag", restored.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        assertTrue("Undo must preserve concurrent Skin dirty flag", restored.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertFalse("Undo must preserve clean saved Hair slot", restored.isSlotDirty(WearableType.HAIR, hairItemId))
+        assertEquals(previousWearable, restored.activeWearableFor(WearableType.SHAPE, shapeItemId))
+        assertEquals(concurrentSkin, restored.activeWearableFor(WearableType.SKIN, skinItemId))
+        assertEquals(savedHair, restored.savedWearables[WearableType.HAIR to hairItemId])
+        assertEquals(WearableLoadState.Loaded(savedHair), restored.wearableLoadStates[WearableType.HAIR to hairItemId])
+        assertTrue("Undo must preserve updated baselineParams", restored.baselineParams.contentEquals(expectedBaseline))
+        assertTrue("Undo must preserve syncPending", restored.syncPending)
+
+        // Also verify null shapeItemId resolves active SHAPE key via activeKeyFor without clobbering other slots.
+        val _ = controller.onRevert()
+        controller.onSyncStarted()
+        val restoredWithNullId = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = previousWearable,
+            previousParams = previousParams,
+            wasSlotDirty = wasSlotDirty,
+            itemId = null,
+        )
+        assertEquals(preRevertHeightByte, restoredWithNullId.params[VisualParams.IDX_HEIGHT])
+        assertEquals(concurrentSkinByte, restoredWithNullId.params[skinSpec.paramIndex])
+        assertEquals(savedHairByte, restoredWithNullId.params[hairSpec.paramIndex])
+        assertTrue(restoredWithNullId.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        assertTrue(restoredWithNullId.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertFalse(restoredWithNullId.isSlotDirty(WearableType.HAIR, hairItemId))
+        assertEquals(WearableLoadState.Loaded(savedHair), restoredWithNullId.wearableLoadStates[WearableType.HAIR to hairItemId])
+        assertTrue(restoredWithNullId.syncPending)
     }
 
     @Test
