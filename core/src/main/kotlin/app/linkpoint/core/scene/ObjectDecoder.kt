@@ -38,13 +38,14 @@ object ObjectDecoder {
         r.u64()
         r.u16()
         val n = r.u8()
-        val ids = List(n) {
-            val id = r.u32()
-            r.u32()
-            r.u32()
-            id
+        val entries = List(n) {
+            CachedObjectRef(
+                localId = r.u32(),
+                crc = r.u32(),
+                updateFlags = r.u32(),
+            )
         }
-        return if (ids.isEmpty()) emptyList() else listOf(ObjectChange.NeedsFull(ids))
+        return if (entries.isEmpty()) emptyList() else listOf(ObjectChange.NeedsFull(entries))
     }
 
     private fun full(body: ByteArray): List<ObjectChange> {
@@ -57,7 +58,7 @@ object ObjectDecoder {
             val localId = r.u32()
             val state = r.u8()
             val fullId = r.uuid()
-            r.u32()
+            val crc = r.u32()
             val pcode = r.u8()
             r.u8()
             val clickAction = r.u8()
@@ -134,6 +135,7 @@ object ObjectDecoder {
                     particles = if (ps.isNotEmpty()) ParticleParams.parse(ps) else null,
                     updateFlags = flags,
                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
+                    crc = crc,
                 ),
             )
         }
@@ -200,9 +202,9 @@ object ObjectDecoder {
             val localId = c.u32()
             val pcode = c.u8()
             val state = c.u8()
-            c.skip(4)
+            val crc = c.u32()
             c.u8()
-            val clickAction = c.u8() // state, crc, material, click action
+            val clickAction = c.u8() // material, click action
             val scale = Vec3(c.f32(), c.f32(), c.f32())
             val pos = Vec3(c.f32(), c.f32(), c.f32())
             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
@@ -283,7 +285,7 @@ object ObjectDecoder {
                 ownerId = ownerId.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L },
                 mediaVersion = mediaVersion, text = text?.ifEmpty { null },
                 textColor = textColor,
-                particles = particles, updateFlags = updateFlags, sound = sound,
+                particles = particles, updateFlags = updateFlags, sound = sound, crc = crc,
             )
         } catch (_: IndexOutOfBoundsException) {
             return null
