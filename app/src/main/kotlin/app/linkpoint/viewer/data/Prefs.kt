@@ -356,6 +356,33 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var spokenReadoutEnabled: Boolean
+        get() = sp.getBoolean("spoken_readout_enabled", false)
+        set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }
+    var spokenReadoutVolume: Float
+        get() = sp.getFloat("spoken_readout_volume", 0.85f).coerceIn(0f, 1f)
+        set(v) = sp.edit { putFloat("spoken_readout_volume", v.coerceIn(0f, 1f)) }
+    var spokenReadoutRate: Float
+        get() = sp.getFloat("spoken_readout_rate", 1.0f).coerceIn(0.5f, 2.0f)
+        set(v) = sp.edit { putFloat("spoken_readout_rate", v.coerceIn(0.5f, 2.0f)) }
+    var spokenReadoutHeadsetOnly: Boolean
+        get() = sp.getBoolean("spoken_readout_headset_only", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_headset_only", v) }
+    var spokenReadoutLocalChat: Boolean
+        get() = sp.getBoolean("spoken_readout_local_chat", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_local_chat", v) }
+    var spokenReadoutPrivateIm: Boolean
+        get() = sp.getBoolean("spoken_readout_private_im", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_private_im", v) }
+    var spokenReadoutGroupChat: Boolean
+        get() = sp.getBoolean("spoken_readout_group_chat", false)
+        set(v) = sp.edit { putBoolean("spoken_readout_group_chat", v) }
+    var spokenReadoutRadarAlerts: Boolean
+        get() = sp.getBoolean("spoken_readout_radar_alerts", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_radar_alerts", v) }
+    var spokenReadoutScriptDialogs: Boolean
+        get() = sp.getBoolean("spoken_readout_script_dialogs", true)
+        set(v) = sp.edit { putBoolean("spoken_readout_script_dialogs", v) }
     var voicePttEnabled: Boolean
         get() = sp.getBoolean("voice_ptt_enabled", false)
         set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
