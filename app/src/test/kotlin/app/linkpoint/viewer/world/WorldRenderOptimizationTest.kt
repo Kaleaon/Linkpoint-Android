@@ -2457,8 +2457,9 @@ class WorldRenderOptimizationTest {
         assertTrue("Legacy preset should default predictiveTexturePreloading to true", legacySnap.predictiveTexturePreloading)
         assertTrue("Legacy preset should default auroraGodRaysEnabled to true", legacySnap.auroraGodRaysEnabled)
         assertTrue("Legacy preset should default auroraSkyEnabled to true", legacySnap.auroraSkyEnabled)
+        assertTrue("Legacy preset should default pbrMaterialsEnabled to true", legacySnap.pbrMaterialsEnabled)
 
-        // Round-trip a LOW preset where all four new toggles are false
+        // Round-trip a LOW preset where all five new toggles are false
         val encodedLow = SavedGraphicsPresetCodec.encode(
             listOf(SavedGraphicsPreset(name = "Ultra Low", snapshot = GraphicsPreset.LOW.toSnapshot())),
         )
@@ -2469,6 +2470,23 @@ class WorldRenderOptimizationTest {
         assertFalse(decodedLow[0].snapshot.predictiveTexturePreloading)
         assertFalse(decodedLow[0].snapshot.auroraGodRaysEnabled)
         assertFalse(decodedLow[0].snapshot.auroraSkyEnabled)
+        assertFalse(decodedLow[0].snapshot.pbrMaterialsEnabled)
+        assertFalse(
+            GraphicsPreset.LOW.toSnapshot().approxEquals(
+                GraphicsPreset.LOW.toSnapshot().copy(pbrMaterialsEnabled = true),
+            ),
+        )
+        assertFalse(GraphicsPreset.LOW.pbrMaterialsEnabled)
+        for (preset in listOf(
+            GraphicsPreset.LOW_MID,
+            GraphicsPreset.MID,
+            GraphicsPreset.MID_HIGH,
+            GraphicsPreset.HIGH,
+            GraphicsPreset.HIGH_ULTRA,
+            GraphicsPreset.ULTRA,
+        )) {
+            assertTrue("Expected ${preset.name} to enable PBR materials", preset.pbrMaterialsEnabled)
+        }
     }
 
     @Test
@@ -2496,6 +2514,7 @@ class WorldRenderOptimizationTest {
         assertEquals(low.predictiveTexturePreloading, constrained.predictiveTexturePreloading)
         assertEquals(low.auroraGodRaysEnabled, constrained.auroraGodRaysEnabled)
         assertEquals(low.auroraSkyEnabled, constrained.auroraSkyEnabled)
+        assertEquals(low.pbrMaterialsEnabled, constrained.pbrMaterialsEnabled)
     }
 
     @Test

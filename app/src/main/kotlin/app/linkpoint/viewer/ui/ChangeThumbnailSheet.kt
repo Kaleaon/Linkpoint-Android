@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -47,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +75,14 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -92,6 +97,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -123,6 +129,27 @@ internal fun TextureData.toBoundedThumbnailBitmap(): Bitmap? {
 }
 
 private const val THUMBNAIL_J2C_MAX_DIMENSION = 256
+private const val THUMBNAIL_LOG_TAG = "ChangeThumbnailSheet"
+private const val MAX_CAUSE_CHAIN_DEPTH = 16
+
+/**
+ * Maps a thumbnail operation exception to a plain, localized user-facing reason without exposing
+ * raw HTTP status codes, parser diagnostics, or UUIDs. Traverses the cause chain so wrapped
+ * [UploadQuoteExpiredException] instances still map to the quote-expired message.
+ */
+internal fun mapThumbnailErrorMessage(context: Context, error: Throwable): String {
+    val causeChain = generateSequence(error) { it.cause }
+        .take(MAX_CAUSE_CHAIN_DEPTH)
+        .toList()
+    val resId = when {
+        causeChain.any { it is UploadQuoteExpiredException } -> R.string.thumbnail_error_quote_expired
+        causeChain.any { it is IOException } -> R.string.thumbnail_error_network
+        causeChain.any { it is IllegalStateException } -> R.string.thumbnail_error_unavailable
+        causeChain.any { it is IllegalArgumentException } -> R.string.thumbnail_error_invalid_target
+        else -> R.string.thumbnail_error_unknown
+    }
+    return context.getString(resId)
+}
 
 /**
  * Encodes an Android [Bitmap] into a JPEG2000 (`.j2c`) codestream sized for Second Life inventory
@@ -287,12 +314,20 @@ internal fun ChangeThumbnailSheet(
         (isConnected && !caps["NewFileAgentInventory"].isNullOrBlank())
 
     var busy by remember { mutableStateOf(false) }
-    var inlineStatus by remember { mutableStateOf<String?>(null) }
-    var inlineIsError by remember { mutableStateOf(false) }
-    var showTexturePicker by remember { mutableStateOf(false) }
-    var showSnapshotSourceChooser by remember { mutableStateOf(false) }
+    var inlineStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineIsError by rememberSaveable { mutableStateOf(false) }
+    var showTexturePicker by rememberSaveable { mutableStateOf(false) }
+    var showSnapshotSourceChooser by rememberSaveable { mutableStateOf(false) }
+    var showClearConfirmation by rememberSaveable { mutableStateOf(false) }
     var quotingUpload by remember { mutableStateOf(false) }
     var pendingUpload by remember { mutableStateOf<PendingThumbnailUpload?>(null) }
+
+    fun reportThumbnailError(action: String, error: Exception) {
+        Log.w(THUMBNAIL_LOG_TAG, "Thumbnail $action failed for ${target.id}", error)
+        val reason = mapThumbnailErrorMessage(ctx, error)
+        inlineStatus = ctx.getString(R.string.thumbnail_status_update_failed, target.name, reason)
+        inlineIsError = true
+    }
 
     DisposableEffect(pendingUpload) {
         val current = pendingUpload
@@ -418,9 +453,7 @@ internal fun ChangeThumbnailSheet(
                 if (!captured.isRecycled) {
                     captured.recycle()
                 }
-                val reason = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.phototools_error_unknown)
-                inlineStatus = ctx.getString(R.string.thumbnail_status_update_failed, target.name, reason)
-                inlineIsError = true
+                reportThumbnailError("quote request", e)
             } finally {
                 quotingUpload = false
             }
@@ -502,62 +535,11 @@ internal fun ChangeThumbnailSheet(
             }
 
             // Centered 4:3 Preview
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .width(176.dp)
-                        .aspectRatio(4f / 3f)
-                        .testTag("change_thumbnail_preview"),
-                ) {
-                    val bmp = previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = target.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = when (target) {
-                                    is ChangeThumbnailTarget.OutfitFolder -> Icons.Filled.Checkroom
-                                    is ChangeThumbnailTarget.GeneralFolder -> Icons.Filled.Folder
-                                    is ChangeThumbnailTarget.Item -> Icons.Filled.Inventory2
-                                },
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(36.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(
-                        if (aisSupported) {
-                            R.string.thumbnail_sheet_synced_caption
-                        } else {
-                            R.string.thumbnail_sheet_ais_unavailable_caption
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (aisSupported) cs.onSurfaceVariant else cs.error,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag("change_thumbnail_sync_caption"),
-                )
-            }
+            ChangeThumbnailPreviewHeader(
+                target = target,
+                previewBitmap = previewBitmap,
+                aisSupported = aisSupported,
+            )
 
             // Inline status / progress banner
             inlineStatus?.let { statusText ->
@@ -592,11 +574,12 @@ internal fun ChangeThumbnailSheet(
             }
 
             // Action Rows
+            val canSync = aisSupported || onUpdateThumbnail != null
             ChangeThumbnailActionRow(
                 icon = Icons.Filled.PhotoLibrary,
                 title = stringResource(R.string.thumbnail_sheet_pick_inventory_title),
                 subtitle = stringResource(R.string.thumbnail_sheet_pick_inventory_subtitle),
-                enabled = !busy && !quotingUpload && (aisSupported || onUpdateThumbnail != null),
+                enabled = !busy && !quotingUpload && canSync,
                 onClick = { showTexturePicker = true },
                 modifier = Modifier.testTag("change_thumbnail_pick_inventory"),
             )
@@ -606,8 +589,14 @@ internal fun ChangeThumbnailSheet(
             ChangeThumbnailActionRow(
                 icon = Icons.Filled.PhotoCamera,
                 title = stringResource(R.string.thumbnail_sheet_capture_upload_title),
-                subtitle = stringResource(R.string.thumbnail_sheet_capture_upload_subtitle),
-                enabled = !busy && !quotingUpload && (aisSupported || onUpdateThumbnail != null) && hasUploadCap,
+                subtitle = stringResource(
+                    if (canSync && !hasUploadCap) {
+                        R.string.thumbnail_status_upload_cap_unavailable
+                    } else {
+                        R.string.thumbnail_sheet_capture_upload_subtitle
+                    },
+                ),
+                enabled = !busy && !quotingUpload && canSync && hasUploadCap,
                 onClick = { showSnapshotSourceChooser = true },
                 modifier = Modifier.testTag("change_thumbnail_capture_upload"),
             )
@@ -658,53 +647,17 @@ internal fun ChangeThumbnailSheet(
             Spacer(Modifier.height(8.dp))
 
             // Destructive Clear Thumbnail button
+            val hasThumbnail = target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID } != null ||
+                previewBitmap?.takeIf { !it.isRecycled } != null
+            val clearEnabled = !busy && !quotingUpload && hasThumbnail
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 ThemedButton(
                     variant = ThemedButtonVariant.TEXT,
-                    enabled = !busy && !quotingUpload,
-                    onClick = {
-                        busy = true
-                        inlineStatus = null
-                        scope.launch {
-                            try {
-                                val synced = if (aisSupported || onUpdateThumbnail != null) {
-                                    persistSyncedThumbnail(null)
-                                } else {
-                                    false
-                                }
-                                if (!synced && target.isOutfitFolder) {
-                                    withContext(Dispatchers.IO) {
-                                        val _ = host.deleteOutfitThumbnail(target.id)
-                                    }
-                                    onStatusMessage(
-                                        ctx.getString(R.string.thumbnail_status_cleared_local_only, target.name),
-                                        false,
-                                    )
-                                    onDismiss()
-                                } else if (synced) {
-                                    onStatusMessage(
-                                        ctx.getString(R.string.thumbnail_status_cleared, target.name),
-                                        false,
-                                    )
-                                    onDismiss()
-                                } else {
-                                    inlineStatus = ctx.getString(R.string.thumbnail_status_ais_unavailable)
-                                    inlineIsError = true
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                val reason = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.phototools_error_unknown)
-                                inlineStatus = ctx.getString(R.string.thumbnail_status_update_failed, target.name, reason)
-                                inlineIsError = true
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
+                    enabled = clearEnabled,
+                    onClick = { showClearConfirmation = true },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("change_thumbnail_clear"),
@@ -712,7 +665,7 @@ internal fun ChangeThumbnailSheet(
                     Text(
                         text = stringResource(R.string.thumbnail_sheet_clear_action),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (!busy && !quotingUpload) cs.error else cs.onSurfaceVariant,
+                        color = if (clearEnabled) cs.error else cs.onSurfaceVariant,
                     )
                 }
             }
@@ -746,9 +699,7 @@ internal fun ChangeThumbnailSheet(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        val reason = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.phototools_error_unknown)
-                        inlineStatus = ctx.getString(R.string.thumbnail_status_update_failed, target.name, reason)
-                        inlineIsError = true
+                        reportThumbnailError("inventory selection", e)
                     } finally {
                         busy = false
                     }
@@ -760,52 +711,30 @@ internal fun ChangeThumbnailSheet(
 
     // 2. Snapshot source chooser (3D Viewport vs Device Photo)
     if (showSnapshotSourceChooser) {
-        ThemedDialog(
-            title = stringResource(R.string.thumbnail_upload_source_title),
-            onDismissRequest = { showSnapshotSourceChooser = false },
-            modifier = Modifier.testTag("change_thumbnail_source_dialog"),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ThemedButton(
-                    onClick = {
-                        showSnapshotSourceChooser = false
-                        scope.launch {
-                            val captured = runCatching {
-                                onCaptureViewportBitmap?.invoke() ?: host.captureOutfitCandidateBitmap()
-                            }.getOrNull()
-                            if (captured != null) {
-                                startQuoteForBitmap(captured)
-                            } else {
-                                inlineStatus = ctx.getString(R.string.world_outfit_lookbook_thumb_unavailable)
-                                inlineIsError = true
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("change_thumbnail_source_viewport"),
-                ) {
-                    Text(stringResource(R.string.thumbnail_upload_source_viewport))
+        ChangeThumbnailSourceChooserDialog(
+            onDismiss = { showSnapshotSourceChooser = false },
+            onCaptureViewport = {
+                showSnapshotSourceChooser = false
+                scope.launch {
+                    val captured = runCatching {
+                        onCaptureViewportBitmap?.invoke() ?: host.captureOutfitCandidateBitmap()
+                    }.getOrNull()
+                    if (captured != null) {
+                        startQuoteForBitmap(captured)
+                    } else {
+                        inlineStatus = ctx.getString(R.string.world_outfit_lookbook_thumb_unavailable)
+                        inlineIsError = true
+                    }
                 }
-                ThemedButton(
-                    onClick = {
-                        showSnapshotSourceChooser = false
-                        val _ = deviceImagePicker.safeLaunch("image/*") {
-                            inlineStatus = ctx.getString(R.string.picker_photo_unavailable)
-                            inlineIsError = true
-                        }
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("change_thumbnail_source_device"),
-                ) {
-                    Text(stringResource(R.string.thumbnail_upload_source_device))
+            },
+            onChooseDevicePhoto = {
+                showSnapshotSourceChooser = false
+                val _ = deviceImagePicker.safeLaunch("image/*") {
+                    inlineStatus = ctx.getString(R.string.picker_photo_unavailable)
+                    inlineIsError = true
                 }
-            }
-        }
+            },
+        )
     }
 
     // 3. Explicit Two-Step NewFileAgentInventory Fee Confirmation Dialog
@@ -845,20 +774,164 @@ internal fun ChangeThumbnailSheet(
                         throw e
                     } catch (e: Exception) {
                         pendingUpload = null
-                        val reason = e.message?.takeIf { it.isNotBlank() }
-                            ?: ctx.getString(R.string.phototools_error_unknown)
-                        inlineStatus = ctx.getString(
-                            R.string.thumbnail_status_update_failed,
-                            target.name,
-                            reason,
-                        )
-                        inlineIsError = true
+                        reportThumbnailError("upload confirmation", e)
                     } finally {
                         busy = false
                     }
                 }
             },
         )
+    }
+
+    // 4. Destructive Clear Thumbnail Confirmation Dialog
+    if (showClearConfirmation) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.thumbnail_clear_confirm_title),
+            message = stringResource(R.string.thumbnail_clear_confirm_body, target.name),
+            confirmLabel = stringResource(R.string.thumbnail_clear_confirm_action),
+            confirmTestTag = "change_thumbnail_clear_confirm",
+            dismissTestTag = "change_thumbnail_clear_cancel",
+            onDismiss = { showClearConfirmation = false },
+            onConfirm = {
+                showClearConfirmation = false
+                busy = true
+                inlineStatus = null
+                scope.launch {
+                    try {
+                        val synced = if (aisSupported || onUpdateThumbnail != null) {
+                            persistSyncedThumbnail(null)
+                        } else {
+                            false
+                        }
+                        if (!synced && target.isOutfitFolder) {
+                            withContext(Dispatchers.IO) {
+                                val _ = host.deleteOutfitThumbnail(target.id)
+                            }
+                            onStatusMessage(
+                                ctx.getString(R.string.thumbnail_status_cleared_local_only, target.name),
+                                false,
+                            )
+                            onDismiss()
+                        } else if (synced) {
+                            onStatusMessage(
+                                ctx.getString(R.string.thumbnail_status_cleared, target.name),
+                                false,
+                            )
+                            onDismiss()
+                        } else {
+                            inlineStatus = ctx.getString(R.string.thumbnail_status_ais_unavailable)
+                            inlineIsError = true
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        reportThumbnailError("clear", e)
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ChangeThumbnailPreviewHeader(
+    target: ChangeThumbnailTarget,
+    previewBitmap: Bitmap?,
+    aisSupported: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .width(176.dp)
+                .aspectRatio(4f / 3f)
+                .testTag("change_thumbnail_preview"),
+        ) {
+            val bmp = previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = target.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = when (target) {
+                            is ChangeThumbnailTarget.OutfitFolder -> Icons.Filled.Checkroom
+                            is ChangeThumbnailTarget.GeneralFolder -> Icons.Filled.Folder
+                            is ChangeThumbnailTarget.Item -> Icons.Filled.Inventory2
+                        },
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(
+                if (aisSupported) {
+                    R.string.thumbnail_sheet_synced_caption
+                } else {
+                    R.string.thumbnail_sheet_ais_unavailable_caption
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (aisSupported) cs.onSurfaceVariant else cs.error,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag("change_thumbnail_sync_caption"),
+        )
+    }
+}
+
+@Composable
+private fun ChangeThumbnailSourceChooserDialog(
+    onDismiss: () -> Unit,
+    onCaptureViewport: () -> Unit,
+    onChooseDevicePhoto: () -> Unit,
+) {
+    ThemedDialog(
+        title = stringResource(R.string.thumbnail_upload_source_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("change_thumbnail_source_dialog"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ThemedButton(
+                onClick = onCaptureViewport,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("change_thumbnail_source_viewport"),
+            ) {
+                Text(stringResource(R.string.thumbnail_upload_source_viewport))
+            }
+            ThemedButton(
+                onClick = onChooseDevicePhoto,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("change_thumbnail_source_device"),
+            ) {
+                Text(stringResource(R.string.thumbnail_upload_source_device))
+            }
+        }
     }
 }
 
