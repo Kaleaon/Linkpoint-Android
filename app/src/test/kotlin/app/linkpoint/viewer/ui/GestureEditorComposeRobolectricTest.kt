@@ -31,6 +31,8 @@ import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,14 +45,23 @@ import java.time.Duration
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class GestureEditorComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
+    // Injected into the step pickers so the off-main-thread filter executes
+    // deterministically in the effect instead of depending on the shared
+    // Dispatchers.Default pool being scheduled (and its resume being posted
+    // through the paused main looper) within the wait budget on a loaded CI
+    // runner. That the production default really runs off the main thread is
+    // covered by GestureEditorLogicTest's supplied-dispatcher test.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val pickerFilterDispatcher = UnconfinedTestDispatcher()
+
     @Test
     fun createModeSupportsAddingStepsViaPickersPreviewAndSaving() {
         val folderId = UUID.randomUUID()
@@ -84,6 +95,7 @@ class GestureEditorComposeRobolectricTest {
                 GestureEditorDialogContent(
                     mode = GestureEditMode.Create(folderId = folderId),
                     inventoryItems = listOf(animItem, soundItem),
+                    pickerFilterDispatcher = pickerFilterDispatcher,
                     onPreview = { asset, _ -> previewedAsset = asset },
                     onSave = { name, _, asset, _ ->
                         savedName = name
@@ -108,7 +120,10 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        waitForPickerCondition("animation picker item to load") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${animItem.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${animItem.id}")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -120,7 +135,10 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        waitForPickerCondition("sound picker item to load") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_item_${soundItem.id}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${soundItem.id}")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -442,8 +460,11 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_load_retry")
             .assertIsDisplayed()
             .performClick()
-        composeRule.waitForIdle()
-        composeRule.waitUntil(timeoutMillis = 3_000L) { attempts == 2 }
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            attempts == 2 &&
+                composeRule.onAllNodesWithTag("gesture_editor_dialog")
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("gesture_editor_readonly_notice").assertDoesNotExist()
     }
@@ -483,7 +504,10 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
             .assertIsEnabled()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_editor_error")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_editor_error")
             .assertIsDisplayed()
             .assert(hasAnyDescendant(hasText("Preview playback failed", substring = true)))
@@ -491,7 +515,10 @@ class GestureEditorComposeRobolectricTest {
         // Dismiss the pinned banner.
         val _ = composeRule.onNodeWithText("Dismiss")
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_editor_error")
+                .fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onNodeWithTag("gesture_editor_error").assertDoesNotExist()
 
         // Make an edit at the top and trigger Save error -> banner must stay pinned at the top.
@@ -500,7 +527,10 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_save_button")
             .assertIsEnabled()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodesWithTag("gesture_editor_error")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_editor_error")
             .assertIsDisplayed()
             .assert(hasAnyDescendant(hasText("Upload rejected by simulator", substring = true)))
@@ -574,6 +604,7 @@ class GestureEditorComposeRobolectricTest {
                     inventoryItems = emptyList(),
                     animationPickerLoadState = AssetPickerLoadState(),
                     soundPickerLoadState = AssetPickerLoadState(error = "Sounds folder fetch failed"),
+                    pickerFilterDispatcher = pickerFilterDispatcher,
                     onReloadAnimations = { animReloads++ },
                     onReloadSounds = { soundReloads++ },
                     onPreview = { _, _ -> },
@@ -600,11 +631,17 @@ class GestureEditorComposeRobolectricTest {
 
         composeRule.onNodeWithTag("gesture_step_picker_search")
             .performTextInput("wave")
-        composeRule.waitForIdle()
+        waitForPickerCondition("picker search clear button to appear") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_search_clear")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        waitForPickerCondition("picker search clear button to disappear") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_search_clear")
+                .fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onNodeWithTag("gesture_step_picker_search_clear").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -709,7 +746,6 @@ class GestureEditorComposeRobolectricTest {
         assertTrue("Confirming discard should still dismiss when undo banner is active", dismissed)
     }
 
-    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun stepPickerSearchFiltersAnimationsAndSoundsOffMainThreadAfterCoalescing() {
         val folderId = UUID.randomUUID()
@@ -757,6 +793,7 @@ class GestureEditorComposeRobolectricTest {
                     inventoryItems = emptyList(),
                     animationItems = listOf(waveAnim, danceAnim),
                     soundItems = listOf(chimeSound, hornSound),
+                    pickerFilterDispatcher = pickerFilterDispatcher,
                     onPreview = { _, _ -> },
                     onSave = { _, _, _, _ -> },
                     onDismiss = {},
@@ -818,29 +855,28 @@ class GestureEditorComposeRobolectricTest {
     /**
      * Waits for an async step-picker condition, pumping both virtual clocks between checks.
      *
-     * Two different clocks gate the picker result, and neither advances on its own here:
-     * the query-coalescing `delay(...)` in the picker's LaunchedEffect is scheduled on the
-     * Compose test clock (75 ms once a previous result exists), while the
-     * Dispatchers.Default filter result and the nested Dialog's recomposition resume
-     * through the Android main looper, which Robolectric pauses. `waitForIdle()` stops as
-     * soon as composition is idle -- before the coalescing delay elapses -- and real time
-     * passing does not move either virtual clock, so each condition check advances the
-     * test clock past the coalescing delay and idles the paused looper forward by the
-     * same step, letting the delay fire, the off-main-thread filter run, and its posted
-     * resume plus Dialog recomposition land.
+     * The picker filter itself is deterministic here: tests inject
+     * [pickerFilterDispatcher], so it executes in the picker's LaunchedEffect
+     * instead of on the shared Dispatchers.Default pool. What still needs
+     * pumping is everything around it: the query-coalescing `delay(...)`
+     * (75 ms once a previous result exists; the first filter has no delay)
+     * is scheduled on the effect's dispatcher, and the nested Dialog's
+     * recomposition resumes through the Android main looper, which
+     * Robolectric pauses. `waitForIdle()` stops as soon as composition is
+     * idle -- before the coalescing delay elapses -- and can spin on the
+     * loading animation, so each condition check advances the test clock
+     * past the coalescing delay and idles the paused looper forward by the
+     * same step, letting the delay fire and the Dialog recomposition land.
      *
-     * The clock is pumped manually with auto-advance off, following the pattern the
-     * profile async-load tests use: with auto-advance on, `waitUntil` also advances a
-     * frame per check on top of the manual pump, so virtual time races far ahead of
-     * the real Dispatchers.Default thread the result depends on, and a loaded CI
-     * runner can starve that thread for the whole budget while the picker sits in
-     * its initial (empty-candidates) state. Snapshot apply notifications are sent
-     * explicitly so a candidates write that resumes off the main thread still
-     * invalidates the Dialog composition before the condition is re-checked.
-     * Compose's `waitUntil` supplies the real-time 10s bound and yields between
-     * checks; on timeout the message names which picker surfaces were present so a
-     * future failure distinguishes "dialog never opened" from "filter never
-     * returned" (loading) from "items filtered out" (empty).
+     * The clock is pumped manually with auto-advance off, following the
+     * pattern the profile async-load tests use, so virtual time does not
+     * race ahead of the work it gates. Snapshot apply notifications are
+     * sent explicitly so a candidates write still invalidates the Dialog
+     * composition before the condition is re-checked. Compose's
+     * `waitUntil` supplies the real-time 10s bound and yields between
+     * checks; on timeout the message names which picker surfaces were
+     * present so a future failure distinguishes "dialog never opened" from
+     * "filter never returned" (loading) from "items filtered out" (empty).
      */
     private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
         composeRule.mainClock.autoAdvance = false

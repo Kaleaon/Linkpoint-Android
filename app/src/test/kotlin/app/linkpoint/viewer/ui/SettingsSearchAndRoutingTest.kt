@@ -170,6 +170,37 @@ class SettingsSearchAndRoutingTest {
     }
 
     @Test
+    fun filterSettingsPanelsMatchesPanelCategory() {
+        // Category names appear in no title/keyword for these panels, so
+        // only the descriptor category can match (pc searchable
+        // preferences parity). Empty titles isolate category+keywords.
+        fun keysFor(query: String) = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = query,
+            titleProvider = { "" },
+        ).map { it.key }
+
+        assertEquals(listOf(SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY), keysFor("storage"))
+        assertEquals(listOf(SETTINGS_CONNECTION_PANEL_KEY), keysFor("connectivity"))
+        assertEquals(
+            listOf(
+                SETTINGS_LOVENSE_PANEL_KEY,
+                SETTINGS_ADVANCED_PANEL_KEY,
+                SETTINGS_LOCAL_REGION_PANEL_KEY,
+            ),
+            keysFor("integrations"),
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
+                SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+            ),
+            keysFor("notifications"),
+        )
+    }
+
+    @Test
     fun searchBarFiltersPanelsAndClearAndEmptyStateResetWork() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")

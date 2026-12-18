@@ -498,6 +498,32 @@ android {
             } else {
                 emptyList()
             }
+    val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
+    val benchmarkAbis =
+        if (rawBenchmarkAbis == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            val parsed =
+                rawBenchmarkAbis
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            if (parsed.isEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.benchmarkAbis must specify at least one supported ABI " +
+                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+                )
+            }
+            val invalid = parsed.filterNot { it in supportedNdkAbis }
+            if (invalid.isNotEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
+                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+                )
+            }
+            parsed
+        }
 
     buildTypes {
         debug {
@@ -553,6 +579,23 @@ android {
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        create("benchmark") {
+            initWith(getByName("release"))
+            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            // Respect the repository no-R8 build policy (Dec 15, 2026 directive).
+            isMinifyEnabled = false
+            isShrinkResources = false
+            ndk {
+                // Override release ARM-only ABIs so benchmark builds target
+                // arm64-v8a physical devices and x86_64 managed emulators.
+                abiFilters.clear()
+                //noinspection ChromeOsAbiSupport
+                abiFilters += benchmarkAbis
             }
         }
     }
@@ -875,6 +918,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)
     implementation(libs.filamat.android)
@@ -892,6 +936,7 @@ dependencies {
     implementation(libs.mlkit.smart.reply)
     implementation(libs.mlkit.genai.summarization)
     implementation(libs.mlkit.pose.detection)
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)

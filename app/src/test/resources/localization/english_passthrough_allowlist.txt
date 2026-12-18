@@ -98,6 +98,7 @@ string:world_map_coord_z
 string:world_map_mini_coords
 string:world_map_mini_north
 string:world_minimap_north_up_short
+string:world_phototools_dof_distance_meters
 string:world_quick_prefs_audio_chat
 string:world_script_debug_coords
 string:world_shared_media_badge_status
@@ -128,6 +129,7 @@ string:social_chat_local
 string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
+string:social_recent_filter_chat
 string:tab_chat
 string:tab_inventory_rail
 string:world_build_studio_pbr_tex_normal_short
@@ -135,6 +137,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_phototools_dof_mode_auto
+string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
@@ -170,12 +174,15 @@ string:shell_root_split_cockpit_label
 string:social_chat_local
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
+string:social_recent_filter_chat
 string:tab_inventory_rail
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_phototools_dof_mode_auto
+string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_shared_media_face_chip
@@ -237,6 +244,7 @@ string:social_chat_messages
 string:social_info_inventory_sort_alpha
 string:social_people_hub_tab_contacts
 string:social_people_message
+string:social_recent_filter_chat
 string:tab_inventory_rail
 string:tab_transactions
 string:upload_kind_animation_folder
@@ -253,6 +261,7 @@ string:world_gesture_editor_field_description
 string:world_gesture_editor_step_chat
 string:world_map_destination_label
 string:world_minimap_rotate_cam_short
+string:world_phototools_dof_mode_auto
 string:world_phototools_saturation_label
 string:world_places_tab_destinations
 string:world_quick_prefs_joystick_horizontal_section
@@ -325,6 +334,10 @@ string:social_info_inventory_sort_alpha
 string:social_info_teleport
 string:social_profile_extras_partner
 string:social_profile_extras_web
+string:social_recent_filter_chat
+string:social_recent_filter_im
+string:social_recent_sort_name
+string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_live_count
 string:sound_audio_profile_neutral
@@ -347,6 +360,7 @@ string:world_map_hud_coords
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
+string:world_phototools_dof_mode_auto
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
@@ -396,6 +410,9 @@ string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_partner
 string:social_profile_extras_web
+string:social_recent_filter_chat
+string:social_recent_filter_im
+string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
@@ -415,6 +432,7 @@ string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
 string:world_minimap_rotate_cam_short
+string:world_phototools_dof_mode_auto
 string:world_phototools_quality_aa_label
 string:world_shared_media_chip_label
 string:world_shared_media_live
@@ -436,8 +454,12 @@ string:world_world_performance_vram_mb_sync_csm_ibl
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:social_recent_filter_im
+string:social_recent_source_im
 
 [values-ko]
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:social_recent_filter_im
+string:social_recent_source_im
