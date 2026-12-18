@@ -47,6 +47,7 @@ mlkitPoseDetection = "18.0.0-beta5"
 mlkitTextRecognition = "16.0.1"
 mediapipeTasksVision = "0.10.29"
 camerax = "1.4.1"
+exifinterface = "1.4.1"
 orgJson = "20260814"
 zxingCore = "3.5.3"
 playServicesCodeScanner = "16.1.0"
@@ -83,6 +84,7 @@ androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "frag
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 androidx-window = { module = "androidx.window:window", version.ref = "window" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "androidxWork" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }

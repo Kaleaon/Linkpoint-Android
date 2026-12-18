@@ -59,7 +59,7 @@ object GlesShaderCatalog {
     // Uniform Buffer Object binding points for ES 3.0.
     const val UBO_FRAME_BINDING: Int = 0
     const val UBO_BONE_BINDING: Int = 1
-    const val FRAME_UBO_FLOATS: Int = 108 // 27 * 4 floats (432 bytes, std140 mat4/vec4 aligned)
+    const val FRAME_UBO_FLOATS: Int = 112 // 28 * 4 floats (448 bytes, std140 mat4/vec4 aligned)
 
     fun canonicalAttribLocation(name: String): Int = when (name) {
         "aPosition" -> ATTR_POSITION
@@ -111,7 +111,8 @@ object GlesShaderCatalog {
                 highp mat4 uViewProj;
                 highp vec4 uFogColorWater;
                 highp vec4 uFogParams;
-                highp vec4 uFogInscatterPad;
+                highp vec4 uFogInscatterWaterKS;
+                highp vec4 uWaterFogColorDensity;
                 highp vec4 uCameraPosCount;
                 highp vec4 uLightDirPad;
                 highp vec4 uLightColorPad;
@@ -125,7 +126,10 @@ object GlesShaderCatalog {
             #define uFogHeightFalloff uFogParams.y
             #define uBloomStrength uFogParams.z
             #define uToneMapEnabled uFogParams.w
-            #define uFogInscatterColor uFogInscatterPad.xyz
+            #define uFogInscatterColor uFogInscatterWaterKS.xyz
+            #define uWaterFogKS uFogInscatterWaterKS.w
+            #define uWaterFogColor uWaterFogColorDensity.xyz
+            #define uWaterFogDensity uWaterFogColorDensity.w
             #define uCameraPos uCameraPosCount.xyz
             #define uLightCount int(uCameraPosCount.w + 0.5)
             #define uLightDir uLightDirPad.xyz
@@ -260,6 +264,45 @@ object GlesShaderCatalog {
         indent,
     )
 
+    private fun applyWaterFogSnippet(
+        highpQualifier: String,
+        indent: String,
+        linearSpace: Boolean = false,
+    ): String {
+        val waterFogRgbExpr = if (linearSpace) "srgbToLinear(fogColor)" else "fogColor"
+        return indentBlock(
+            """
+            vec3 applyWaterFog(
+                vec3 color,
+                $highpQualifier vec3 fragPos,
+                $highpQualifier vec3 eyePos,
+                $highpQualifier float waterHeight,
+                vec3 fogColor,
+                float kd,
+                float ks
+            ) {
+                $highpQualifier vec3 delta = fragPos - eyePos;
+                $highpQualifier float rayLen = length(delta);
+                $highpQualifier vec3 view = delta / max(rayLen, 1e-5);
+                $highpQualifier float es = -view.z;
+                $highpQualifier float e0 = max(waterHeight - eyePos.z, 0.0);
+                $highpQualifier float t = (waterHeight - eyePos.z) / min(view.z, -1e-6);
+                $highpQualifier vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, waterHeight));
+                $highpQualifier float depth = length(fragPos - int_v);
+                $highpQualifier float l = max(depth, 0.1);
+                float t1 = -kd * pow(0.98, ks * e0);
+                float t2 = max(kd + ks * es, 1e-4);
+                float t3 = pow(0.98, t2 * l) - 1.0;
+                float L = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);
+                float D = pow(0.98, l * kd);
+                vec3 waterFogRgb = $waterFogRgbExpr;
+                return color * D + waterFogRgb * L;
+            }
+            """,
+            indent,
+        )
+    }
+
     private fun litFogAndToneMapTailSnippet(
         outAssign: String,
         indent: String,
@@ -279,14 +322,18 @@ object GlesShaderCatalog {
             }
         return indentBlock(
             """
-            bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
-            float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
-            float fogFactor = under
-                ? 1.0 - exp(-dist * max(uFogDensity * 0.035, 0.01))
-                : clamp((1.0 - exp(-max(dist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
-            float sunScatter = under ? 0.0 : pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
-            $fogExpr
-            vec3 outCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+            vec3 outCol;
+            if (vWorldPos.z <= uWaterHeight) {
+                outCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+            } else if (uCameraPos.z > uWaterHeight) {
+                float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                float fogFactor = clamp((1.0 - exp(-max(dist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
+                float sunScatter = pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
+                $fogExpr
+                outCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+            } else {
+                outCol = lit;
+            }
             $toneMapExpr
             $outAssign = vec4(outCol, base.a);
             """,
@@ -354,6 +401,9 @@ object GlesShaderCatalog {
                 "uFogHeightFalloff",
                 "uFogInscatterColor",
                 "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
                 "uCameraPos",
             )
         }
@@ -383,6 +433,9 @@ object GlesShaderCatalog {
                 "uBloomStrength",
                 "uToneMapEnabled",
                 "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
                 "uCameraPos",
             )
         }
@@ -404,6 +457,9 @@ object GlesShaderCatalog {
                 "uBloomStrength",
                 "uToneMapEnabled",
                 "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
                 "uCameraPos",
             )
         }
@@ -434,6 +490,9 @@ object GlesShaderCatalog {
                 "uBloomStrength",
                 "uToneMapEnabled",
                 "uWaterHeight",
+                "uWaterFogColor",
+                "uWaterFogDensity",
+                "uWaterFogKS",
                 "uCameraPos",
             )
         }
@@ -874,26 +933,17 @@ object GlesShaderCatalog {
                     "                    ",
                 )
             }
-        val terrainFogAndOutput =
+        val terrainSkyFogExpr =
             if (isEs3) {
-                indentBlock(
-                    """
-                    vec3 fogTint = mix(srgbToLinear(uFogColor), srgbToLinear(uFogInscatterColor), sunScatter);
-                    vec3 finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
-                    if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));
-                    ${d.outAssign} = vec4(finalCol, 1.0);
-                    """,
-                    "                    ",
-                )
+                "vec3 fogTint = mix(srgbToLinear(uFogColor), srgbToLinear(uFogInscatterColor), sunScatter);"
             } else {
-                indentBlock(
-                    """
-                    vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
-                    vec3 finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
-                    ${d.outAssign} = vec4(finalCol, 1.0);
-                    """,
-                    "                    ",
-                )
+                "vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);"
+            }
+        val terrainToneMap =
+            if (isEs3) {
+                "if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));\n                    "
+            } else {
+                ""
             }
         return GlesShaderPair(
             glslVersionLabel = d.label,
@@ -941,11 +991,15 @@ object GlesShaderCatalog {
                 uniform float uFogDensity;
                 uniform float uFogHeightFalloff;
                 uniform vec3 uFogInscatterColor;
-                uniform float uWaterHeight;
+                uniform ${d.highp} float uWaterHeight;
+                uniform vec3 uWaterFogColor;
+                uniform float uWaterFogDensity;
+                uniform float uWaterFogKS;
                 uniform ${d.highp} vec3 uCameraPos;
                 $shadowDecls
                 ${d.outDecl}
                 $shadowHelper
+                ${applyWaterFogSnippet(d.highp, "                ", linearSpace = isEs3)}
                 void main() {
                     float comp = ${d.texFn}(uComposition, vUv).r * 3.0;
                     vec2 tuv = vUv * uTileScale;
@@ -967,16 +1021,22 @@ object GlesShaderCatalog {
                     }
                     $lightingBlock
 
-                    ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
-                    ${d.highp} float dist = length(toFrag);
-                    vec3 viewRay = toFrag / max(dist, 0.001);
-                    bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
-                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
-                    float fogFactor = under
-                        ? 1.0 - exp(-dist * max(uFogDensity * 0.035, 0.01))
-                        : clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
-                    float sunScatter = under ? 0.0 : pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
-                    $terrainFogAndOutput
+                    vec3 finalCol;
+                    if (vWorldPos.z <= uWaterHeight) {
+                        finalCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                    } else if (uCameraPos.z > uWaterHeight) {
+                        ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
+                        ${d.highp} float dist = length(toFrag);
+                        vec3 viewRay = toFrag / max(dist, 0.001);
+                        float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                        float fogFactor = clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
+                        float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
+                        $terrainSkyFogExpr
+                        finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
+                    } else {
+                        finalCol = lit;
+                    }
+                    $terrainToneMap${d.outAssign} = vec4(finalCol, 1.0);
                 }
             """.trimIndent(),
         )
@@ -1030,7 +1090,10 @@ object GlesShaderCatalog {
                     uniform float uFogHeightFalloff;
                     uniform float uBloomStrength;
                     uniform float uToneMapEnabled;
-                    uniform float uWaterHeight;
+                    uniform ${d.highp} float uWaterHeight;
+                    uniform vec3 uWaterFogColor;
+                    uniform float uWaterFogDensity;
+                    uniform float uWaterFogKS;
                     uniform ${d.highp} vec3 uCameraPos;
                     """,
                     "                ",
@@ -1042,11 +1105,12 @@ object GlesShaderCatalog {
                     """
                     ${srgbToLinearSnippet("                    ")}
                     ${linearToSrgbSnippet("                    ")}
+                    ${applyWaterFogSnippet(d.highp, "                    ", linearSpace = true)}
                     """,
                     "                ",
                 )
             } else {
-                ""
+                applyWaterFogSnippet(d.highp, "                ", linearSpace = false)
             }
         val unlitColorBody =
             if (isEs3) {
@@ -1054,13 +1118,14 @@ object GlesShaderCatalog {
                     """
                     vec3 baseLin = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
                     vec3 col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
-                    ${d.highp} float dist = length(vWorldPos - uCameraPos);
-                    bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
-                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
-                    float fogFactor = under
-                        ? 1.0 - exp(-dist * max(uFogDensity * 0.035, 0.01))
-                        : clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
-                    col = mix(col, srgbToLinear(uFogColor), clamp(fogFactor, 0.0, 1.0));
+                    if (vWorldPos.z <= uWaterHeight) {
+                        col = applyWaterFog(col, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                    } else if (uCameraPos.z > uWaterHeight) {
+                        ${d.highp} float dist = length(vWorldPos - uCameraPos);
+                        float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                        float fogFactor = clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
+                        col = mix(col, srgbToLinear(uFogColor), clamp(fogFactor, 0.0, 1.0));
+                    }
                     if (uToneMapEnabled > 0.5) col = linearToSrgb(acesFilm(col));
                     ${d.outAssign} = vec4(col, base.a);
                     """,
@@ -1070,13 +1135,14 @@ object GlesShaderCatalog {
                 indentBlock(
                     """
                     vec3 col = base.rgb * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
-                    ${d.highp} float dist = length(vWorldPos - uCameraPos);
-                    bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
-                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
-                    float fogFactor = under
-                        ? 1.0 - exp(-dist * max(uFogDensity * 0.035, 0.01))
-                        : clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
-                    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+                    if (vWorldPos.z <= uWaterHeight) {
+                        col = applyWaterFog(col, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                    } else if (uCameraPos.z > uWaterHeight) {
+                        ${d.highp} float dist = length(vWorldPos - uCameraPos);
+                        float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                        float fogFactor = clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
+                        col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+                    }
                     if (uToneMapEnabled > 0.5) col = acesFilm(col);
                     ${d.outAssign} = vec4(col, base.a);
                     """,
@@ -2034,7 +2100,10 @@ object GlesShaderCatalog {
                 uniform vec3 uFogInscatterColor;
                 uniform float uBloomStrength;
                 uniform float uToneMapEnabled;
-                uniform float uWaterHeight;
+                uniform ${d.highp} float uWaterHeight;
+                uniform vec3 uWaterFogColor;
+                uniform float uWaterFogDensity;
+                uniform float uWaterFogKS;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
@@ -2045,6 +2114,7 @@ object GlesShaderCatalog {
                 uniform vec3 uEmissiveFactor;
                 uniform float uEmissiveMask;
                 ${acesFilmSnippet("                ")}
+                ${applyWaterFogSnippet(d.highp, "                ", linearSpace = false)}
                 void main() {
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
                     vec4 tex = ${d.texFn}(uTex, sampleUv);
@@ -2129,6 +2199,8 @@ object GlesShaderCatalog {
             ${srgbToLinearSnippet("            ")}
 
             ${linearToSrgbSnippet("            ")}
+
+            ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true)}
 
             mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv) {
                 highp vec3 dp1 = dFdx(p);
@@ -2543,6 +2615,9 @@ internal class GlesUniformBuffers {
         bloomStrength: Float,
         toneMapEnabled: Float,
         fogInscatter: FloatArray,
+        waterFogColor: FloatArray,
+        waterFogDensity: Float,
+        waterFogKS: Float,
         camPos: FloatArray,
         lightCount: Int,
         lightDir: FloatArray,
@@ -2552,45 +2627,27 @@ internal class GlesUniformBuffers {
         lightColorInt: FloatArray,
     ) {
         if (frameUbo == 0) return
-        viewProj.copyInto(frameArray, destinationOffset = 0, startIndex = 0, endIndex = 16)
-        frameArray[16] = fogColor[0]
-        frameArray[17] = fogColor[1]
-        frameArray[18] = fogColor[2]
-        frameArray[19] =
-            waterHeight
-        frameArray[20] = fogDensity
-        frameArray[21] = fogHeightFalloff
-        frameArray[22] = bloomStrength
-        frameArray[23] =
-            toneMapEnabled
-        frameArray[24] = fogInscatter[0]
-        frameArray[25] = fogInscatter[1]
-        frameArray[26] = fogInscatter[2]
-        frameArray[27] =
-            0f
-        frameArray[28] = camPos[0]
-        frameArray[29] = camPos[1]
-        frameArray[30] = camPos[2]
-        frameArray[31] =
-            lightCount.toFloat()
-        frameArray[32] = lightDir[0]
-        frameArray[33] = lightDir[1]
-        frameArray[34] = lightDir[2]
-        frameArray[35] = 0f
-        frameArray[36] = lightColor[0]
-        frameArray[37] = lightColor[1]
-        frameArray[38] = lightColor[2]
-        frameArray[39] =
-            0f
-        frameArray[40] = ambientColor[0]
-        frameArray[41] = ambientColor[1]
-        frameArray[42] = ambientColor[2]
-        frameArray[43] =
-            0f
-        val posCount = minOf(lightPosRange.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-        lightPosRange.copyInto(frameArray, destinationOffset = 44, startIndex = 0, endIndex = posCount)
-        val colCount = minOf(lightColorInt.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-        lightColorInt.copyInto(frameArray, destinationOffset = 76, startIndex = 0, endIndex = colCount)
+        packFrameArray(
+            out = frameArray,
+            viewProj = viewProj,
+            fogColor = fogColor,
+            waterHeight = waterHeight,
+            fogDensity = fogDensity,
+            fogHeightFalloff = fogHeightFalloff,
+            bloomStrength = bloomStrength,
+            toneMapEnabled = toneMapEnabled,
+            fogInscatter = fogInscatter,
+            waterFogColor = waterFogColor,
+            waterFogDensity = waterFogDensity,
+            waterFogKS = waterFogKS,
+            camPos = camPos,
+            lightCount = lightCount,
+            lightDir = lightDir,
+            lightColor = lightColor,
+            ambientColor = ambientColor,
+            lightPosRange = lightPosRange,
+            lightColorInt = lightColorInt,
+        )
 
         frameBuf.clear()
         frameBuf.asFloatBuffer().put(frameArray)
@@ -2598,7 +2655,69 @@ internal class GlesUniformBuffers {
         GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, frameUbo)
         GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, GlesShaderCatalog.FRAME_UBO_FLOATS * 4, frameBuf)
         GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_FRAME_BINDING, frameUbo)
-        GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+        GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+    }
+
+    companion object {
+        internal fun packFrameArray(
+            out: FloatArray,
+            viewProj: FloatArray,
+            fogColor: FloatArray,
+            waterHeight: Float,
+            fogDensity: Float,
+            fogHeightFalloff: Float,
+            bloomStrength: Float,
+            toneMapEnabled: Float,
+            fogInscatter: FloatArray,
+            waterFogColor: FloatArray,
+            waterFogDensity: Float,
+            waterFogKS: Float,
+            camPos: FloatArray,
+            lightCount: Int,
+            lightDir: FloatArray,
+            lightColor: FloatArray,
+            ambientColor: FloatArray,
+            lightPosRange: FloatArray,
+            lightColorInt: FloatArray,
+        ) {
+            viewProj.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            out[16] = fogColor[0]
+            out[17] = fogColor[1]
+            out[18] = fogColor[2]
+            out[19] = waterHeight
+            out[20] = fogDensity
+            out[21] = fogHeightFalloff
+            out[22] = bloomStrength
+            out[23] = toneMapEnabled
+            out[24] = fogInscatter[0]
+            out[25] = fogInscatter[1]
+            out[26] = fogInscatter[2]
+            out[27] = waterFogKS
+            out[28] = waterFogColor[0]
+            out[29] = waterFogColor[1]
+            out[30] = waterFogColor[2]
+            out[31] = waterFogDensity
+            out[32] = camPos[0]
+            out[33] = camPos[1]
+            out[34] = camPos[2]
+            out[35] = lightCount.toFloat()
+            out[36] = lightDir[0]
+            out[37] = lightDir[1]
+            out[38] = lightDir[2]
+            out[39] = 0f
+            out[40] = lightColor[0]
+            out[41] = lightColor[1]
+            out[42] = lightColor[2]
+            out[43] = 0f
+            out[44] = ambientColor[0]
+            out[45] = ambientColor[1]
+            out[46] = ambientColor[2]
+            out[47] = 0f
+            val posCount = minOf(lightPosRange.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
+            lightPosRange.copyInto(out, destinationOffset = 48, startIndex = 0, endIndex = posCount)
+            val colCount = minOf(lightColorInt.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
+            lightColorInt.copyInto(out, destinationOffset = 80, startIndex = 0, endIndex = colCount)
+        }
     }
 
     fun uploadBones(

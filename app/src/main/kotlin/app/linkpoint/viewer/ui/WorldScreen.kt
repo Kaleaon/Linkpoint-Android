@@ -1766,7 +1766,7 @@ fun WorldScreen(
                             enabled = host.hapticFeedbackEnabled.value,
                         )
                     }
-                    quickTouchBanner = outcome.bannerMessage?.let { hit to it }
+                    quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
                 LinkpointHaptics.perform(
@@ -7695,7 +7695,7 @@ internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
 }
 
 internal data class QuickTouchOutcome(
-    val bannerMessage: String?,
+    val bannerMessage: UiText?,
     val performHaptic: Boolean,
 )
 
@@ -7731,19 +7731,22 @@ internal fun dispatchQuickTouch(
         if (touchReach.blockedByRlva) {
             val maxTouch = touchReach.maxDistanceMeters ?: 0f
             return QuickTouchOutcome(
-                bannerMessage = "Too far to touch (RLVa limit: %.1f m)".format(maxTouch),
+                bannerMessage = UiText.StringResource(
+                    R.string.world_screen_banner_touch_blocked_rlva,
+                    maxTouch,
+                ),
                 performHaptic = false,
             )
         }
         val touched = onTouch()
         val disconnected = disconnectedBannerProvider()
         if (disconnected != null) {
-            return QuickTouchOutcome(bannerMessage = disconnected, performHaptic = false)
+            return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
         }
         val message = if (touched) {
-            "Touched $label · Face ${hit.faceIndex}"
+            UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
         } else {
-            "Touch blocked by RLVa"
+            UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
         }
         return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
     }
@@ -7763,13 +7766,13 @@ internal fun dispatchQuickTouch(
                 val sat = onSit(sitTargetId, sitOffset)
                 val disconnected = disconnectedBannerProvider()
                 if (disconnected != null) {
-                    return QuickTouchOutcome(bannerMessage = disconnected, performHaptic = false)
+                    return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
                 }
                 val message = when {
-                    sat -> "Sitting on $label"
-                    rlvaEnabled && !canSit -> "Sit blocked by RLVa"
-                    rlvaEnabled && isSeated && !canUnsit -> "Stand blocked by RLVa"
-                    else -> "Unable to sit on $label"
+                    sat -> UiText.StringResource(R.string.world_screen_banner_sitting_on, label)
+                    rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                    rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+                    else -> UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
                 }
                 QuickTouchOutcome(bannerMessage = message, performHaptic = sat)
             } else {
@@ -7779,7 +7782,10 @@ internal fun dispatchQuickTouch(
 
         ClickAction.PAY -> {
             if (targetId == null) {
-                QuickTouchOutcome(bannerMessage = "Unable to pay $label", performHaptic = false)
+                QuickTouchOutcome(
+                    bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_pay, label),
+                    performHaptic = false,
+                )
             } else {
                 onPay(targetId)
                 QuickTouchOutcome(bannerMessage = null, performHaptic = true)
@@ -7788,7 +7794,10 @@ internal fun dispatchQuickTouch(
 
         ClickAction.BUY -> {
             if (targetId == null) {
-                QuickTouchOutcome(bannerMessage = "Unable to buy $label", performHaptic = false)
+                QuickTouchOutcome(
+                    bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_buy, label),
+                    performHaptic = false,
+                )
             } else {
                 onBuy(targetId)
                 QuickTouchOutcome(bannerMessage = null, performHaptic = true)
@@ -7801,18 +7810,21 @@ internal fun dispatchQuickTouch(
         }
 
         ClickAction.PLAY -> {
-            val message = onPlayMedia()
+            val message = onPlayMedia()?.let { UiText.DynamicString(it) }
             QuickTouchOutcome(bannerMessage = message, performHaptic = true)
         }
 
         ClickAction.OPEN_MEDIA -> {
-            val message = onOpenMedia()
+            val message = onOpenMedia()?.let { UiText.DynamicString(it) }
             QuickTouchOutcome(bannerMessage = message, performHaptic = true)
         }
 
         ClickAction.ZOOM -> {
             onZoom()
-            QuickTouchOutcome(bannerMessage = "Focused on $label", performHaptic = true)
+            QuickTouchOutcome(
+                bannerMessage = UiText.StringResource(R.string.world_screen_banner_focused_on, label),
+                performHaptic = true,
+            )
         }
 
         ClickAction.TOUCH -> dispatchTouch()
@@ -7900,8 +7912,9 @@ internal fun WorldFrozenBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Surface(
-        shape = CircleShape,
+        shape = look.badgeShape,
         color = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
@@ -7930,7 +7943,7 @@ internal fun WorldFrozenBanner(
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
             Surface(
                 onClick = onResume,
-                shape = CircleShape,
+                shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
                 contentColor = cs.secondary,
                 border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
@@ -8972,6 +8985,13 @@ private fun WorldWornHudSheet(
                     if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
+                    onSyncHudState()
+                },
+                onBringHudToFront = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (renderer.bringHudToFront(option.localId)) {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                    }
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->

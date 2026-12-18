@@ -662,11 +662,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">تعيين أو مسح الصورة المصغّرة المتزامنة عبر AISv3</string>
     <string name="inventory_action_cleanup_broken_links">تنظيف الروابط المعطلة…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">فحص وإزالة روابط الزي أو المخزون المعلّقة</string>
+    <string name="inventory_action_copy">نسخ</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
     <string name="inventory_action_find_all_links">العثور على كل الروابط</string>
     <string name="inventory_action_find_all_links_subtitle">سرد كل زي ومجلد يرتبط بهذا العنصر</string>
     <string name="inventory_action_find_original">العثور على الأصل</string>
     <string name="inventory_action_find_original_subtitle">الانتقال إلى العنصر أو المجلد الأصلي في المخزون</string>
+    <string name="inventory_action_paste">لصق</string>
+    <string name="inventory_action_paste_as_link">لصق كرابط</string>
     <string name="inventory_action_properties">الممتلكات</string>
     <string name="inventory_action_properties_subtitle">الأذون والمبدعين ومواقع البيع</string>
     <string name="inventory_action_replace_links">استبدال الروابط…</string>
@@ -745,6 +748,9 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
+    <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>
@@ -1206,6 +1212,8 @@
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات L$ في هذه الدورة بعد.</string>
     <string name="phototools_action_2d_photo">2D فوتو</string>
     <string name="phototools_action_360_pano">360 درجة Pano</string>
+    <string name="phototools_action_freeze_frame">تجميد الإطار</string>
+    <string name="phototools_action_freeze_frame_on">تجميد الإطار (مفعّل)</string>
     <string name="phototools_action_full_eep_studio">استوديو كامل EEP</string>
     <string name="phototools_action_hide_hud">إخفاء واجهة العرض</string>
     <string name="phototools_action_locked_rlva">مقفلة (RLVa)</string>
@@ -1457,6 +1465,8 @@
     <string name="snapshot_preview_fee_paid">مدفوع: مدفع من طراز L$%1$d</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
     <string name="snapshot_preview_fee_quoted">الرسوم: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
+    <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
     <string name="snapshot_preview_hide_hud_label">اختبئ قبل القبض</string>
     <string name="snapshot_preview_hide_hud_summary">تخفي بشكل مؤقت الإفراط عندما تُعيد إطلاق النار</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
@@ -1688,6 +1698,9 @@
     <string name="world_eep_editor_load_from_inventory">تحميل من المخزون</string>
     <string name="world_fire_button">أطلق النار</string>
     <string name="world_fire_button_cd">إحملْ النارَ</string>
+    <string name="world_frozen_banner_label">تم تجميد العالم</string>
+    <string name="world_frozen_banner_resume">استئناف</string>
+    <string name="world_frozen_banner_resume_cd">استئناف حركة العالم</string>
     <string name="world_quick_prefs_audio_spoken_readout">القراءة الصوتية أثناء التنقل</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">قراءة الدردشة والرسائل والتنبيهات الواردة بصوت عالٍ</string>
     <string name="world_release_keys_cd">الضوابط المجهزة بالكتاب</string>

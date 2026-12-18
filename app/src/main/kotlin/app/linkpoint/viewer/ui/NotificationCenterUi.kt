@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -1422,17 +1424,20 @@ private fun NotificationCard(
                     ) {
                         SimulatorReconnectingBanner(testTag = "notif_reconnecting_banner_${item.id}")
                     } else if (!experienceActionError.isNullOrBlank() && item.kind == NotificationKind.EXPERIENCE_PERMISSION) {
-                        Text(
+                        ThemedInlineStatusText(
                             text = experienceActionError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
+                            liveRegionMode = LiveRegionMode.Assertive,
                             modifier = Modifier.testTag("notif_experience_error_${item.id}"),
                         )
                     } else if (!reconnectingNotice.isNullOrBlank() && item.kind != NotificationKind.SCRIPT_DIALOG) {
-                        Text(
+                        ThemedInlineStatusText(
                             text = reconnectingNotice.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
+                            liveRegionMode = LiveRegionMode.Assertive,
+                            modifier = Modifier.testTag("notif_reconnecting_notice_${item.id}"),
                         )
                     }
                     when (item.kind) {
