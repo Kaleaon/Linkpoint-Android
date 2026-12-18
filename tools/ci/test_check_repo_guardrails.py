@@ -745,6 +745,102 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release)", result.stderr)
         self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
 
+    def test_fails_when_publish_build_allows_cancel_in_progress(self) -> None:
+        cases = (
+            (
+                "true",
+                "    concurrency:\n"
+                "      group: publish-build-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      group: publish-build-${{ github.ref }}\n"
+                "      cancel-in-progress: true\n",
+            ),
+            (
+                "omitted",
+                "    concurrency:\n"
+                "      group: publish-build-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      group: publish-build-${{ github.ref }}\n",
+            ),
+        )
+        for case_name, target, replacement in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "publish.yml (job build): must set concurrency.cancel-in-progress: false",
+                    result.stderr,
+                )
+
+    def test_fails_when_publish_verify_and_build_share_concurrency_group(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "      group: publish-verify-${{ github.ref }}\n"
+        replacement = "      group: publish-build-${{ github.ref }}\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "publish.yml: jobs verify and build must use distinct concurrency.group values",
+            result.stderr,
+        )
+
+    def test_fails_when_publish_verify_or_build_omits_concurrency_group(self) -> None:
+        cases = (
+            (
+                "verify_omits_group",
+                "    concurrency:\n"
+                "      group: publish-verify-${{ github.ref }}\n"
+                "      cancel-in-progress: true\n",
+                "    concurrency:\n"
+                "      cancel-in-progress: true\n",
+                "publish.yml (job verify): must set a non-empty concurrency.group",
+            ),
+            (
+                "verify_empty_group",
+                "      group: publish-verify-${{ github.ref }}\n",
+                '      group: "   "\n',
+                "publish.yml (job verify): must set a non-empty concurrency.group",
+            ),
+            (
+                "build_omits_group",
+                "    concurrency:\n"
+                "      group: publish-build-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n",
+                "    concurrency:\n"
+                "      cancel-in-progress: false\n",
+                "publish.yml (job build): must set a non-empty concurrency.group",
+            ),
+            (
+                "build_empty_group",
+                "      group: publish-build-${{ github.ref }}\n",
+                '      group: ""\n',
+                "publish.yml (job build): must set a non-empty concurrency.group",
+            ),
+        )
+        for case_name, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
