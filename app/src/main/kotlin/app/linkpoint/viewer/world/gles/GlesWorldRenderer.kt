@@ -601,6 +601,8 @@ class GlesWorldRenderer(
 
     @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
 
+    @Volatile override var sharedMediaEnabled: Boolean = true
+
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
 
@@ -621,6 +623,7 @@ class GlesWorldRenderer(
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
         onHudStateMutated = onHudStateMutated,
+        mediaEnabledProvider = { sharedMediaEnabled },
     )
 
     override val wornHuds: List<HudOption> get() = hudControls.wornHuds
@@ -1299,6 +1302,7 @@ class GlesWorldRenderer(
                 geometrySignature = { objectSignature(it, null, 0L) },
                 onHudMediaPickProvider = { onHudMediaPick },
                 onHudClickActionProvider = { onHudClickAction },
+                mediaEnabledProvider = { sharedMediaEnabled },
                 materialFetcher = materialFetcher,
             ).also {
                 it.pbrMaterialsEnabled = pbrMaterialsEnabled

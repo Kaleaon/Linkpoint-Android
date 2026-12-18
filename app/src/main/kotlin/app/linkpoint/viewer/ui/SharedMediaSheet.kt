@@ -240,8 +240,8 @@ object SharedMediaLogic {
 
     /**
      * Evaluates whether a Quick-Touch tap on [pickedFaceIndex] should open the Shared Media sheet
-     * directly via [ObjectMediaPlayback.firstClickShouldInteract]. Only applies when the tapped
-     * face itself carries a [MediaEntry].
+     * directly via [ObjectMediaPlayback.firstClickShouldInteract]. Only applies when media is
+     * enabled ([settingAllows] is true) and the tapped face itself carries a [MediaEntry].
      */
     fun shouldOpenSharedMediaOnFirstClick(
         obj: SimObject,
@@ -249,6 +249,7 @@ object SharedMediaLogic {
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
     ): ResolvedMediaFace? {
+        if (!settingAllows) return null
         val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
         val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
             focused = mediaImpl?.focused == true,
@@ -256,6 +257,35 @@ object SharedMediaLogic {
             settingAllows = settingAllows,
         )
         return if (shouldInteract) {
+            ResolvedMediaFace(
+                faceIndex = pickedFaceIndex,
+                entry = entry,
+                isPickedFace = true,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Evaluates whether a tap on [pickedFaceIndex] should focus an unfocused
+     * `firstClickInteract = false` Shared Media face (first tap of the Second Life two-tap flow)
+     * instead of opening the sheet or falling through to LSL touch.
+     */
+    fun shouldFocusSharedMediaOnFirstClick(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        settingAllows: Boolean = true,
+    ): ResolvedMediaFace? {
+        if (!settingAllows) return null
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
+        val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
+            focused = mediaImpl?.focused == true,
+            firstClickInteract = entry.firstClickInteract,
+            settingAllows = settingAllows,
+        )
+        return if (!shouldInteract) {
             ResolvedMediaFace(
                 faceIndex = pickedFaceIndex,
                 entry = entry,

@@ -801,6 +801,12 @@ fun WorldScreen(
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
+    LaunchedEffect(renderer, audioSettings.mediaOn) {
+        renderer.sharedMediaEnabled = audioSettings.mediaOn
+        if (!audioSettings.mediaOn) {
+            host.session.clearObjectMediaFocus()
+        }
+    }
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     LaunchedEffect(renderer, doubleTapLandAction) {
         renderer.doubleTapLandEnabled = doubleTapLandAction.isEnabled
@@ -1594,12 +1600,23 @@ fun WorldScreen(
             if (!hit.isAvatar && host.quickTouchEnabled.value) {
                 val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
                 val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
+                val mediaEnabled = host.audioSettings.value.mediaOn
                 val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
                     obj = liveObj,
                     pickedFaceIndex = hit.faceIndex,
                     mediaImpl = mediaImpl,
-                    settingAllows = true,
+                    settingAllows = mediaEnabled,
                 )
+                val focusMedia = if (firstClickMedia == null) {
+                    SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+                        obj = liveObj,
+                        pickedFaceIndex = hit.faceIndex,
+                        mediaImpl = mediaImpl,
+                        settingAllows = mediaEnabled,
+                    )
+                } else {
+                    null
+                }
                 if (firstClickMedia != null) {
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
@@ -1611,7 +1628,15 @@ fun WorldScreen(
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
                     sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
+                } else if (focusMedia != null && targetId != null && host.session.focusObjectMedia(targetId, focusMedia.faceIndex)) {
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    quickTouchBanner = hit to "Media focused — tap again to open"
                 } else {
+                    host.session.clearObjectMediaFocus()
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
@@ -1769,6 +1794,7 @@ fun WorldScreen(
                     quickTouchBanner = outcome.bannerMessage?.let { hit to it }
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
+                host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
@@ -1799,6 +1825,7 @@ fun WorldScreen(
                 }
                 quickTouchBanner = null
             } else {
+                host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
@@ -4662,7 +4689,10 @@ fun WorldScreen(
                             onFocusCamera = { pos ->
                                 renderer.cameraRig.focusOn(pos)
                             },
-                            onDismiss = { sharedMediaTarget = null },
+                            onDismiss = {
+                                sharedMediaTarget = null
+                                host.session.clearObjectMediaFocus()
+                            },
                             isHud = target.isHud,
                         )
                     }

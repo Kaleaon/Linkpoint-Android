@@ -362,6 +362,12 @@ object ObjectMediaPlayback {
     /** `seek` (`:2114`): the time is remembered whether or not a source exists yet. */
     fun seek(state: MediaImplState, time: Float): MediaImplState = state.copy(previousTime = time)
 
+    /** Mark this media face as focused (first tap on an unfocused `firstClickInteract = false` face). */
+    fun focus(state: MediaImplState): MediaImplState = if (state.focused) state else state.copy(focused = true)
+
+    /** Clear focus on this media face. */
+    fun unfocus(state: MediaImplState): MediaImplState = if (!state.focused) state else state.copy(focused = false)
+
     /**
      * `navigateTo` (`:2584`): the impl loads [url]; a plugin change needs a
      * new texture (the old frame is cleared to the background colour on the

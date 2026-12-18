@@ -2071,6 +2071,9 @@ class WorldRenderer(
      */
     @Volatile override var adaptiveExposureEnabled: Boolean = ADAPTIVE_EXPOSURE_DEFAULT
 
+    /** Live Shared Media toggle synced from `AudioSettings.mediaOn` (Settings -> Sound). */
+    @Volatile override var sharedMediaEnabled: Boolean = true
+
     /** Aurora-Viewer shader, god-ray, aurora sky, fog, bloom, and progressive streaming config. */
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
 
@@ -2213,7 +2216,14 @@ class WorldRenderer(
     )
 
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
-    private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+    private val hudRenderer = HudRenderer(
+        engine = engine,
+        session = session,
+        meshes = meshes,
+        sculpts = sculpts,
+        host = this,
+        mediaEnabledProvider = { sharedMediaEnabled },
+    )
     private val hudControls = SharedHudControlCoordinator(
         session = session,
         multiHudState = multiHudState,
@@ -2229,6 +2239,7 @@ class WorldRenderer(
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
         onHudStateMutated = onHudStateMutated,
+        mediaEnabledProvider = { sharedMediaEnabled },
     )
     private val viewportPicker = SharedViewportPickCoordinator(
         threadName = "linkpoint-world-picker",

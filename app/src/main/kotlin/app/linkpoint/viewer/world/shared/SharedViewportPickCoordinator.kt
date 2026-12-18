@@ -50,6 +50,7 @@ class SharedViewportPickCoordinator(
     private val pickExecutor: Executor,
     private val heightmapProvider: () -> Heightmap? = { null },
     private val onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
+    private val onEmptyWorldTap: () -> Unit = {},
 ) {
     constructor(
         threadName: String,
@@ -99,6 +100,7 @@ class SharedViewportPickCoordinator(
         },
         heightmapProvider = { session.heightmap },
         onWorldDoubleTapProvider = onWorldDoubleTapProvider,
+        onEmptyWorldTap = session::clearObjectMediaFocus,
     )
 
     private val pickGeneration = AtomicLong(0L)
@@ -194,10 +196,16 @@ class SharedViewportPickCoordinator(
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
             )
-            if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
-                val anchoredHit = hit.copy(screenX = tapX, screenY = tapY)
-                postToMainThread {
-                    if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
+            if (!isDestroyed() && pickGeneration.get() == gen) {
+                if (hit != null) {
+                    val anchoredHit = hit.copy(screenX = tapX, screenY = tapY)
+                    postToMainThread {
+                        if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
+                    }
+                } else {
+                    postToMainThread {
+                        if (!isDestroyed()) onEmptyWorldTap()
+                    }
                 }
             }
         }

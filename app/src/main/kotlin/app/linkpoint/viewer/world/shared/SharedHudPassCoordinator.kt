@@ -64,6 +64,9 @@ class SharedHudPassCoordinator(
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     private val canShowHudProvider: () -> Boolean = { true },
     private val canTouchHudProvider: (UUID?) -> Boolean = { true },
+    private val mediaEnabledProvider: () -> Boolean = { true },
+    private val focusObjectMedia: (UUID, Int) -> Boolean = { _, _ -> false },
+    private val clearObjectMediaFocus: () -> Unit = {},
 ) {
     constructor(
         session: ViewerSession,
@@ -73,6 +76,7 @@ class SharedHudPassCoordinator(
         geometrySignature: (SimObject) -> Int,
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+        mediaEnabledProvider: () -> Boolean = { true },
     ) : this(
         scene = session.scene,
         knownName = session::knownName,
@@ -94,6 +98,9 @@ class SharedHudPassCoordinator(
         onHudClickActionProvider = onHudClickActionProvider,
         canShowHudProvider = session.rlva::canShowHud,
         canTouchHudProvider = session.rlva::canTouchHud,
+        mediaEnabledProvider = mediaEnabledProvider,
+        focusObjectMedia = session::focusObjectMedia,
+        clearObjectMediaFocus = session::clearObjectMediaFocus,
     )
 
     private fun canTouchHudRoot(hudRootLocalId: Long, fallbackRoot: SimObject? = null): Boolean {
@@ -277,6 +284,8 @@ class SharedHudPassCoordinator(
 
                 HudClickActionDisposition.TOUCH -> Unit
             }
+        } else {
+            clearObjectMediaFocus()
         }
         return try {
             touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
@@ -629,10 +638,10 @@ class SharedHudPassCoordinator(
         }
 
         val defaultSt = Vec3(0.5f, 0.5f, 0f)
-        val fallbackMediaFace = resolveFirstClickMediaFaceForFallback(liveObj)
-        if (fallbackMediaFace != null) {
-            val onMediaPick = onHudMediaPickProvider()
-            if (onMediaPick != null) {
+        val onMediaPick = onHudMediaPickProvider()
+        if (onMediaPick != null) {
+            val fallbackMediaFace = resolveFirstClickMediaFaceForFallback(liveObj)
+            if (fallbackMediaFace != null) {
                 val mediaUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(fallbackMediaFace.faceIndex))
                 onMediaPick(
                     buildHudMediaPickHit(
@@ -645,7 +654,13 @@ class SharedHudPassCoordinator(
                 )
                 return true
             }
+            val fallbackFocusFace = resolveFocusMediaFaceForFallback(liveObj)
+            val fullId = liveObj.fullId
+            if (fallbackFocusFace != null && fullId != null && focusObjectMedia(fullId, fallbackFocusFace.faceIndex)) {
+                return true
+            }
         }
+        clearObjectMediaFocus()
         val defaultUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
         when (disposition) {
             HudClickActionDisposition.SUPPRESS -> return false
@@ -712,36 +727,56 @@ class SharedHudPassCoordinator(
         normal: Vec3,
         binormal: Vec3,
     ): Boolean {
-        val onMediaPick = onHudMediaPickProvider() ?: return false
+        val onMediaPick = onHudMediaPickProvider()
+        if (onMediaPick == null) {
+            clearObjectMediaFocus()
+            return false
+        }
+        val mediaEnabled = mediaEnabledProvider()
         val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIndex) }
         val resolved = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
             obj = obj,
             pickedFaceIndex = faceIndex,
             mediaImpl = mediaImpl,
-            settingAllows = true,
-        ) ?: return false
-        onMediaPick(
-            buildHudMediaPickHit(
-                obj = obj,
-                faceIndex = resolved.faceIndex,
-                position = position,
-                localPos = localPos,
-                uv = uv,
-                st = st,
-                normal = normal,
-                binormal = binormal,
-            ),
+            settingAllows = mediaEnabled,
         )
-        return true
+        if (resolved != null) {
+            onMediaPick(
+                buildHudMediaPickHit(
+                    obj = obj,
+                    faceIndex = resolved.faceIndex,
+                    position = position,
+                    localPos = localPos,
+                    uv = uv,
+                    st = st,
+                    normal = normal,
+                    binormal = binormal,
+                ),
+            )
+            return true
+        }
+        val focusCandidate = SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = faceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = mediaEnabled,
+        )
+        val fullId = obj.fullId
+        if (focusCandidate != null && fullId != null && focusObjectMedia(fullId, focusCandidate.faceIndex)) {
+            return true
+        }
+        clearObjectMediaFocus()
+        return false
     }
 
     private fun resolveFirstClickMediaFaceForFallback(obj: SimObject): SharedMediaLogic.ResolvedMediaFace? {
+        val mediaEnabled = mediaEnabledProvider()
         val face0Impl = obj.fullId?.let { mediaImplProvider(it, 0) }
         SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
             obj = obj,
             pickedFaceIndex = 0,
             mediaImpl = face0Impl,
-            settingAllows = true,
+            settingAllows = mediaEnabled,
         )?.let { return it }
         return SharedMediaLogic.listMediaFaces(obj).firstNotNullOfOrNull { (faceIdx, _) ->
             val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIdx) }
@@ -749,7 +784,27 @@ class SharedHudPassCoordinator(
                 obj = obj,
                 pickedFaceIndex = faceIdx,
                 mediaImpl = mediaImpl,
-                settingAllows = true,
+                settingAllows = mediaEnabled,
+            )
+        }
+    }
+
+    private fun resolveFocusMediaFaceForFallback(obj: SimObject): SharedMediaLogic.ResolvedMediaFace? {
+        val mediaEnabled = mediaEnabledProvider()
+        val face0Impl = obj.fullId?.let { mediaImplProvider(it, 0) }
+        SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = 0,
+            mediaImpl = face0Impl,
+            settingAllows = mediaEnabled,
+        )?.let { return it }
+        return SharedMediaLogic.listMediaFaces(obj).firstNotNullOfOrNull { (faceIdx, _) ->
+            val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIdx) }
+            SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+                obj = obj,
+                pickedFaceIndex = faceIdx,
+                mediaImpl = mediaImpl,
+                settingAllows = mediaEnabled,
             )
         }
     }

@@ -3635,6 +3635,64 @@ class ViewerSession(
         val key = objectId to faceIndex
         mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
+
+    /**
+     * Focus one object media face (Second Life single-focus two-tap model).
+     *
+     * Clears `focused` on any previously focused impl in [mediaImpls]. If a valid [MediaEntry]
+     * exists on the object without a [MediaImplState] yet, creates and focuses the impl before
+     * returning `true`. Returns `false` when neither an impl nor a [MediaEntry] exists for
+     * `(objectId, faceIndex)`.
+     */
+    fun focusObjectMedia(objectId: UUID, faceIndex: Int): Boolean {
+        val targetKey = objectId to faceIndex
+        val existing = mediaImpls[targetKey]
+        val obj = if (existing == null) scene.findByFullId(objectId) else null
+        val entry = obj?.mediaEntries?.getOrNull(faceIndex)
+        if (existing == null && entry == null) return false
+
+        for (key in mediaImpls.keys) {
+            if (key != targetKey) {
+                mediaImpls.computeIfPresent(key) { _, impl ->
+                    if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+                }
+            }
+        }
+
+        val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
+        var focused = false
+        val _ = mediaImpls.compute(targetKey) { _, previous ->
+            if (previous != null) {
+                focused = true
+                ObjectMediaPlayback.focus(previous)
+            } else if (entry != null) {
+                val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: UUID.randomUUID()
+                focused = true
+                ObjectMediaPlayback.focus(
+                    ObjectMediaPlayback.newImpl(
+                        objectId = objectId,
+                        faceIndex = faceIndex,
+                        mediaTextureId = mediaTextureId,
+                        entry = entry,
+                        maxTextureDimension = maxMediaDim,
+                    ),
+                )
+            } else {
+                null
+            }
+        }
+        return focused
+    }
+
+    /** Clear `focused` on all active object media impls. */
+    fun clearObjectMediaFocus() {
+        for (key in mediaImpls.keys) {
+            mediaImpls.computeIfPresent(key) { _, impl ->
+                if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+            }
+        }
+    }
+
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
         mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
@@ -8751,8 +8809,8 @@ class ViewerSession(
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
         val folderId = if (targetFolderId != null) {
-            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.")
-            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.")
+            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.", SessionNoticeReason.CannotPlaceInLibrary)
+            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.", SessionNoticeReason.UseMoveToTrashForTrash)
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId
         } else {

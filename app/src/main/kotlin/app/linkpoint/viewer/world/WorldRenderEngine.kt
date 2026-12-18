@@ -227,6 +227,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onHudMediaPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
+    var sharedMediaEnabled: Boolean
     var onHudClickAction: ((PickHit, Int) -> Unit)?
         get() = null
         set(_) {}

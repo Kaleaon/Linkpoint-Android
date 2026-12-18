@@ -1,10 +1,17 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.SimObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -294,5 +301,67 @@ class MediaPlaybackTest {
         assertNotNull(updated)
         assertEquals(256, updated!!.textureWidth)
         assertEquals(256, updated.textureHeight)
+    }
+
+    @Test fun focusAndUnfocusToggleMediaImplFocusedFlag() {
+        val initial = impl()
+        assertFalse(initial.focused)
+
+        val focused = ObjectMediaPlayback.focus(initial)
+        assertTrue(focused.focused)
+        assertEquals(focused, ObjectMediaPlayback.focus(focused))
+
+        val unfocused = ObjectMediaPlayback.unfocus(focused)
+        assertFalse(unfocused.focused)
+        assertEquals(unfocused, ObjectMediaPlayback.unfocus(unfocused))
+    }
+
+    @Test fun viewerSessionFocusObjectMediaEnforcesSingleFocusAndCreatesImplOnDemand() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = createTestViewerSession(http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL), scope = scope)
+        try {
+            val obj1Id = UUID.randomUUID()
+            val obj2Id = UUID.randomUUID()
+            val entry1 = MediaEntry(homeUrl = "https://example.com/hud1", firstClickInteract = false)
+            val entry2 = MediaEntry(homeUrl = "https://example.com/hud2", firstClickInteract = false)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 100L,
+                    fullId = obj1Id,
+                    mediaEntries = listOf(entry1, null),
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 200L,
+                    fullId = obj2Id,
+                    mediaEntries = listOf(null, entry2),
+                ),
+            )
+
+            // Non-media face returns false without creating an impl.
+            assertFalse(session.focusObjectMedia(obj1Id, 1))
+            assertNull(session.mediaImplFor(obj1Id, 1))
+
+            // Focusing a face with a MediaEntry but no MediaImplState yet creates and focuses the impl.
+            assertTrue(session.focusObjectMedia(obj1Id, 0))
+            val impl1 = session.mediaImplFor(obj1Id, 0)
+            assertNotNull(impl1)
+            assertTrue(impl1!!.focused)
+
+            // Focusing a second media face clears focus on the first (single-focus invariant).
+            assertTrue(session.focusObjectMedia(obj2Id, 1))
+            assertFalse(session.mediaImplFor(obj1Id, 0)!!.focused)
+            val impl2 = session.mediaImplFor(obj2Id, 1)
+            assertNotNull(impl2)
+            assertTrue(impl2!!.focused)
+
+            // Clearing object media focus unfocuses all impls.
+            session.clearObjectMediaFocus()
+            assertFalse(session.mediaImplFor(obj1Id, 0)!!.focused)
+            assertFalse(session.mediaImplFor(obj2Id, 1)!!.focused)
+        } finally {
+            scope.cancel()
+        }
     }
 }
