@@ -888,6 +888,7 @@
     <string name="settings_outfits_appearance_attachment">添付ファイル</string>
     <string name="settings_outfits_appearance_body_shape">インフォメーション</string>
     <string name="settings_outfits_appearance_body_shape_studio">ボディ シェイプ スタジオ</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">シェイプに保存されます（ローカル3Dプレビューなし）</string>
     <string name="settings_outfits_appearance_clear_texture">クリア</string>
     <string name="settings_outfits_appearance_close_sheet">クローズボディシェイプスタジオ</string>
     <string name="settings_outfits_appearance_collapse_sheet">崩壊形状シート</string>

@@ -309,12 +309,15 @@ remains strictly isolated from debug signing.
   device iteration or `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs.
   Release builds always package `arm64-v8a` and `armeabi-v7a`.
 - **Test worker parallelism & memory tuning:** Unit test tasks across `:app`,
-  `:core`, and `:mockgrid` cap `maxParallelForks` at `2` by default so parallel
-  JVM test forks do not exhaust container memory. High-RAM workstations can tune
-  test forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `:core`, `:mockgrid`, and `:wear` cap `maxParallelForks` at `2` by default
+  (and `1` on `<= 10 GiB` hosts for Robolectric suites) so parallel JVM test
+  forks do not exhaust container memory. High-RAM workstations can tune test
+  forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `-Plinkpoint.wearTestMaxParallelForks=<N>`,
   `-Plinkpoint.appTestMaxHeapSize=<size>`,
-  `-Plinkpoint.coreTestMaxHeapSize=<size>`, and
-  `-Plinkpoint.mockgridTestMaxHeapSize=<size>`.
+  `-Plinkpoint.coreTestMaxHeapSize=<size>`,
+  `-Plinkpoint.mockgridTestMaxHeapSize=<size>`, and
+  `-Plinkpoint.wearTestMaxHeapSize=<size>`.
 
 **Migrating from `debug.keystore` builds:** Users who previously installed an
 APK signed with the retired `debug.keystore` certificate must perform a

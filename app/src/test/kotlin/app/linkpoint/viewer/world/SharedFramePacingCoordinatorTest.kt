@@ -726,7 +726,8 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
         assertEquals(7_500_000L, glesSwapWait.adpfTotalDurationNanos)
 
-        // 3. Filament explicitGpuFallenBehind inflates ADPF total and GPU durations past target interval.
+        // 3. Filament explicitGpuFallenBehind inflates ADPF total duration past target interval
+        // without fabricating a synthetic GPU duration when gpuWaitNanos is omitted.
         nowNs += 16_666_667L
         val gpuBehind = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -740,13 +741,10 @@ class SharedFramePacingCoordinatorTest {
             "GPU-behind frame must inflate ADPF total duration above 60 Hz target",
             gpuBehind.adpfTotalDurationNanos > target60Ns,
         )
-        assertEquals(
-            gpuBehind.adpfTotalDurationNanos - gpuBehind.adpfCpuDurationNanos,
-            gpuBehind.adpfGpuDurationNanos,
-        )
-        assertTrue(gpuBehind.adpfGpuDurationNanos > 0L)
+        assertEquals(0L, gpuBehind.adpfGpuDurationNanos)
 
-        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval.
+        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval while
+        // reporting only the measured GLES gpuWaitNanos when swapInterval <= 1.
         nowNs += 33_333_333L
         val missed = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -754,13 +752,29 @@ class SharedFramePacingCoordinatorTest {
             gpuWaitNanos = 8_000_000L,
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
+            swapInterval = 1,
         )
         assertTrue(missed.deadlineMissed)
         assertEquals(5_000_000L, missed.adpfCpuDurationNanos)
         assertEquals(33_333_333L, missed.adpfTotalDurationNanos)
-        assertEquals(28_333_333L, missed.adpfGpuDurationNanos)
+        assertEquals(8_000_000L, missed.adpfGpuDurationNanos)
 
-        // 5. Skipped beginFrame emits inflated ADPF overrun duration while keeping effectiveFrameDurationNanos == 0.
+        // 5. GLES swapInterval > 1 excludes V-Sync idle wait from adpfGpuDurationNanos.
+        nowNs += 33_333_333L
+        val swapInterval2 = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 12_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 30f,
+            swapInterval = 2,
+        )
+        assertEquals(4_500_000L, swapInterval2.adpfCpuDurationNanos)
+        assertEquals(0L, swapInterval2.adpfGpuDurationNanos)
+
+        // 6. Skipped beginFrame emits inflated ADPF overrun total duration with 0L GPU duration
+        // while keeping effectiveFrameDurationNanos == 0.
         val skipped = coordinator.recordSkippedFrame(
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
@@ -772,11 +786,7 @@ class SharedFramePacingCoordinatorTest {
             "Skipped frame must report overrun ADPF total duration above 60 Hz target",
             skipped.adpfTotalDurationNanos > target60Ns,
         )
-        assertEquals(
-            skipped.adpfTotalDurationNanos - skipped.adpfCpuDurationNanos,
-            skipped.adpfGpuDurationNanos,
-        )
-        assertTrue(skipped.adpfGpuDurationNanos > 0L)
+        assertEquals(0L, skipped.adpfGpuDurationNanos)
     }
 
     @Test
@@ -1424,5 +1434,141 @@ class SharedFramePacingCoordinatorTest {
         assertTrue(afterUpgrade.vsyncDirty)
         assertEquals(120f, afterUpgrade.decision.targetFps, 0.01f)
         assertEquals(1, afterUpgrade.decision.vsyncInterval)
+    }
+
+    @Test
+    fun `preferPowerEfficiency activates for Battery Saver, Game Mode Battery, Picture-in-Picture, and thermal pressure and resets on recovery`() {
+        val coordinator = createCoordinator()
+        val normal = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = false, batteryPercent = 80),
+        )
+
+        val baseline = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertFalse(baseline.preferPowerEfficiency)
+        assertFalse(coordinator.preferPowerEfficiency)
+
+        // 1. In-app Battery Saver toggle.
+        val appSaver = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = true,
+        )
+        assertTrue(appSaver.preferPowerEfficiency)
+        assertTrue(appSaver.preferPowerEfficiencyChanged)
+        assertTrue(coordinator.preferPowerEfficiency)
+
+        val appSaverOff = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(appSaverOff.preferPowerEfficiency)
+        assertTrue(appSaverOff.preferPowerEfficiencyChanged)
+
+        // 2. OS Battery Saver.
+        val osSaver = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(osPowerSaveMode = true)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(osSaver.preferPowerEfficiency)
+        assertTrue(osSaver.preferPowerEfficiencyChanged)
+
+        val osSaverOff = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(osSaverOff.preferPowerEfficiency)
+        assertTrue(osSaverOff.preferPowerEfficiencyChanged)
+
+        // 3. Android Game Mode BATTERY.
+        val gameBattery = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(gameMode = AndroidGameMode.BATTERY)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(gameBattery.preferPowerEfficiency)
+        assertTrue(gameBattery.preferPowerEfficiencyChanged)
+
+        val gameStandard = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(gameMode = AndroidGameMode.STANDARD)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(gameStandard.preferPowerEfficiency)
+        assertTrue(gameStandard.preferPowerEfficiencyChanged)
+
+        // 4. Picture-in-Picture mode.
+        val pipOn = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(inPictureInPicture = true)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(pipOn.preferPowerEfficiency)
+        assertTrue(pipOn.preferPowerEfficiencyChanged)
+
+        val pipOff = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(pipOff.preferPowerEfficiency)
+        assertTrue(pipOff.preferPowerEfficiencyChanged)
+
+        // 5. Thermal pressure: ELEVATED (PRE_THROTTLE) and THROTTLING (THROTTLED), then recovery to NONE.
+        val elevated = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(thermalHeadroom = 0.80f)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertEquals(ThermalPressure.ELEVATED, normal.powerState.copy(thermalHeadroom = 0.80f).thermalPressure)
+        assertTrue(elevated.preferPowerEfficiency)
+        assertTrue(elevated.preferPowerEfficiencyChanged)
+
+        val throttled = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(thermalThrottling = true)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(throttled.preferPowerEfficiency)
+        assertFalse("Already active preferPowerEfficiency should not report changed", throttled.preferPowerEfficiencyChanged)
+
+        val recovered = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(recovered.preferPowerEfficiency)
+        assertTrue(recovered.preferPowerEfficiencyChanged)
+        assertFalse(coordinator.preferPowerEfficiency)
+
+        // Steady-state no-op preserves current preferPowerEfficiency with preferPowerEfficiencyChanged == false.
+        val steady = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(steady.preferPowerEfficiency)
+        assertFalse(steady.preferPowerEfficiencyChanged)
     }
 }

@@ -36,8 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +46,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -304,39 +307,46 @@ internal fun AnimationExplorerPanelContent(
         },
         modifier = modifier.testTag("animation_explorer_panel"),
     ) {
-        // Single-row control bar: segmented Active/Recent tabs + Hide owned toggle
-        Row(
+        // Segmented Active/Recent tabs + wrapping Hide owned toggle
+        val activeTabLabel = stringResource(R.string.world_animation_explorer_tab_active, activeCount)
+        val recentTabLabel = stringResource(R.string.world_animation_explorer_tab_recent, recentCount)
+        val selectedTabId = when (selectedTab) {
+            AnimationExplorerTab.ACTIVE -> "active"
+            AnimationExplorerTab.RECENT -> "recent"
+        }
+        val tabEntries = remember(activeTabLabel, recentTabLabel) {
+            listOf(
+                SubViewEntry(id = "active", label = activeTabLabel),
+                SubViewEntry(id = "recent", label = recentTabLabel),
+            )
+        }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(top = 6.dp)
+                .testTag("animation_explorer_tabs"),
         ) {
-            Surface(
-                shape = look.buttonShape,
-                color = cs.surface,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier.testTag("animation_explorer_tabs"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AnimationExplorerTabChip(
-                        label = stringResource(R.string.world_animation_explorer_tab_active, activeCount),
-                        isSelected = selectedTab == AnimationExplorerTab.ACTIVE,
-                        onClick = { onSelectTab(AnimationExplorerTab.ACTIVE) },
-                        modifier = Modifier.testTag("animation_explorer_tab_active"),
+            ThemedSegmentedSubViewBar(
+                entries = tabEntries,
+                selectedId = selectedTabId,
+                onSelect = { id ->
+                    onSelectTab(
+                        if (id == "recent") {
+                            AnimationExplorerTab.RECENT
+                        } else {
+                            AnimationExplorerTab.ACTIVE
+                        },
                     )
-                    AnimationExplorerTabChip(
-                        label = stringResource(R.string.world_animation_explorer_tab_recent, recentCount),
-                        isSelected = selectedTab == AnimationExplorerTab.RECENT,
-                        onClick = { onSelectTab(AnimationExplorerTab.RECENT) },
-                        modifier = Modifier.testTag("animation_explorer_tab_recent"),
-                    )
-                }
-            }
+                },
+                hideOnLcars = false,
+                testTagProvider = { entry -> "animation_explorer_tab_${entry.id}" },
+            )
+        }
 
+        ThemedFlowActionRow(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
             Row(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -355,8 +365,7 @@ internal fun AnimationExplorerPanelContent(
                     text = stringResource(R.string.world_animation_explorer_hide_owned),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 ThemedSwitch(
                     checked = hideOwned,
@@ -412,7 +421,7 @@ internal fun AnimationExplorerPanelContent(
             }
         }
 
-        // Bottom single-line polite status bar
+        // Bottom polite status bar
         val displayStatus = statusMessage ?: if (!isConnected) offlineBanner else null
         if (displayStatus != null) {
             Surface(
@@ -425,8 +434,6 @@ internal fun AnimationExplorerPanelContent(
                         text = displayStatus,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (!isConnected && statusMessage == null) cs.error else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -436,38 +443,6 @@ internal fun AnimationExplorerPanelContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AnimationExplorerTabChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.buttonShape)
-            .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.2f) else Color.Transparent)
-            .semantics {
-                selected = isSelected
-            }
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -484,6 +459,11 @@ private fun AnimationExplorerRowItem(
     onBlacklist: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val expandedStateLabel = stringResource(R.string.world_action_accordion_expanded)
+    val collapsedStateLabel = stringResource(R.string.world_action_accordion_collapsed)
+    val expandDetailsLabel = stringResource(R.string.world_sound_explorer_expand_details)
+    val collapseDetailsLabel = stringResource(R.string.world_sound_explorer_collapse_details)
     val statusWord = if (row.active) {
         stringResource(R.string.world_animation_explorer_state_playing)
     } else {
@@ -507,9 +487,7 @@ private fun AnimationExplorerRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .background(rowBg)
-            .clickable(role = Role.Button, onClick = onToggleExpand)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("animation_explorer_row_${row.animationId}"),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -518,7 +496,22 @@ private fun AnimationExplorerRowItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(look.buttonShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) collapseDetailsLabel else expandDetailsLabel,
+                        onClick = onToggleExpand,
+                    )
+                    .semantics(mergeDescendants = true) {
+                        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+                    }
+                    .testTag("animation_explorer_row_${row.animationId}"),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     text = row.sourceName,
                     style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
@@ -550,12 +543,10 @@ private fun AnimationExplorerRowItem(
         }
 
         if (expanded) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
             ) {
                 AnimationExplorerPillAction(
                     label = if (row.isPreviewing) {
@@ -568,9 +559,7 @@ private fun AnimationExplorerRowItem(
                     contentColor = if (row.isPreviewing) cs.primary else cs.onSurface,
                     borderColor = if (row.isPreviewing) cs.primary.copy(alpha = 0.35f) else cs.outlineVariant,
                     onClick = onPreview,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_preview_${row.animationId}"),
+                    modifier = Modifier.testTag("animation_explorer_action_preview_${row.animationId}"),
                 )
                 AnimationExplorerPillAction(
                     label = stringResource(R.string.world_animation_explorer_action_stop),
@@ -579,9 +568,7 @@ private fun AnimationExplorerRowItem(
                     contentColor = cs.onSurface,
                     borderColor = cs.outlineVariant,
                     onClick = onStop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_stop_${row.animationId}"),
+                    modifier = Modifier.testTag("animation_explorer_action_stop_${row.animationId}"),
                 )
                 AnimationExplorerPillAction(
                     label = stringResource(R.string.world_animation_explorer_action_stop_revoke),
@@ -590,9 +577,7 @@ private fun AnimationExplorerRowItem(
                     contentColor = cs.primary,
                     borderColor = cs.primary.copy(alpha = 0.35f),
                     onClick = onStopAndRevoke,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_stop_revoke_${row.animationId}"),
+                    modifier = Modifier.testTag("animation_explorer_action_stop_revoke_${row.animationId}"),
                 )
                 AnimationExplorerPillAction(
                     label = if (row.isBlacklisted) {
@@ -605,9 +590,7 @@ private fun AnimationExplorerRowItem(
                     contentColor = cs.error,
                     borderColor = null,
                     onClick = onBlacklist,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_blacklist_${row.animationId}"),
+                    modifier = Modifier.testTag("animation_explorer_action_blacklist_${row.animationId}"),
                 )
             }
         }
@@ -636,13 +619,13 @@ private fun AnimationExplorerPillAction(
         contentColor = effectiveContent,
         border = effectiveBorder,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(look.buttonShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Box(
             modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
