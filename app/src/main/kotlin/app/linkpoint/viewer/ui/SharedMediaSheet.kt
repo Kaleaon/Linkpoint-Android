@@ -1464,7 +1464,7 @@ fun SharedMediaSheet(
                     if (touchBlockedByRlva) {
                         activeStatus = SharedMediaRecovery.policyNotice(
                             R.string.world_shared_media_error_touch_rlva,
-                            maxTouchDist,
+                            maxTouchDist ?: 0f,
                         )
                     } else if (runConnectedSessionAction(
                             session = session,
