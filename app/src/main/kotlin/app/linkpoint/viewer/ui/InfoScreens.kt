@@ -180,6 +180,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1306,7 +1307,7 @@ private fun InventoryScreenModalsHost(
                         wearableType = wearableType,
                         folderId = folderId,
                     )
-                    outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, created.name)
+                    outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, LocaleFormatters.isolateBidi(created.name))
                 }
             },
             onUploadLocalAsset = { folderId ->
@@ -2178,14 +2179,14 @@ private fun InventorySearchAndStatusSection(
                                         R.plurals.social_info_remove_folder_success_fallback,
                                         ok.itemCount,
                                         ok.itemCount,
-                                        folderName,
+                                        LocaleFormatters.isolateBidi(folderName),
                                     )
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folderName)
+                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, LocaleFormatters.isolateBidi(folderName))
                         }
                     }
                 },
@@ -2690,14 +2691,14 @@ private fun InventoryContextualActionSheetHost(
                                         R.plurals.social_info_remove_folder_success_fallback,
                                         ok.itemCount,
                                         ok.itemCount,
-                                        folder.name,
+                                        LocaleFormatters.isolateBidi(folder.name),
                                     )
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folder.name)
+                                ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, LocaleFormatters.isolateBidi(folder.name))
                         }
                     }
                 },
@@ -2846,6 +2847,7 @@ private fun InventoryContextualActionSheetHost(
                     if (when (t) {
                             is InventoryTarget.Item ->
                                 InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+
                             is InventoryTarget.Folder ->
                                 InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
                         }
@@ -2989,8 +2991,8 @@ private fun InventoryOrganizeDialogsHost(
                 Text(
                     stringResource(
                         R.string.inventory_settings_confirm_parcel_body,
-                        settingsItem.name,
-                        parcelName,
+                        LocaleFormatters.isolateBidi(settingsItem.name),
+                        LocaleFormatters.isolateBidi(parcelName),
                     ),
                 )
             }
@@ -3001,7 +3003,7 @@ private fun InventoryOrganizeDialogsHost(
             val shareCaps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
             val shareFailedMsg = stringResource(R.string.inventory_share_failed)
             val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
-            val shareSuccessTemplate = stringResource(R.string.inventory_share_success, target.name, "%s")
+            val shareSuccessTemplate = stringResource(R.string.inventory_share_success, LocaleFormatters.isolateBidi(target.name), "%s")
             var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
             var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
 
@@ -3075,7 +3077,7 @@ private fun InventoryOrganizeDialogsHost(
         // Item Properties Modal Bottom Sheet
         propertiesItem?.let { item ->
             val latestItem = inv.findItem(item.id) ?: item
-            val savedMsg = stringResource(R.string.inventory_properties_saved, latestItem.name)
+            val savedMsg = stringResource(R.string.inventory_properties_saved, LocaleFormatters.isolateBidi(latestItem.name))
             val saveFailedMsg = stringResource(R.string.inventory_properties_save_failed)
             val copiedUuidTemplate = stringResource(R.string.inventory_properties_copied_uuid, "%s")
             InventoryPropertiesSheet(
@@ -3135,7 +3137,7 @@ private fun InventoryOrganizeDialogsHost(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.social_info_inside_folder, parentName),
+                        text = stringResource(R.string.social_info_inside_folder, LocaleFormatters.isolateBidi(parentName)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -3208,7 +3210,7 @@ private fun InventoryOrganizeDialogsHost(
                 inv.eligibleMoveTargets(movingFolderId)
             }
             InventoryDestinationFolderPickerDialog(
-                title = stringResource(R.string.social_info_move_named, target.name),
+                title = stringResource(R.string.social_info_move_named, LocaleFormatters.isolateBidi(target.name)),
                 inv = inv,
                 worldInput = host.worldInput,
                 candidateFolders = candidateFolders,
@@ -3234,7 +3236,7 @@ private fun InventoryOrganizeDialogsHost(
                 inv.eligibleMoveTargets(movingFolderId = null)
             }
             InventoryDestinationFolderPickerDialog(
-                title = stringResource(R.string.social_info_copy_named, item.name),
+                title = stringResource(R.string.social_info_copy_named, LocaleFormatters.isolateBidi(item.name)),
                 inv = inv,
                 worldInput = host.worldInput,
                 candidateFolders = candidateFolders,
@@ -3258,7 +3260,7 @@ private fun InventoryOrganizeDialogsHost(
                 inv.eligibleMoveTargets(movingFolderId = null)
             }
             InventoryDestinationFolderPickerDialog(
-                title = stringResource(R.string.social_info_create_link_for, item.name),
+                title = stringResource(R.string.social_info_create_link_for, LocaleFormatters.isolateBidi(item.name)),
                 inv = inv,
                 worldInput = host.worldInput,
                 candidateFolders = candidateFolders,
@@ -3293,6 +3295,7 @@ private fun InventoryOrganizeDialogsHost(
                             if (when (target) {
                                     is InventoryTarget.Item ->
                                         InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+
                                     is InventoryTarget.Folder ->
                                         InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
                                 }
@@ -3312,7 +3315,7 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_named, target.name))
+                Text(stringResource(R.string.social_info_permanently_delete_named, LocaleFormatters.isolateBidi(target.name)))
             }
         }
 
@@ -3650,9 +3653,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -3696,9 +3701,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -4340,7 +4347,7 @@ internal fun InventoryCreateMenuBottomSheet(
     val bodyPartTypes = remember { WearableType.entries.filter { it.isBodyPart }.sortedBy { it.code } }
 
     val sheetTitle = when (currentPage) {
-        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, folderName)
+        InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, LocaleFormatters.isolateBidi(folderName))
         InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
         InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
     }
@@ -5296,6 +5303,35 @@ internal fun InventoryLandmarkInspectorSheet(
     }
 }
 
+@Composable
+private fun InventoryActionSheetWornBadge(layerLabel: String) {
+    Surface(
+        shape = LocalLinkpointLook.current.badgeShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .testTag("inventory_sheet_worn_badge"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
+            )
+            Text(
+                text = stringResource(R.string.social_info_currently_worn_on_layer, layerLabel),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryActionBottomSheet(
@@ -5491,31 +5527,7 @@ internal fun InventoryActionBottomSheet(
                         modifier = Modifier.testTag("inventory_sheet_header_meta"),
                     )
                     if (wornHeaderEntry != null) {
-                        Surface(
-                            shape = LocalLinkpointLook.current.badgeShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .testTag("inventory_sheet_worn_badge"),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
-                                )
-                                Text(
-                                    text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
+                        InventoryActionSheetWornBadge(wornHeaderEntry.wearableType.label)
                     }
                 }
                 ThemedIconButton(
@@ -5526,7 +5538,7 @@ internal fun InventoryActionBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, target.name),
+                        contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -5680,7 +5692,7 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_MESH,
                         -> {
                             if (caps.canUseItemActions) {
-                                val attachFailedMsg = stringResource(R.string.inventory_attach_failed, item.name)
+                                val attachFailedMsg = stringResource(R.string.inventory_attach_failed, LocaleFormatters.isolateBidi(item.name))
                                 SafeListItem(
                                     headlineContent = {
                                         Text(
@@ -5814,13 +5826,13 @@ internal fun InventoryActionBottomSheet(
                                             }
                                             if (touched) {
                                                 onOutfitNotice(
-                                                    sheetCtx.getString(R.string.outfits_worn_attachment_touched, item.name),
+                                                    sheetCtx.getString(R.string.outfits_worn_attachment_touched, LocaleFormatters.isolateBidi(item.name)),
                                                 )
                                             } else {
                                                 onOutfitError(
                                                     sheetCtx.getString(
                                                         R.string.outfits_worn_attachment_touch_failed,
-                                                        item.name,
+                                                        LocaleFormatters.isolateBidi(item.name),
                                                     ),
                                                 )
                                             }
@@ -5995,7 +6007,7 @@ internal fun InventoryActionBottomSheet(
                                 }
                             }
                             if (wornEntry != null) {
-                                val takeOffFailedMsg = stringResource(R.string.inventory_takeoff_failed, item.name)
+                                val takeOffFailedMsg = stringResource(R.string.inventory_takeoff_failed, LocaleFormatters.isolateBidi(item.name))
                                 InventoryWornWearableActions(
                                     itemName = item.name,
                                     wornEntry = wornEntry,
@@ -6437,81 +6449,100 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (caps.canMoveToTrash) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.audioClickable(role = Role.Button) { onMoveToTrash(target) },
-                    )
-                }
-
-                if (caps.canDeletePermanentlyWithConfirm) {
-                    SafeListItem(
-                        headlineContent = {
-                            Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteForever,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.audioClickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
-                    )
-                }
-
-                if (caps.canEmptyTrashWithConfirm) {
-                    SafeListItem(
-                        headlineContent = {
-                            Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.audioClickable(role = Role.Button) { onEmptyTrashRequest() },
-                    )
-                }
-
-                if (caps.canEmptyLostAndFoundWithConfirm) {
-                    SafeListItem(
-                        headlineContent = {
-                            Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
-                            .testTag("inventory_sheet_empty_lost_and_found"),
-                    )
-                }
-
-                if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
-                    Text(
-                        text = stringResource(R.string.social_info_protected_system_folders),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
+                InventoryActionSheetDestructiveActions(
+                    caps = caps,
+                    target = target,
+                    onMoveToTrash = onMoveToTrash,
+                    onDeletePermanentlyRequest = onDeletePermanentlyRequest,
+                    onEmptyTrashRequest = onEmptyTrashRequest,
+                    onEmptyLostAndFoundRequest = onEmptyLostAndFoundRequest,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun InventoryActionSheetDestructiveActions(
+    caps: InventoryActionCapabilities,
+    target: InventoryTarget,
+    onMoveToTrash: (InventoryTarget) -> Unit,
+    onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
+    onEmptyTrashRequest: () -> Unit,
+    onEmptyLostAndFoundRequest: () -> Unit,
+) {
+    if (caps.canMoveToTrash) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onMoveToTrash(target) },
+        )
+    }
+
+    if (caps.canDeletePermanentlyWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
+        )
+    }
+
+    if (caps.canEmptyTrashWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onEmptyTrashRequest() },
+        )
+    }
+
+    if (caps.canEmptyLostAndFoundWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
+                .testTag("inventory_sheet_empty_lost_and_found"),
+        )
+    }
+
+    if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
+        Text(
+            text = stringResource(R.string.social_info_protected_system_folders),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -7023,7 +7054,7 @@ private fun GroupsRolesSubView(
                 ThemedToolPanel(
                     title = stringResource(
                         R.string.social_info_group_active_title_header,
-                        roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+                        LocaleFormatters.isolateBidi(roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) }),
                     ),
                     subtitle = activeTitle,
                 ) {
@@ -7069,7 +7100,7 @@ private fun GroupsRolesSubView(
                         state = roleListLoader.state,
                         loadingText = stringResource(
                             R.string.group_roles_loading_hint,
-                            roleGroup.name.ifBlank { fallbackGroupName },
+                            LocaleFormatters.isolateBidi(roleGroup.name.ifBlank { fallbackGroupName }),
                         ),
                         onRetry = roleListLoader.retry,
                         loadingTestTag = "group_roles_list_loading",
@@ -7111,7 +7142,7 @@ private fun GroupsRolesSubView(
                             }
                             if (role.title.isNotBlank()) {
                                 Text(
-                                    text = stringResource(R.string.group_role_title_prefix, role.title),
+                                    text = stringResource(R.string.group_role_title_prefix, LocaleFormatters.isolateBidi(role.title)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.primary,
                                 )
@@ -8205,7 +8236,7 @@ private fun LazyListScope.groupDetailNoticesItems(
                             )
                             val senderText = stringResource(
                                 R.string.social_info_by_sender,
-                                n.fromName.ifBlank { "—" },
+                                LocaleFormatters.isolateBidi(n.fromName.ifBlank { "—" }),
                             )
                             val metaText = if (formattedDate != null) {
                                 "$senderText · $formattedDate"
@@ -8521,7 +8552,7 @@ private fun LazyListScope.groupDetailMembersItems(
                     }
                     if (dispatched && !failed) {
                         showMemberSnackbar(
-                            ctx.getString(R.string.group_member_teleport_offer_sent, resolvedName),
+                            ctx.getString(R.string.group_member_teleport_offer_sent, LocaleFormatters.isolateBidi(resolvedName)),
                         )
                     }
                 },
@@ -8545,7 +8576,7 @@ private fun LazyListScope.groupDetailMembersItems(
                     }
                     if (dispatched && !failed) {
                         showMemberSnackbar(
-                            ctx.getString(R.string.group_member_friend_request_sent, resolvedName),
+                            ctx.getString(R.string.group_member_friend_request_sent, LocaleFormatters.isolateBidi(resolvedName)),
                         )
                     }
                 },
@@ -8963,7 +8994,7 @@ private fun GroupsDialogsHost(
     val cs = MaterialTheme.colorScheme
     modals.confirmLeave?.let { grp ->
         ThemedDialog(
-            title = stringResource(R.string.social_info_leave_group, grp.name),
+            title = stringResource(R.string.social_info_leave_group, LocaleFormatters.isolateBidi(grp.name)),
             onDismissRequest = { modals.confirmLeave = null },
             confirmButton = {
                 ThemedButton(
@@ -9003,7 +9034,7 @@ private fun GroupsDialogsHost(
         val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
         val failedCopy = stringResource(R.string.group_eject_failed)
         ThemedDialog(
-            title = stringResource(R.string.group_eject_confirm_title, memberName),
+            title = stringResource(R.string.group_eject_confirm_title, LocaleFormatters.isolateBidi(memberName)),
             onDismissRequest = { modals.confirmEject = null },
             confirmButton = {
                 ThemedButton(
@@ -9029,7 +9060,13 @@ private fun GroupsDialogsHost(
                 ThemedButton(onClick = { modals.confirmEject = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
-            Text(stringResource(R.string.group_eject_confirm_body, memberName, grp.name))
+            Text(
+                stringResource(
+                    R.string.group_eject_confirm_body,
+                    LocaleFormatters.isolateBidi(memberName),
+                    LocaleFormatters.isolateBidi(grp.name),
+                ),
+            )
         }
     }
 
@@ -9316,7 +9353,7 @@ internal fun GroupChatSilencePreferenceRow(
             pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
         }
     }
-    val rowCd = stringResource(R.string.group_pref_mute_chat_cd, groupName)
+    val rowCd = stringResource(R.string.group_pref_mute_chat_cd, LocaleFormatters.isolateBidi(groupName))
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
