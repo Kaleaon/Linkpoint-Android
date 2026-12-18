@@ -10124,14 +10124,22 @@ class ViewerSession(
         return existing
     }
 
-    private fun requireNotLibraryFolder(folderId: UUID, message: String, typedReason: SessionNoticeReason) {
+    private fun requireNotLibraryFolder(
+        folderId: UUID,
+        message: String,
+        typedReason: SessionNoticeReason = SessionNoticeReason.Generic(message),
+    ) {
         if (_inventory.value.isLibraryFolder(folderId)) {
             _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
             throw IllegalArgumentException(message)
         }
     }
 
-    private fun requireNotTrashFolder(folderId: UUID, message: String, typedReason: SessionNoticeReason) {
+    private fun requireNotTrashFolder(
+        folderId: UUID,
+        message: String,
+        typedReason: SessionNoticeReason = SessionNoticeReason.Generic(message),
+    ) {
         val state = _inventory.value
         val trashId = state.trashFolderId()
         if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
