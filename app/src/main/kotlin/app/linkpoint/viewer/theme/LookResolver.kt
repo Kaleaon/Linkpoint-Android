@@ -343,21 +343,20 @@ object LookResolver {
 
     /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
+        NavChrome.BOTTOM_DOCK,
         NavChrome.LIQUID_GLASS,
+        NavChrome.MAC_AQUA,
         NavChrome.ORBITAL_HUD,
         NavChrome.PSP_XMB,
         -> SurfaceTreatment.FROSTED
 
         NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
         -> SurfaceTreatment.GLOSS
 
         NavChrome.SKEUOMORPH,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.BEVEL
 
-        NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.BRUTALIST,
@@ -370,6 +369,7 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.STANDARD
     }
 

@@ -1386,6 +1386,11 @@
     <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
     <string name="world_phototools_tint">色合い</string>
     <string name="world_phototools_tone">トーン: %1$s</string>
+    <string name="world_phototools_vignette_feather">ぼかし</string>
+    <string name="world_phototools_vignette_midpoint">中間点</string>
+    <string name="world_phototools_vignette_roundness">丸み</string>
+    <string name="world_phototools_vignette_summary">追加パスなしの写真風周辺減光</string>
+    <string name="world_phototools_vignette_title">レンズビネット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
     <string name="world_places_action_copy_slurl">SLurlをコピー</string>

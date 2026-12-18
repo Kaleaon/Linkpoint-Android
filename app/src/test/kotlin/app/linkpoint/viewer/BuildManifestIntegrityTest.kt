@@ -206,6 +206,73 @@ class BuildManifestIntegrityTest {
     }
 
     @Test
+    fun manifestDeclaresCompleteConfigChangesForMainAndBubbleActivities() {
+        val root = repoRoot()
+        val document =
+            DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .parse(File(root, "app/src/main/AndroidManifest.xml"))
+        val activityNodes = document.getElementsByTagName("activity")
+        val activitiesByName =
+            (0 until activityNodes.length)
+                .mapNotNull { activityNodes.item(it) as? Element }
+                .associateBy { it.getAttribute("android:name") }
+
+        val requiredFlags =
+            setOf(
+                "orientation",
+                "screenSize",
+                "keyboardHidden",
+                "smallestScreenSize",
+                "screenLayout",
+                "uiMode",
+                "density",
+                "keyboard",
+                "navigation",
+                "fontScale",
+            )
+        val forbiddenFlags = setOf("locale", "layoutDirection")
+
+        for (activityName in listOf(".MainActivity", ".BubbleChatActivity")) {
+            val element = activitiesByName[activityName]
+            assertTrue("AndroidManifest.xml must declare $activityName", element != null)
+            val declaredFlags =
+                element!!
+                    .getAttribute("android:configChanges")
+                    .split('|')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toSet()
+            assertEquals(
+                "$activityName is missing required android:configChanges flags",
+                emptySet<String>(),
+                requiredFlags - declaredFlags,
+            )
+            assertEquals(
+                "$activityName must not declare locale or layoutDirection in android:configChanges",
+                emptySet<String>(),
+                declaredFlags.intersect(forbiddenFlags),
+            )
+        }
+
+        for (trampolineName in listOf(".VoiceCallAcceptActivity", ".LauncherShortcutActivity")) {
+            val element = activitiesByName[trampolineName]
+            assertTrue("AndroidManifest.xml must declare $trampolineName", element != null)
+            assertEquals(
+                "$trampolineName must remain a noHistory trampoline",
+                "true",
+                element!!.getAttribute("android:noHistory"),
+            )
+            assertEquals(
+                "$trampolineName must not declare android:configChanges",
+                "",
+                element.getAttribute("android:configChanges"),
+            )
+        }
+    }
+
+    @Test
     fun noSourceSetExcludesAndEverySourceFileIsInACompiledTree() {
         val root = repoRoot()
         for (script in gradleScripts(root)) {

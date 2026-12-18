@@ -235,6 +235,9 @@ object AvatarTextureSlots {
 
     /** True for built-in fully transparent textures (`IMG_INVISIBLE` and `IMG_TRANSPARENT`). */
     fun isInvisibleTexture(id: UUID?): Boolean = id == IMG_INVISIBLE || id == IMG_TRANSPARENT
+
+    /** True for any of the 11 official Bakes on Mesh (`IMG_USE_BAKED_*`) sentinel UUIDs. */
+    fun isBomSentinel(id: UUID?): Boolean = id != null && id in BOM_UUID_TO_SLOT
 }
 
 /**
