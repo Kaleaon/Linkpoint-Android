@@ -272,6 +272,18 @@ internal object AvatarSilhouetteBindingLogic {
     const val DEFAULT_FILL_B = 0.38f
     const val DEFAULT_FILL_A = 0.22f
 
+    private fun srgbChannelToLinear(channel: Float): Float = DynamicSH.srgbToLinear(channel.coerceIn(0f, 1f).toDouble()).toFloat()
+
+    // Linear-space RGB equivalents of the display-sRGB defaults above for Filament's linear
+    // material.baseColor, matching LitMaterial.resolveBeaconColor while keeping alpha linear.
+    val DEFAULT_SILHOUETTE_LINEAR_R = srgbChannelToLinear(DEFAULT_SILHOUETTE_R)
+    val DEFAULT_SILHOUETTE_LINEAR_G = srgbChannelToLinear(DEFAULT_SILHOUETTE_G)
+    val DEFAULT_SILHOUETTE_LINEAR_B = srgbChannelToLinear(DEFAULT_SILHOUETTE_B)
+
+    val DEFAULT_FILL_LINEAR_R = srgbChannelToLinear(DEFAULT_FILL_R)
+    val DEFAULT_FILL_LINEAR_G = srgbChannelToLinear(DEFAULT_FILL_G)
+    val DEFAULT_FILL_LINEAR_B = srgbChannelToLinear(DEFAULT_FILL_B)
+
     const val DEFAULT_FRESNEL_POWER = 2.6f
     const val DEFAULT_RIM_INTENSITY = 1.45f
     const val DEFAULT_REVEAL_EDGE_WIDTH = 0.14f
@@ -317,18 +329,18 @@ internal object AvatarSilhouetteBindingLogic {
         if (caps.hasSilhouetteColor) {
             setFloat4(
                 PARAM_SILHOUETTE_COLOR,
-                DEFAULT_SILHOUETTE_R,
-                DEFAULT_SILHOUETTE_G,
-                DEFAULT_SILHOUETTE_B,
+                DEFAULT_SILHOUETTE_LINEAR_R,
+                DEFAULT_SILHOUETTE_LINEAR_G,
+                DEFAULT_SILHOUETTE_LINEAR_B,
                 DEFAULT_SILHOUETTE_A,
             )
         }
         if (caps.hasFillColor) {
             setFloat4(
                 PARAM_FILL_COLOR,
-                DEFAULT_FILL_R,
-                DEFAULT_FILL_G,
-                DEFAULT_FILL_B,
+                DEFAULT_FILL_LINEAR_R,
+                DEFAULT_FILL_LINEAR_G,
+                DEFAULT_FILL_LINEAR_B,
                 DEFAULT_FILL_A,
             )
         }
