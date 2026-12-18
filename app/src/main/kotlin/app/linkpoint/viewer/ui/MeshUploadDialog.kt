@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1916,14 +1917,16 @@ internal fun SharedImageBatchQueueStrip(
                         item.status == QueuedUploadStatus.SKIPPED -> cs.surfaceContainerHighest.copy(alpha = 0.5f)
                         else -> cs.surfaceContainer
                     }
+                    val canSelectItem = !busy && item.status == QueuedUploadStatus.PENDING
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .themedEnabledState(canSelectItem)
                             .clip(MaterialTheme.shapes.small)
                             .background(bgColor)
                             .border(if (isSelected) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.small)
                             .clickable(
-                                enabled = !busy && item.status == QueuedUploadStatus.PENDING,
+                                enabled = canSelectItem,
                                 role = Role.Button,
                             ) { onSelectIndex(idx) }
                             .padding(horizontal = 8.dp, vertical = 6.dp)

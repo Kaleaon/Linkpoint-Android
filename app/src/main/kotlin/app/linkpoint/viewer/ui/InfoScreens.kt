@@ -208,6 +208,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -1823,6 +1824,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .themedEnabledState(!mutationBusy)
                             .audioClickable(enabled = !mutationBusy, role = Role.Button) {
                                 clearActiveSelection()
                                 if (hasActiveSearch) {
@@ -4951,9 +4953,9 @@ internal fun InventoryLandmarkInspectorSheet(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
+                            CrystalLoader(
+                                size = 16.dp,
+                                variant = CrystalLoaderVariant.Inline,
                             )
                             Text(
                                 text = stringResource(R.string.world_map_landmarks_resolving),
@@ -6137,37 +6139,29 @@ internal fun InventoryActionBottomSheet(
 
                         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
                     }
-                    val shareTint = if (caps.canShare) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    }
                     SafeListItem(
                         headlineContent = {
                             Text(
                                 text = stringResource(R.string.inventory_action_share),
-                                color = if (caps.canShare) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                },
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         },
                         supportingContent = {
                             Text(
                                 text = shareSubtitle,
-                                color = shareTint,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         leadingContent = {
                             Icon(
                                 Icons.Filled.PersonAdd,
                                 contentDescription = null,
-                                tint = shareTint,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .themedEnabledState(caps.canShare)
                             .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
                             .testTag("inventory_sheet_share"),
                     )

@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -3483,6 +3484,7 @@ internal fun WorldMapTile(
                 }
             }
             .semantics { contentDescription = tileDescription }
+            .themedEnabledState(isOnline)
             .audioClickable(
                 enabled = isOnline,
                 role = Role.Button,

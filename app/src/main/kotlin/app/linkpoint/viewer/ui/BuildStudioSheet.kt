@@ -151,6 +151,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -3332,6 +3333,7 @@ private fun BuildStudioAddItemDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .themedEnabledState(canMutateContents)
                                 .audioClickable(enabled = canMutateContents, role = Role.Button) {
                                     if (!canModifyObject) {
                                         onStatus(readOnlyObjectMsg, true)
