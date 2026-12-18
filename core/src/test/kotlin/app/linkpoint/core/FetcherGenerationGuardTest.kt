@@ -15,10 +15,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,6 +42,12 @@ import java.util.zip.Deflater
  * Deterministic concurrency and clear-interleaving regression tests for post-insert generation
  * guards, lock-guarded publication, and [CancellationException] propagation across [SoundFetcher],
  * [CapabilityAssetCache], [TextureFetcher], and [MeshFetcher].
+ *
+ * Stress workers are cooperative and bounded: they yield every iteration, honour cancellation,
+ * and stop after [MAX_STRESS_WORKER_ITERATIONS] even if the clearer thread is starved. An
+ * unbounded non-suspending spin here previously ignored the join timeout (runBlocking waits for
+ * non-cooperative children), hung its Gradle fork, and failed `:core:test` on the whole-task
+ * 5-minute timeout with ~1,465 queued tests never run (Publish #622/#623).
  */
 class FetcherGenerationGuardTest {
     private val rev5Bytes: ByteArray =
@@ -164,7 +172,7 @@ class FetcherGenerationGuardTest {
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         if (iter % 2 == 0) {
                             fetcher.request(id)
@@ -176,6 +184,7 @@ class FetcherGenerationGuardTest {
                             }
                         }
                         val _ = fetcher.peek(id)
+                        yield()
                         iter++
                     }
                 }
@@ -183,14 +192,18 @@ class FetcherGenerationGuardTest {
             val clearer = launch(Dispatchers.IO) {
                 repeat(40) {
                     fetcher.clear()
-                    Thread.yield()
+                    yield()
                 }
                 stop.set(true)
             }
 
-            withTimeout(10_000) {
-                clearer.join()
-                workers.joinAll()
+            try {
+                withTimeout(10_000) {
+                    clearer.join()
+                    workers.joinAll()
+                }
+            } finally {
+                stop.set(true)
             }
 
             // Switch to Grid B and clear once; every ID must cleanly load Grid B with no hangs or stale failures.
@@ -331,7 +344,7 @@ class FetcherGenerationGuardTest {
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         val deferred = cache.request(id)
                         if (deferred != null) {
@@ -341,6 +354,7 @@ class FetcherGenerationGuardTest {
                                 // Expected on concurrent clear().
                             }
                         }
+                        yield()
                         iter++
                     }
                 }
@@ -348,14 +362,18 @@ class FetcherGenerationGuardTest {
             val clearer = launch(Dispatchers.IO) {
                 repeat(50) {
                     cache.clear()
-                    Thread.yield()
+                    yield()
                 }
                 stop.set(true)
             }
 
-            withTimeout(10_000) {
-                clearer.join()
-                workers.joinAll()
+            try {
+                withTimeout(10_000) {
+                    clearer.join()
+                    workers.joinAll()
+                }
+            } finally {
+                stop.set(true)
             }
 
             activeCap.set("https://grid-b.example/ViewerAsset")
@@ -556,7 +574,7 @@ class FetcherGenerationGuardTest {
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         when (iter % 3) {
                             0 -> {
@@ -571,6 +589,7 @@ class FetcherGenerationGuardTest {
                                 val _ = fetcher.peekBest(id)
                             }
                         }
+                        yield()
                         iter++
                     }
                 }
@@ -578,14 +597,18 @@ class FetcherGenerationGuardTest {
             val clearer = launch(Dispatchers.IO) {
                 repeat(40) {
                     fetcher.clear()
-                    Thread.yield()
+                    yield()
                 }
                 stop.set(true)
             }
 
-            withTimeout(10_000) {
-                clearer.join()
-                workers.joinAll()
+            try {
+                withTimeout(10_000) {
+                    clearer.join()
+                    workers.joinAll()
+                }
+            } finally {
+                stop.set(true)
             }
             scope.awaitIdle(timeoutMs = 5_000L, what = "stress texture jobs settled")
 
@@ -811,7 +834,7 @@ class FetcherGenerationGuardTest {
             val workers = List(4) { workerIdx ->
                 launch(Dispatchers.Default) {
                     var iter = 0
-                    while (!stop.get()) {
+                    while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
                         when (iter % 4) {
                             0 -> {
@@ -837,6 +860,7 @@ class FetcherGenerationGuardTest {
                                 val _ = fetcher.loadedMeshes()
                             }
                         }
+                        yield()
                         iter++
                     }
                 }
@@ -844,14 +868,18 @@ class FetcherGenerationGuardTest {
             val clearer = launch(Dispatchers.IO) {
                 repeat(40) {
                     fetcher.clear()
-                    Thread.yield()
+                    yield()
                 }
                 stop.set(true)
             }
 
-            withTimeout(10_000) {
-                clearer.join()
-                workers.joinAll()
+            try {
+                withTimeout(10_000) {
+                    clearer.join()
+                    workers.joinAll()
+                }
+            } finally {
+                stop.set(true)
             }
             scope.awaitIdle(timeoutMs = 5_000L, what = "stress mesh jobs settled")
 
@@ -871,6 +899,15 @@ class FetcherGenerationGuardTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private companion object {
+        /**
+         * Hard bound per stress worker. The clearer normally sets `stop` after 40-50 clears,
+         * long before this cap; the cap only guarantees termination if the clearer is starved
+         * by the workers it is racing.
+         */
+        const val MAX_STRESS_WORKER_ITERATIONS = 5_000
     }
 
     // ---- Fixture Builders -----------------------------------------------------------------------
