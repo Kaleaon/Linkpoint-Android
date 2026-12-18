@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -190,6 +191,7 @@ private fun AsyncFailureCard(
         modifier = modifier
             .fillMaxWidth()
             .then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
             modifier = Modifier
@@ -290,6 +292,7 @@ fun LinkpointInlineStatusBanner(
                 modifier = modifier
                     .fillMaxWidth()
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Row(
                     modifier = Modifier

@@ -1606,14 +1606,14 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
+
     @Test
     fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
         val scanRoots = listOf(
             "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
             "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
         )
-        val lineCommentRegex = Regex("""//[^\n]*""")
-        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
             "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
@@ -1633,14 +1633,7 @@ class UiLocalizationCoverageTest {
                 .toList()
             for (file in kotlinFiles) {
                 val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
-                val rawSource = readUtf8(file)
-                val codeOnly = blockCommentRegex.replace(rawSource) { match ->
-                    match.value.replace(Regex("""[^\n]"""), " ")
-                }.let { withoutBlock ->
-                    lineCommentRegex.replace(withoutBlock) { match ->
-                        " ".repeat(match.value.length)
-                    }
-                }
+                val codeOnly = readKotlinSourceWithoutComments(file)
                 for ((ruleName, regex) in forbiddenPatterns) {
                     var match = regex.find(codeOnly)
                     while (match != null) {
@@ -1660,6 +1653,77 @@ class UiLocalizationCoverageTest {
         assertTrue(
             "Found raw UTF-16 / lowercase list sorters in viewer/ui or viewer/data. " +
                 "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
+                "Violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val privacyShieldFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
+        val sceneDiagnosticsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
+        assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
+
+        val forbiddenPatterns = listOf(
+            "direct_float_format" to Regex(""""[^"\n]*%[+-]?\d*\.\d+f[^"\n]*"\s*\.format\s*\("""),
+            "locale_us" to Regex("""\bLocale\.US\b"""),
+            "locale_root" to Regex("""\bLocale\.ROOT\b"""),
+            "date_time_of_pattern" to Regex("""\bDateTimeFormatter\.ofPattern\b"""),
+        )
+
+        // Explicit technical allowlist for ASCII tokens, test tags, ISO codes, hex colors,
+        // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
+        val technicalAllowlist: Map<String, Set<String>> = mapOf(
+            "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
+            "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
+            "viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
+            "viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
+            "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
+            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
+            "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
+            "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
+            "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
+            "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
+            "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
+            "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreen.kt" to setOf("locale_root"),
+        )
+
+        val scanFiles = buildList {
+            for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+                add("viewer/ui/${file.relativeTo(uiDir).path.replace('\\', '/')}" to file)
+            }
+            add("viewer/PrivacyShield.kt" to privacyShieldFile)
+            add("viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
+        }
+
+        val violations = mutableListOf<String>()
+        for ((relative, file) in scanFiles) {
+            val allowedRules = technicalAllowlist[relative].orEmpty()
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                if (ruleName in allowedRules) continue
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    val offset = match.range.first
+                    var lineNumber = 1
+                    for (i in 0 until offset) {
+                        if (codeOnly[i] == '\n') lineNumber++
+                    }
+                    val snippet = match.value.trim().replace('\n', ' ')
+                    violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                    match = match.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found unlocalized UI formatting calls bypassing LocaleFormatters. " +
+                "Route user-facing decimals, currency, timestamps, and case-folding through LocaleFormatters / Locale.getDefault(). " +
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )

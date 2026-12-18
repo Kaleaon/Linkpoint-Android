@@ -330,6 +330,7 @@ fun RoutinesAndRulesContent(
         modifier = modifier.fillMaxWidth(),
         fillMaxHeight = false,
         contentModifier = Modifier.testTag("routines_rules_screen"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -451,7 +452,7 @@ fun RoutinesAndRulesContent(
             ) {
                 if (selectedTab == TAB_AUTO_RULES) {
                     if (rules.isEmpty()) {
-                        ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                        ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -759,6 +760,7 @@ private fun AutomationRuleCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("automation_rule_card_${rule.id}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -859,6 +861,7 @@ private fun RoutineManageCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("automation_routine_card_${routine.id}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -1548,9 +1551,7 @@ private fun RoutineBuilderSheet(
                             .testTag("routine_step_card_$idx"),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
