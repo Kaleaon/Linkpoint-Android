@@ -935,6 +935,7 @@ dependencies {
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.pose.detection)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
