@@ -36,6 +36,7 @@
     <string name="chat_link_copy_specific_link">复制链接: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">打开复制选项</string>
     <string name="chat_logs_channels_more_cd">更多日志频道 (%1$d)</string>
+    <string name="contacts_open_link_failed">没有可用于打开此链接的应用。</string>
     <string name="core_disconnect_capabilities_expired">区域会话已过期 — 功能端点返回了 HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">无法访问区域功能</string>
     <string name="core_disconnect_capabilities_unreachable_detail">无法访问区域功能 (%1$s)</string>
@@ -919,6 +920,7 @@
     <string name="phototools_video_record">录制片段</string>
     <string name="phototools_video_share_chooser">分享视频片段</string>
     <string name="phototools_video_share_clip">分享片段</string>
+    <string name="phototools_video_share_failed">无法分享视频片段。</string>
     <string name="phototools_video_status_failed">视频录制失败：%1$s</string>
     <string name="phototools_video_status_recording">正在录制 %1$s 片段 (%2$s)…</string>
     <string name="phototools_video_status_saved">已将 %1$s 保存到 Movies/Linkpoint</string>

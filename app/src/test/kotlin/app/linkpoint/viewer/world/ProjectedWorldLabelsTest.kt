@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.Palettes
@@ -1520,5 +1521,96 @@ class ProjectedWorldLabelsTest {
             "Expected cached resolver calls ($cachedResolverCalls) to be far fewer than uncached ($uncachedCalls)",
             cachedResolverCalls < uncachedCalls,
         )
+    }
+
+    @Test
+    fun `avatar nameplate projection combines Grid Hover and Shape Hover with clamping`() {
+        val store = SceneStore()
+        val remoteId = UUID(9L, 99L)
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val avatarPos = Vec3(10f, 0f, 2f)
+        val avatarHeight = 1.8f
+        store.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = remoteId,
+                pcode = PCode.AVATAR,
+                position = avatarPos,
+                scale = Vec3(0.5f, 0.5f, avatarHeight),
+            ),
+        )
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 3f), center = Vec3(10f, 0f, 3f), up = Vec3(0f, 0f, 1f))
+        fun projectNameplateY(): Float = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { "Hover Resident" },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+        ).single().screenY
+
+        val neutralParams = VisualParams.defaultParams()
+        fun baselineScreenYForPureGridHover(gridHoverZ: Float): Float {
+            val _ = store.applyAvatarAppearance(
+                avatarId = remoteId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = neutralParams,
+                appearanceVersion = 100,
+                cofVersion = 100,
+                hoverHeight = Vec3(0f, 0f, gridHoverZ),
+            )
+            return projectNameplateY()
+        }
+
+        val neutralY = baselineScreenYForPureGridHover(0f)
+
+        // Shape Hover only (Grid Hover = 0) must project identically to an equivalent pure Grid Hover.
+        val shapeParams = VisualParams.writeSlider(neutralParams, hoverSpec, 0.75f)
+        val shapeHoverZ = VisualParams.hoverHeightZ(shapeParams)
+        val expectedShapeOnlyY = baselineScreenYForPureGridHover(shapeHoverZ)
+        val _ = store.applyAvatarAppearance(
+            avatarId = remoteId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = shapeParams,
+            appearanceVersion = 101,
+            cofVersion = 101,
+            hoverHeight = Vec3.ZERO,
+        )
+        val actualShapeOnlyY = projectNameplateY()
+        assertTrue("Positive Shape Hover must raise nameplate (smaller screenY)", actualShapeOnlyY < neutralY)
+        assertEquals(expectedShapeOnlyY, actualShapeOnlyY, 0.5f)
+
+        // Grid Hover + Shape Hover combined additively.
+        val expectedCombinedY = baselineScreenYForPureGridHover(0.35f + shapeHoverZ)
+        val _ = store.applyAvatarAppearance(
+            avatarId = remoteId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = shapeParams,
+            appearanceVersion = 102,
+            cofVersion = 102,
+            hoverHeight = Vec3(0f, 0f, 0.35f),
+        )
+        assertEquals(expectedCombinedY, projectNameplateY(), 0.5f)
+
+        // Clamped to +2.0f when Grid Hover + Shape Hover exceeds +2.0m.
+        val expectedClampedY = baselineScreenYForPureGridHover(2.0f)
+        val maxShapeParams = VisualParams.writeSlider(neutralParams, hoverSpec, 1.0f)
+        val _ = store.applyAvatarAppearance(
+            avatarId = remoteId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = maxShapeParams,
+            appearanceVersion = 103,
+            cofVersion = 103,
+            hoverHeight = Vec3(0f, 0f, 1.50f),
+        )
+        assertEquals(expectedClampedY, projectNameplateY(), 0.5f)
     }
 }
