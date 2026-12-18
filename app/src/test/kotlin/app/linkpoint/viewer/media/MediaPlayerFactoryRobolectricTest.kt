@@ -123,4 +123,38 @@ class MediaPlayerFactoryRobolectricTest {
         }
         assertEquals(0, registry.activeCount())
     }
+
+    @Test
+    fun `releaseVideoOverlaysForCacheReset followed by releasePlayer is idempotent and leaves audio registered`() {
+        val registry = ActiveExoPlayerRegistry(runOnMainThread = { it.run() })
+        val factory = MediaPlayerFactory(
+            deviceTierProvider = { DeviceTier.STANDARD },
+            memoryBudgetProvider = { MemoryBudgetProfile.forDevice(512L * MIB, 6L * GIB) },
+            registry = registry,
+        )
+        val videoPlayer = factory.createPlayer(
+            context = context,
+            role = MediaPlayerRole.VIDEO_OVERLAY,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+        )
+        val audioPlayer = factory.createPlayer(
+            context = context,
+            role = MediaPlayerRole.AUDIO_STREAM,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+            isPrimaryAudio = true,
+        )
+        try {
+            assertEquals(2, registry.activeCount())
+            registry.releaseVideoOverlaysForCacheReset()
+            assertEquals("Only AUDIO_STREAM player should remain registered", 1, registry.activeCount())
+
+            // Simulates Compose DisposableEffect running after cache-reset teardown already released videoPlayer.
+            factory.releasePlayer(videoPlayer)
+            factory.releasePlayer(videoPlayer)
+            assertEquals(1, registry.activeCount())
+        } finally {
+            factory.releasePlayer(audioPlayer)
+        }
+        assertEquals(0, registry.activeCount())
+    }
 }
