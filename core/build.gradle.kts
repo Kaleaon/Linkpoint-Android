@@ -223,7 +223,7 @@ if (benchmarkTest != null) {
     val coreBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProject.layout.projectDirectory.dir(it) }
+            .map { rootProject.layout.projectDirectory.dir(it).dir(project.name) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."

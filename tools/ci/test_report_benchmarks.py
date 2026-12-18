@@ -94,15 +94,73 @@ class ReportBenchmarksTest(unittest.TestCase):
             report_benchmarks.compute_regression_pct(5.0, 10.0, "lower_is_better"),
             -50.0,
         )
-        # higher_is_better: 10 -> 5 is +50% regression; 10 -> 15 is -50% (improvement)
+        # higher_is_better: 10 -> 5 (2x slower) is +100% regression; 10 -> 4 (2.5x slower) is +150%;
+        # 10 -> 0 or negative is +inf; 10 -> 15 is -50% (improvement)
         self.assertAlmostEqual(
             report_benchmarks.compute_regression_pct(5.0, 10.0, "higher_is_better"),
-            50.0,
+            100.0,
+        )
+        self.assertAlmostEqual(
+            report_benchmarks.compute_regression_pct(4.0, 10.0, "higher_is_better"),
+            150.0,
+        )
+        self.assertEqual(
+            report_benchmarks.compute_regression_pct(0.0, 10.0, "higher_is_better"),
+            float("inf"),
+        )
+        self.assertEqual(
+            report_benchmarks.compute_regression_pct(-1.0, 10.0, "higher_is_better"),
+            float("inf"),
         )
         self.assertAlmostEqual(
             report_benchmarks.compute_regression_pct(15.0, 10.0, "higher_is_better"),
             -50.0,
         )
+
+    def test_higher_is_better_hard_threshold_triggers_fail(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 150.0, "minDeltaAbs": 0.1},
+            "benchmarks": {
+                "ThroughputSuite::ops_per_sec": {
+                    "suite": "ThroughputSuite",
+                    "metric": "ops_per_sec",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 10,
+                    "median": 100.0,
+                    "p95": 110.0,
+                }
+            },
+        }
+        # Drop from 100 -> 35 ops/s => ((100 / 35) - 1) * 100 = +185.7% >= 150% hard threshold
+        records_slow = {
+            "ThroughputSuite::ops_per_sec": {
+                "key": "ThroughputSuite::ops_per_sec",
+                "suite": "ThroughputSuite",
+                "metric": "ops_per_sec",
+                "unit": "ops/s",
+                "direction": "higher_is_better",
+                "sampleCount": 10,
+                "median": 35.0,
+                "p95": 40.0,
+            }
+        }
+        comp_slow = report_benchmarks.compare_against_baseline(records_slow, baseline)
+        self.assertEqual(comp_slow["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+        self.assertEqual(len(comp_slow["failures"]), 1)
+
+        # Drop to 0.0 ops/s => +inf regression => STATUS_FAIL
+        records_zero = {
+            "ThroughputSuite::ops_per_sec": {
+                **records_slow["ThroughputSuite::ops_per_sec"],
+                "median": 0.0,
+                "p95": 0.0,
+            }
+        }
+        comp_zero = report_benchmarks.compare_against_baseline(records_zero, baseline)
+        self.assertEqual(comp_zero["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+        self.assertEqual(len(comp_zero["failures"]), 1)
 
     def test_soft_threshold_warns_and_exits_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

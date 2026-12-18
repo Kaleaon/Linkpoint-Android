@@ -34,6 +34,7 @@ jobs:
       app_build: ${{ steps.changes.outputs.app_build }}
       app_instrumentation: ${{ steps.changes.outputs.app_instrumentation }}
       import_build: ${{ steps.changes.outputs.import_build }}
+      benchmarks: ${{ steps.changes.outputs.benchmarks }}
       sensitive: ${{ steps.changes.outputs.sensitive }}
       sensitive_categories: ${{ steps.changes.outputs.sensitive_categories }}
       automerge_eligible: ${{ steps.changes.outputs.automerge_eligible }}
@@ -778,7 +779,7 @@ jobs:
   benchmarks:
     name: JVM Benchmarks
     needs: [preflight]
-    if: needs.preflight.outputs.core == 'true' || needs.preflight.outputs.app == 'true'
+    if: needs.preflight.outputs.benchmarks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -884,7 +885,7 @@ jobs:
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
           RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
-          RUN_BENCHMARKS: ${{ needs.preflight.outputs.core == 'true' || needs.preflight.outputs.app == 'true' }}
+          RUN_BENCHMARKS: ${{ needs.preflight.outputs.benchmarks == 'true' }}
           BENCHMARKS_RESULT: ${{ needs.benchmarks.result }}
         run: |
           set -euo pipefail

@@ -1895,7 +1895,7 @@ if (hasAppBenchmarkTestSources) {
     val appBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProject.layout.projectDirectory.dir(it) }
+            .map { rootProject.layout.projectDirectory.dir(it).dir(project.name) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         group = "verification"

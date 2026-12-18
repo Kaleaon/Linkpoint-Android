@@ -307,7 +307,7 @@ class ServerDmHistoryMergeBenchmarkTest {
         val _ = runLegacyFullRehydration()
 
         val incrementalSamples = List(5) { runIncremental() }
-        val incremental = incrementalSamples[incrementalSamples.size / 2]
+        val incremental = incrementalSamples.sortedBy { it.elapsedMs }[incrementalSamples.size / 2]
         val legacy = runLegacyFullRehydration()
 
         BenchmarkReporter.recordSamples(

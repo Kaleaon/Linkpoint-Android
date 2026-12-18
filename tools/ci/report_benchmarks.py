@@ -192,6 +192,10 @@ def compute_regression_pct(actual: float, baseline: float, direction: str) -> fl
         return 100.0 if actual > 0.0 else -100.0
 
     if direction == "higher_is_better":
+        if baseline > 0.0 and actual < baseline:
+            if actual <= 0.0:
+                return float("inf")
+            return ((baseline / actual) - 1.0) * 100.0
         return ((baseline - actual) / abs(baseline)) * 100.0
     return ((actual - baseline) / abs(baseline)) * 100.0
 
