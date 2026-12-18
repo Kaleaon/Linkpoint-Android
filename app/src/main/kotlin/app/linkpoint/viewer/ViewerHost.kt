@@ -882,6 +882,7 @@ class ViewerHost(
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
+    networkMonitorOverride: NetworkMonitor? = null,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -925,8 +926,16 @@ class ViewerHost(
     @Volatile
     internal var renderBackendProbeFailure: Throwable? = null
         private set
-    val networkMonitor = BasicNetworkMonitor()
-    private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
+    /**
+     * Connectivity state owner. Production uses a [BasicNetworkMonitor] driven by
+     * [AndroidConnectivityObserver]; when [networkMonitorOverride] is supplied (tests)
+     * the Android observer is not created at all, so online/offline transitions are
+     * solely owner-driven and cannot be flipped by the platform connectivity
+     * callbacks (e.g. Robolectric, which has no validated network).
+     */
+    val networkMonitor: NetworkMonitor = networkMonitorOverride ?: BasicNetworkMonitor()
+    private val connectivityObserver: AndroidConnectivityObserver? =
+        if (networkMonitorOverride == null) AndroidConnectivityObserver(app, networkMonitor) else null
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
     /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
@@ -2871,7 +2880,7 @@ class ViewerHost(
             resumeConnectivityAndReconnectOnForegroundReturn(
                 connectionState = session.state.value,
                 autoReconnectActive = autoReconnectController.isActive,
-                refreshConnectivity = { connectivityObserver.refreshNow() },
+                refreshConnectivity = { connectivityObserver?.refreshNow() },
                 wakeScheduledBackoff = { autoReconnectController.wakeScheduledBackoff() },
             )
             val _ = syncVoiceAndMediaForegroundService(foregroundEligible = true)
@@ -3872,7 +3881,7 @@ class ViewerHost(
                 title = "Gamepad input init failed",
             )
         }
-        connectivityObserver.refreshNow()
+        connectivityObserver?.refreshNow()
         renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -3919,7 +3928,7 @@ class ViewerHost(
                 )
             },
         )
-        connectivityObserver.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -4172,15 +4181,15 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.CONNECTING) {
                         groupChatHydratedForSession.set(false)
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         syncForegroundService()
                     }
                     if (st == ConnectionState.RECONNECTING) {
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         syncForegroundService(statusOverride = "Reconnecting…")
                     }
                     if (st == ConnectionState.CONNECTED) {
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         wasConnected = true
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
@@ -5549,7 +5558,7 @@ class ViewerHost(
             if (heldBackgroundWakeLock) {
                 powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
             }
-            connectivityObserver.start()
+            connectivityObserver?.start()
             try {
                 var effectiveGrid = grid
                 var effectivePassword = password
@@ -6522,7 +6531,7 @@ class ViewerHost(
 
     private fun stopViewerService() {
         clearForegroundServiceTimeoutState()
-        connectivityObserver.stop()
+        connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
@@ -6544,7 +6553,7 @@ class ViewerHost(
         val remember = retainedRemember
         val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
         if (!canAutoReconnectCredentials(grid, name, secret, hasLocalSecret)) return
-        connectivityObserver.start()
+        connectivityObserver?.start()
         autoReconnectController.start(
             shouldContinue = {
                 userWantsConnected &&
