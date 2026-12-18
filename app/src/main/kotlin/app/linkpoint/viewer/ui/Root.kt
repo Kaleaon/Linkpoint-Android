@@ -105,6 +105,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -608,9 +609,10 @@ private fun Main(
         }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val maskedBalanceLabel = stringResource(R.string.privacy_shield_masked_balance)
     val balanceText =
-        remember(balance, privacyShield.isActive, maskedBalanceLabel) {
+        remember(balance, privacyShield.isActive, maskedBalanceLabel, activeLocaleTags) {
             privacyShield.formatBalance(balance, maskedBalanceLabel)
         }
 
@@ -1101,34 +1103,12 @@ private fun Main(
             BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
         }
         if (!isInPictureInPictureMode) {
-            profileTarget?.let { (id, name) ->
-                ProfileDialog(
-                    host = host,
-                    id = id,
-                    name = name,
-                    onDismiss = host::dismissProfile,
-                )
-            }
-            abuseReportTarget?.let { target ->
-                ReportAbuseDialog(
-                    host = host,
-                    target = target,
-                    onDismiss = host::dismissAbuseReport,
-                )
-            }
-            inventoryShareTarget?.let { target ->
-                InventorySharePickerSheet(
-                    host = host,
-                    target = target,
-                    onDismiss = host::dismissInventorySharePicker,
-                )
-            }
-            ExternalTeleportConfirmDialog(host)
-            ExternalLocalRegionPairingDialog(host)
-            CrossGridReminderTeleportConfirmDialog(host)
-            UriChatCommandConfirmDialog(host)
-            UriGroupInspectorDialog(host)
-            UriParcelInspectorDialog(host)
+            RootModalDialogs(
+                host = host,
+                profileTarget = profileTarget,
+                abuseReportTarget = abuseReportTarget,
+                inventoryShareTarget = inventoryShareTarget,
+            )
         }
         val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
         if (showNotificationDrawer) {
@@ -1154,6 +1134,43 @@ private fun Main(
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
     }
+}
+
+@Composable
+private fun RootModalDialogs(
+    host: ViewerHost,
+    profileTarget: Pair<java.util.UUID, String>?,
+    abuseReportTarget: ViewerHost.AbuseReportTarget?,
+    inventoryShareTarget: ViewerHost.InventoryShareTarget?,
+) {
+    profileTarget?.let { (id, name) ->
+        ProfileDialog(
+            host = host,
+            id = id,
+            name = name,
+            onDismiss = host::dismissProfile,
+        )
+    }
+    abuseReportTarget?.let { target ->
+        ReportAbuseDialog(
+            host = host,
+            target = target,
+            onDismiss = host::dismissAbuseReport,
+        )
+    }
+    inventoryShareTarget?.let { target ->
+        InventorySharePickerSheet(
+            host = host,
+            target = target,
+            onDismiss = host::dismissInventorySharePicker,
+        )
+    }
+    ExternalTeleportConfirmDialog(host)
+    ExternalLocalRegionPairingDialog(host)
+    CrossGridReminderTeleportConfirmDialog(host)
+    UriChatCommandConfirmDialog(host)
+    UriGroupInspectorDialog(host)
+    UriParcelInspectorDialog(host)
 }
 
 @Composable

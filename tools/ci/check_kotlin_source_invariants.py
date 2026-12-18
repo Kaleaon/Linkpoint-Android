@@ -18,7 +18,10 @@ source-scraping unit tests under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
      app/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29 baseline).
-  6. Hardcoded fixed-dp RoundedCornerShape(<n>.dp) literals in UI screen files
+  6. Direct localized enum .label/.shortLabel reads and hardcoded
+     "${routine.name} Copy" suffixes under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/.
+  7. Hardcoded fixed-dp RoundedCornerShape(<n>.dp) literals in UI screen files
      under app/src/main/kotlin/app/linkpoint/viewer/ui/ (excluding components/
      wrappers and SettingsThemeStyle.kt NavChrome preview branches).
 """
@@ -71,10 +74,88 @@ _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
 )
 
+_LOCALIZED_ENUM_NAMES = (
+    "AbuseReportCategory",
+    "AoSlot",
+    "AssetBlacklistType",
+    "BugReportSeverity",
+    "BugReportStatus",
+    "CacheBucket",
+    "CameraMode",
+    "CameraSnapPreset",
+    "GridSearchLandType",
+    "GridSearchPlaceCategory",
+    "GridSearchSortOrder",
+    "GridSearchTab",
+    "MaturityRating",
+    "McpAccessScope",
+    "McpAuditDecision",
+    "McpPermissionProfile",
+    "McpToolCategory",
+    "McpToolPermission",
+    "MeshAnomalyType",
+    "MeshAssetSourceKind",
+    "MuteType",
+    "PhotoLookFilter",
+    "PoseBoneGroup",
+    "PresenceStatus",
+    "PrimPreset",
+    "StudioBackdropMode",
+    "StudioLightPlacement",
+    "TerraformAction",
+    "ToneMapperCurve",
+    "WearableCategory",
+    "WearableType",
+    "WeatherPreset",
+    "MovementControlStyle",
+    "JoystickHorizontalMode",
+    "ThumbstickPlacement",
+    "DoubleTapLandAction",
+    "ActionCategory",
+    "WorldAction",
+    "LeftStickMode",
+    "GamepadPreset",
+    "CornerProfile",
+    "DensityProfile",
+    "MotionProfile",
+    "ShadowPolicy",
+    "PaletteFamily",
+    "AreaSearchBulkAction",
+    "LayerManagerCategory",
+    "BuildStudioTab",
+    "LegacyMappingOption",
+    "LegacyShininessOption",
+    "LegacyBumpinessOption",
+    "GridSplashTab",
+    "InventoryViewMode",
+    "RecentTimeWindow",
+    "InventoryAssetFilter",
+    "NotificationFilterTab",
+    "PhototoolsTab",
+    "ClassifiedCategory",
+    "LocalChatRange",
+    "TouchCockpitTab",
+    "UiAudioProfile",
+    "VSyncMode",
+    "FrameRateCap",
+    "GraphicsPreset",
+    "SnapshotFormat",
+    "SnapshotResolution",
+    "SnapshotFramingMode",
+    "VideoResolution",
+    "FilamentBackendApi",
+    "AntiAliasingMode",
+    "SsaoQuality",
+)
+
+_DIRECT_ENUM_LABEL_RE = re.compile(
+    r"\b(?:" + "|".join(_LOCALIZED_ENUM_NAMES) + r")\.[A-Z0-9_]+\.(?:label|shortLabel)\b"
+)
+_RAW_ROUTINE_COPY_RE = re.compile(r"\$\{routine\.name\}\s+Copy")
+
 _FIXED_DP_ROUNDED_CORNER_SHAPE_RE = re.compile(
     r"(?<![A-Za-z0-9_.])RoundedCornerShape\s*\([^)]*\b\d+(?:\.\d+)?\.dp\b[^)]*\)"
 )
-
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
@@ -231,6 +312,41 @@ def find_android10_version_code_violations(source: str, repo_rel_path: str) -> l
     return violations
 
 
+def mask_kotlin_comments(source: str) -> str:
+    """Replace // and /* ... */ comments with spaces while preserving strings, line numbers, and indices."""
+
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith(('"', "'")):
+            return token
+        return "".join("\n" if ch == "\n" else " " for ch in token)
+
+    return _KOTLIN_TOKEN_RE.sub(_replace, source)
+
+
+def find_raw_enum_label_or_routine_copy_violations(source: str, rel_path: str) -> list[str]:
+    """Find direct localized enum .label/.shortLabel reads or hardcoded routine Copy suffixes in viewer/ui."""
+    masked = mask_kotlin_strings_and_comments(source)
+    comments_masked = mask_kotlin_comments(source)
+    violations: list[str] = []
+
+    for match in _DIRECT_ENUM_LABEL_RE.finditer(masked):
+        line = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_path}:{line}: "
+            f"direct raw enum label '{match.group(0)}' must resolve via stringResource(...labelRes)"
+        )
+
+    for match in _RAW_ROUTINE_COPY_RE.finditer(comments_masked):
+        line = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_path}:{line}: "
+            f"hardcoded routine Copy suffix '{match.group(0)}' must use R.string.automation_routine_copy_name"
+        )
+
+    return violations
+
+
 def find_fixed_dp_rounded_corner_shape_violations(source: str, rel_path: str) -> list[str]:
     """Find hardcoded fixed-dp RoundedCornerShape(<n>.dp) literals in UI screen files."""
     if rel_path.startswith("components/") or rel_path == "SettingsThemeStyle.kt":
@@ -248,7 +364,7 @@ def find_fixed_dp_rounded_corner_shape_violations(source: str, rel_path: str) ->
 
 
 def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
-    """Run all six static Kotlin source invariants.
+    """Run all seven static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -272,6 +388,7 @@ def check_repo(repo_root: Path) -> tuple[list[str], int, int]:
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
+        violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
@@ -312,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 6 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 7 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

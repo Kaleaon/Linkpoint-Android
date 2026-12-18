@@ -70,7 +70,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -375,6 +374,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
         modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("blocked_list_screen_content"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
             Column(
@@ -420,9 +420,10 @@ internal fun BlockedListScreen(host: ViewerHost) {
                             entry.name.ifBlank {
                                 host.session.knownName(entry.id) ?: "—"
                             }
+                        val typeLabel = stringResource(entry.type.labelRes())
                         val detail =
                             buildString {
-                                append(entry.type.label)
+                                append(typeLabel)
                                 if (entry.id != MuteListCodec.NULL_UUID) {
                                     append(" · ")
                                     append(entry.id)
@@ -626,7 +627,7 @@ private fun AddBlockDialog(
                         nameError = null
                         uuidError = null
                     },
-                    label = { Text(t.label) },
+                    label = { Text(stringResource(t.labelRes())) },
                     modifier = Modifier.testTag("block_type_${t.name.lowercase()}"),
                 )
             }

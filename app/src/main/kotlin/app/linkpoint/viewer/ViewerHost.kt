@@ -103,6 +103,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -445,16 +446,30 @@ internal const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
 /**
  * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
  * (such as capability restoration probing or a UDP circuit timeout during mobile rebind) that
- * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ * should be recorded silently as a breadcrumb without alert sound or an auto-bug-report.
  */
-internal fun shouldSuppressSessionErrorBugReport(
+internal fun isTransientSessionRecoveryNotice(
     notice: ViewerNotice.Error,
     connectionState: ConnectionState,
 ): Boolean = notice.transientRecovery ||
     (
         connectionState == ConnectionState.RECONNECTING &&
-            notice.text == "The simulator did not answer the circuit request"
+            (
+                notice.typedReason is SessionNoticeReason.CircuitRequestUnanswered ||
+                    notice.text == "The simulator did not answer the circuit request"
+                )
         )
+
+/**
+ * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
+ * or an expected Second Life platform limit (such as exceeding the 60-wearable cap) that
+ * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ */
+internal fun shouldSuppressSessionErrorBugReport(
+    notice: ViewerNotice.Error,
+    connectionState: ConnectionState,
+): Boolean = isTransientSessionRecoveryNotice(notice, connectionState) ||
+    notice.typedReason is SessionNoticeReason.MaxWornWearablesExceeded
 
 internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
@@ -867,6 +882,7 @@ class ViewerHost(
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
+    networkMonitorOverride: NetworkMonitor? = null,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -910,8 +926,16 @@ class ViewerHost(
     @Volatile
     internal var renderBackendProbeFailure: Throwable? = null
         private set
-    val networkMonitor = BasicNetworkMonitor()
-    private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
+    /**
+     * Connectivity state owner. Production uses a [BasicNetworkMonitor] driven by
+     * [AndroidConnectivityObserver]; when [networkMonitorOverride] is supplied (tests)
+     * the Android observer is not created at all, so online/offline transitions are
+     * solely owner-driven and cannot be flipped by the platform connectivity
+     * callbacks (e.g. Robolectric, which has no validated network).
+     */
+    val networkMonitor: NetworkMonitor = networkMonitorOverride ?: BasicNetworkMonitor()
+    private val connectivityObserver: AndroidConnectivityObserver? =
+        if (networkMonitorOverride == null) AndroidConnectivityObserver(app, networkMonitor) else null
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
     /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
@@ -2856,7 +2880,7 @@ class ViewerHost(
             resumeConnectivityAndReconnectOnForegroundReturn(
                 connectionState = session.state.value,
                 autoReconnectActive = autoReconnectController.isActive,
-                refreshConnectivity = { connectivityObserver.refreshNow() },
+                refreshConnectivity = { connectivityObserver?.refreshNow() },
                 wakeScheduledBackoff = { autoReconnectController.wakeScheduledBackoff() },
             )
             val _ = syncVoiceAndMediaForegroundService(foregroundEligible = true)
@@ -3704,8 +3728,13 @@ class ViewerHost(
     }
     val subViews = ScreenSubViewRegistry()
     val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
-    /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
-    val inventoryClipboard = MutableStateFlow<InventoryClipboardItem?>(null)
+
+    /**
+     * Session-scoped inventory clipboard (Copy/Paste/Paste as Link): the
+     * entries from the last Copy, single item or multi-selection; empty
+     * when nothing is copied. Never persisted.
+     */
+    val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -3852,7 +3881,7 @@ class ViewerHost(
                 title = "Gamepad input init failed",
             )
         }
-        connectivityObserver.refreshNow()
+        connectivityObserver?.refreshNow()
         renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -3899,7 +3928,7 @@ class ViewerHost(
                 )
             },
         )
-        connectivityObserver.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -4152,15 +4181,15 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.CONNECTING) {
                         groupChatHydratedForSession.set(false)
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         syncForegroundService()
                     }
                     if (st == ConnectionState.RECONNECTING) {
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         syncForegroundService(statusOverride = "Reconnecting…")
                     }
                     if (st == ConnectionState.CONNECTED) {
-                        connectivityObserver.start()
+                        connectivityObserver?.start()
                         wasConnected = true
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
@@ -4777,13 +4806,13 @@ class ViewerHost(
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
-                        if (shouldSuppressSessionErrorBugReport(notice, session.state.value)) {
+                        if (isTransientSessionRecoveryNotice(notice, session.state.value)) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient recovery notice: ${notice.text}")
                         } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.recordBreadcrumb(
                                 "session",
-                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                                "Expected session rejection (${notice.reasonCode ?: notice.typedReason::class.simpleName ?: "notice"}): ${notice.text}",
                             )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
@@ -5529,7 +5558,7 @@ class ViewerHost(
             if (heldBackgroundWakeLock) {
                 powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
             }
-            connectivityObserver.start()
+            connectivityObserver?.start()
             try {
                 var effectiveGrid = grid
                 var effectivePassword = password
@@ -6502,7 +6531,7 @@ class ViewerHost(
 
     private fun stopViewerService() {
         clearForegroundServiceTimeoutState()
-        connectivityObserver.stop()
+        connectivityObserver?.stop()
         powerAndWifiLocks.releaseAll()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
@@ -6524,7 +6553,7 @@ class ViewerHost(
         val remember = retainedRemember
         val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
         if (!canAutoReconnectCredentials(grid, name, secret, hasLocalSecret)) return
-        connectivityObserver.start()
+        connectivityObserver?.start()
         autoReconnectController.start(
             shouldContinue = {
                 userWantsConnected &&
@@ -6835,7 +6864,7 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
-        inventoryClipboard.value = null
+        inventoryClipboard.value = emptyList()
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 
@@ -10014,6 +10043,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
         }
+        if (!prefs.hasPersistedKey("pbr_materials_enabled")) {
+            pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
+        }
         if (!prefs.hasPersistedKey("crt_effects_enabled")) {
             crtEffectsEnabled.value = prefs.crtEffectsEnabled
         }
@@ -10085,6 +10117,7 @@ class ViewerHost(
         predictiveTexturePreloading = predictiveTexturePreloading.value,
         auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
         auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled.value,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -10110,6 +10143,7 @@ class ViewerHost(
         setPredictiveTexturePreloading(s.predictiveTexturePreloading)
         setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
         setAuroraSkyEnabled(s.auroraSkyEnabled)
+        setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {

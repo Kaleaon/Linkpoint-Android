@@ -144,7 +144,7 @@ fun WardrobeLayerPickerSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = selectedSlot?.let { slot ->
-                            stringResource(R.string.bom_wardrobe_picker_add_slot, slot.label)
+                            stringResource(R.string.bom_wardrobe_picker_add_slot, stringResource(slot.labelRes()))
                         } ?: stringResource(R.string.bom_wardrobe_picker_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -206,7 +206,7 @@ fun WardrobeLayerPickerSheet(
                 }
                 items(BomLayerManagerLogic.displaySlotOrder(), key = { "slot_${it.name}" }) { slot ->
                     ThemedHudChip(
-                        label = slot.label,
+                        label = stringResource(slot.labelRes()),
                         selected = selectedSlot == slot,
                         onClick = {
                             if (selectedSlot == slot) {

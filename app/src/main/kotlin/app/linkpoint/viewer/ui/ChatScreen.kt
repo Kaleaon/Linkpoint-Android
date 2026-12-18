@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -1078,7 +1079,9 @@ private fun LocalChat(
                     LocalChatRange.WHISPER -> cs.secondary
                 }
                 val nextRange = range.next()
-                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, range.shortLabel, nextRange.shortLabel)
+                val rangeLabel = stringResource(range.shortLabelRes)
+                val nextRangeLabel = stringResource(nextRange.shortLabelRes)
+                val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, rangeLabel, nextRangeLabel)
                 val isNonZeroChannel = activeChannel != 0
                 val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
                 val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
@@ -1095,7 +1098,7 @@ private fun LocalChat(
                             .clip(pillShape)
                             .audioClickable(
                                 role = Role.Button,
-                                onClickLabel = "Switch to ${nextRange.shortLabel} range",
+                                onClickLabel = "Switch to $nextRangeLabel range",
                                 onClick = { range = range.next() },
                             )
                             .semantics {
@@ -1115,7 +1118,7 @@ private fun LocalChat(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = range.shortLabel,
+                                text = rangeLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                                 color = pillFg,
@@ -1751,6 +1754,7 @@ private fun Messages(
                                 openId = null
                                 openConferenceId = conf.sessionId
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1804,6 +1808,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2306,16 +2311,7 @@ private fun Messages(
                     },
                 ) { outgoingText ->
                     host.session.setImTyping(id, false)
-                    val payload = if (
-                        replyTranslateEnabled &&
-                        (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
-                        !outgoingPreview.isExcluded &&
-                        !outgoingPreview.translatedText.isNullOrBlank()
-                    ) {
-                        outgoingPreview.translatedText
-                    } else {
-                        outgoingText
-                    }
+                    val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
                     if (host.canQueueOutboundChat()) {
                         val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
                         if (enqueued != null) {
@@ -2716,6 +2712,7 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -3179,6 +3176,7 @@ private fun GroupsChat(
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -3897,16 +3895,7 @@ private fun GroupsChat(
                             null
                         },
                     ) { outgoingText ->
-                        val payload = if (
-                            replyTranslateEnabled &&
-                            (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
-                            !outgoingPreview.isExcluded &&
-                            !outgoingPreview.translatedText.isNullOrBlank()
-                        ) {
-                            outgoingPreview.translatedText
-                        } else {
-                            outgoingText
-                        }
+                        val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
                         if (host.canQueueOutboundChat()) {
                             val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
                             if (enqueued != null) {
@@ -3931,6 +3920,22 @@ private fun GroupsChat(
             }
         }
     }
+}
+
+private fun resolveTranslatedOutgoingPayload(
+    outgoingText: String,
+    currentDraftText: String,
+    replyTranslateEnabled: Boolean,
+    outgoingPreview: OutgoingTranslationPreviewState,
+): String = if (
+    replyTranslateEnabled &&
+    (outgoingText == currentDraftText || outgoingPreview.sourceText == outgoingText.trim()) &&
+    !outgoingPreview.isExcluded &&
+    !outgoingPreview.translatedText.isNullOrBlank()
+) {
+    outgoingPreview.translatedText
+} else {
+    outgoingText
 }
 
 @Composable

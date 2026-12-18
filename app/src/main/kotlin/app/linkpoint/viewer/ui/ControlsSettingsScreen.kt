@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -92,11 +94,12 @@ import kotlin.math.roundToInt
 
 private enum class ControlsSectionFilter(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    ALL("All"),
-    CONTROLLER("Visual Controller"),
-    TUNING("Sensitivity & Axes"),
-    BINDINGS("Action List"),
+    ALL("All", labelRes = R.string.enum_controls_section_filter_all),
+    CONTROLLER("Visual Controller", labelRes = R.string.enum_controls_section_filter_controller),
+    TUNING("Sensitivity & Axes", labelRes = R.string.enum_controls_section_filter_tuning),
+    BINDINGS("Action List", labelRes = R.string.enum_controls_section_filter_bindings),
 }
 
 private sealed class CaptureTarget {
@@ -230,7 +233,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         ThemedChip(
                             selected = sectionFilter == tab,
                             onClick = { sectionFilter = tab },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.labelRes)) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -315,7 +318,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             ThemedChip(
                                 selected = doubleTapLandAction == action,
                                 onClick = { host.setDoubleTapLandAction(action) },
-                                label = { Text(action.label) },
+                                label = { Text(stringResource(action.labelRes)) },
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -374,7 +377,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             )
                         }
 
-                        val sensitivityFormatted = "${"%.2f".format(config.lookSensitivity)}×"
+                        val sensitivityFormatted = stringResource(R.string.settings_controls_unit_multiplier, LocaleFormatters.formatDecimal(config.lookSensitivity, decimals = 2))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 stringResource(
@@ -395,7 +398,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             )
                         }
 
-                        val turnSpeedFormatted = "${"%.1f".format(config.turnSpeedRadPerSec)} rad/s"
+                        val turnSpeedFormatted = stringResource(R.string.settings_controls_unit_rad_per_sec, LocaleFormatters.formatDecimal(config.turnSpeedRadPerSec, decimals = 1))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 stringResource(
@@ -500,7 +503,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                 for (cat in ActionCategory.entries) {
                     item(key = "cat_${cat.name}") {
-                        ThemedSectionTitle(cat.label, modifier = Modifier.padding(top = 6.dp))
+                        ThemedSectionTitle(stringResource(cat.labelRes), modifier = Modifier.padding(top = 6.dp))
                     }
                     val actionsInCat = WorldAction.entries.filter { it.category == cat }
                     items(actionsInCat, key = { it.name }) { action ->
@@ -561,11 +564,11 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             when (activeCapture) {
                 is CaptureTarget.KeyboardSlot -> {
                     val slotLabel = if (activeCapture.slot == 0) "Primary" else "Alt"
-                    "${activeCapture.action.label} ($slotLabel Key)"
+                    "${stringResource(activeCapture.action.labelRes)} ($slotLabel Key)"
                 }
 
                 is CaptureTarget.GamepadSlot -> {
-                    "${activeCapture.action.label} (Controller Button)"
+                    "${stringResource(activeCapture.action.labelRes)} (Controller Button)"
                 }
             }
         val prompt =
@@ -738,7 +741,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 stringResource(
                     R.string.settings_controls_settings_is_already_assigned_to_reassign,
                     inputDesc,
-                    activeConflict.conflictingAction.label,
+                    stringResource(activeConflict.conflictingAction.labelRes),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -774,17 +777,18 @@ private fun BindingRow(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val actionText = stringResource(action.labelRes)
             Text(
-                text = action.label,
+                text = actionText,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clearAndSetSemantics {},
             )
-            val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, action.label)
-            val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, action.label)
-            val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, action.label)
+            val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, actionText)
+            val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, actionText)
+            val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, actionText)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -804,7 +808,7 @@ private fun BindingRow(
                             contentDescription = primaryKeyCd
                             stateDescription = primaryState
                             role = Role.Button
-                            onClick(label = "Rebind ${action.label} Primary Key") {
+                            onClick(label = "Rebind $actionText Primary Key") {
                                 onEditPrimary()
                                 true
                             }
@@ -823,7 +827,7 @@ private fun BindingRow(
                             contentDescription = alternateKeyCd
                             stateDescription = secondaryState
                             role = Role.Button
-                            onClick(label = "Rebind ${action.label} Alternate Key") {
+                            onClick(label = "Rebind $actionText Alternate Key") {
                                 onEditSecondary()
                                 true
                             }
@@ -844,7 +848,7 @@ private fun BindingRow(
                             contentDescription = gamepadButtonCd
                             stateDescription = gamepadState
                             role = Role.Button
-                            onClick(label = "Rebind ${action.label} Controller Button") {
+                            onClick(label = "Rebind $actionText Controller Button") {
                                 onEditGamepad()
                                 true
                             }

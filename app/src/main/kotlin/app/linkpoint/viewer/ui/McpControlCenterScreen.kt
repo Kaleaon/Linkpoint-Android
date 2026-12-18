@@ -196,6 +196,7 @@ fun McpControlCenterScreen(
                 border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
                 accentBarColor = if (killEngaged) cs.error else null,
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -293,7 +294,6 @@ fun McpControlCenterScreen(
                     .testTag("mcp_quick_routines_card"),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -329,7 +329,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
@@ -347,9 +346,9 @@ fun McpControlCenterScreen(
                                 when (val st = status) {
                                     is McpRuntimeStatus.Running -> {
                                         if (st.scope == McpAccessScope.INTERNET_RELAY) {
-                                            "Running · ${st.scope.label} (${relayState.statusText})"
+                                            "Running · ${stringResource(st.scope.labelRes())} (${relayState.statusText})"
                                         } else {
-                                            "Running · ${st.scope.label}"
+                                            "Running · ${stringResource(st.scope.labelRes())}"
                                         }
                                     }
 
@@ -408,7 +407,7 @@ fun McpControlCenterScreen(
                                         modifier = Modifier.size(16.dp),
                                     )
                                 },
-                                label = { Text(scopeMode.label) },
+                                label = { Text(stringResource(scopeMode.labelRes())) },
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -417,7 +416,7 @@ fun McpControlCenterScreen(
                         }
                     }
                     Text(
-                        text = accessScope.summary,
+                        text = stringResource(accessScope.summaryRes()),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -919,6 +918,7 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -958,6 +958,7 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -978,7 +979,7 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.applyMcpPermissionProfile(profile)
-                                    presetNotice = "Applied preset: ${profile.label}"
+                                    presetNotice = "Applied preset: ${context.getString(profile.labelRes())}"
                                 },
                                 modifier =
                                 Modifier
@@ -986,7 +987,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_profile_${profile.name.lowercase()}"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
-                                Text(profile.label)
+                                Text(stringResource(profile.labelRes()))
                             }
                         }
                     }
@@ -1022,7 +1023,7 @@ fun McpControlCenterScreen(
                     ThemedChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = cat },
-                        label = { Text(cat.label) },
+                        label = { Text(stringResource(cat.labelRes())) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
@@ -1041,7 +1042,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -1055,7 +1055,7 @@ fun McpControlCenterScreen(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = tool.category.label,
+                            text = stringResource(tool.category.labelRes()),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                         )
@@ -1077,7 +1077,7 @@ fun McpControlCenterScreen(
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
                             ThemedEntityFilterChip(
-                                label = perm.label,
+                                label = stringResource(perm.labelRes()),
                                 entityName = tool.title,
                                 selected = currentPerm == perm,
                                 enabled = !disabledAllow,
@@ -1168,7 +1168,7 @@ fun McpControlCenterScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = entry.decision.label,
+                                text = stringResource(entry.decision.labelRes()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = toneColor,
                                 fontWeight = FontWeight.SemiBold,
@@ -1234,6 +1234,7 @@ private fun AppFunctionsControlCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_app_functions_card"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

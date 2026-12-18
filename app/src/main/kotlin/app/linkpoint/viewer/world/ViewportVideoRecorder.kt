@@ -19,6 +19,7 @@ import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.util.Log
 import android.view.Surface
+import androidx.annotation.StringRes
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.audio.BinauralHrtfMixer
@@ -30,6 +31,7 @@ import app.linkpoint.core.scene.VideoPolicyStopTrigger
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.VideoRecordingResolutionCap
 import app.linkpoint.core.scene.VideoThermalLevel
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
@@ -66,6 +68,7 @@ enum class VideoResolution(
     val height: Int,
     val bitrateBps: Int,
     val maxFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
+    @param:StringRes val labelRes: Int,
 ) {
     SD_480P(
         key = "480p",
@@ -74,6 +77,7 @@ enum class VideoResolution(
         height = 480,
         bitrateBps = 2_500_000,
         maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+        labelRes = R.string.enum_video_resolution_sd_480p,
     ),
     HD_720P(
         key = "720p",
@@ -82,6 +86,7 @@ enum class VideoResolution(
         height = 720,
         bitrateBps = 6_000_000,
         maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        labelRes = R.string.enum_video_resolution_hd_720p,
     ),
     FHD_1080P(
         key = "1080p",
@@ -90,6 +95,7 @@ enum class VideoResolution(
         height = 1080,
         bitrateBps = 12_000_000,
         maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        labelRes = R.string.enum_video_resolution_fhd_1080p,
     ),
     ;
 
@@ -1363,6 +1369,11 @@ class ViewportVideoRecorder internal constructor(
         }
     }
 
+    private data class PendingFaultCleanup(
+        val resources: RecordingResources,
+        val muxerStarted: Boolean,
+    )
+
     private val appContext: Context = context.applicationContext
     private val stateMachine = VideoRecorderStateMachine()
     private val effectiveTargetFps: Int = minOf(
@@ -1388,6 +1399,10 @@ class ViewportVideoRecorder internal constructor(
     @Volatile private var activeSwapChain: VideoSwapChainHandle? = null
 
     @Volatile private var activeResources: RecordingResources? = null
+
+    private val pendingFaultCleanups = ArrayList<PendingFaultCleanup>()
+    private val hasPendingFaultCleanup = AtomicBoolean(false)
+    private var swapChainDestroying: Boolean = false
 
     @Volatile var activeResolution: VideoResolution = VideoResolution.defaultForTier(deviceTier)
         private set
@@ -1457,7 +1472,8 @@ class ViewportVideoRecorder internal constructor(
         audioMode: VideoAudioMode = VideoAudioMode.MUTE,
     ): Boolean {
         if (!stateMachine.beginStart()) return false
-        destroyActiveSwapChainOnFilamentThread(flushAfter = false)
+        destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+        drainPendingFaultResources(runSynchronously = true)
         val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
         val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
@@ -1565,7 +1581,7 @@ class ViewportVideoRecorder internal constructor(
             }
             return true
         } catch (e: Exception) {
-            destroyActiveSwapChainOnFilamentThread(flushAfter = false)
+            destroyActiveSwapChainOnFilamentThread(flushAfter = true)
             if (resources != null) {
                 resources.releaseMediaOnce(
                     isMuxerStarted = { muxerStarted },
@@ -1575,7 +1591,7 @@ class ViewportVideoRecorder internal constructor(
             } else {
                 openedAudioTap?.let { tap -> val _ = runCatching { tap.close() } }
                 if (session != null) {
-                    session.swapChain.destroy(flushAfter = false)
+                    session.swapChain.destroy(flushAfter = true)
                     val _ = runCatching { session.codec.stop() }
                     val _ = runCatching { session.codec.release() }
                     session.audioCodec?.let { ac ->
@@ -1615,7 +1631,8 @@ class ViewportVideoRecorder internal constructor(
         audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
     ): Boolean {
         if (!stateMachine.beginArmReplay()) return false
-        destroyActiveSwapChainOnFilamentThread(flushAfter = false)
+        destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+        drainPendingFaultResources(runSynchronously = true)
         val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
         val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
@@ -1718,7 +1735,7 @@ class ViewportVideoRecorder internal constructor(
             }
             return true
         } catch (e: Exception) {
-            destroyActiveSwapChainOnFilamentThread(flushAfter = false)
+            destroyActiveSwapChainOnFilamentThread(flushAfter = true)
             if (resources != null) {
                 resources.releaseMediaOnce(
                     isMuxerStarted = { false },
@@ -1727,7 +1744,7 @@ class ViewportVideoRecorder internal constructor(
             } else {
                 openedAudioTap?.let { tap -> val _ = runCatching { tap.close() } }
                 if (session != null) {
-                    session.swapChain.destroy(flushAfter = false)
+                    session.swapChain.destroy(flushAfter = true)
                     val _ = runCatching { session.codec.stop() }
                     val _ = runCatching { session.codec.release() }
                     session.audioCodec?.let { ac ->
@@ -1993,6 +2010,33 @@ class ViewportVideoRecorder internal constructor(
         }
     }
 
+    private fun requestFaultCleanupFromWorker() {
+        val cleanupAction = {
+            cleanupPendingFaultOnFilamentThread()
+        }
+        val dispatcher = dispatchAutoStop
+        if (dispatcher != null) {
+            dispatcher(cleanupAction)
+        } else {
+            val _ = mainHandler.post(cleanupAction)
+        }
+    }
+
+    /**
+     * Detaches any lingering encoder [SwapChain] on the Filament engine thread after a background
+     * encoder or muxer fault and then releases the pending [RecordingResources] and temp file.
+     *
+     * Must be called on the Filament engine thread. Safe to call on every frame while in
+     * [VideoRecordingState.ERROR] (fast no-op once cleanup has drained).
+     */
+    fun cleanupPendingFaultOnFilamentThread() {
+        if (activeSwapChain == null && !hasPendingFaultCleanup.get()) return
+        val curState = stateMachine.state
+        if (curState != VideoRecordingState.ERROR && curState != VideoRecordingState.IDLE) return
+        destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+        drainPendingFaultResources(runSynchronously = false)
+    }
+
     /**
      * Render a second HUD-free Filament frame into the encoder [SwapChain] if recording is active
      * and the frame pacer allows a new frame at [frameTimeNanos].
@@ -2013,6 +2057,10 @@ class ViewportVideoRecorder internal constructor(
         frameTimeNanos: Long,
     ): Boolean {
         val curState = stateMachine.state
+        if (curState == VideoRecordingState.ERROR) {
+            cleanupPendingFaultOnFilamentThread()
+            return false
+        }
         if (curState != VideoRecordingState.RECORDING && curState != VideoRecordingState.ARMED_REPLAY) return false
         pendingAutoStopReason.getAndSet(null)?.let { pendingReason ->
             stop(pendingReason)
@@ -2060,6 +2108,7 @@ class ViewportVideoRecorder internal constructor(
         if (!stateMachine.beginStop(reason)) {
             if (stateMachine.state == VideoRecordingState.ERROR || stateMachine.state == VideoRecordingState.IDLE) {
                 destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+                drainPendingFaultResources(runSynchronously = false)
             }
             return
         }
@@ -2149,6 +2198,7 @@ class ViewportVideoRecorder internal constructor(
     fun destroy() {
         stop(VideoStopReason.RENDERER_DESTROYED)
         destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+        drainPendingFaultResources(runSynchronously = false)
         if (workerDelegate.isInitialized()) {
             worker.shutdown()
             val _ = runCatching { worker.awaitTermination(DESTROY_WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
@@ -2156,6 +2206,7 @@ class ViewportVideoRecorder internal constructor(
                 val _ = runCatching { worker.shutdownNow() }
             }
         }
+        drainPendingFaultResources(runSynchronously = true)
         if (replaySaveWorkerDelegate.isInitialized()) {
             replaySaveWorker.shutdown()
             val _ = runCatching { replaySaveWorker.awaitTermination(DESTROY_WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
@@ -2171,11 +2222,53 @@ class ViewportVideoRecorder internal constructor(
 
     private fun destroyActiveSwapChainOnFilamentThread(flushAfter: Boolean) {
         val sc = synchronized(resourceLock) {
-            val current = activeSwapChain
+            val current = activeSwapChain ?: return
             activeSwapChain = null
+            swapChainDestroying = true
             current
         }
-        val _ = runCatching { sc?.destroy(flushAfter = flushAfter) }
+        try {
+            val _ = runCatching { sc.destroy(flushAfter = flushAfter) }
+        } finally {
+            synchronized(resourceLock) {
+                swapChainDestroying = false
+            }
+        }
+    }
+
+    private fun drainPendingFaultResources(runSynchronously: Boolean) {
+        val pending = synchronized(resourceLock) {
+            if (pendingFaultCleanups.isEmpty()) {
+                hasPendingFaultCleanup.set(false)
+                return
+            }
+            val copy = ArrayList(pendingFaultCleanups)
+            pendingFaultCleanups.clear()
+            hasPendingFaultCleanup.set(false)
+            copy
+        }
+        if (runSynchronously) {
+            releaseFaultedResources(pending)
+            return
+        }
+        val submitted = runCatching {
+            val _ = worker.submit {
+                releaseFaultedResources(pending)
+            }
+        }
+        if (submitted.isFailure) {
+            releaseFaultedResources(pending)
+        }
+    }
+
+    private fun releaseFaultedResources(pending: List<PendingFaultCleanup>) {
+        for (item in pending) {
+            item.resources.releaseMediaOnce(
+                isMuxerStarted = { item.muxerStarted },
+                onMuxerStateReset = {},
+            )
+            item.resources.deleteTempFileOnce()
+        }
     }
 
     private fun maybeUpdateUiElapsed(
@@ -2658,19 +2751,6 @@ class ViewportVideoRecorder internal constructor(
         resources.sessionFaulted.set(true)
         resources.faultMessage = message
 
-        synchronized(resourceLock) {
-            if (activeResources === resources) {
-                activeResources = null
-                activeMetadata = null
-                drainFuture = null
-            }
-        }
-        resources.releaseMediaOnce(
-            isMuxerStarted = { muxerStarted },
-            onMuxerStateReset = ::resetMuxerTrackState,
-        )
-        resources.deleteTempFileOnce()
-
         stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
         _state.value = _state.value.copy(
             state = VideoRecordingState.ERROR,
@@ -2679,6 +2759,33 @@ class ViewportVideoRecorder internal constructor(
             lastStopReason = VideoStopReason.ENCODER_ERROR,
             errorMessage = message,
         )
+
+        val faultedMuxerStarted = muxerStarted
+        resetMuxerTrackState()
+
+        val shouldDeferRelease = synchronized(resourceLock) {
+            if (activeResources === resources) {
+                activeResources = null
+                activeMetadata = null
+                drainFuture = null
+            }
+            val swapChainInUse = activeSwapChain != null || swapChainDestroying
+            if (swapChainInUse) {
+                val _ = pendingFaultCleanups.add(PendingFaultCleanup(resources, faultedMuxerStarted))
+                hasPendingFaultCleanup.set(true)
+            }
+            swapChainInUse
+        }
+
+        if (shouldDeferRelease) {
+            requestFaultCleanupFromWorker()
+        } else {
+            resources.releaseMediaOnce(
+                isMuxerStarted = { faultedMuxerStarted },
+                onMuxerStateReset = {},
+            )
+            resources.deleteTempFileOnce()
+        }
     }
 
     private fun finalizeRecordingOnWorker(

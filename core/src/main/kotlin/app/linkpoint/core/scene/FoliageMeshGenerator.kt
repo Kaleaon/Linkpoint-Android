@@ -99,7 +99,7 @@ object FoliageMeshGenerator {
     /** Strict per-LOD triangle caps (`0 = lowest`, `3 = highest`). */
     val MAX_TRIANGLES_BY_TIER: IntArray = intArrayOf(48, 128, 256, 420)
 
-    private const val MAX_LOCAL_TERRAIN_Z_OFFSET = 4.0f
+    internal const val MAX_LOCAL_TERRAIN_Z_OFFSET = 4.0f
     private const val MIN_SCALE_EPS = 1e-4f
     private const val TWO_PI = (PI * 2.0).toFloat()
 
@@ -645,7 +645,7 @@ object FoliageMeshGenerator {
         val wy = obj.position.y + worldOffset.y
         val terrainZ = sampleBilinearTerrainHeight(heightmap, wx, wy) ?: return -0.5f
         val localDeltaZ = ((terrainZ - obj.position.z) / scaleZ).coerceIn(-MAX_LOCAL_TERRAIN_Z_OFFSET, MAX_LOCAL_TERRAIN_Z_OFFSET)
-        return (-0.5f + localDeltaZ).takeIf { it.isFinite() } ?: -0.5f
+        return localDeltaZ.takeIf { it.isFinite() } ?: -0.5f
     }
 
     private fun sampleBilinearTerrainHeight(heightmap: Heightmap, x: Float, y: Float): Float? {

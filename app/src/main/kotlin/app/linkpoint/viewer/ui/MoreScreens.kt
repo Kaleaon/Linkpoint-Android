@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -139,6 +138,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -518,7 +518,6 @@ fun MoreScreen(
             }
         }
 
-        val hubSpacing = look.listSpacing
         val profileShape = look.cardShape
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
@@ -540,8 +539,6 @@ fun MoreScreen(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("more_menu_list"),
             maxWidth = 760.dp,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(hubSpacing.coerceAtLeast(10.dp)),
         ) {
             item(key = "my_profile") {
                 val dotColor =
@@ -685,12 +682,7 @@ fun MoreScreen(
                                         .background(dotColor),
                                 )
                                 Text(
-                                    text =
-                                    if (layout.uppercaseHeaders) {
-                                        presence.status.label.uppercase()
-                                    } else {
-                                        presence.status.label
-                                    },
+                                    text = presence.status.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -1037,7 +1029,7 @@ fun MoreScreen(
 
                 MoreScreen.GESTURES -> GesturesScreen(host)
 
-                MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) { AreaSearchPanel(host = host) }
+                MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer { AreaSearchPanel(host = host) }
 
                 MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1126,13 +1118,13 @@ fun MoreScreen(
 
 @Composable
 private fun ReportAbuseMoreRoute(host: ViewerHost) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
-        contentPadding = PaddingValues(16.dp),
         contentModifier = Modifier.testTag("report_abuse_screen_content"),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.report_abuse_subtitle),
@@ -1171,8 +1163,6 @@ fun CacheScreen(
     ResponsiveLazyColumn(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("cache_screen"),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "cache_subview_marker") {
             Box(

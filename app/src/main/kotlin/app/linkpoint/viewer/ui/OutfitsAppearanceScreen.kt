@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -139,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -691,7 +694,7 @@ private suspend fun executeOutfitWearActionInternal(
     throw e
 } catch (e: Exception) {
     OutfitStatusMessage(
-        text = e.message?.takeIf { it.isNotBlank() }
+        text = context?.let { e.toUserFacingError(it) }
             ?: if (replace) "Could not wear $folderName" else "Could not add $folderName",
         isError = true,
     )
@@ -754,7 +757,7 @@ private suspend fun executeOutfitRemoveActionInternal(
     throw e
 } catch (e: Exception) {
     OutfitStatusMessage(
-        text = e.message?.takeIf { it.isNotBlank() } ?: fallbackError,
+        text = context?.let { e.toUserFacingError(it) } ?: fallbackError,
         isError = true,
     )
 }
@@ -765,6 +768,7 @@ private suspend fun executeOutfitRemoveActionInternal(
  */
 internal suspend fun executeInventoryFolderFetch(
     fallbackError: String = "Could not load inventory folder.",
+    context: android.content.Context? = null,
     fetch: suspend () -> Unit,
 ): String? = try {
     fetch()
@@ -772,7 +776,7 @@ internal suspend fun executeInventoryFolderFetch(
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+    context?.let { e.toUserFacingError(it) } ?: fallbackError
 }
 
 /**
@@ -809,6 +813,7 @@ internal suspend fun fetchOutfitScreenFolders(
     loadedFolders: Set<UUID>?,
     expandedOutfitIds: Collection<UUID> = emptyList(),
     fallbackError: String = "Could not load outfit folders.",
+    context: android.content.Context? = null,
     fetchFolders: suspend (List<UUID>) -> Unit,
 ): String? {
     val folderIds =
@@ -822,7 +827,7 @@ internal suspend fun fetchOutfitScreenFolders(
             }
         }
     if (folderIds.isEmpty()) return null
-    return executeInventoryFolderFetch(fallbackError) {
+    return executeInventoryFolderFetch(fallbackError, context = context) {
         fetchFolders(folderIds)
     }
 }
@@ -834,6 +839,7 @@ internal suspend fun fetchOutfitScreenFolders(
 internal suspend fun executeShapeSyncAction(
     isConnected: Boolean,
     disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
+    context: android.content.Context? = null,
     action: suspend () -> Boolean,
 ): String? = if (!isConnected) {
     disconnectedError
@@ -844,7 +850,7 @@ internal suspend fun executeShapeSyncAction(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed."
+        context?.let { e.toUserFacingError(it) } ?: "Shape sync failed."
     }
 }
 
@@ -869,6 +875,7 @@ internal suspend fun executeShapeSync(
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
     fallbackError: String = "Shape sync failed.",
+    context: android.content.Context? = null,
     action: suspend () -> Boolean,
 ): ShapeSyncUiOutcome {
     if (!isConnected) {
@@ -879,6 +886,7 @@ internal suspend fun executeShapeSync(
     val err = executeShapeSyncAction(
         isConnected = true,
         disconnectedError = disconnectedError,
+        context = context,
     ) {
         syncedOk = action()
         syncedOk
@@ -918,6 +926,7 @@ internal suspend fun executeWearableInPlaceSave(
     disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    context: android.content.Context? = null,
     action: suspend () -> Unit,
 ): WearableSaveUiOutcome {
     if (!isConnected) {
@@ -940,7 +949,7 @@ internal suspend fun executeWearableInPlaceSave(
     } catch (e: Exception) {
         WearableSaveUiOutcome(
             saved = false,
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+            errorMessage = context?.let { e.toUserFacingError(it) } ?: "Could not save wearable",
         )
     }
 }
@@ -965,6 +974,7 @@ internal suspend fun executeWearableCopySave(
     disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
     clearSyncStatus: () -> Unit = {},
     currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    context: android.content.Context? = null,
     action: suspend () -> WornWearable,
 ): WearableCopySaveUiOutcome {
     if (!isConnected) {
@@ -987,7 +997,7 @@ internal suspend fun executeWearableCopySave(
     } catch (e: Exception) {
         WearableCopySaveUiOutcome(
             newWorn = null,
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+            errorMessage = context?.let { e.toUserFacingError(it) } ?: "Could not save wearable copy",
         )
     }
 }
@@ -999,6 +1009,7 @@ internal suspend fun executeWearableCopySave(
 internal fun executeRebakeAction(
     isConnected: Boolean,
     disconnectedError: String = "Not connected to a grid.",
+    context: android.content.Context? = null,
     action: () -> Unit,
 ): String? = if (!isConnected) {
     disconnectedError
@@ -1007,7 +1018,7 @@ internal fun executeRebakeAction(
         action()
         null
     } catch (e: Exception) {
-        e.message?.takeIf { it.isNotBlank() } ?: "Rebake unavailable."
+        context?.let { e.toUserFacingError(it) } ?: "Rebake unavailable."
     }
 }
 
@@ -1066,6 +1077,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        contentPadding = PaddingValues(0.dp),
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1139,6 +1151,7 @@ private fun OutfitsAndWornTab(
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
+    val ctx = LocalContext.current
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
     val activeBaseOutfitId = remember(inv, cofId) { host.session.activeBaseOutfitFolderId() }
@@ -1162,6 +1175,7 @@ private fun OutfitsAndWornTab(
                     myOutfitsId = myOutfitsId,
                     loadedFolders = inv.loaded,
                     fallbackError = "Could not load outfit folders.",
+                    context = ctx,
                     fetchFolders = host.session::fetchInventoryFolders,
                 )
             if (fetchError != null) status = OutfitStatusMessage(fetchError, isError = true)
@@ -1194,7 +1208,7 @@ private fun OutfitsAndWornTab(
         scope.launch {
             try {
                 val err =
-                    executeInventoryFolderFetch(loadContentsFailedMsg) {
+                    executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                         host.session.fetchInventoryFolders(toReload)
                     }
                 if (err != null) {
@@ -1272,7 +1286,6 @@ private fun OutfitsAndWornTab(
                 pinnedIds,
             )
         }
-    val ctx = LocalContext.current
     val filteredWornWearables =
         remember(wornWearablesList, searchQuery) {
             InventoryActionLogic.filterWornWearables(wornWearablesList, searchQuery)
@@ -1309,7 +1322,7 @@ private fun OutfitsAndWornTab(
     val isSearchActive = searchQuery.isNotBlank()
     val onRebakeAction: () -> Unit = {
         val err =
-            executeRebakeAction(isConnected = isConnected) {
+            executeRebakeAction(isConnected = isConnected, context = ctx) {
                 host.session.rebakeAvatarTextures()
             }
         if (err != null) {
@@ -1352,9 +1365,8 @@ private fun OutfitsAndWornTab(
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        outfitsReconnectingBannerItem(isConnected)
         item(key = "outfits_header") {
             ThemedToolPanel(
                 title = stringResource(R.string.settings_outfits_panel_title),
@@ -1375,6 +1387,7 @@ private fun OutfitsAndWornTab(
                                             loadedFolders = null,
                                             expandedOutfitIds = toRefreshExpanded,
                                             fallbackError = "Could not refresh outfit folders.",
+                                            context = ctx,
                                             fetchFolders = host.session::fetchInventoryFolders,
                                         )
                                     if (fetchError != null) {
@@ -1404,8 +1417,8 @@ private fun OutfitsAndWornTab(
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedHudChip(
@@ -1432,7 +1445,7 @@ private fun OutfitsAndWornTab(
                                 } catch (e: Exception) {
                                     status =
                                         OutfitStatusMessage(
-                                            text = e.message?.takeIf { it.isNotBlank() } ?: "Save failed",
+                                            text = e.toUserFacingError(ctx),
                                             isError = true,
                                         )
                                 } finally {
@@ -1513,7 +1526,7 @@ private fun OutfitsAndWornTab(
                 if (loading) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
@@ -1659,7 +1672,7 @@ private fun OutfitsAndWornTab(
                                 scope.launch {
                                     try {
                                         val err =
-                                            executeInventoryFolderFetch(loadContentsFailedMsg) {
+                                            executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                                                 host.session.fetchInventoryFolders(listOf(folder.id))
                                             }
                                         if (err != null) {
@@ -1724,7 +1737,7 @@ private fun OutfitsAndWornTab(
             items(rows, key = { pair -> "outfit_row_${pair.first().id}" }) { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.Top,
                 ) {
                     pair.forEach { folder ->
@@ -1771,7 +1784,7 @@ private fun OutfitsAndWornTab(
             }
         }
         items(filteredWornWearables, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
-            val label = worn.name.ifBlank { worn.wearableType.label }
+            val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
             CurrentlyWornWearableRow(
                 worn = worn,
                 label = label,
@@ -1828,11 +1841,19 @@ private fun OutfitsAndWornTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) { diagnosticsExpanded = !diagnosticsExpanded }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(if (diagnosticsExpanded) R.string.outfits_diagnostics_collapse_cd else R.string.outfits_diagnostics_expand_cd),
+                        ) { diagnosticsExpanded = !diagnosticsExpanded }
+                        .linkpointExpandableState(
+                            expanded = diagnosticsExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("outfits_diagnostics_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.HealthAndSafety,
@@ -1853,13 +1874,7 @@ private fun OutfitsAndWornTab(
                     }
                     Icon(
                         imageVector = if (diagnosticsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = stringResource(
-                            if (diagnosticsExpanded) {
-                                R.string.outfits_diagnostics_collapse_cd
-                            } else {
-                                R.string.outfits_diagnostics_expand_cd
-                            },
-                        ),
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1880,11 +1895,9 @@ private fun OutfitsAndWornTab(
             item(key = "avatar_health_shortcut") {
                 ThemedCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.HealthAndSafety,
@@ -1972,7 +1985,7 @@ private fun OutfitsAndWornTab(
                         throw e
                     } catch (e: Exception) {
                         status = OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit",
+                            text = e.toUserFacingError(ctx),
                             isError = true,
                         )
                     }
@@ -2013,8 +2026,7 @@ private fun OutfitsAndWornTab(
                             } catch (e: Exception) {
                                 status =
                                     OutfitStatusMessage(
-                                        text = e.message?.takeIf { it.isNotBlank() }
-                                            ?: "Could not delete outfit \"${target.name}\"",
+                                        text = e.toUserFacingError(ctx),
                                         isError = true,
                                     )
                             }
@@ -2201,13 +2213,14 @@ private fun CurrentlyWornHeaderSection(
     canDetachAll: Boolean,
     onDetachAll: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val wornTitle =
         if (isSearchActive) {
             "Currently Worn ($filteredCurrentlyWornCount/$totalCurrentlyWorn)"
         } else {
             "Currently Worn ($totalCurrentlyWorn)"
         }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
         ThemedSectionTitle(wornTitle)
         SelfAvatarComplexitySummaryCard(
             report = selfComplexity,
@@ -2215,8 +2228,8 @@ private fun CurrentlyWornHeaderSection(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_arc_sort),
@@ -2281,7 +2294,7 @@ private fun WornAttachmentRowCard(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2543,11 +2556,12 @@ private fun CurrentlyWornWearableRow(
     val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
     val isRequiredBodyPart = worn.isMandatoryBodyPart
     val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
+    val slotLabel = stringResource(worn.wearableType.labelRes())
     val slotSubtitle =
         when {
-            isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
-            slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
-            else -> worn.wearableType.label
+            isRequiredBodyPart -> "$slotLabel · Required body part"
+            slotLayers.size > 1 && layerIndex >= 0 -> "$slotLabel · Layer ${layerIndex + 1}"
+            else -> slotLabel
         }
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -2557,7 +2571,7 @@ private fun CurrentlyWornWearableRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2658,10 +2672,11 @@ internal fun SavedOutfitLookbookCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
         border = if (isActiveOutfit) BorderStroke(2.dp, cs.primary) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             OutfitLookbookThumbnailBox(
                 host = host,
@@ -2675,18 +2690,29 @@ internal fun SavedOutfitLookbookCard(
                 activeBadgeTestTag = "outfit_active_badge_${folder.id}",
             )
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier =
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button, onClick = onToggleExpand)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(
+                                if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
+                            ),
+                            onClick = onToggleExpand,
+                        )
+                        .linkpointExpandableState(
+                            expanded = isExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
                         .testTag("outfit_expand_${folder.id}"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = folder.name,
@@ -2698,10 +2724,7 @@ internal fun SavedOutfitLookbookCard(
                     )
                     Icon(
                         imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription =
-                        stringResource(
-                            if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
-                        ),
+                        contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -2787,6 +2810,7 @@ internal fun SavedOutfitLookbookCard(
 
 private fun launchAppearanceTabShapeSync(
     host: ViewerHost,
+    context: Context,
     selfId: UUID?,
     isConnected: Boolean,
     disconnectedMessage: String,
@@ -2808,6 +2832,7 @@ private fun launchAppearanceTabShapeSync(
                     disconnectedError = disconnectedMessage,
                     clearSyncStatus = host.session::clearAppearanceSyncStatus,
                     currentSyncState = { host.session.appearanceSyncState.value },
+                    context = context,
                 ) {
                     saveAndSyncShapeAction(
                         paramsToSave,
@@ -2865,6 +2890,7 @@ private fun AppearanceWearableFetchEffect(
     loadRetryNonce: Int,
     onClearError: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
         if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
@@ -2879,7 +2905,7 @@ private fun AppearanceWearableFetchEffect(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failureReason = e.message?.takeIf { it.isNotBlank() }
+                failureReason = e.toUserFacingError(ctx)
                 null
             }
         if (loaded != null) {
@@ -3121,6 +3147,7 @@ internal fun AppearanceEditorTab(
         savingWearable = true
         launchAppearanceTabShapeSync(
             host = host,
+            context = ctx,
             selfId = selfId,
             isConnected = isConnected,
             disconnectedMessage = disconnectedMessage,
@@ -3146,7 +3173,8 @@ internal fun AppearanceEditorTab(
         statusMessage = ctx.getString(R.string.social_outfits_status_discarded)
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
+        val slotLabel = ctx.getString(slot.labelRes())
+        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
         val undoLabel = ctx.getString(R.string.shell_undo_action)
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
@@ -3157,7 +3185,7 @@ internal fun AppearanceEditorTab(
                     wasSlotDirty = wasSlotDirty,
                     itemId = itemId,
                 )
-                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slot.label)
+                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slotLabel)
                 errorMessage = null
                 applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
             }
@@ -3193,16 +3221,14 @@ internal fun AppearanceEditorTab(
     val inventoryTextures = textureProjection.textures
     val textureNameByAssetId = textureProjection.nameByAssetId
 
+    val selectedSlotLabel = stringResource(selectedSlot.labelRes())
     val wearableDisplayName =
         activeWearable?.name?.takeIf { it.isNotBlank() }
             ?: wornEntry?.name?.takeIf { it.isNotBlank() }
-            ?: selectedSlot.label
-    val cardTitle =
-        if (canModify) {
-            stringResource(R.string.settings_outfits_appearance_editable_title, wearableDisplayName)
-        } else {
-            stringResource(R.string.settings_outfits_appearance_readonly_title, wearableDisplayName)
-        }
+            ?: selectedSlotLabel
+    val cardTitleRes =
+        if (canModify) R.string.settings_outfits_appearance_editable_title else R.string.settings_outfits_appearance_readonly_title
+    val cardTitle = stringResource(cardTitleRes, wearableDisplayName)
     val subtitleText =
         when {
             savingWearable || isSyncActive -> {
@@ -3239,13 +3265,13 @@ internal fun AppearanceEditorTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("appearance_editor_list"),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Horizontal Wearable Slot Chips
             item(key = "appearance_slot_chips") {
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(horizontal = 2.dp),
                     modifier = Modifier.fillMaxWidth().testTag("appearance_slot_chips"),
                 ) {
@@ -3253,12 +3279,9 @@ internal fun AppearanceEditorTab(
                         val isSelected = slot == selectedSlot
                         val chipHasDirty = editorState.hasDirtyLayerInSlot(slot)
                         val layerCount = wornWearables[slot].orEmpty().size
-                        val slotTitle =
-                            if (slot.allowsMultipleLayers && layerCount > 1) {
-                                "${slot.label} ($layerCount)"
-                            } else {
-                                slot.label
-                            }
+                        val slotTitle = stringResource(slot.labelRes()).let { lbl ->
+                            if (slot.allowsMultipleLayers && layerCount > 1) "$lbl ($layerCount)" else lbl
+                        }
                         ThemedClickableSurface(
                             onClick = { selectedSlot = slot },
                             enabled = !savingWearable && !isSyncActive,
@@ -3291,7 +3314,7 @@ internal fun AppearanceEditorTab(
                 item(key = "appearance_layer_chips_${selectedSlot.code}") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
@@ -3316,14 +3339,14 @@ internal fun AppearanceEditorTab(
                             )
                         }
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             modifier = Modifier.fillMaxWidth().testTag("appearance_layer_chips"),
                         ) {
                             itemsIndexed(slotLayers, key = { _, layer -> layer.itemId }) { index, layer ->
                                 val isLayerSelected = layer.itemId == wornItemId
                                 val isLayerDirty = editorState.isSlotDirty(selectedSlot, layer.itemId)
-                                val layerName = layer.name.ifBlank { selectedSlot.label }
+                                val layerName = layer.name.ifBlank { selectedSlotLabel }
                                 val chipLabel = "${index + 1}. $layerName"
                                 ThemedChip(
                                     selected = isLayerSelected,
@@ -3358,8 +3381,8 @@ internal fun AppearanceEditorTab(
                     modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -3411,7 +3434,7 @@ internal fun AppearanceEditorTab(
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
                                         Icons.Filled.ErrorOutline,
@@ -3442,7 +3465,6 @@ internal fun AppearanceEditorTab(
                             syncState = syncState,
                             errorMessage = errorMessage,
                             isConnected = isConnected,
-                            disconnectedMessage = disconnectedMessage,
                             selectedSlot = selectedSlot,
                             onSaveAsNewShape = { showSaveAsDialog = true },
                             onRetry = {
@@ -3455,6 +3477,7 @@ internal fun AppearanceEditorTab(
                                     executeRebakeAction(
                                         isConnected = isConnected,
                                         disconnectedError = disconnectedMessage,
+                                        context = ctx,
                                     ) { rebakeAction() }?.let {
                                         errorMessage = it
                                     }
@@ -3463,7 +3486,7 @@ internal fun AppearanceEditorTab(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         ) {
                             ThemedButton(
                                 enabled = canSaveInPlace,
@@ -3484,6 +3507,7 @@ internal fun AppearanceEditorTab(
                                                     disconnectedError = disconnectedMessage,
                                                     clearSyncStatus = host.session::clearAppearanceSyncStatus,
                                                     currentSyncState = { host.session.appearanceSyncState.value },
+                                                    context = ctx,
                                                 ) {
                                                     val _ =
                                                         saveWearableInPlaceAction(
@@ -3650,7 +3674,7 @@ internal fun AppearanceEditorTab(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedButton(
@@ -3772,11 +3796,11 @@ internal fun AppearanceEditorTab(
                 item(key = "shape_category_chips") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth().testTag("appearance_shape_category_row"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             items(shapeCategories, key = { it }) { category ->
                                 val count = groupedSliders[category]?.size ?: 0
@@ -3872,7 +3896,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
                                     val value =
@@ -3990,7 +4014,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
                                     val value =
@@ -4020,7 +4044,7 @@ internal fun AppearanceEditorTab(
             if (textureSlots.isNotEmpty()) {
                 item(key = "appearance_tex_title_${selectedSlot.code}") {
                     ThemedSectionTitle(
-                        stringResource(R.string.settings_outfits_appearance_textures_section, selectedSlot.label),
+                        stringResource(R.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
                     )
                 }
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
@@ -4050,7 +4074,7 @@ internal fun AppearanceEditorTab(
                                         .defaultMinSize(minHeight = 72.dp)
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
@@ -4128,7 +4152,7 @@ internal fun AppearanceEditorTab(
 
     if (showSaveCopyDialog) {
         ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
+            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlotLabel),
             onDismissRequest = { showSaveCopyDialog = false },
             confirmButton = {
                 ThemedButton(
@@ -4151,6 +4175,7 @@ internal fun AppearanceEditorTab(
                                         disconnectedError = disconnectedMessage,
                                         clearSyncStatus = host.session::clearAppearanceSyncStatus,
                                         currentSyncState = { host.session.appearanceSyncState.value },
+                                        context = ctx,
                                     ) {
                                         saveWearableAsCopyAction(
                                             slotToCopy,
@@ -4217,102 +4242,116 @@ internal fun AppearanceEditorTab(
 
     val activeTextureSlot = pickingTextureSlot
     if (activeTextureSlot != null) {
-        ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
-            onDismissRequest = { pickingTextureSlot = null },
-            scrollableBody = false,
-            confirmButton = {
+        AppearanceTexturePickerDialog(
+            host = host,
+            activeTextureSlot = activeTextureSlot,
+            canEditTextures = canEditTextures,
+            manualTextureUuid = manualTextureUuid,
+            onManualTextureUuidChange = { manualTextureUuid = it },
+            inventoryTextures = inventoryTextures,
+            onApplyTexture = { textureUuid ->
+                val wearable = activeWearable ?: return@AppearanceTexturePickerDialog
+                applyPreview(wearable.withTexture(activeTextureSlot.teIndex, textureUuid), params)
+                pickingTextureSlot = null
+            },
+            onDismiss = { pickingTextureSlot = null },
+        )
+    }
+}
+
+@Composable
+private fun AppearanceTexturePickerDialog(
+    host: ViewerHost,
+    activeTextureSlot: WearableTextureSlotSpec,
+    canEditTextures: Boolean,
+    manualTextureUuid: String,
+    onManualTextureUuidChange: (String) -> Unit,
+    inventoryTextures: List<InventoryItem>,
+    onApplyTexture: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedDialog(
+        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
+        onDismissRequest = onDismiss,
+        scrollableBody = false,
+        confirmButton = {
+            ThemedButton(
+                enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
+                onClick = {
+                    val parsedUuid =
+                        runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@ThemedButton
+                    onApplyTexture(parsedUuid)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.settings_outfits_appearance_apply_uuid))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ThemedButton(
-                    enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
-                    onClick = {
-                        val wearable = activeWearable ?: return@ThemedButton
-                        val parsedUuid =
-                            runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@ThemedButton
-                        applyPreview(wearable.withTexture(activeTextureSlot.teIndex, parsedUuid), params)
-                        pickingTextureSlot = null
-                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    enabled = canEditTextures,
+                    onClick = { onApplyTexture(FaceAppearance.NULL_ID) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text(stringResource(R.string.settings_outfits_appearance_apply_uuid))
+                    Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
                 }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ThemedButton(
-                        variant = ThemedButtonVariant.TEXT,
-                        enabled = canEditTextures,
-                        onClick = {
-                            val wearable = activeWearable ?: return@ThemedButton
-                            applyPreview(
-                                wearable.withTexture(activeTextureSlot.teIndex, FaceAppearance.NULL_ID),
-                                params,
-                            )
-                            pickingTextureSlot = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
-                    }
-                    ThemedButton(
-                        variant = ThemedButtonVariant.TEXT,
-                        onClick = { pickingTextureSlot = null },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_cache_settings_cancel))
-                    }
+                ThemedButton(
+                    variant = ThemedButtonVariant.TEXT,
+                    onClick = onDismiss,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
-            },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (inventoryTextures.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.height(220.dp)) {
-                        items(inventoryTextures, key = { it.id }) { texItem ->
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        texItem.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        texItem.assetId.toString().take(8),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                                modifier =
-                                Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
-                                    val chosenUuid = texItem.assetId ?: return@clickable
-                                    val wearable = activeWearable ?: return@clickable
-                                    applyPreview(
-                                        wearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
-                                        params,
-                                    )
-                                    pickingTextureSlot = null
-                                },
-                            )
-                        }
-                    }
-                }
-                ThemedTextField(
-                    value = manualTextureUuid,
-                    onValueChange = { manualTextureUuid = it.trim() },
-                    label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("appearance_texture_uuid_input"),
-                )
             }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            if (inventoryTextures.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(modifier = Modifier.height(220.dp)) {
+                    items(inventoryTextures, key = { it.id }) { texItem ->
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    texItem.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    texItem.assetId.toString().take(8),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                            modifier =
+                            Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
+                                val chosenUuid = texItem.assetId ?: return@clickable
+                                onApplyTexture(chosenUuid)
+                            },
+                        )
+                    }
+                }
+            }
+            ThemedTextField(
+                value = manualTextureUuid,
+                onValueChange = { onManualTextureUuidChange(it.trim()) },
+                label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("appearance_texture_uuid_input"),
+            )
         }
     }
 }
@@ -4322,7 +4361,6 @@ private fun AppearanceEditorSyncStatusBanner(
     syncState: AppearanceSyncState,
     errorMessage: String?,
     isConnected: Boolean,
-    disconnectedMessage: String,
     selectedSlot: WearableType,
     onSaveAsNewShape: () -> Unit,
     onRetry: () -> Unit,
@@ -4330,6 +4368,9 @@ private fun AppearanceEditorSyncStatusBanner(
     val cs = MaterialTheme.colorScheme
     val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.message
     val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
+    if (!isConnected) {
+        SimulatorReconnectingBanner(testTag = "appearance_reconnecting_banner")
+    }
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             Surface(
@@ -4352,7 +4393,7 @@ private fun AppearanceEditorSyncStatusBanner(
                             mergeDescendants = true,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     CrystalLoader(
                         modifier = Modifier.size(16.dp),
@@ -4382,7 +4423,7 @@ private fun AppearanceEditorSyncStatusBanner(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.ErrorOutline,
@@ -4425,34 +4466,6 @@ private fun AppearanceEditorSyncStatusBanner(
             }
         }
 
-        !isConnected -> {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth().testTag("shape_disconnected_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = disconnectedMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
-                }
-            }
-        }
-
         syncState is AppearanceSyncState.Succeeded -> {
             Surface(
                 shape = MaterialTheme.shapes.small,
@@ -4467,7 +4480,7 @@ private fun AppearanceEditorSyncStatusBanner(
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .linkpointPoliteStatus(syncState.message, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         Icons.Filled.CloudDone,
@@ -4482,6 +4495,14 @@ private fun AppearanceEditorSyncStatusBanner(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun LazyListScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
+    if (!isConnected) {
+        item(key = "outfits_reconnecting_banner") {
+            SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
         }
     }
 }
