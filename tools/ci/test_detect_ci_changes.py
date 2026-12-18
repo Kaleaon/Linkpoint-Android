@@ -2510,6 +2510,55 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertIn(f"Running Spotless (ratcheted from {base_sha})", non_main_push_out)
             self.assertIn(f"RATCHET_FROM={base_sha}", non_main_push_out)
 
+    def test_app_build_excludes_lint_vital_release_while_app_lint_release_runs_full_lint(self) -> None:
+        wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
+        ci_path = self.REPO_ROOT / ".github/workflows/ci.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'out = ARGV.map { |p| YAML.safe_load(File.read(p, encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true) }; "
+                    "puts JSON.generate(out)"
+                ),
+                str(wf_path),
+                str(ci_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow, ci_workflow = json.loads(ruby_extract.stdout)
+        jobs = workflow["jobs"]
+
+        app_build_runs = [
+            str(step.get("run") or "")
+            for step in jobs["app-build"]["steps"]
+            if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+        ]
+        self.assertTrue(app_build_runs, "Expected a ./gradlew step in app-build")
+        app_build_cmd = " ".join(app_build_runs)
+        self.assertIn(":app:checkReleaseAarMetadata", app_build_cmd)
+        self.assertIn(":app:assembleRelease", app_build_cmd)
+        self.assertRegex(app_build_cmd, r"(?:^|\s)-x\s+lintVitalRelease(?:\s|$)")
+        self.assertNotIn("-x :app:lintVitalRelease", app_build_cmd)
+
+        app_lint_runs = [
+            str(step.get("run") or "")
+            for step in jobs["app-lint-release"]["steps"]
+            if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+        ]
+        self.assertTrue(app_lint_runs, "Expected a ./gradlew step in app-lint-release")
+        app_lint_cmd = " ".join(app_lint_runs)
+        self.assertIn(":app:lintRelease", app_lint_cmd)
+
+        self.assertIn("app-lint-release", jobs["verify-gate"]["needs"])
+        ci_assemble_apks = str(ci_workflow["jobs"]["verify"]["with"]["assemble_apks"])
+        self.assertIn("github.event_name != 'pull_request'", ci_assemble_apks)
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]

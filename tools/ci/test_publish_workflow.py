@@ -727,6 +727,39 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 msg=f"{job_name}/{step_name}: gh api /releases call missing --slurp: {cmd_tokens}",
             )
 
+    def test_build_job_excludes_lint_vital_release_and_depends_on_verify(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(proc.stdout)
+
+        build_job = jobs["build"]
+        needs = build_job.get("needs", [])
+        if isinstance(needs, str):
+            needs = [needs]
+        self.assertIn("verify", needs, "publish.yml build job must remain gated by verify")
+
+        gradle_runs = [
+            str(step.get("run") or "")
+            for step in build_job.get("steps", [])
+            if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+        ]
+        self.assertTrue(gradle_runs, "Expected a ./gradlew step in publish.yml build job")
+        build_cmd = " ".join(gradle_runs)
+        self.assertIn(":app:checkReleaseAarMetadata", build_cmd)
+        self.assertIn(":app:assembleRelease", build_cmd)
+        self.assertIn(":app:mergeReleaseNativeDebugMetadata", build_cmd)
+        self.assertRegex(build_cmd, r"(?:^|\s)-x\s+lintVitalRelease(?:\s|$)")
+        self.assertNotIn("-x :app:lintVitalRelease", build_cmd)
+
 
 if __name__ == "__main__":
     unittest.main()
