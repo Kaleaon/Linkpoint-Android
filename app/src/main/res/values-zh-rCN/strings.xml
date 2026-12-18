@@ -432,11 +432,17 @@
     <string name="inbound_share_text_banner">分享的文本 · 已准备好记事卡 (.txt)</string>
     <string name="inventory_action_change_thumbnail">更改缩略图</string>
     <string name="inventory_action_change_thumbnail_subtitle">设置或清除同步的 AISv3 缩略图</string>
+    <string name="inventory_action_cleanup_broken_links">清理损坏的链接…</string>
+    <string name="inventory_action_cleanup_broken_links_subtitle">检查并移除悬空的装扮或物品栏链接</string>
     <string name="inventory_action_copy_to_my_inventory">复制到我的物品栏…</string>
+    <string name="inventory_action_find_all_links">查找所有链接</string>
+    <string name="inventory_action_find_all_links_subtitle">列出链接到此物品的每个装扮和文件夹</string>
     <string name="inventory_action_find_original">查找原件</string>
     <string name="inventory_action_find_original_subtitle">跳转到库存中的原始物品或文件夹</string>
     <string name="inventory_action_properties">属性</string>
     <string name="inventory_action_properties_subtitle">权限、创建和销售设置</string>
+    <string name="inventory_action_replace_links">替换链接…</string>
+    <string name="inventory_action_replace_links_subtitle">交换或删除已保存装扮中的链接</string>
     <string name="inventory_action_share">共享…</string>
     <string name="inventory_action_share_disabled_link">无法共享库存链接</string>
     <string name="inventory_action_share_disabled_no_transfer">不可转让——不能共享</string>
@@ -625,6 +631,75 @@
     <string name="inventory_tab_recent">近期</string>
     <string name="inventory_tab_worn">烦恼</string>
     <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
+    <string name="link_manager_action_clean_up">清理</string>
+    <string name="link_manager_affected_folders">受影响的装扮和文件夹 (%1$d)</string>
+    <string name="link_manager_broken_reason_cycle">循环链接</string>
+    <string name="link_manager_broken_reason_missing">原始物品已被清除或缺失</string>
+    <string name="link_manager_broken_reason_null">目标 UUID 为空</string>
+    <string name="link_manager_cancel">取消</string>
+    <string name="link_manager_change">更改</string>
+    <string name="link_manager_choose_replacement">选择替换物品</string>
+    <string name="link_manager_choose_replacement_subtitle">从物品栏中选择一个物品来替换现有链接</string>
+    <string name="link_manager_choose_source">选择源物品</string>
+    <string name="link_manager_close_cd">关闭链接管理器</string>
+    <string name="link_manager_cof_skipped_note">当前装扮文件夹会自动跳过。</string>
+    <plurals name="link_manager_cof_skipped_note_with_count">
+        <item quantity="other">当前装扮文件夹会自动跳过（受保护：%1$d）。</item>
+    </plurals>
+    <string name="link_manager_confirm_delete_action">删除链接</string>
+    <plurals name="link_manager_confirm_delete_body">
+        <item quantity="other">永久删除所选的 %1$d 个链接？原始物品不受影响，当前装扮文件夹会被跳过。</item>
+    </plurals>
+    <string name="link_manager_confirm_delete_title">删除所选链接？</string>
+    <plurals name="link_manager_delete_cta">
+        <item quantity="other">删除 %1$d 个链接</item>
+    </plurals>
+    <string name="link_manager_delete_links_only">仅删除链接</string>
+    <string name="link_manager_delete_links_only_subtitle">移除指向源物品的所有链接，不创建替换</string>
+    <string name="link_manager_delete_selected_cta">删除所选 (%1$d)</string>
+    <string name="link_manager_empty_broken">未找到已确认损坏的链接。</string>
+    <string name="link_manager_empty_broken_partial">尚未确认损坏的链接。扫描其余文件夹以检查未解析的链接。</string>
+    <string name="link_manager_empty_find">没有已加载的链接指向此物品。</string>
+    <string name="link_manager_empty_find_no_source">选择一个源物品以列出指向它的所有链接。</string>
+    <string name="link_manager_empty_replace">当前装扮文件夹之外没有可替换的链接。</string>
+    <string name="link_manager_jump">跳转</string>
+    <string name="link_manager_picker_empty">未找到匹配的物品。</string>
+    <string name="link_manager_picker_replacement_title">选择替换物品</string>
+    <string name="link_manager_picker_search_hint">搜索物品…</string>
+    <string name="link_manager_picker_source_title">选择源物品</string>
+    <string name="link_manager_preserves_layer_order">%1$s · 保留可穿戴层顺序</string>
+    <plurals name="link_manager_progress_running">
+        <item quantity="other">正在更新文件夹 %1$d/%2$d（%3$d 成功，%4$d 跳过，%5$d 失败）…</item>
+    </plurals>
+    <string name="link_manager_protected_cof">当前装扮（已跳过）</string>
+    <string name="link_manager_protected_library">资料库（只读）</string>
+    <plurals name="link_manager_replace_cta">
+        <item quantity="other">替换 %1$d 个链接</item>
+    </plurals>
+    <string name="link_manager_replace_source">替换源</string>
+    <string name="link_manager_replacement_item">替换物品</string>
+    <string name="link_manager_scan_remaining_folders">扫描其余文件夹</string>
+    <string name="link_manager_scope_all_inventory">全部物品栏</string>
+    <string name="link_manager_scope_my_outfits">我的装扮</string>
+    <plurals name="link_manager_source_broken_summary">
+        <item quantity="other">损坏链接的源 · 找到 %1$d 个链接</item>
+    </plurals>
+    <string name="link_manager_source_item">源物品</string>
+    <plurals name="link_manager_source_summary">
+        <item quantity="other">%1$s · 找到 %2$d 个链接</item>
+    </plurals>
+    <string name="link_manager_status_cancelled">已取消：%1$d 成功，%2$d 跳过，%3$d 失败。</string>
+    <string name="link_manager_status_done">完成：%1$d 成功，%2$d 跳过，%3$d 失败。</string>
+    <string name="link_manager_tab_broken">损坏的链接</string>
+    <string name="link_manager_tab_broken_count">损坏的链接 (%1$d)</string>
+    <string name="link_manager_tab_find">查找链接</string>
+    <string name="link_manager_tab_find_count">查找链接 (%1$d)</string>
+    <string name="link_manager_tab_replace">替换</string>
+    <string name="link_manager_title">链接管理器</string>
+    <string name="link_manager_unloaded_crawling">正在扫描其余文件夹 (%1$d/%2$d)…</string>
+    <plurals name="link_manager_unloaded_warning">
+        <item quantity="other">某些文件夹尚未加载（剩余：%1$d）。结果可能不完整。</item>
+    </plurals>
     <string name="loading_folder_contents">正在装入文件夹内容</string>
     <string name="loading_pay_price">正在装入销售商价格…</string>
     <string name="loading_profile">正在装入配置文件…</string>
