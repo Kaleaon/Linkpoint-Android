@@ -5,11 +5,15 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.AssetStreamingTier
+import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.awaitSharedRenderBackendProbe
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -139,6 +143,77 @@ class LiveDeviceTierPropagationTest {
         assertEquals(host.memoryBudgetProfile.legacyMaterialCacheEntries, host.legacyMaterials.maxEntries)
         assertEquals(host.memoryBudgetProfile.animCacheBytes, host.animations.maxCachedBytes)
         assertEquals(host.memoryBudgetProfile.soundRawCacheBytes, host.sounds.maxCacheBytes)
+    }
+
+    @Test
+    fun `applyRuntimeDeviceTierReclassification propagates caps to all four app-private stores and AssetCacheManager accounts for them`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_stores_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val previousFilamatCap = MobileMaterialCompiler.maxCacheBytes
+        val filamatDir = java.io.File(app.noBackupFilesDir, "filamat_cache")
+        val testShader = java.io.File(
+            filamatDir,
+            "tier_test_opengl_v${MobileMaterialCompiler.FILAMENT_VERSION}_abcd.filamat",
+        )
+        val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Store Tier Resident")
+        val outfitId = UUID.randomUUID()
+        val host = ViewerHost(app, prefs)
+        try {
+            assertEquals(DeviceTierDefaults.DEFAULT_CHAT_LOG_MAX_BYTES, host.chatLogStore.maxLogBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES, host.chatLogStore.maxGlobalLogBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES, host.outfitLookbookStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+                host.outfitLookbookStore.maxFilesPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.DEFAULT_BUG_REPORTS_MAX_BYTES, host.bugReporter.maxReportsDirBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_FILAMAT_CACHE_MAX_BYTES, MobileMaterialCompiler.maxCacheBytes)
+
+            val _ = filamatDir.mkdirs()
+            testShader.writeBytes(ByteArray(2_048) { 0x55 })
+            assertTrue(host.outfitLookbookStore.saveThumbnailBytes(accountScope, outfitId, ByteArray(1_024) { 0x66 }))
+            host.chatLogStore.append(
+                accountScope,
+                ChatLogRecord(1_700_000_000_000L, "local", "Local", "Alice", "hello store accounting", false),
+            )
+
+            val overview = host.caches.overview()
+            assertTrue(
+                "filamat_cache must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE] ?: 0L) >= 2_048L,
+            )
+            assertTrue(
+                "outfit_lookbook must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK] ?: 0L) >= 1_024L,
+            )
+            assertTrue(
+                "bug_reports contributor must be registered in externalContributorBytes",
+                AssetCacheManager.CONTRIBUTOR_BUG_REPORTS in overview.externalContributorBytes,
+            )
+            assertTrue(
+                "chat_logs must be accounted in externalContributorBytes",
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_CHAT_LOGS] ?: 0L) > 0L,
+            )
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_LOG_MAX_BYTES, host.chatLogStore.maxLogBytes)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES, host.chatLogStore.maxGlobalLogBytes)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES, host.outfitLookbookStore.maxTotalBytes)
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
+                host.outfitLookbookStore.maxFilesPerAccount,
+            )
+            assertEquals(DeviceTierDefaults.CONSTRAINED_BUG_REPORTS_MAX_BYTES, host.bugReporter.maxReportsDirBytes)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_FILAMAT_CACHE_MAX_BYTES, MobileMaterialCompiler.maxCacheBytes)
+        } finally {
+            val _ = testShader.delete()
+            val _ = host.outfitLookbookStore.clearAccount(accountScope)
+            host.chatLogStore.clear(accountScope)
+            MobileMaterialCompiler.updateMaxCacheBytes(previousFilamatCap)
+        }
     }
 
     @Test
