@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -145,6 +144,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -3108,7 +3109,7 @@ private fun BuildStudioAddItemDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(enabled = canMutateContents, role = Role.Button) {
+                                .audioClickable(enabled = canMutateContents, role = Role.Button) {
                                     if (!canModifyObject) {
                                         onStatus(readOnlyObjectMsg, true)
                                         onDismiss()
@@ -3958,7 +3959,10 @@ private fun TextureModeToggle(
                                 Modifier
                             },
                         ).semantics { selected = active }
-                        .clickable(role = Role.Tab) { onModeChange(entry) }
+                        .audioClickable(
+                            role = Role.Tab,
+                            sound = if (active) null else UiInteractionSound.TAB_SWITCH,
+                        ) { onModeChange(entry) }
                         .testTag(
                             if (entry ==
                                 TextureEditMode.LEGACY

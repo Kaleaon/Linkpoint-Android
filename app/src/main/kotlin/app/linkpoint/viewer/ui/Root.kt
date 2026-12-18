@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -177,6 +176,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -2182,7 +2182,7 @@ internal fun HeaderActionIcons(
                     .clip(voiceShape)
                     .background(voiceContainerColor, voiceShape)
                     .border(BorderStroke(1.dp, voiceBorderColor), voiceShape)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Button,
                         onClick = { showVoiceControls = true },
                     ).semantics(mergeDescendants = true) {
@@ -2211,13 +2211,10 @@ internal fun HeaderActionIcons(
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                onClick = {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    onOpenBalance()
-                },
+                onClick = onOpenBalance,
             ).testTag("topbar_balance_pill"),
     ) {
         Row(
@@ -2581,7 +2578,7 @@ internal fun HeaderActionIcons(
                                 },
                                 modifier =
                                 Modifier
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         showAccountHub = false
                                         showAltSwitcher = true
                                     }.testTag("topbar_alt_switcher_button"),
