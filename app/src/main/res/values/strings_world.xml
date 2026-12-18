@@ -530,6 +530,14 @@
         <item quantity="other">Captured controls</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Close Avatar Health</string>
+    <string name="world_avatar_health_complexity_detach">Detach</string>
+    <string name="world_avatar_health_complexity_empty">No worn body attachments detected.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s tris</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s tris</string>
+    <string name="world_avatar_health_complexity_show_all">Show all (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Show top 5</string>
+    <string name="world_avatar_health_complexity_title">Avatar Complexity</string>
+    <string name="world_avatar_health_complexity_unavailable">Avatar Complexity is unavailable until the region scene loads.</string>
     <string name="world_avatar_health_experiences_subtitle">Review or revoke allowed Experiences animating or teleporting your avatar</string>
     <string name="world_avatar_health_experiences_title">Manage Experiences</string>
     <string name="world_avatar_health_force_appearance_subtitle">Rebake Bakes on Mesh layers and classic wearables</string>

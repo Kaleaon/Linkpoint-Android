@@ -1908,6 +1908,14 @@ class WorldRenderer(
 
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
+    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+        get() = avatarRenderer.onSelfComplexityUpdated
+        set(value) {
+            avatarRenderer.onSelfComplexityUpdated = value
+        }
+
+    override fun selfComplexityReport(): AvatarComplexityReport? = avatarRenderer.selfComplexityReport()
+
     private var lastAppliedFov = 60.0
     private var lastStereoApplied = false
     private var screenOverlayLayerEnabled = true
@@ -4938,6 +4946,7 @@ class WorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
                 maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                nameLookup = attachmentNameLookup,
             )
         }
         val keep = HashSet<Long>()
@@ -5886,6 +5895,7 @@ class WorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
                 maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                nameLookup = attachmentNameLookup,
             )
         }
         ownerTransformCache.beginFrame()
@@ -7686,6 +7696,10 @@ class WorldRenderer(
         } else {
             AvatarComplexity.defaultTriangleEstimate(obj)
         }
+    }
+
+    private val attachmentNameLookup: (SimObject) -> String? = { obj ->
+        session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
