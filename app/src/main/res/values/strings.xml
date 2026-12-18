@@ -35,6 +35,7 @@
     <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
     <string name="chat_logs_channels_more_cd">More log channels (%1$d)</string>
+    <string name="contacts_open_link_failed">No app is available to open this link.</string>
     <string name="core_disconnect_capabilities_expired">Region session expired — capabilities endpoint returned HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Region capabilities are unreachable</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Region capabilities are unreachable (%1$s)</string>
@@ -1124,6 +1125,7 @@
     <string name="phototools_video_record">Record Clip</string>
     <string name="phototools_video_share_chooser">Share Video Clip</string>
     <string name="phototools_video_share_clip">Share Clip</string>
+    <string name="phototools_video_share_failed">Could not share video clip.</string>
     <string name="phototools_video_status_failed">Video recording failed: %1$s</string>
     <string name="phototools_video_status_recording">Recording %1$s clip (%2$s)…</string>
     <string name="phototools_video_status_saved">Saved %1$s to Movies/Linkpoint</string>

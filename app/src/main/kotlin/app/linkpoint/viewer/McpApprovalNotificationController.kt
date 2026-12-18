@@ -360,6 +360,7 @@ internal class McpApprovalNotificationController(
         val enabled: Boolean,
     )
 
+    private val stateLock = Any()
     private var observerJob: Job? = null
     private var currentlyPosted = false
     private var lastAlertedRequestId: String? = null
@@ -395,22 +396,72 @@ internal class McpApprovalNotificationController(
     }
 
     /**
+     * Silently re-posts any currently active MCP approval notification with `onlyAlertOnce = true`
+     * so its title, body, and action labels update to the new app locale without re-alerting.
+     */
+    fun refreshActiveNotification() {
+        val snapshotToPost: McpApprovalNotificationSnapshot?
+        val shouldCancel: Boolean
+        synchronized(stateLock) {
+            if (!currentlyPosted) return
+            val pending = pendingApprovals.value
+            val shouldShow = pending.isNotEmpty() &&
+                (!appInForeground.value || isInPictureInPictureMode.value) &&
+                !doNotDisturb.value &&
+                notifyMcpApprovals.value
+            if (!shouldShow) {
+                currentlyPosted = false
+                lastAlertedRequestId = null
+                snapshotToPost = null
+                shouldCancel = true
+            } else {
+                val head = pending.first()
+                val remainingMs = (head.expiresAtMs - clock()).coerceAtLeast(1L)
+                currentlyPosted = true
+                lastAlertedRequestId = head.id
+                snapshotToPost = McpApprovalNotificationSnapshot(
+                    pending = head,
+                    queueCount = pending.size,
+                    untrustedRelayWarning = McpRelayProtocol.isUntrustedRelayClientName(head.clientName),
+                    remainingMs = remainingMs,
+                    onlyAlertOnce = true,
+                )
+                shouldCancel = false
+            }
+        }
+        if (shouldCancel) {
+            poster.cancelApproval()
+        } else if (snapshotToPost != null) {
+            poster.postApproval(snapshotToPost)
+        }
+    }
+
+    /**
      * Explicitly dismiss any posted MCP approval heads-up notification during session teardown
      * (logout, account switch, grid switch, or disconnect) while keeping observation active for
      * subsequent sessions.
      */
     fun cancelForSessionReset() {
-        currentlyPosted = false
-        lastAlertedRequestId = null
+        synchronized(stateLock) {
+            currentlyPosted = false
+            lastAlertedRequestId = null
+        }
         poster.cancelApproval()
     }
 
     fun stop() {
         observerJob?.cancel()
         observerJob = null
-        if (currentlyPosted) {
-            currentlyPosted = false
-            lastAlertedRequestId = null
+        val shouldCancel = synchronized(stateLock) {
+            if (currentlyPosted) {
+                currentlyPosted = false
+                lastAlertedRequestId = null
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldCancel) {
             poster.cancelApproval()
         }
     }
@@ -422,28 +473,39 @@ internal class McpApprovalNotificationController(
         doNotDisturb: Boolean = false,
         enabled: Boolean = true,
     ) {
-        val shouldShow = pending.isNotEmpty() && (!inForeground || inPip) && !doNotDisturb && enabled
-        if (!shouldShow) {
-            if (currentlyPosted) {
-                currentlyPosted = false
-                lastAlertedRequestId = null
-                poster.cancelApproval()
+        val snapshotToPost: McpApprovalNotificationSnapshot?
+        val shouldCancel: Boolean
+        synchronized(stateLock) {
+            val shouldShow = pending.isNotEmpty() && (!inForeground || inPip) && !doNotDisturb && enabled
+            if (!shouldShow) {
+                if (currentlyPosted) {
+                    currentlyPosted = false
+                    lastAlertedRequestId = null
+                    shouldCancel = true
+                } else {
+                    shouldCancel = false
+                }
+                snapshotToPost = null
+            } else {
+                val head = pending.first()
+                val onlyAlertOnce = currentlyPosted && lastAlertedRequestId == head.id
+                val remainingMs = (head.expiresAtMs - clock()).coerceAtLeast(1L)
+                currentlyPosted = true
+                lastAlertedRequestId = head.id
+                snapshotToPost = McpApprovalNotificationSnapshot(
+                    pending = head,
+                    queueCount = pending.size,
+                    untrustedRelayWarning = McpRelayProtocol.isUntrustedRelayClientName(head.clientName),
+                    remainingMs = remainingMs,
+                    onlyAlertOnce = onlyAlertOnce,
+                )
+                shouldCancel = false
             }
-            return
         }
-
-        val head = pending.first()
-        val onlyAlertOnce = currentlyPosted && lastAlertedRequestId == head.id
-        val remainingMs = (head.expiresAtMs - clock()).coerceAtLeast(1L)
-        val snapshot = McpApprovalNotificationSnapshot(
-            pending = head,
-            queueCount = pending.size,
-            untrustedRelayWarning = McpRelayProtocol.isUntrustedRelayClientName(head.clientName),
-            remainingMs = remainingMs,
-            onlyAlertOnce = onlyAlertOnce,
-        )
-        currentlyPosted = true
-        lastAlertedRequestId = head.id
-        poster.postApproval(snapshot)
+        if (shouldCancel) {
+            poster.cancelApproval()
+        } else if (snapshotToPost != null) {
+            poster.postApproval(snapshotToPost)
+        }
     }
 }
