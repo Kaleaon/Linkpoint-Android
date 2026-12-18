@@ -1045,12 +1045,15 @@
     <string name="world_highlight_transparent_title">투명 강조 표시</string>
     <string name="world_hud_action_adjust">지원하다</string>
     <string name="world_hud_action_detach">팟캐스트</string>
+    <string name="world_hud_action_front">맨 앞으로</string>
+    <string name="world_hud_action_front_cd">%1$s 맨 앞으로 가져오기</string>
     <string name="world_hud_action_reattach">다시 부착</string>
     <string name="world_hud_attached_section">부착됨</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">분리됨</string>
     <string name="world_hud_empty_attached">현재 부착된 HUD가 없습니다</string>
     <string name="world_hud_exit_stereo_chip">스테레오 종료</string>
+    <string name="world_hud_front_badge">맨 앞</string>
     <string name="world_hud_hidden_badge">숨김</string>
     <string name="world_hud_hide_all">모든 것</string>
     <string name="world_hud_label">HUD</string>

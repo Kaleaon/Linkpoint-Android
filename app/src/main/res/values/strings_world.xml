@@ -1089,12 +1089,15 @@
     <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
+    <string name="world_hud_action_front">Front</string>
+    <string name="world_hud_action_front_cd">Bring %1$s to front</string>
     <string name="world_hud_action_reattach">Re-attach</string>
     <string name="world_hud_attached_section">Attached</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Detached</string>
     <string name="world_hud_empty_attached">No HUDs currently attached</string>
     <string name="world_hud_exit_stereo_chip">Exit Stereo</string>
+    <string name="world_hud_front_badge">Front</string>
     <string name="world_hud_hidden_badge">Hidden</string>
     <string name="world_hud_hide_all">Hide All</string>
     <string name="world_hud_label">HUD</string>

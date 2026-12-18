@@ -2298,6 +2298,8 @@ class WorldRenderer(
 
     override fun toggleHudVisibility(id: Long) = hudControls.toggleHudVisibility(id)
 
+    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
+
     override fun showAllHuds() = hudControls.showAllHuds()
 
     override fun hideAllHuds() = hudControls.hideAllHuds()
