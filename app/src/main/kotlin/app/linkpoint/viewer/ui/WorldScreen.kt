@@ -5343,7 +5343,7 @@ private fun BoxScope.WorldBottomChatAndCaptionsColumn(
                 focusRequester = worldChatFocusRequester,
                 onOpenFullChat = onFocusChat,
                 onMessageSent = onMessageSent,
-                onDismissed = onChatDismissed,
+                onDismissed = { onChatDismissed() },
                 compactLayout = isCompactChatBar,
                 feedExpanded = chatMiniFeedExpanded,
                 onFeedExpandedChange = onFeedExpandedChange,
