@@ -12,6 +12,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.worlds.MoveInput
@@ -319,6 +321,9 @@ internal object PlanetRendererConfig {
         osPowerSaveMode: Boolean = false,
         postProcessingActive: Boolean = true,
         motionVectorsSupported: Boolean = true,
+        dynamicResolutionActive: Boolean = false,
+        fsrUpscalingActive: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
         antiAliasingMode = settings.antiAliasingMode,
         ssaoQuality = SsaoQuality.OFF,
@@ -327,9 +332,26 @@ internal object PlanetRendererConfig {
         postProcessingActive = postProcessingActive,
         batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
         thermalThrottling = thermalThrottling,
+        dynamicResolutionActive = dynamicResolutionActive,
+        fsrUpscalingActive = fsrUpscalingActive,
+        deviceTier = deviceTier,
+        presetLevel = resolveQualityTier(settings).level,
         motionVectorsSupported = motionVectorsSupported,
         stereoActive = false,
     )
+
+    /**
+     * Resolve the effective [FilamentTaaQualityPlan] applied by [PlanetRenderer.syncViewQuality],
+     * clamping to [FilamentTaaQualityPlan.DISABLED] whenever profile-level AA is disabled.
+     */
+    fun resolveViewTaaPlan(
+        qualityPost: WorldRenderOptimization.QualityPostOptionsProfile,
+        antiAliasingEnabled: Boolean,
+    ): FilamentTaaQualityPlan = if (antiAliasingEnabled && qualityPost.taaEnabled) {
+        qualityPost.taaPlan
+    } else {
+        FilamentTaaQualityPlan.DISABLED
+    }
 
     /** Resolve color grading output and temporal dithering profile consistent with [WorldRenderer]. */
     fun resolveColorGradingOutputProfile(
@@ -479,6 +501,7 @@ class PlanetRenderer(
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
     private var appliedResolutionProfile: WorldRenderOptimization.RenderResolutionProfile? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
     private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
         deviceTier = deviceTier,
@@ -664,6 +687,9 @@ class PlanetRenderer(
             osPowerSaveMode = powerState.osPowerSaveMode,
             postProcessingActive = nextProfile.postProcessingEnabled,
             motionVectorsSupported = motionVectorsSupported,
+            dynamicResolutionActive = resProfile.enabled,
+            fsrUpscalingActive = false,
+            deviceTier = deviceTier,
         )
         val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
             settings = settings,
@@ -695,13 +721,16 @@ class PlanetRenderer(
         } else {
             View.AntiAliasing.NONE
         }
-        taaOptions.enabled = qualityPost.taaEnabled && nextProfile.antiAliasingEnabled
-        if (taaOptions.enabled) {
-            taaOptions.feedback = qualityPost.taaFeedback
+        val resolvedTaa = PlanetRendererConfig.resolveViewTaaPlan(
+            qualityPost = qualityPost,
+            antiAliasingEnabled = nextProfile.antiAliasingEnabled,
+        )
+        if (FilamentRenderPolicy.shouldUpdateTaaOptions(appliedResolvedTaaOptions, resolvedTaa)) {
+            appliedResolvedTaaOptions = resolvedTaa
+            applyTemporalAntiAliasingOptions(view, resolvedTaa)
         }
-        view.temporalAntiAliasingOptions = taaOptions
         motionVectorsOptions.enabled =
-            taaOptions.enabled &&
+            resolvedTaa.enabled &&
             nextProfile.postProcessingEnabled &&
             motionVectorsSupported &&
             qualityPost.taaMotionVectorsEnabled
@@ -716,6 +745,21 @@ class PlanetRenderer(
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         view.dynamicResolutionOptions = dynResOptions
+    }
+
+    private fun applyTemporalAntiAliasingOptions(
+        view: View,
+        plan: FilamentTaaQualityPlan,
+    ) {
+        taaOptions.enabled = plan.enabled
+        taaOptions.feedback = plan.feedback
+        taaOptions.upscaling = plan.upscaling
+        taaOptions.preventFlickering = plan.preventFlickering
+        taaOptions.boxType = plan.boxType.toFilamentBoxType()
+        taaOptions.varianceGamma = plan.varianceGamma
+        taaOptions.depthDisocclusion = plan.depthDisocclusion
+        taaOptions.sharpness = plan.sharpness
+        view.temporalAntiAliasingOptions = taaOptions
     }
 
     private fun syncVSyncAndDisplayInfo() {

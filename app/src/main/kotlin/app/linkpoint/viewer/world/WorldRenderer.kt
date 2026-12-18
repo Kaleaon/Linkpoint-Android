@@ -1585,6 +1585,7 @@ class WorldRenderer(
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
     private var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
     private var appliedSsctLightDirection: FloatArray? = null
     private var appliedViewDithering: FilamentDithering? = null
@@ -10367,13 +10368,16 @@ class WorldRenderer(
         syncAnisotropy()
         val powerPolicy = currentPowerLoadPolicy()
         val effectiveTier = currentGraphicsPreset().level
+        val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
             deviceTier = deviceTier,
             powerPolicy = powerPolicy,
+            dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            fsrUpscalingActive = appliedDynamicResolutionFsrActive,
+            motionVectorsSupported = motionVectorsSupported,
         )
-        val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -10449,17 +10453,10 @@ class WorldRenderer(
         )
         view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
-        val taa = View.TemporalAntiAliasingOptions()
-        taa.enabled = resolvedAa.taaEnabled
-        if (resolvedAa.taaEnabled) {
-            taa.feedback = resolvedAa.taaFeedback
-            // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
-            // (1.0f = off, > 1.0f = active TAA upscaling).
-            taa.upscaling = resolvedAa.taaUpscalingFactor
-        } else {
-            taa.upscaling = WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
+        if (FilamentRenderPolicy.shouldUpdateTaaOptions(appliedResolvedTaaOptions, resolvedAa.taaPlan)) {
+            appliedResolvedTaaOptions = resolvedAa.taaPlan
+            applyTemporalAntiAliasingOptions(resolvedAa.taaPlan)
         }
-        view.temporalAntiAliasingOptions = taa
 
         val motionVectors = View.MotionVectorsOptions()
         motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled
@@ -10495,6 +10492,21 @@ class WorldRenderer(
         syncRefractionGuardBand(profile.guardBandEnabled)
 
         terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
+    }
+
+    private fun applyTemporalAntiAliasingOptions(plan: FilamentTaaQualityPlan) {
+        val taa = View.TemporalAntiAliasingOptions()
+        taa.enabled = plan.enabled
+        taa.feedback = plan.feedback
+        // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
+        // (1.0f = off, > 1.0f = active TAA upscaling).
+        taa.upscaling = plan.upscaling
+        taa.preventFlickering = plan.preventFlickering
+        taa.boxType = plan.boxType.toFilamentBoxType()
+        taa.varianceGamma = plan.varianceGamma
+        taa.depthDisocclusion = plan.depthDisocclusion
+        taa.sharpness = plan.sharpness
+        view.temporalAntiAliasingOptions = taa
     }
 
     private fun applyAmbientOcclusionOptions(
@@ -12223,7 +12235,23 @@ internal data class ResolvedWorldViewAntiAliasing(
     val taaFeedback: Float = WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
     val msaaEnabled: Boolean,
     val msaaSampleCount: Int,
-)
+    val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+) {
+    val taaPreventFlickering: Boolean
+        get() = taaPlan.preventFlickering
+
+    val taaBoxType: FilamentTaaBoxType
+        get() = taaPlan.boxType
+
+    val taaVarianceGamma: Float
+        get() = taaPlan.varianceGamma
+
+    val taaDepthDisocclusion: Boolean
+        get() = taaPlan.depthDisocclusion
+
+    val taaSharpness: Float
+        get() = taaPlan.sharpness
+}
 
 /**
  * Resolve Filament `View` anti-aliasing options (`FXAA`, `TAA`, `MSAA`) for [WorldRenderer]
@@ -12238,25 +12266,54 @@ internal fun resolveWorldViewAntiAliasing(
         !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
     val taaEnabled = !throttled && profile.taaEnabled
     val taaMotionVectorsEnabled = taaEnabled && profile.taaMotionVectorsEnabled
-    val taaFeedback = if (taaMotionVectorsEnabled) {
-        profile.taaFeedback
+    val taaPlan = if (taaEnabled) {
+        val basePlan = if (profile.taaPlan.enabled) {
+            profile.taaPlan
+        } else {
+            FilamentTaaQualityPlan(
+                enabled = true,
+                feedback = profile.taaFeedback,
+                upscaling = profile.taaUpscalingFactor,
+                preventFlickering = true,
+                boxType = FilamentTaaBoxType.AABB_VARIANCE,
+                varianceGamma = FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA,
+                depthDisocclusion = false,
+                sharpness = if (profile.taaUpscalingFactor > WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR) {
+                    FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS
+                } else {
+                    FilamentRenderPolicy.TAA_NATIVE_SHARPNESS
+                },
+            )
+        }
+        val effectiveFeedback = if (taaMotionVectorsEnabled) {
+            basePlan.feedback
+        } else {
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+        }
+        basePlan.copy(
+            enabled = true,
+            feedback = effectiveFeedback,
+            upscaling = profile.taaUpscalingFactor,
+        )
     } else {
-        WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+        FilamentTaaQualityPlan.DISABLED
     }
     val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
     return ResolvedWorldViewAntiAliasing(
         fxaaEnabled = profile.fxaaEnabled,
-        taaEnabled = taaEnabled,
-        taaUpscalingFactor = if (taaEnabled) {
-            profile.taaUpscalingFactor
-        } else {
-            WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
-        },
+        taaEnabled = taaPlan.enabled,
+        taaUpscalingFactor = taaPlan.upscaling,
         taaMotionVectorsEnabled = taaMotionVectorsEnabled,
-        taaFeedback = taaFeedback,
+        taaFeedback = taaPlan.feedback,
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
+        taaPlan = taaPlan,
     )
+}
+
+internal fun FilamentTaaBoxType.toFilamentBoxType(): View.TemporalAntiAliasingOptions.BoxType = when (this) {
+    FilamentTaaBoxType.AABB -> View.TemporalAntiAliasingOptions.BoxType.AABB
+    FilamentTaaBoxType.AABB_VARIANCE -> View.TemporalAntiAliasingOptions.BoxType.AABB_VARIANCE
 }
 
 private fun FilamentQualityLevel.toFilamentViewQualityLevel(): View.QualityLevel = when (this) {
