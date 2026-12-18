@@ -8,6 +8,7 @@ import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import app.linkpoint.core.net.isCompletedSuccess
+import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -549,7 +550,7 @@ class TextureFetcher(
     private fun reconcileCachesForCapChange(oldCap: Int, newCap: Int) {
         if (newCap == oldCap) return
         if (newCap < oldCap) {
-            for ((key, deferred) in fullCache.entries.toList()) {
+            for ((key, deferred) in ArrayList(fullCache.entries)) {
                 val data = deferred.completedValueOrNull() ?: continue
                 if (maxOf(data.width, data.height) > newCap || data.targetMaxDimension > newCap) {
                     if (fullCache.remove(key, deferred)) {
@@ -558,7 +559,7 @@ class TextureFetcher(
                     }
                 }
             }
-            for ((key, deferred) in mipCache.entries.toList()) {
+            for ((key, deferred) in ArrayList(mipCache.entries)) {
                 val data = deferred.completedValueOrNull() ?: continue
                 if (maxOf(data.width, data.height) > newCap || data.targetMaxDimension > newCap) {
                     if (mipCache.remove(key, deferred)) {
@@ -566,13 +567,13 @@ class TextureFetcher(
                     }
                 }
             }
-            for ((key, target) in requestedTargets.entries.toList()) {
+            for ((key, target) in ArrayList(requestedTargets.entries)) {
                 if (target > newCap) {
                     val _ = requestedTargets.remove(key, target)
                 }
             }
         } else {
-            for ((key, target) in requestedTargets.entries.toList()) {
+            for ((key, target) in ArrayList(requestedTargets.entries)) {
                 if (target < newCap) {
                     val _ = requestedTargets.remove(key, target)
                 }
@@ -609,7 +610,7 @@ class TextureFetcher(
         compressionProfile = profile
         activeBlockCompressor = compressor
         val effectiveProfile = if (compressor != null) profile else TextureCompressionProfile.UNCOMPRESSED
-        for ((key, deferred) in fullCache.entries.toList()) {
+        for ((key, deferred) in ArrayList(fullCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
             if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
                 if (fullCache.remove(key, deferred)) {
@@ -618,7 +619,7 @@ class TextureFetcher(
                 }
             }
         }
-        for ((key, deferred) in mipCache.entries.toList()) {
+        for ((key, deferred) in ArrayList(mipCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
             if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
                 if (mipCache.remove(key, deferred)) {
@@ -825,6 +826,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
+        if (AvatarTextureSlots.isBomSentinel(id)) return false
         val safeMax = maxDimension.coerceAtLeast(1)
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, safeMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, safeMax)
@@ -1057,6 +1059,7 @@ class TextureFetcher(
      * lightweight 2D UI previews such as resident profile portraits and pick/classified snapshots.
      */
     suspend fun awaitTexture(id: UUID): TextureData? {
+        if (AvatarTextureSlots.isBomSentinel(id)) return null
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let { return it }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
@@ -1170,6 +1173,7 @@ class TextureFetcher(
         targetMaxDimension: Int = DEFAULT_PRELOAD_MIP_DIM,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
+        if (AvatarTextureSlots.isBomSentinel(id)) return false
         val usageKey = UsageCacheKey(id, usage)
         val existingFull = fullCache[usageKey]
         if (existingFull != null) {
@@ -1346,9 +1350,9 @@ class TextureFetcher(
             mipDecodedBytes = 0L
         }
         synchronized(rawMemLock) { rawMemLru.clear() }
-        val fullSnapshot = fullCache.values.toList()
-        val mipSnapshot = mipCache.values.toList()
-        val rawSnapshot = inFlightRaw.values.toList()
+        val fullSnapshot = ArrayList(fullCache.values)
+        val mipSnapshot = ArrayList(mipCache.values)
+        val rawSnapshot = ArrayList(inFlightRaw.values)
         fullCache.clear()
         mipCache.clear()
         requestedTargets.clear()

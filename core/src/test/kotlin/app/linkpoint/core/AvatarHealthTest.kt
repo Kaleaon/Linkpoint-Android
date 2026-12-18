@@ -8,6 +8,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AnimationPlayer
@@ -21,6 +22,8 @@ import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -476,5 +479,163 @@ class AvatarHealthTest {
         assertTrue(offlineRevoke.offline)
         assertTrue(sentAnimBatches.isEmpty())
         assertTrue(sentPackets.isEmpty())
+    }
+
+    @Test
+    fun applyAvatarAnimationSkipsHistoryWhenRecordHistoryFalse() {
+        val store = SceneStore()
+        val remoteId = UUID.randomUUID()
+        val animA = UUID.randomUUID()
+        val animB = UUID.randomUUID()
+        val sourceObj = UUID.randomUUID()
+
+        store.applyAvatarAnimation(
+            avatarId = remoteId,
+            animations = listOf(animA, animB),
+            animationSources = listOf(sourceObj, Messages.NULL_UUID),
+            animationSequences = listOf(animA to 7, animB to 8),
+            timestampMs = 4_000L,
+            recordHistory = false,
+        )
+
+        val appearance = store.avatarAppearance(remoteId)
+        assertNotNull("Active appearance must still update when recordHistory is false", appearance)
+        assertEquals(listOf(animA, animB), appearance!!.animations)
+        assertEquals(listOf(sourceObj), appearance.animationSources)
+        assertEquals(2, appearance.animationEntries.size)
+        assertEquals(7, appearance.animationEntries[0].sequenceId)
+        assertEquals(sourceObj, appearance.animationEntries[0].sourceObjectId)
+        assertTrue(
+            "recentAvatarAnimations must remain empty when recordHistory is false",
+            store.recentAvatarAnimations(remoteId).isEmpty(),
+        )
+    }
+
+    @Test
+    fun killObjectEvictsDepartedAvatarRecentAnimationHistory() {
+        val store = SceneStore()
+        val departedLocalId = 42L
+        val departedId = UUID.randomUUID()
+        val selfLocalId = 43L
+        val selfId = UUID.randomUUID()
+        val animA = UUID.randomUUID()
+        val animB = UUID.randomUUID()
+
+        store.putForTest(
+            SimObject(
+                localId = departedLocalId,
+                fullId = departedId,
+                pcode = PCode.AVATAR,
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = selfLocalId,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+            ),
+        )
+        store.applyAvatarAnimation(avatarId = departedId, animations = listOf(animA), timestampMs = 1_000L)
+        store.applyAvatarAnimation(avatarId = selfId, animations = listOf(animB), timestampMs = 1_000L)
+        assertEquals(1, store.recentAvatarAnimations(departedId).size)
+        assertEquals(1, store.recentAvatarAnimations(selfId).size)
+
+        val revBeforeKill = store.appearanceRevision.value
+        val killBody = WireWriter().u8(1).u32(departedLocalId).toByteArray()
+        val _ = store.process(Received(Msg.KillObject, killBody))
+
+        assertNull(store.get(departedLocalId))
+        assertNull(store.avatarAppearance(departedId))
+        assertTrue(
+            "ObjectChange.Killed must remove departed avatar's recent animation history",
+            store.recentAvatarAnimations(departedId).isEmpty(),
+        )
+        assertTrue("Killing avatar with animation state must bump appearanceRevision", store.appearanceRevision.value > revBeforeKill)
+        assertEquals(1, store.recentAvatarAnimations(selfId).size)
+    }
+
+    @Test
+    fun clearRecentAvatarAnimationsClearsHistoryAndBumpsRevision() {
+        val store = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val animA = UUID.randomUUID()
+        val animB = UUID.randomUUID()
+
+        store.applyAvatarAnimation(avatarId = selfId, animations = listOf(animA), timestampMs = 1_000L)
+        store.applyAvatarAnimation(avatarId = otherId, animations = listOf(animB), timestampMs = 1_000L)
+        assertEquals(1, store.recentAvatarAnimations(selfId).size)
+        assertEquals(1, store.recentAvatarAnimations(otherId).size)
+
+        val revBefore = store.appearanceRevision.value
+        store.clearRecentAvatarAnimations()
+
+        assertTrue(store.recentAvatarAnimations(selfId).isEmpty())
+        assertTrue(store.recentAvatarAnimations(otherId).isEmpty())
+        assertTrue(
+            "clearRecentAvatarAnimations must increment appearanceRevision",
+            store.appearanceRevision.value > revBefore,
+        )
+        assertNotNull("Clearing history must keep active avatarAppearance intact", store.avatarAppearance(selfId))
+    }
+
+    @Test
+    fun trimRecentAvatarAnimationsRetainsActiveAndEvictsInactive() {
+        val store = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val activeAnim = UUID.randomUUID()
+        val stoppedAnim = UUID.randomUUID()
+        val otherStoppedAnim = UUID.randomUUID()
+
+        store.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(activeAnim, stoppedAnim),
+            timestampMs = 1_000L,
+        )
+        store.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(activeAnim),
+            timestampMs = 2_000L,
+        )
+        store.applyAvatarAnimation(
+            avatarId = otherId,
+            animations = listOf(otherStoppedAnim),
+            timestampMs = 1_000L,
+        )
+        store.applyAvatarAnimation(
+            avatarId = otherId,
+            animations = emptyList(),
+            timestampMs = 2_000L,
+        )
+
+        assertEquals(2, store.recentAvatarAnimations(selfId).size)
+        assertEquals(1, store.recentAvatarAnimations(otherId).size)
+
+        val revBeforeTrim = store.appearanceRevision.value
+        store.trimRecentAvatarAnimations()
+
+        val selfAfterTrim = store.recentAvatarAnimations(selfId)
+        assertEquals(1, selfAfterTrim.size)
+        assertEquals(activeAnim, selfAfterTrim.single().animationId)
+        assertTrue(selfAfterTrim.single().active)
+        assertTrue(
+            "All-inactive avatar history must be evicted on aggressive trim",
+            store.recentAvatarAnimations(otherId).isEmpty(),
+        )
+        assertTrue(
+            "trimRecentAvatarAnimations must increment appearanceRevision when inactive entries are removed",
+            store.appearanceRevision.value > revBeforeTrim,
+        )
+        assertNotNull("Trimming history must keep active avatarAppearance intact", store.avatarAppearance(selfId))
+
+        val revAfterFirstTrim = store.appearanceRevision.value
+        store.trimRecentAvatarAnimations()
+        assertEquals(
+            "trimRecentAvatarAnimations must not bump appearanceRevision when no entries are removed",
+            revAfterFirstTrim,
+            store.appearanceRevision.value,
+        )
+        assertEquals(listOf(activeAnim), store.recentAvatarAnimations(selfId).map { it.animationId })
     }
 }

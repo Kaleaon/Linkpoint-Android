@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,6 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -1398,10 +1398,11 @@ fun WorldChatBar(
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice) {
+    val dictationController = remember(context, host.session.voice, host.spokenReadout) {
         ChatVoiceDictationController(
             context = context,
             voiceController = host.session.voice,
+            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
         )
     }
     val dictationState by dictationController.state.collectAsState()
@@ -1980,7 +1981,7 @@ fun WorldChatBar(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
-                            .clickable(role = Role.Button) {
+                            .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 range = range.next()
                             }
@@ -2027,7 +2028,7 @@ fun WorldChatBar(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
-                            .clickable(role = Role.Button) {
+                            .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 range = range.next()
                             }
@@ -2410,7 +2411,7 @@ private fun NearbyChatOverlayStrip(
                     .minimumInteractiveComponentSize()
                     .then(pillChromeModifier)
                     .clip(shape)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Button,
                         onClickLabel = openHistoryActionLabel,
                         onClick = onTapToast,

@@ -11,6 +11,7 @@ from check_kotlin_source_invariants import (
     UI_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
@@ -224,6 +225,43 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             find_android10_version_code_violations(
                 good_source, "app/src/main/kotlin/app/linkpoint/viewer/Modern.kt"
             ),
+            [],
+        )
+
+    # --- Invariant 6: Fixed-dp RoundedCornerShape literals in UI screen files ---
+
+    def test_fixed_dp_rounded_corner_shape_rejects_literals_in_screens(self) -> None:
+        bad_source = (
+            "val a = RoundedCornerShape(12.dp)\n"
+            "val b = RoundedCornerShape(topStart = 8.dp, bottomEnd = 4.5.dp)\n"
+        )
+        violations = find_fixed_dp_rounded_corner_shape_violations(
+            bad_source, "QuickPrefsDrawer.kt"
+        )
+        self.assertEqual(len(violations), 2)
+        self.assertIn("QuickPrefsDrawer.kt:1:", violations[0])
+        self.assertIn("QuickPrefsDrawer.kt:2:", violations[1])
+
+    def test_fixed_dp_rounded_corner_shape_allows_tokens_components_theme_style_and_comments(self) -> None:
+        raw_fixed = "val a = RoundedCornerShape(12.dp)\n"
+        self.assertEqual(
+            find_fixed_dp_rounded_corner_shape_violations(raw_fixed, "components/ThemedControls.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_fixed_dp_rounded_corner_shape_violations(raw_fixed, "SettingsThemeStyle.kt"),
+            [],
+        )
+
+        token_and_comments = (
+            "// RoundedCornerShape(12.dp)\n"
+            "/* RoundedCornerShape(8.dp) */\n"
+            'val doc = "RoundedCornerShape(12.dp)"\n'
+            "val ok1 = RoundedCornerShape(layout.cornerMedium)\n"
+            "val ok2 = look.tileShape\n"
+        )
+        self.assertEqual(
+            find_fixed_dp_rounded_corner_shape_violations(token_and_comments, "QuickPrefsDrawer.kt"),
             [],
         )
 

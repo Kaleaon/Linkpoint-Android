@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">バックナンバー</string>
     <string name="chat_action_block">ブロック</string>
     <string name="chat_action_unblock">ブロック解除</string>
+    <string name="chat_ai_digest_collapse_cd">要約を折りたたむ</string>
+    <string name="chat_ai_digest_dismiss_cd">要約を閉じる</string>
+    <string name="chat_ai_digest_expand_cd">要約を展開する</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">要約 (%1$d件のメッセージ)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">端末内で要約中…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">メンション %1$d件</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">SLURL %1$d件</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">このチャットでAI支援を一時停止</string>
+    <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
+    <string name="chat_ai_tier_aicore">端末内AI要約</string>
+    <string name="chat_ai_tier_extractive">端末内ハイライト</string>
     <string name="chat_conference_decline">辞退</string>
     <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
     <string name="chat_conference_invite_from">%1$sからの招待</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_reply">返信</string>
+    <string name="notif_catch_up_sender_label">キャッチアップ要約</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>
     <string name="notif_channel_inventory_offers_desc">Linkpointがバックグラウンドにある間に届くアイテム、オブジェクト、ランドマークの提供</string>
@@ -582,6 +600,7 @@
     <string name="social_people_hub_tab_friends">フレンド</string>
     <string name="social_people_hub_tab_groups">グループ</string>
     <string name="social_people_hub_tab_nearby">付近</string>
+    <string name="social_people_hub_tab_recent">最近</string>
     <string name="social_people_locate_on_map">地図で見る</string>
     <string name="social_people_look_at">お問い合わせ</string>
     <string name="social_people_map_location">地図の場所</string>
@@ -799,6 +818,31 @@
     <string name="social_profile_your_resident_profile">在留資格者プロフィール</string>
     <string name="social_radar_freeze_order">凍結注文</string>
     <string name="social_radar_legend_cd">レーダー凡例: ひし形はフレンド、丸は住人、斜線付き四角はブロック済み、照準はあなた</string>
+    <string name="social_recent_clear">クリア</string>
+    <string name="social_recent_clear_confirm_action">最近をクリア</string>
+    <string name="social_recent_clear_confirm_message">このデバイスのこのアカウントから、最近出会った住人をすべて削除します。</string>
+    <string name="social_recent_clear_confirm_title">最近の住人をクリアしますか？</string>
+    <string name="social_recent_empty">ローカルチャット、IM、または付近レーダーで出会った住人がここに表示されます。</string>
+    <string name="social_recent_filter_all">すべて</string>
+    <string name="social_recent_filter_chat">チャット</string>
+    <string name="social_recent_filter_im">IM</string>
+    <string name="social_recent_filter_nearby">付近</string>
+    <string name="social_recent_filtered_empty">検索またはフィルターに一致する最近の住人はいません。</string>
+    <string name="social_recent_search_placeholder">最近の住人を検索</string>
+    <string name="social_recent_sort_label">並び替え: %1$s</string>
+    <string name="social_recent_sort_most_recent">最新順</string>
+    <string name="social_recent_sort_name">名前順</string>
+    <string name="social_recent_source_im">IM</string>
+    <string name="social_recent_source_left_region">リージョン退出</string>
+    <string name="social_recent_source_local_chat">ローカルチャット</string>
+    <string name="social_recent_source_nearby">付近</string>
+    <string name="social_recent_status_blocked">ブロック済み</string>
+    <string name="social_recent_status_friend">フレンド</string>
+    <string name="social_recent_status_non_friend">非フレンド</string>
+    <string name="social_recent_time_days_ago">%1$d日前</string>
+    <string name="social_recent_time_hours_ago">%1$d時間前</string>
+    <string name="social_recent_time_just_now">たった今</string>
+    <string name="social_recent_time_minutes_ago">%1$d分前</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">有効な制限 %1$d件</item>
     </plurals>

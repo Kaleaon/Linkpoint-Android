@@ -82,4 +82,64 @@ target_link_libraries(
     m
 )
 
+add_library(
+    ogg_static
+    STATIC
+    third_party/ogg/ogg_amalgam.c
+)
+
+target_include_directories(ogg_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ogg)
+target_compile_options(
+    ogg_static
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -fvisibility=hidden
+)
+
+add_library(
+    vorbis_static
+    STATIC
+    third_party/vorbis/vorbis_amalgam.c
+)
+
+target_include_directories(vorbis_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vorbis)
+target_link_libraries(vorbis_static PUBLIC ogg_static)
+target_compile_options(
+    vorbis_static
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -fvisibility=hidden
+)
+
+add_library(
+    linkpoint_vorbis
+    SHARED
+    linkpoint_vorbis.cpp
+    linkpoint_vorbis_jni.cpp
+)
+
+target_compile_features(linkpoint_vorbis PRIVATE cxx_std_17)
+target_compile_options(
+    linkpoint_vorbis
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
+target_link_options(linkpoint_vorbis PRIVATE -Wl,-z,max-page-size=16384)
+target_link_libraries(
+    linkpoint_vorbis
+    PRIVATE
+    vorbis_static
+    ogg_static
+    m
+)
+
 

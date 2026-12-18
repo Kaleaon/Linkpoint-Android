@@ -177,10 +177,14 @@ internal fun chromeElevationFor(
     shadowPolicy: ShadowPolicy,
     elevatedShadow: Dp,
     bevelShadow: Dp,
-): ChromeElevation = when (shadowPolicy) {
-    ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
-    ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
-    ShadowPolicy.ELEVATED -> ChromeElevation(tonal = 6.dp, shadow = elevatedShadow)
+    isTransparentSurface: Boolean = false,
+): ChromeElevation {
+    val base = when (shadowPolicy) {
+        ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+        ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
+        ShadowPolicy.ELEVATED -> ChromeElevation(tonal = 6.dp, shadow = elevatedShadow)
+    }
+    return if (isTransparentSurface) base.copy(shadow = 0.dp) else base
 }
 
 /**
@@ -254,7 +258,10 @@ internal fun panelChromeStyle(
     val (headerFg, _) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
     val shape: Shape = resolved.panelShape
-    val containerColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) Color.Transparent else resolved.panelSurface
+    val containerColor = resolveChromeSurfaceContainerColor(
+        pack = pack,
+        fallbackContainerColor = resolved.panelSurface,
+    )
     val border: BorderStroke? = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
             pack.navChrome == NavChrome.WIN95_CLASSIC -> null
@@ -621,6 +628,49 @@ internal fun resolveChromeSurfaceDecorationKind(
     SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
 }
 
+/**
+ * Returns `true` when [SurfaceTreatment] attaches an `onDrawBehind` shader (`FROSTED` or `GLOSS`)
+ * that paints its own backdrop fill, requiring the outer `Surface` or `.background()` to remain
+ * [Color.Transparent] with zero drop shadow so the shader is neither occluded nor bled through.
+ */
+internal fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
+
+/**
+ * Shared shader-backdrop policy for chrome surfaces decorated by [themedChromeSurfaceDecoration].
+ * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.surfaceTreatmentFor]),
+ * returning `true` when an `onDrawBehind` shader owns the container fill.
+ *
+ * When [hasContainerColorOverride] is `true` on a [SurfaceTreatment.FROSTED] pack, the frosted
+ * shader is disabled so the caller's opaque container color owns the fill (`false`).
+ */
+internal fun chromeSurfaceUsesShaderBackdrop(
+    pack: LayoutPack,
+    hasContainerColorOverride: Boolean = false,
+): Boolean = when (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride)) {
+    ChromeSurfaceDecorationKind.FROSTED,
+    ChromeSurfaceDecorationKind.GLOSS,
+    -> true
+
+    ChromeSurfaceDecorationKind.BEVEL,
+    ChromeSurfaceDecorationKind.STANDARD,
+    -> false
+}
+
+/**
+ * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
+ * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
+ * falling back to [fallbackContainerColor] otherwise.
+ */
+internal fun resolveChromeSurfaceContainerColor(
+    pack: LayoutPack,
+    fallbackContainerColor: Color,
+    hasContainerColorOverride: Boolean = false,
+): Color = if (chromeSurfaceUsesShaderBackdrop(pack, hasContainerColorOverride)) {
+    Color.Transparent
+} else {
+    fallbackContainerColor
+}
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
@@ -750,20 +800,13 @@ internal fun hudSurfaceColors(
     contentColorOverride: Color? = null,
     resolvedLook: ResolvedLook? = null,
 ): Pair<Color, Color> {
-    val style = panelChromeStyle(
-        pack = pack,
-        accentColor = accentColor,
-        colorScheme = colorScheme,
-        typography = typography,
-        extra = extra,
-        resolvedLook = resolvedLook,
-    )
+    val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val refBg = when {
         containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> colorScheme.background
         pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
         pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
-        else -> style.containerColor.copy(alpha = 1f)
+        else -> resolved.panelSurface.copy(alpha = 1f)
     }
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
     val fg = ColorContrast.bestOnColor(
@@ -812,7 +855,11 @@ fun ThemedHudSurface(
         contentColorOverride = contentColorOverride,
         resolvedLook = resolvedLook,
     )
-    val effectiveContainerColor = containerColorOverride ?: style.containerColor
+    val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+        pack = pack,
+        fallbackContainerColor = containerColorOverride ?: style.containerColor,
+        hasContainerColorOverride = containerColorOverride != null,
+    )
     val effectiveBorder = borderOverride ?: style.border
     val surfaceModifier = modifier.themedChromeSurfaceDecoration(
         pack = pack,
@@ -826,6 +873,7 @@ fun ThemedHudSurface(
         shadowPolicy = style.shadowPolicy,
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
+        isTransparentSurface = effectiveContainerColor == Color.Transparent,
     )
 
     Surface(
@@ -1022,6 +1070,7 @@ fun ThemedToolPanel(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
+            isTransparentSurface = style.containerColor == Color.Transparent,
         )
         Surface(
             modifier = surfaceModifier,
@@ -1347,6 +1396,33 @@ internal fun resolveHudFloatingButtonBorderColor(
 }
 
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
+internal fun hudChipUsesShaderBackdrop(
+    navChrome: NavChrome,
+    isActive: Boolean,
+): Boolean = when {
+    navChrome == NavChrome.LIQUID_GLASS && !isActive -> true
+    navChrome == NavChrome.FRUTIGER_AERO && !isActive -> true
+    navChrome == NavChrome.MAC_AQUA && isActive -> true
+    else -> false
+}
+
+internal fun hudChipBackgroundColor(
+    navChrome: NavChrome,
+    isActive: Boolean,
+    enabled: Boolean,
+    activeBaseBg: Color,
+    resolvedLook: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color {
+    if (hudChipUsesShaderBackdrop(navChrome, isActive)) return Color.Transparent
+    val bg = when {
+        isActive -> activeBaseBg
+        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = 0.85f)
+        else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
+    }
+    return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
+}
+
 @Composable
 fun ThemedHudChip(
     label: String,
@@ -1386,12 +1462,14 @@ fun ThemedHudChip(
         colorScheme = cs,
         extra = lp,
     )
-    val bg = when {
-        isActive -> baseBg
-        pack.navChrome == NavChrome.LIQUID_GLASS -> Color.Transparent
-        resolvedLook.look.card == CardStyle.CAP -> cs.background.copy(alpha = 0.85f)
-        else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
-    }
+    val effectiveBg = hudChipBackgroundColor(
+        navChrome = pack.navChrome,
+        isActive = isActive,
+        enabled = enabled,
+        activeBaseBg = baseBg,
+        resolvedLook = resolvedLook,
+        colorScheme = cs,
+    )
     val chipBorderColor = hudChipBorderColor(
         active = isActive,
         accent = accent,
@@ -1419,11 +1497,6 @@ fun ThemedHudChip(
         activeCueColor
     } else {
         chipBorderColor
-    }
-    val effectiveBg = if (enabled || bg == Color.Transparent) {
-        bg
-    } else {
-        bg.copy(alpha = bg.alpha * 0.38f)
     }
     val effectiveBorder = if (enabled || border == null) {
         border
@@ -1517,7 +1590,10 @@ fun ThemedHudChip(
             Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
 
         pack.navChrome == NavChrome.FRUTIGER_AERO && !isActive ->
-            Modifier.frutigerAeroGloss(cornerRadius = 24.dp, tint = cs.surfaceContainerHigh)
+            Modifier.frutigerAeroGloss(
+                cornerRadius = 24.dp,
+                tint = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainerHigh.copy(alpha = 0.38f),
+            )
 
         pack.navChrome == NavChrome.MAC_AQUA && isActive ->
             Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
@@ -1535,7 +1611,7 @@ fun ThemedHudChip(
                 .then(skinSurfaceModifier)
                 .clip(shape)
                 .then(
-                    if (effectiveBg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) {
+                    if (effectiveBg != Color.Transparent) {
                         Modifier.background(effectiveBg, shape)
                     } else {
                         Modifier
