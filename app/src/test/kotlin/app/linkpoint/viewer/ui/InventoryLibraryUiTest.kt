@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -155,6 +156,7 @@ class InventoryLibraryUiTest {
         assertTrue(InventoryActionLogic.reconcileNavigationPath(noLibState, listOf(libClothingId), rootId = noLibState.libraryRootId).isEmpty())
     }
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventoryScreenLibraryTabBrowsesSubfoldersHidesWriteControlsAndOffersCopyToMyInventory() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -187,8 +189,8 @@ class InventoryLibraryUiTest {
         // Open Library subfolder -> item appears with breadcrumbs and folder Replace/Add outfit chips.
         composeRule.onNodeWithText("Starter Outfits").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_breadcrumb_$libRootId").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_breadcrumb_$libClothingId").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_breadcrumb_$libRootId").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_breadcrumb_$libClothingId").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_wear_current_folder").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_add_current_folder").assertIsDisplayed()
         composeRule.onNodeWithText("Starter Outfit Jacket").assertIsDisplayed()

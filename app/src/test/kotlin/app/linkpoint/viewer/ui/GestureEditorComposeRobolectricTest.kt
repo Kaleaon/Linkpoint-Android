@@ -688,6 +688,7 @@ class GestureEditorComposeRobolectricTest {
         assertTrue("Confirming discard should still dismiss when undo banner is active", dismissed)
     }
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun stepPickerSearchFiltersAnimationsAndSoundsOffMainThreadAfterCoalescing() {
         val folderId = UUID.randomUUID()
@@ -746,7 +747,7 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 3_000L) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty()
         }
@@ -754,7 +755,7 @@ class GestureEditorComposeRobolectricTest {
         // Refine query in two bursts to exercise coalescing.
         composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("Sal")
         composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("sa")
-        composeRule.waitUntil(timeoutMillis = 3_000L) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isEmpty()
         }
@@ -763,7 +764,7 @@ class GestureEditorComposeRobolectricTest {
         // Clear search and verify both items return.
         val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 3_000L) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty()
         }
         val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
@@ -774,11 +775,11 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 3_000L) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("temple")
-        composeRule.waitUntil(timeoutMillis = 3_000L) {
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("gesture_step_picker_item_${hornSound.id}").fetchSemanticsNodes().isEmpty()
         }

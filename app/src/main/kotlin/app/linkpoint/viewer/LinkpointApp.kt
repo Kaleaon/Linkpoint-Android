@@ -12,7 +12,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
-import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import java.io.File
@@ -106,7 +105,6 @@ open class LinkpointApp : Application() {
         deviceTierDefaults = tierDefaults
         val prefs = Prefs(this, tierDefaults)
         appPrefs = prefs
-        MobileMaterialCompiler.updateMaxCacheBytes(tierDefaults.filamatCacheMaxBytes)
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
         // Only run the bounded blocking flush if a previous launch recorded a pre-UI
