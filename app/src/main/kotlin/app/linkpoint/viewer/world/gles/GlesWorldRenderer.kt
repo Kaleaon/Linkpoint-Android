@@ -57,6 +57,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
@@ -289,6 +290,11 @@ class GlesWorldRenderer(
     }
     private var readyAttachmentsVersion: Long = 0L
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>(
+        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+    )
+    private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
@@ -1320,6 +1326,7 @@ class GlesWorldRenderer(
         sunShadowSceneMotionDirty = false
         particleBatches.clear()
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+        foliageCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         riggedMeshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
@@ -1802,7 +1809,7 @@ class GlesWorldRenderer(
             if (d.hasTransparentFace) {
                 resortTransparentDrawCache = true
             }
-            if (!o.isAvatar && o.pcode == PCode.PRIM && d.meshLod != null) {
+            if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && d.meshLod != null) {
                 val dx = wt.first.x - camPos[0]
                 val dy = wt.first.y - camPos[1]
                 val dz = wt.first.z - camPos[2]
@@ -2055,7 +2062,7 @@ class GlesWorldRenderer(
             val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
             val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
             val lod =
-                if (!o.isAvatar && o.pcode == PCode.PRIM) {
+                if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
                     MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = drawn[o.localId]?.meshLod)
                 } else {
                     null
@@ -2617,6 +2624,39 @@ class GlesWorldRenderer(
                 meshAssetId = s.assetId.toString(),
                 meshLod = lod,
                 geometryKind = "Sculpt",
+            )
+        }
+
+        if (PCode.isFoliage(o.pcode)) {
+            val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+            val detailTier = MeshLod.detailFromName(lod) ?: 3
+            val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+            val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap)
+            val sharedKey = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
+            val bufs =
+                foliageCache[sharedKey] ?: uploadFromSharedOrBuild(sharedKey, isEs3) {
+                    val raw = FoliageMeshGenerator.build(o, detailTier = detailTier, heightmap = session.heightmap)
+                    if (raw.isEmpty()) {
+                        null
+                    } else if (mask != 0) {
+                        raw.map { Geometry.mirrorFace(it, mask) }
+                    } else {
+                        raw
+                    }
+                }?.also { foliageCache[sharedKey] = it } ?: return null
+            if (bufs.isEmpty()) return null
+            return GlesDrawnObject(
+                localId = o.localId,
+                signature = sig,
+                faces = bufs,
+                apps = bufs.map { FoliageMeshGenerator.defaultFaceAppearance(o, it.faceIndex) },
+                ownsFaces = false,
+                ownerAvatarLocalId = ownerAv?.localId,
+                isBodyAttachment = attachRoot != null,
+                isSelfAttachment = isSelfAtt,
+                attachmentPointName = attName,
+                meshLod = lod,
+                geometryKind = if (o.isTree) "Tree" else "Grass",
             )
         }
 
@@ -4192,7 +4232,12 @@ class GlesWorldRenderer(
             for (i in d.faces.indices) {
                 val buf = d.faces[i]
 
-                val app = o.textures?.face(buf.faceIndex) ?: d.apps.getOrNull(i)
+                val app =
+                    if (o.isFoliage) {
+                        FoliageMeshGenerator.defaultFaceAppearance(o, buf.faceIndex)
+                    } else {
+                        o.textures?.face(buf.faceIndex) ?: d.apps.getOrNull(i)
+                    }
                 val rgba = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
                 val rawAlpha = rgba.getOrElse(3) { 1f }
 
@@ -4479,6 +4524,11 @@ class GlesWorldRenderer(
                     }
                 }
 
+                val isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, buf.faceIndex)
+                val effectivePbrAlphaMode =
+                    pbr?.alphaMode ?: if (isFoliageCard && legacyMat?.diffuseAlphaMode == null) AlphaMode.MASK else null
+                val effectivePbrAlphaCutoff =
+                    if (pbr?.alphaMode != null) pbr.alphaCutoff else FoliageMeshGenerator.FOLIAGE_ALPHA_CUTOFF
                 val resolvedAlpha =
                     AlphaResolver.resolve(
                         hud = false,
@@ -4487,8 +4537,8 @@ class GlesWorldRenderer(
                         isBom = isBom,
                         textureHasAlpha = glesTex?.hasAlpha == true,
                         textureFullyTransparent = glesTex?.isFullyTransparent == true,
-                        pbrAlphaMode = pbr?.alphaMode,
-                        pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                        pbrAlphaMode = effectivePbrAlphaMode,
+                        pbrAlphaCutoff = effectivePbrAlphaCutoff,
                         legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                         legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
                     )
@@ -5231,6 +5281,7 @@ class GlesWorldRenderer(
         maxBonesSupported = maxBonesSupported,
         attachmentPoint = attachmentPoint,
         animeshRootLocalId = session.scene.animeshRoot(o)?.localId ?: 0L,
+        foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
     )
 
     override fun trimMemory(aggressive: Boolean) {
@@ -5288,10 +5339,12 @@ class GlesWorldRenderer(
         textures?.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive, activeBuffers)
+        foliageCache.trim(aggressive, activeBuffers)
         meshCache.trim(aggressive, activeBuffers)
         riggedMeshCache.trim(aggressive, activeBuffers)
         sculptCache.trim(aggressive, activeBuffers)
         primCache.sweepPending(activeBuffers) { it.destroy() }
+        foliageCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
@@ -5397,10 +5450,12 @@ class GlesWorldRenderer(
     private fun evictInactiveCachesOnRegionChange() {
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive = true, activeFaces = activeBuffers)
+        foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
         meshCache.trim(aggressive = true, activeFaces = activeBuffers)
         riggedMeshCache.trim(aggressive = true, activeFaces = activeBuffers)
         sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
         primCache.sweepPending(activeBuffers) { it.destroy() }
+        foliageCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
@@ -5452,6 +5507,7 @@ class GlesWorldRenderer(
 
     private fun reclaimRetiredGeometry() {
         if (primCache.pendingRetirementCount == 0 &&
+            foliageCache.pendingRetirementCount == 0 &&
             meshCache.pendingRetirementCount == 0 &&
             riggedMeshCache.pendingRetirementCount == 0 &&
             sculptCache.pendingRetirementCount == 0
@@ -5460,6 +5516,7 @@ class GlesWorldRenderer(
         }
         val activeBuffers = collectActiveMeshBuffers()
         primCache.sweepPending(activeBuffers) { it.destroy() }
+        foliageCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
@@ -5494,6 +5551,7 @@ class GlesWorldRenderer(
             retainedDrawCache.clear()
             particleBatches.clear()
             primCache.destroyAll { it.destroy() }
+            foliageCache.destroyAll { it.destroy() }
             meshCache.destroyAll { it.destroy() }
             riggedMeshCache.destroyAll { it.destroy() }
             sculptCache.destroyAll { it.destroy() }
@@ -5963,8 +6021,11 @@ internal fun computeGlesObjectSignature(
     maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
     attachmentPoint: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
+    foliageTerrainKey: Long = 0L,
 ): Int {
     var h = o.pcode.hashCode()
+    h = h * 31 + (o.treeSpecies ?: -1)
+    h = h * 31 + foliageTerrainKey.hashCode()
     h = h * 31 + (o.sculpt?.hashCode() ?: o.params.hashCode())
     h = h * 31 + (lod?.hashCode() ?: 0)
     h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
