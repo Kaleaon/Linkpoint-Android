@@ -84,11 +84,13 @@
     <string name="core_notice_cannot_create_in_cof">Não é possível criar itens dentro de Traje Atual.</string>
     <string name="core_notice_cannot_create_in_library_folder">Não é possível criar pastas na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Não é possível criar gestos na Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Não é possível salvar marcos na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Não é possível criar notecards na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">Não é possível criar scripts na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">Não é possível enviar itens para a Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Não é possível criar vestíveis na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Não é possível criar itens dentro da Lixeira.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">Não é possível salvar marcos dentro da Lixeira.</string>
     <string name="core_notice_cannot_create_in_trash_script">Não é possível criar scripts dentro da Lixeira.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Não é possível criar vestíveis dentro da Lixeira.</string>
     <string name="core_notice_cannot_move_folder_into_self">Não é possível mover uma pasta para dentro dela mesma ou de uma subpasta.</string>

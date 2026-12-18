@@ -82,11 +82,13 @@
     <string name="core_notice_cannot_create_in_cof">現在のアウトフィット内にアイテムを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_folder">ライブラリ内にフォルダを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_gesture">ライブラリ内にジェスチャーを作成できません。</string>
+    <string name="core_notice_cannot_create_in_library_landmark">ライブラリ内にランドマークを保存できません。</string>
     <string name="core_notice_cannot_create_in_library_notecard">ライブラリ内にノートカードを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_script">ライブラリ内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_upload">ライブラリ内にアイテムをアップロードできません。</string>
     <string name="core_notice_cannot_create_in_library_wearable">ライブラリ内に着用アイテムを作成できません。</string>
     <string name="core_notice_cannot_create_in_trash_generic">ゴミ箱内にアイテムを作成できません。</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">ゴミ箱内にランドマークを保存できません。</string>
     <string name="core_notice_cannot_create_in_trash_script">ゴミ箱内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_trash_wearable">ゴミ箱内に着用アイテムを作成できません。</string>
     <string name="core_notice_cannot_move_folder_into_self">フォルダをそれ自身またはサブフォルダ内に移動できません。</string>
