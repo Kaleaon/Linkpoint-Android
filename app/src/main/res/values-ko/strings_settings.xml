@@ -401,6 +401,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 게임패드</string>
     <string name="settings_controls_subtitle_haptics_active">촉각 햅틱 활성 · %1$s SL 조작</string>
     <string name="settings_controls_subtitle_haptics_off">촉각 햅틱 꺼짐 · %1$s SL 조작</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">3D 진단 HUD 활성화</string>
     <string name="settings_dev_activate_file_log_export">다운로드로 로그 파일 내보내기 활성화</string>
     <string name="settings_dev_activate_perf_overlay">성능 모니터 오버레이 활성화</string>

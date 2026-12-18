@@ -289,6 +289,7 @@ internal fun ContactSetBatchActionBar(
             modifier = Modifier.fillMaxWidth(),
             border = BorderStroke(1.dp, swatch.copy(alpha = 0.55f)),
             containerColor = swatch.copy(alpha = 0.08f),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -557,6 +558,7 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("contact_set_manager_row_${set.id}"),
+                                contentPadding = PaddingValues(0.dp),
                             ) {
                                 SafeListItem(
                                     leadingContent = {

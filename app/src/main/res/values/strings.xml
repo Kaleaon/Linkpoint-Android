@@ -299,6 +299,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconnecting (attempt %1$d of %2$d)…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
     <string name="error_recovery_waiting_network">Waiting for network to reconnect…</string>
+    <string name="form_discard_changes_body">You have unsaved changes. Closing now will discard them.</string>
+    <string name="form_discard_changes_confirm">Discard Changes</string>
+    <string name="form_discard_changes_keep_editing">Keep Editing</string>
+    <string name="form_discard_changes_title">Discard unsaved changes?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -681,12 +685,12 @@
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_count">%1$d items</string>
     <string name="inventory_clipboard_pasted">Pasted \"%1$s\" into %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Pasted link to \"%1$s\" into %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
-    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Pasted links to %1$d items into %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d items</string>
+    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>

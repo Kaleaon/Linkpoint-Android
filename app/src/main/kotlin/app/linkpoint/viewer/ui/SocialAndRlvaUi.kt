@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -96,7 +97,7 @@ fun RlvaAuditSheet(
                 if (!rlva.canSit()) add("Sit locked")
                 if (!rlva.canSitGround()) add("Ground sit locked")
                 rlva.maxSitDistanceMeters()?.let { dist ->
-                    add("Sit ≤ ${"%.1f".format(dist)}m")
+                    add(stringResource(R.string.social_rlva_guard_sit_max, LocaleFormatters.formatMeters(dist)))
                 }
                 if (!rlva.canOpenInventory()) add("Inventory locked")
                 if (!rlva.canOpenWorldMap()) add("World Map locked")
@@ -108,13 +109,13 @@ fun RlvaAuditSheet(
                 if (!rlva.canAcceptTeleportLure()) add("TP lures blocked")
                 if (!rlva.canSetEnvironment()) add("Env locked")
                 rlva.maxTouchDistanceMeters()?.let { dist ->
-                    add("Touch ≤ ${"%.1f".format(dist)}m")
+                    add(stringResource(R.string.social_rlva_guard_touch_max, LocaleFormatters.formatMeters(dist)))
                 }
                 rlva.minCameraDistanceMeters()?.let { floor ->
-                    add("Cam ≥ ${"%.1f".format(floor)}m")
+                    add(stringResource(R.string.social_rlva_guard_cam_min, LocaleFormatters.formatMeters(floor)))
                 }
                 rlva.maxCameraDistanceMeters()?.let { cap ->
-                    add("Cam ≤ ${"%.1f".format(cap)}m")
+                    add(stringResource(R.string.social_rlva_guard_cam_max, LocaleFormatters.formatMeters(cap)))
                 }
                 if (!rlva.canUnlockCamera()) add("Camera locked")
                 if (rlva.visionSphereState().active) add("Vision sphere")
