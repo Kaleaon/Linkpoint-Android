@@ -10,16 +10,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +37,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -45,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -592,5 +601,248 @@ class AnimationExplorerComposeRobolectricTest {
                 rect.right <= 220.dp,
             )
         }
+    }
+
+    @Test
+    fun tabsExposeSelectableGroupAndRowDisclosureExposesStateWithoutNestingQuickStop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val animId = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+        val sampleRow = AnimationExplorerRow(
+            key = "dance",
+            animationId = animId,
+            sequenceId = 1,
+            sourceObjectId = objId,
+            sourceName = "Club Pulse Dance Ball",
+            hasKnownSource = true,
+            ownerName = "DJ Nova",
+            isOwnedBySelf = false,
+            isSourceAvatar = false,
+            priority = 4,
+            active = true,
+            startedAtMs = 1_000L,
+            isPreviewing = false,
+            isBlacklisted = false,
+            canRevokeOrBlacklist = true,
+        )
+
+        var selectedTab by mutableStateOf(AnimationExplorerTab.ACTIVE)
+        var expandedKey by mutableStateOf<String?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AnimationExplorerPanelContent(
+                    rows = listOf(sampleRow),
+                    isConnected = true,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    hideOwned = false,
+                    onToggleHideOwned = {},
+                    expandedRowKey = expandedKey,
+                    onToggleExpandRow = { key -> expandedKey = if (expandedKey == key) null else key },
+                    statusMessage = null,
+                    nowMs = 121_000L,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    embeddedInSheet = true,
+                    onClose = {},
+                    onPreview = {},
+                    onStop = {},
+                    onStopAndRevoke = {},
+                    onBlacklist = {},
+                )
+            }
+        }
+
+        val tabsContainer = composeRule.onNodeWithTag("animation_explorer_tabs").fetchSemanticsNode()
+        assertTrue(
+            "Tabs wrapper should contain a SelectableGroup container",
+            hasDescendantMatching(tabsContainer) { node ->
+                node.config.contains(SemanticsProperties.SelectableGroup)
+            },
+        )
+
+        val activeTabBefore = composeRule.onNodeWithTag("animation_explorer_tab_active").fetchSemanticsNode()
+        val recentTabBefore = composeRule.onNodeWithTag("animation_explorer_tab_recent").fetchSemanticsNode()
+        assertEquals(Role.Tab, activeTabBefore.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(Role.Tab, recentTabBefore.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, activeTabBefore.config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(false, recentTabBefore.config.getOrNull(SemanticsProperties.Selected))
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent").performClick()
+        val activeTabAfter = composeRule.onNodeWithTag("animation_explorer_tab_active").fetchSemanticsNode()
+        val recentTabAfter = composeRule.onNodeWithTag("animation_explorer_tab_recent").fetchSemanticsNode()
+        assertEquals(false, activeTabAfter.config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(true, recentTabAfter.config.getOrNull(SemanticsProperties.Selected))
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_active").performClick()
+
+        val rowCollapsed = composeRule.onNodeWithTag("animation_explorer_row_$animId").fetchSemanticsNode()
+        assertEquals(Role.Button, rowCollapsed.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(
+            app.getString(R.string.world_action_accordion_collapsed),
+            rowCollapsed.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            app.getString(R.string.world_sound_explorer_expand_details),
+            rowCollapsed.config.getOrNull(SemanticsActions.OnClick)?.label,
+        )
+
+        val quickStopNode = composeRule.onNodeWithTag("animation_explorer_quick_stop_$animId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, quickStopNode.config.getOrNull(SemanticsProperties.Role))
+        assertFalse(
+            "Quick-stop button must not be nested inside clickable row disclosure node",
+            hasAncestorWithId(quickStopNode, rowCollapsed.id),
+        )
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_row_$animId").performClick()
+        val rowExpanded = composeRule.onNodeWithTag("animation_explorer_row_$animId").fetchSemanticsNode()
+        assertEquals(Role.Button, rowExpanded.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(
+            app.getString(R.string.world_action_accordion_expanded),
+            rowExpanded.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            app.getString(R.string.world_sound_explorer_collapse_details),
+            rowExpanded.config.getOrNull(SemanticsActions.OnClick)?.label,
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "w320dp-h900dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrow320dpViewportAt200PercentFontScaleReflowsControlsAndPreservesTouchTargets() {
+        val animId = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+        val sampleRow = AnimationExplorerRow(
+            key = "dance",
+            animationId = animId,
+            sequenceId = 1,
+            sourceObjectId = objId,
+            sourceName = "Club Pulse Dance Ball",
+            hasKnownSource = true,
+            ownerName = "DJ Nova",
+            isOwnedBySelf = false,
+            isSourceAvatar = false,
+            priority = 4,
+            active = true,
+            startedAtMs = 1_000L,
+            isPreviewing = false,
+            isBlacklisted = false,
+            canRevokeOrBlacklist = true,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        AnimationExplorerPanelContent(
+                            rows = listOf(sampleRow),
+                            isConnected = false,
+                            selectedTab = AnimationExplorerTab.ACTIVE,
+                            onSelectTab = {},
+                            hideOwned = false,
+                            onToggleHideOwned = {},
+                            expandedRowKey = "dance",
+                            onToggleExpandRow = {},
+                            statusMessage = null,
+                            nowMs = 121_000L,
+                            collapsed = false,
+                            onToggleCollapsed = {},
+                            embeddedInSheet = true,
+                            onClose = {},
+                            onPreview = {},
+                            onStop = {},
+                            onStopAndRevoke = {},
+                            onBlacklist = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_tabs").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_active")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent")
+            .assertHeightIsAtLeast(48.dp)
+        val hideOwnedBounds = composeRule.onNodeWithTag("animation_explorer_hide_owned_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Hide owned toggle right (${hideOwnedBounds.right}) must fit within 320.dp",
+            hideOwnedBounds.right <= 320.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_row_$animId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val actionTags = listOf(
+            "animation_explorer_action_preview_$animId",
+            "animation_explorer_action_stop_$animId",
+            "animation_explorer_action_stop_revoke_$animId",
+            "animation_explorer_action_blacklist_$animId",
+        )
+        val actionBounds = actionTags.map { tag ->
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+        }
+        actionBounds.forEachIndexed { index, bounds ->
+            assertTrue(
+                "${actionTags[index]} right (${bounds.right}) must fit within 320.dp",
+                bounds.right <= 320.dp,
+            )
+        }
+        val distinctRowTops = actionBounds.map { it.top.value.toInt() }.distinct()
+        assertTrue(
+            "Expanded action buttons should wrap onto multiple rows at 320dp and 200% font scale " +
+                "(tops=$distinctRowTops, bounds=$actionBounds)",
+            distinctRowTops.size >= 2,
+        )
+
+        val statusNode = composeRule.onNodeWithTag("animation_explorer_status")
+            .assertIsDisplayed()
+            .assertTextContains("Offline", substring = true)
+        val statusBounds = statusNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Status text right (${statusBounds.right}) must fit within 320.dp",
+            statusBounds.right <= 320.dp,
+        )
+        val statusLayouts = ArrayList<TextLayoutResult>()
+        val getStatusLayout = statusNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        assertTrue("Status text should expose TextLayoutResult", getStatusLayout != null)
+        val _ = getStatusLayout!!.action?.invoke(statusLayouts)
+        assertTrue("Status text should produce at least one TextLayoutResult", statusLayouts.isNotEmpty())
+        assertEquals(
+            "Status text should not truncate to maxLines = 1 at 200% font scale",
+            Int.MAX_VALUE,
+            statusLayouts.first().layoutInput.maxLines,
+        )
+    }
+
+    private fun hasDescendantMatching(node: SemanticsNode, predicate: (SemanticsNode) -> Boolean): Boolean {
+        if (predicate(node)) return true
+        return node.children.any { child -> hasDescendantMatching(child, predicate) }
+    }
+
+    private fun hasAncestorWithId(node: SemanticsNode, targetId: Int): Boolean {
+        var current = node.parent
+        while (current != null) {
+            if (current.id == targetId) return true
+            current = current.parent
+        }
+        return false
     }
 }

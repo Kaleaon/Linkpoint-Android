@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,10 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -314,25 +319,30 @@ internal fun AnimationExplorerPanelContent(
         modifier = modifier.testTag("animation_explorer_panel"),
     ) {
         // Segmented Active/Recent tabs + dedicated Hide owned switch row so narrow screens never clip
-        ThemedSegmentedSubViewBar(
-            entries = tabs,
-            selectedId = selectedTabId,
-            onSelect = { id ->
-                onSelectTab(
-                    if (id == TAB_RECENT_ID) {
-                        AnimationExplorerTab.RECENT
-                    } else {
-                        AnimationExplorerTab.ACTIVE
-                    },
-                )
-            },
-            hideOnLcars = false,
-            scrollable = false,
-            testTagProvider = { "animation_explorer_tab_${it.id}" },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp),
-        )
+                .padding(top = 6.dp)
+                .testTag("animation_explorer_tabs"),
+        ) {
+            ThemedSegmentedSubViewBar(
+                entries = tabs,
+                selectedId = selectedTabId,
+                onSelect = { id ->
+                    onSelectTab(
+                        if (id == TAB_RECENT_ID) {
+                            AnimationExplorerTab.RECENT
+                        } else {
+                            AnimationExplorerTab.ACTIVE
+                        },
+                    )
+                },
+                hideOnLcars = false,
+                scrollable = false,
+                testTagProvider = { "animation_explorer_tab_${it.id}" },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         ThemedSwitchRow(
             title = stringResource(R.string.world_animation_explorer_hide_owned),
@@ -382,7 +392,7 @@ internal fun AnimationExplorerPanelContent(
             }
         }
 
-        // Bottom single-line polite status bar
+        // Bottom polite status bar
         val displayStatus = statusMessage ?: if (!isConnected) offlineBanner else null
         if (displayStatus != null) {
             Surface(
@@ -395,8 +405,6 @@ internal fun AnimationExplorerPanelContent(
                         text = displayStatus,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (!isConnected && statusMessage == null) cs.error else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -425,6 +433,11 @@ private fun AnimationExplorerRowItem(
     onBlacklist: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val expandedStateLabel = stringResource(R.string.world_action_accordion_expanded)
+    val collapsedStateLabel = stringResource(R.string.world_action_accordion_collapsed)
+    val expandDetailsLabel = stringResource(R.string.world_sound_explorer_expand_details)
+    val collapseDetailsLabel = stringResource(R.string.world_sound_explorer_collapse_details)
     val statusWord = if (row.active) {
         stringResource(R.string.world_animation_explorer_state_playing)
     } else {
@@ -448,9 +461,7 @@ private fun AnimationExplorerRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .background(rowBg)
-            .clickable(role = Role.Button, onClick = onToggleExpand)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("animation_explorer_row_${row.animationId}"),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -459,7 +470,22 @@ private fun AnimationExplorerRowItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(look.buttonShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) collapseDetailsLabel else expandDetailsLabel,
+                        onClick = onToggleExpand,
+                    )
+                    .semantics(mergeDescendants = true) {
+                        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+                    }
+                    .testTag("animation_explorer_row_${row.animationId}"),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     text = row.sourceName,
                     style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
