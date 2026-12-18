@@ -63,12 +63,7 @@ class GpuFace(
         return FloatArray(floatCount).also { dynamicBitangentScratch = it }
     }
 
-    fun estimatedGpuBytes(): Long {
-        val vertexStride = if (isGpuSkinned) Geometry.STRIDE + 20L else Geometry.STRIDE.toLong()
-        val indexStride = if (vertexCount > 65535) 4L else 2L
-        return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
-            indexCount.toLong().coerceAtLeast(0L) * indexStride
-    }
+    fun estimatedGpuBytes(): Long = estimatedGpuBytes(vertexCount, indexCount, isGpuSkinned)
 
     fun destroy(engine: Engine) {
         dynamicVertexBuffers = null
@@ -77,11 +72,24 @@ class GpuFace(
         engine.destroyVertexBuffer(vb)
         engine.destroyIndexBuffer(ib)
     }
+
+    companion object {
+        internal fun estimatedGpuBytes(
+            vertexCount: Int,
+            indexCount: Int,
+            isGpuSkinned: Boolean,
+        ): Long {
+            val vertexStride = if (isGpuSkinned) Geometry.STRIDE + Geometry.SKIN_STRIDE.toLong() else Geometry.STRIDE.toLong()
+            val indexStride = if (vertexCount > 65535) 4L else 2L
+            return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
+                indexCount.toLong().coerceAtLeast(0L) * indexStride
+        }
+    }
 }
 
 object Geometry {
     internal const val STRIDE = 12 + 8 + 8 // position, tangent frame quaternion (4 x int16), uv
-    private const val SKIN_STRIDE = 4 + 16 // BONE_INDICES (4 x ubyte) + BONE_WEIGHTS (4 x float32)
+    internal const val SKIN_STRIDE = 4 + 4 // BONE_INDICES (4 x ubyte) + BONE_WEIGHTS (4 x normalized ubyte)
     private const val QUAT_SHORT_SCALE = 32767f
 
     /** Bitmask of negative object scale axes: bit 0 = X, bit 1 = Y, bit 2 = Z. */
@@ -245,6 +253,138 @@ object Geometry {
         )
     }
 
+    /**
+     * Pack one rigged vertex's 4 bone indices (`UBYTE4`) and 4 normalized bone weights (`UBYTE4`)
+     * into [out] as an 8-byte ([SKIN_STRIDE]) record.
+     *
+     * Positive finite weights are normalized to sum to 1, scaled by 255, and rounded using the
+     * largest-remainder method (deterministic tie-break by lowest slot index) so the four unsigned
+     * bytes always sum to exactly 255 without overflow. Non-finite, negative, or all-zero weights
+     * fall back to `(255, 0, 0, 0)` on slot 0.
+     */
+    internal fun packSkinVertexInto(
+        j0: Int,
+        j1: Int,
+        j2: Int,
+        j3: Int,
+        w0: Float,
+        w1: Float,
+        w2: Float,
+        w3: Float,
+        maxBoneIndex: Int,
+        out: ByteBuffer,
+    ) {
+        val clampMax = maxBoneIndex.coerceIn(0, 255)
+        val cj0 = j0.coerceIn(0, clampMax)
+        val cj1 = j1.coerceIn(0, clampMax)
+        val cj2 = j2.coerceIn(0, clampMax)
+        val cj3 = j3.coerceIn(0, clampMax)
+
+        val allFinite = w0.isFinite() && w1.isFinite() && w2.isFinite() && w3.isFinite()
+        val sw0 = if (allFinite && w0 > 0f) w0 else 0f
+        val sw1 = if (allFinite && w1 > 0f) w1 else 0f
+        val sw2 = if (allFinite && w2 > 0f) w2 else 0f
+        val sw3 = if (allFinite && w3 > 0f) w3 else 0f
+        val sum = sw0.toDouble() + sw1.toDouble() + sw2.toDouble() + sw3.toDouble()
+
+        var q0: Int
+        var q1: Int
+        var q2: Int
+        var q3: Int
+        if (sum > 1e-5 && sum.isFinite()) {
+            val scale = 255.0 / sum
+            val s0 = sw0 * scale
+            val s1 = sw1 * scale
+            val s2 = sw2 * scale
+            val s3 = sw3 * scale
+            q0 = s0.toInt().coerceIn(0, 255)
+            q1 = s1.toInt().coerceIn(0, 255)
+            q2 = s2.toInt().coerceIn(0, 255)
+            q3 = s3.toInt().coerceIn(0, 255)
+            var r0 = s0 - q0
+            var r1 = s1 - q1
+            var r2 = s2 - q2
+            var r3 = s3 - q3
+            var rem = 255 - (q0 + q1 + q2 + q3)
+            while (rem > 0) {
+                var bestIdx = 0
+                var bestRem = r0
+                if (r1 > bestRem) {
+                    bestIdx = 1
+                    bestRem = r1
+                }
+                if (r2 > bestRem) {
+                    bestIdx = 2
+                    bestRem = r2
+                }
+                if (r3 > bestRem) {
+                    bestIdx = 3
+                }
+                when (bestIdx) {
+                    0 -> {
+                        q0++
+                        r0 = -1.0
+                    }
+
+                    1 -> {
+                        q1++
+                        r1 = -1.0
+                    }
+
+                    2 -> {
+                        q2++
+                        r2 = -1.0
+                    }
+
+                    else -> {
+                        q3++
+                        r3 = -1.0
+                    }
+                }
+                rem--
+            }
+        } else {
+            q0 = 255
+            q1 = 0
+            q2 = 0
+            q3 = 0
+        }
+
+        out.put(cj0.toByte()).put(cj1.toByte()).put(cj2.toByte()).put(cj3.toByte())
+        out.put(q0.toByte()).put(q1.toByte()).put(q2.toByte()).put(q3.toByte())
+    }
+
+    /**
+     * Pack per-vertex bone indices and normalized `UBYTE4` weights for [vertexCount] vertices into
+     * a direct native-order [ByteBuffer] of `vertexCount * SKIN_STRIDE` bytes.
+     */
+    internal fun packSkinBuffer(
+        vertexCount: Int,
+        joints: IntArray?,
+        weights: FloatArray?,
+        maxBoneIndex: Int,
+    ): ByteBuffer {
+        val skinData = ByteBuffer.allocateDirect(vertexCount * SKIN_STRIDE).order(ByteOrder.nativeOrder())
+        val clampMax = maxBoneIndex.coerceIn(0, 255)
+        for (i in 0 until vertexCount) {
+            val base = i * 4
+            packSkinVertexInto(
+                j0 = joints?.getOrNull(base) ?: 0,
+                j1 = joints?.getOrNull(base + 1) ?: 0,
+                j2 = joints?.getOrNull(base + 2) ?: 0,
+                j3 = joints?.getOrNull(base + 3) ?: 0,
+                w0 = weights?.getOrNull(base) ?: 0f,
+                w1 = weights?.getOrNull(base + 1) ?: 0f,
+                w2 = weights?.getOrNull(base + 2) ?: 0f,
+                w3 = weights?.getOrNull(base + 3) ?: 0f,
+                maxBoneIndex = clampMax,
+                out = skinData,
+            )
+        }
+        skinData.flip()
+        return skinData
+    }
+
     /** Pack a bind-pose rigged [MeshFace] into reusable direct buffers for Filament GPU skinning. */
     fun packRiggedFace(
         f: MeshFace,
@@ -253,37 +393,7 @@ object Geometry {
     ): PackedFilamentMeshFace {
         val n = f.vertexCount
         val (data, c, h) = packVertices(f, scratchPool)
-        val joints = f.skinJoints
-        val weights = f.skinWeights
-        val skinData = ByteBuffer.allocateDirect(n * SKIN_STRIDE).order(ByteOrder.nativeOrder())
-        val clampMax = maxBoneIndex.coerceIn(0, 255)
-        for (i in 0 until n) {
-            val base = i * 4
-            val j0 = (joints?.getOrNull(base) ?: 0).coerceIn(0, clampMax)
-            val j1 = (joints?.getOrNull(base + 1) ?: 0).coerceIn(0, clampMax)
-            val j2 = (joints?.getOrNull(base + 2) ?: 0).coerceIn(0, clampMax)
-            val j3 = (joints?.getOrNull(base + 3) ?: 0).coerceIn(0, clampMax)
-            var w0 = (weights?.getOrNull(base) ?: 0f).coerceAtLeast(0f)
-            var w1 = (weights?.getOrNull(base + 1) ?: 0f).coerceAtLeast(0f)
-            var w2 = (weights?.getOrNull(base + 2) ?: 0f).coerceAtLeast(0f)
-            var w3 = (weights?.getOrNull(base + 3) ?: 0f).coerceAtLeast(0f)
-            val sum = w0 + w1 + w2 + w3
-            if (sum > 1e-5f) {
-                val inv = 1f / sum
-                w0 *= inv
-                w1 *= inv
-                w2 *= inv
-                w3 *= inv
-            } else {
-                w0 = 1f
-                w1 = 0f
-                w2 = 0f
-                w3 = 0f
-            }
-            skinData.put(j0.toByte()).put(j1.toByte()).put(j2.toByte()).put(j3.toByte())
-            skinData.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
-        }
-        skinData.flip()
+        val skinData = packSkinBuffer(n, f.skinJoints, f.skinWeights, maxBoneIndex)
         val (ibData, big) = packIndexBuffer(f)
         val paddedHalf = floatArrayOf(
             (h[0] + 0.5f).coerceAtLeast(1.0f),
@@ -316,7 +426,8 @@ object Geometry {
         if (packed.isGpuSkinned) {
             vbBuilder
                 .attribute(VertexBuffer.VertexAttribute.BONE_INDICES, 1, VertexBuffer.AttributeType.UBYTE4, 0, SKIN_STRIDE)
-                .attribute(VertexBuffer.VertexAttribute.BONE_WEIGHTS, 1, VertexBuffer.AttributeType.FLOAT4, 4, SKIN_STRIDE)
+                .attribute(VertexBuffer.VertexAttribute.BONE_WEIGHTS, 1, VertexBuffer.AttributeType.UBYTE4, 4, SKIN_STRIDE)
+                .normalized(VertexBuffer.VertexAttribute.BONE_WEIGHTS)
         }
         val vb = vbBuilder.build(engine)
         vb.setBufferAt(engine, 0, packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder()))
@@ -350,9 +461,9 @@ object Geometry {
     ): GpuFace = uploadPacked(engine, packStaticFace(f, scratchPool))
 
     /**
-     * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and `BONE_WEIGHTS`
-     * (`FLOAT4`) attributes so Filament skins vertices directly in the vertex shader via
-     * `RenderableManager.setBonesAsMatrices(...)` with zero per-frame CPU vertex copies.
+     * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and normalized
+     * `BONE_WEIGHTS` (`UBYTE4`) attributes so Filament skins vertices directly in the vertex shader
+     * via `RenderableManager.setBonesAsMatrices(...)` with zero per-frame CPU vertex copies.
      */
     fun uploadRigged(
         engine: Engine,

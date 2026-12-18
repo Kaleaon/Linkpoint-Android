@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,6 +73,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -121,15 +122,22 @@ internal fun TextureData.toBoundedThumbnailBitmap(): Bitmap? {
     return bounded
 }
 
+private const val THUMBNAIL_J2C_MAX_DIMENSION = 256
+
 /**
  * Encodes an Android [Bitmap] into a JPEG2000 (`.j2c`) codestream sized for Second Life inventory
  * thumbnails (`<= 256` px power-of-two).
  */
 internal fun encodeThumbnailBitmapToJ2c(bitmap: Bitmap): ByteArray {
-    val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) {
-        bitmap
+    val bounded = OutfitLookbookStore.downscaleThumbnail(
+        source = bitmap,
+        maxWidth = THUMBNAIL_J2C_MAX_DIMENSION,
+        maxHeight = THUMBNAIL_J2C_MAX_DIMENSION,
+    )
+    val argb = if (bounded.config == Bitmap.Config.ARGB_8888) {
+        bounded
     } else {
-        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        bounded.copy(Bitmap.Config.ARGB_8888, false)
     }
     try {
         val w = argb.width
@@ -148,11 +156,17 @@ internal fun encodeThumbnailBitmapToJ2c(bitmap: Bitmap): ByteArray {
             height = h,
             components = 3,
             pixels = rgb,
-            options = J2kEncodeOptions(maxDimension = 256, resizeToPowerOfTwo = true),
+            options = J2kEncodeOptions(
+                maxDimension = THUMBNAIL_J2C_MAX_DIMENSION,
+                resizeToPowerOfTwo = true,
+            ),
         ).bytes
     } finally {
-        if (argb !== bitmap && !argb.isRecycled) {
+        if (argb !== bounded && !argb.isRecycled) {
             argb.recycle()
+        }
+        if (bounded !== bitmap && !bounded.isRecycled) {
+            bounded.recycle()
         }
     }
 }
@@ -280,6 +294,16 @@ internal fun ChangeThumbnailSheet(
     var quotingUpload by remember { mutableStateOf(false) }
     var pendingUpload by remember { mutableStateOf<PendingThumbnailUpload?>(null) }
 
+    DisposableEffect(pendingUpload) {
+        val current = pendingUpload
+        onDispose {
+            val bmp = current?.previewBitmap
+            if (bmp != null && !bmp.isRecycled) {
+                bmp.recycle()
+            }
+        }
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accountScope = host.activeAccountKey()
 
@@ -355,6 +379,9 @@ internal fun ChangeThumbnailSheet(
 
     fun startQuoteForBitmap(captured: Bitmap) {
         if (!hasUploadCap) {
+            if (!captured.isRecycled) {
+                captured.recycle()
+            }
             inlineStatus = ctx.getString(R.string.thumbnail_status_upload_cap_unavailable)
             inlineIsError = true
             return
@@ -383,8 +410,14 @@ internal fun ChangeThumbnailSheet(
                     quote = quote,
                 )
             } catch (e: CancellationException) {
+                if (!captured.isRecycled) {
+                    captured.recycle()
+                }
                 throw e
             } catch (e: Exception) {
+                if (!captured.isRecycled) {
+                    captured.recycle()
+                }
                 val reason = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.phototools_error_unknown)
                 inlineStatus = ctx.getString(R.string.thumbnail_status_update_failed, target.name, reason)
                 inlineIsError = true
@@ -400,11 +433,18 @@ internal fun ChangeThumbnailSheet(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val decoded = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openInputStream(uri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                }.getOrNull()
+                val sampled = BoundedBitmapDecoder.decodeUri(
+                    contentResolver = ctx.contentResolver,
+                    uri = uri,
+                    maxWidthPx = OutfitLookbookStore.MAX_THUMB_WIDTH,
+                    maxHeightPx = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+                    preserveMinimumResolution = true,
+                ) ?: return@withContext null
+                val bounded = OutfitLookbookStore.downscaleThumbnail(sampled)
+                if (bounded !== sampled && !sampled.isRecycled) {
+                    sampled.recycle()
+                }
+                bounded
             }
             if (decoded != null) {
                 startQuoteForBitmap(decoded)
@@ -751,7 +791,10 @@ internal fun ChangeThumbnailSheet(
                 ThemedButton(
                     onClick = {
                         showSnapshotSourceChooser = false
-                        deviceImagePicker.launch("image/*")
+                        val _ = deviceImagePicker.safeLaunch("image/*") {
+                            inlineStatus = ctx.getString(R.string.picker_photo_unavailable)
+                            inlineIsError = true
+                        }
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
