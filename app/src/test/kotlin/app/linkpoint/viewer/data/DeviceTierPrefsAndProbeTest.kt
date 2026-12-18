@@ -99,6 +99,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.auroraSkyEnabled)
         assertFalse(prefs.crtEffectsEnabled)
         assertFalse(prefs.glassEffectsEnabled)
+        assertFalse(prefs.systemSearchIndexingEnabled)
         assertEquals(512, prefs.cacheTotalLimitMb)
 
         // Reading fallbacks must never write keys into SharedPreferences.
@@ -120,6 +121,9 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
         assertFalse(host.auroraSettings.value.godRaysEnabled)
         assertFalse(host.auroraSettings.value.skyAuroraEnabled)
+        assertFalse(host.systemSearchIndexingEnabled.value)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, host.appSearchIndexManager.maxLandmarks)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, host.appSearchIndexManager.maxFriends)
         assertFalse(sp.contains("max_texture_dimension"))
         assertFalse(sp.contains("vram_budget_mb"))
         assertFalse(sp.contains("max_drawn_objects"))
@@ -130,6 +134,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(sp.contains("frame_rate_cap"))
         assertFalse(sp.contains("aurora_god_rays_enabled"))
         assertFalse(sp.contains("aurora_sky_enabled"))
+        assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
     }
 
     @Test
@@ -160,6 +165,7 @@ class DeviceTierPrefsAndProbeTest {
             assertTrue(prefs.auroraSkyEnabled)
             assertTrue(prefs.crtEffectsEnabled)
             assertTrue(prefs.glassEffectsEnabled)
+            assertTrue(prefs.systemSearchIndexingEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, prefs.cacheTotalLimitMb)
 
             assertTrue(sp.all.isEmpty())
@@ -187,6 +193,8 @@ class DeviceTierPrefsAndProbeTest {
             assertFalse(sp.contains("max_avatar_complexity"))
             assertFalse(sp.contains("shadow_resolution_scale"))
             assertFalse(sp.contains("frame_rate_cap"))
+            assertTrue(host.systemSearchIndexingEnabled.value)
+            assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
         }
     }
 

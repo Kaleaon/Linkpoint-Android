@@ -200,54 +200,57 @@ class MockGridProtocolLatencyAndLossTest {
     fun liveLatencyRecorderWritesStructuredJsonAndEnforcesWarnAndStrictBudgets() {
         val tempDir: File = Files.createTempDirectory("live-latency-test").toFile()
         try {
-            val warnBudgets = LiveLatencyBudgets(
-                mode = LiveLatencyBudgetMode.WARN,
-                operationBudgetsMs = mapOf("login" to 100L, "chat_echo" to 50L),
-                maxPingRttMs = 40L,
-                maxPacketLossRatio = 0.02f,
-                minAssetCompletionRate = 0.90,
+            val warnBudgets = LiveLatencyBudgets.fromEnv(
+                mapOf(
+                    "OPENSIM_LATENCY_BUDGET_MODE" to "warn",
+                    "OPENSIM_BUDGET_LOGIN_MS" to "100",
+                    "OPENSIM_BUDGET_CHAT_ECHO_MS" to "50",
+                    "OPENSIM_BUDGET_PING_RTT_MS" to "40",
+                    "OPENSIM_BUDGET_PACKET_LOSS_RATIO" to "0.02",
+                    "OPENSIM_BUDGET_ASSET_COMPLETION_RATE" to "0.90",
+                ),
             )
             val warnRecorder = LiveLatencyRecorder(
-                testClass = "OpenSimLiveTest",
+                suite = "OpenSimLiveTest",
                 testName = "warnSample",
                 budgets = warnBudgets,
-                reportDir = tempDir,
-                clockMs = { 1_000L },
+                outputDir = tempDir,
+                monotonicMs = { 1_000L },
+                clockUtc = { "2026-12-18T12:00:00Z" },
             )
-            warnRecorder.recordOperation("login", 120L)
-            warnRecorder.recordOperation("chat_echo", 20L)
-            warnRecorder.recordOperation("chat_echo", 45L)
-            warnRecorder.captureCircuitMetrics(pingRttMs = 55L, lossRatio = 0.03f)
-            warnRecorder.recordAssetCompletion(kind = "texture", requested = 10, completed = 8, failed = 2)
+            warnRecorder.recordOperation("login", elapsedMs = 120L, budgetMs = warnBudgets.loginMs)
+            warnRecorder.recordOperation("chat_echo", elapsedMs = 45L, budgetMs = warnBudgets.chatEchoMs, samplesMs = listOf(20L, 45L))
+            warnRecorder.recordCircuitMetrics(lastPingRttMs = 55L, packetLossRatio = 0.03f)
+            warnRecorder.recordAssetCompletion(requested = 10, decoded = 8, failed = 2)
 
-            val warnReport = warnRecorder.finishAndWrite(enforceBudgets = true)
-            assertEquals("WARN", warnReport.budgetStatus)
+            val warnReport = warnRecorder.finishAndEnforce()
+            assertEquals("WARN", warnReport.status)
             assertEquals(55L, warnReport.lastPingRttMs)
-            assertEquals(0.03f, warnReport.packetLossRatio, 0.0001f)
-            assertEquals(4, warnReport.violations.size)
+            assertEquals(0.03f, warnReport.packetLossRatio!!, 0.0001f)
+            assertEquals(4, warnReport.budgetViolations.size)
 
-            val jsonFile = File(tempDir, "OpenSimLiveTest_warnSample.json")
+            val jsonFile = File(tempDir, "OpenSimLiveTest-warnSample.json")
             assertTrue("Expected JSON report file to exist", jsonFile.isFile)
             val decoded = Json.decodeFromString<LiveLatencyReport>(jsonFile.readText())
             assertEquals("warnSample", decoded.testName)
-            assertEquals("WARN", decoded.budgetStatus)
-            assertEquals(120L, decoded.p95Ms)
-            assertEquals(1, decoded.assets.size)
-            assertEquals(8, decoded.assets.single().completed)
+            assertEquals("WARN", decoded.status)
+            assertEquals(45L, decoded.operations.first { it.name == "chat_echo" }.p95Ms)
+            assertEquals(8, decoded.assets?.decoded)
 
-            val strictBudgets = warnBudgets.copy(mode = LiveLatencyBudgetMode.STRICT)
+            val strictBudgets = warnBudgets.copy(enforcementMode = BudgetEnforcementMode.STRICT)
             val strictRecorder = LiveLatencyRecorder(
-                testClass = "OpenSimLiveSessionTest",
+                suite = "OpenSimLiveSessionTest",
                 testName = "strictSample",
                 budgets = strictBudgets,
-                reportDir = tempDir,
-                clockMs = { 2_000L },
+                outputDir = tempDir,
+                monotonicMs = { 2_000L },
+                clockUtc = { "2026-12-18T12:01:00Z" },
             )
-            strictRecorder.recordOperation("login", 250L)
-            strictRecorder.captureCircuitMetrics(pingRttMs = 80L, lossRatio = 0.10f)
+            strictRecorder.recordOperation("login", elapsedMs = 250L, budgetMs = strictBudgets.loginMs)
+            strictRecorder.recordCircuitMetrics(lastPingRttMs = 80L, packetLossRatio = 0.10f)
 
             try {
-                val _ = strictRecorder.finishAndWrite(enforceBudgets = true)
+                val _ = strictRecorder.finishAndEnforce()
                 fail("Expected strict budget violation to throw AssertionError")
             } catch (e: AssertionError) {
                 val msg = e.message.orEmpty()
@@ -257,10 +260,10 @@ class MockGridProtocolLatencyAndLossTest {
                 assertTrue("Expected ping threshold in message: $msg", msg.contains("40ms"))
             }
 
-            val strictFile = File(tempDir, "OpenSimLiveSessionTest_strictSample.json")
+            val strictFile = File(tempDir, "OpenSimLiveSessionTest-strictSample.json")
             assertTrue("Expected strict JSON report file to be written even on failure", strictFile.isFile)
             val strictDecoded = Json.decodeFromString<LiveLatencyReport>(strictFile.readText())
-            assertEquals("FAIL", strictDecoded.budgetStatus)
+            assertEquals("FAIL", strictDecoded.status)
         } finally {
             val _ = tempDir.deleteRecursively()
         }

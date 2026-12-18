@@ -31,6 +31,14 @@ class MockGrid(
     /** The address the client should use to reach this machine (10.0.2.2 from an Android emulator). */
     private val advertisedHost: String = "127.0.0.1",
     private val bindAddress: String = "0.0.0.0",
+    /** Optional deterministic delay (ms) applied before processing/acknowledging inbound UDP packets. */
+    @Volatile var udpDelayMs: Long = 0L,
+    /** Optional deterministic delay (ms) applied before replying to HTTP capability endpoints. */
+    @Volatile var httpCapabilityDelayMs: Long = 0L,
+    /** Optional initial count of inbound UDP packets to drop deterministically (simulating burst loss). */
+    initialUdpBurstDropCount: Int = 0,
+    /** Optional filter restricting burst drops to specific UDP message IDs (empty = drop any inbound packet). */
+    @Volatile var burstDropMessageIds: Set<Int> = emptySet(),
 ) : AutoCloseable {
     val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
     val session: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
@@ -113,30 +121,36 @@ class MockGrid(
     @Volatile var dropInitialStandUpPackets: Int = 0
     private val droppedStandUpPackets = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Opt-in deterministic delay (ms) applied to outbound UDP packets when > 0. */
-    @Volatile var udpDelayMs: Long = 0L
-
-    /** Opt-in deterministic delay (ms) applied to HTTP capability responses (excluding `/login`) when > 0. */
-    @Volatile var httpCapabilityDelayMs: Long = 0L
-
-    /** Optional UDP message ID filter for burst drop injection (`null` matches any inbound UDP packet). */
+    /** Optional single UDP message ID filter for burst drop injection (`null` = not restricted). */
     @Volatile var udpBurstDropMessageId: Int? = null
 
-    private val remainingUdpBurstDrops = java.util.concurrent.atomic.AtomicInteger(0)
+    private val remainingUdpBurstDrops = java.util.concurrent.atomic.AtomicInteger(initialUdpBurstDropCount.coerceAtLeast(0))
 
-    /** Total inbound UDP packets dropped via [dropNextUdpPackets] / [udpBurstDropCount]. */
-    val udpDroppedPackets = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Total inbound UDP packets dropped by the burst-loss injector. */
+    val droppedUdpPacketsCount = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Remaining inbound UDP packets to drop deterministically (0 = disabled, default). */
+    /** Alias for [droppedUdpPacketsCount] for callers tracking dropped packets via [dropNextUdpPackets]. */
+    val udpDroppedPackets: java.util.concurrent.atomic.AtomicInteger
+        get() = droppedUdpPacketsCount
+
+    /** Remaining inbound UDP packets scheduled to be dropped by the burst-loss injector. */
     var udpBurstDropCount: Int
         get() = remainingUdpBurstDrops.get()
         set(value) {
             remainingUdpBurstDrops.set(value.coerceAtLeast(0))
         }
 
+    /** Schedules a deterministic burst of [count] inbound UDP packet drops (optionally filtered to [messageIds]). */
+    fun injectUdpBurstDrop(count: Int, messageIds: Set<Int> = emptySet()) {
+        udpBurstDropMessageId = null
+        burstDropMessageIds = messageIds
+        remainingUdpBurstDrops.set(count.coerceAtLeast(0))
+    }
+
     /** Schedule the next [count] inbound UDP packets (optionally filtered to [messageId]) to be dropped. */
     fun dropNextUdpPackets(count: Int, messageId: Int? = null) {
         udpBurstDropMessageId = messageId
+        burstDropMessageIds = emptySet()
         remainingUdpBurstDrops.set(count.coerceAtLeast(0))
     }
 
@@ -144,11 +158,18 @@ class MockGrid(
 
     @Volatile private var udpDelayExecutor: java.util.concurrent.ScheduledExecutorService? = null
 
-    private fun consumeBurstDrop(): Boolean {
+    private fun shouldDropInboundPacket(messageId: Int): Boolean {
+        val singleFilter = udpBurstDropMessageId
+        if (singleFilter != null && messageId != singleFilter) return false
+        val setFilter = burstDropMessageIds
+        if (setFilter.isNotEmpty() && messageId !in setFilter) return false
         while (true) {
-            val current = remainingUdpBurstDrops.get()
-            if (current <= 0) return false
-            if (remainingUdpBurstDrops.compareAndSet(current, current - 1)) return true
+            val remaining = remainingUdpBurstDrops.get()
+            if (remaining <= 0) return false
+            if (remainingUdpBurstDrops.compareAndSet(remaining, remaining - 1)) {
+                val _ = droppedUdpPacketsCount.incrementAndGet()
+                return true
+            }
         }
     }
 
@@ -450,9 +471,9 @@ class MockGrid(
     }
 
     private fun reply(ex: HttpExchange, status: Int, type: String, body: ByteArray) {
-        val capDelay = httpCapabilityDelayMs
-        if (capDelay > 0L && ex.requestURI.path != "/login") {
-            sleep(capDelay)
+        val capDelayMs = httpCapabilityDelayMs
+        if (capDelayMs > 0L && ex.requestURI.path != "/login") {
+            sleep(capDelayMs)
         }
         _activityVersion.update { it + 1L }
         try {
@@ -579,9 +600,7 @@ class MockGrid(
                 udp.receive(dp)
                 client = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
-                val dropFilter = udpBurstDropMessageId
-                if ((dropFilter == null || p.messageId == dropFilter) && consumeBurstDrop()) {
-                    udpDroppedPackets.incrementAndGet()
+                if (shouldDropInboundPacket(p.messageId)) {
                     _activityVersion.update { it + 1L }
                     continue
                 }

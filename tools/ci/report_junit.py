@@ -131,11 +131,11 @@ def parse_junit_reports(results_paths):
     return totals, failures
 
 
-def discover_latency_files(metrics_paths):
-    if isinstance(metrics_paths, (str, os.PathLike)):
-        entries = [os.fspath(metrics_paths)]
+def discover_latency_files(latency_paths):
+    if isinstance(latency_paths, (str, os.PathLike)):
+        entries = [os.fspath(latency_paths)]
     else:
-        entries = [os.fspath(p) for p in (metrics_paths or []) if p]
+        entries = [os.fspath(p) for p in (latency_paths or []) if p]
 
     seen = {}
     for entry in entries:
@@ -161,40 +161,69 @@ def discover_latency_files(metrics_paths):
     return sorted(seen.values())
 
 
-def parse_latency_reports(metrics_paths):
-    json_files = discover_latency_files(metrics_paths)
+def parse_latency_reports(latency_paths):
+    json_files = discover_latency_files(latency_paths)
     reports = []
     for path in json_files:
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
-        except (OSError, json.JSONDecodeError, ValueError):
+        except (OSError, ValueError):
             continue
         if not isinstance(data, dict):
             continue
-        test_name = data.get("testName")
-        if not isinstance(test_name, str) or not test_name.strip():
-            continue
-        reports.append(data)
-    reports.sort(key=lambda r: (str(r.get("testClass", "")), str(r.get("testName", ""))))
+        test_name = str(data.get("testName") or os.path.splitext(os.path.basename(path))[0])
+        suite = str(data.get("suite") or data.get("testClass") or "")
+        operations = data.get("operations") if isinstance(data.get("operations"), list) else []
+        violations = data.get("budgetViolations") if isinstance(data.get("budgetViolations"), list) else []
+        assets = data.get("assets") if isinstance(data.get("assets"), dict) else None
+        reports.append({
+            "suite": suite,
+            "testName": test_name,
+            "status": str(data.get("status") or data.get("budgetStatus") or "PASS"),
+            "enforcementMode": str(data.get("enforcementMode") or data.get("budgetMode") or "warn"),
+            "totalElapsedMs": data.get("totalElapsedMs") if data.get("totalElapsedMs") is not None else data.get("elapsedMs"),
+            "lastPingRttMs": data.get("lastPingRttMs"),
+            "packetLossRatio": data.get("packetLossRatio"),
+            "operations": operations,
+            "assets": assets,
+            "budgetViolations": violations,
+        })
     return reports
 
 
-def _format_asset_summary(assets):
-    if not isinstance(assets, list) or not assets:
-        return "—"
+def _format_latency_cell_ops(operations):
     parts = []
-    for item in assets:
-        if not isinstance(item, dict):
+    for op in operations:
+        if not isinstance(op, dict):
             continue
-        kind = str(item.get("kind", "asset"))
-        completed = item.get("completed")
-        requested = item.get("requested")
-        if isinstance(completed, int) and isinstance(requested, int) and requested > 0:
-            parts.append(f"{kind}:{completed}/{requested}")
+        name = op.get("name")
+        elapsed = op.get("elapsedMs")
+        if not name or elapsed is None:
+            continue
+        p95 = op.get("p95Ms")
+        if p95 is not None:
+            parts.append(f"{name}={elapsed} (p95={p95})")
+        else:
+            parts.append(f"{name}={elapsed}")
     return ", ".join(parts) if parts else "—"
 
 
+def _format_assets_cell(assets):
+    if not isinstance(assets, dict):
+        return "—"
+    requested = assets.get("requested")
+    decoded = assets.get("decoded")
+    if requested is None or decoded is None:
+        return "—"
+    ratio = assets.get("completionRatio")
+    if isinstance(ratio, (int, float)):
+        return f"{decoded}/{requested} ({ratio * 100.0:.0f}%)"
+    return f"{decoded}/{requested}"
+
+
+def _escape_md_cell(text):
+    return str(text).replace("|", "\\|").replace("\n", " ")
 def read_log_tail(log_path, max_lines=MAX_LOG_LINES, max_chars=MAX_LOG_CHARS):
     if not log_path or not os.path.isfile(log_path):
         return None
@@ -277,44 +306,34 @@ def render_markdown(
         lines.extend([
             "### Protocol Latency & Packet-Loss Baselines",
             "",
-            "| Test | Elapsed (ms) | p95 (ms) | Ping RTT (ms) | Packet Loss | Assets | Budget |",
-            "| --- | ---: | ---: | ---: | ---: | --- | --- |",
+            "| Test | Total (ms) | Operations (ms) | Ping RTT (ms) | Packet Loss | Assets | Budget |",
+            "| :--- | ---: | :--- | ---: | ---: | :--- | :--- |",
         ])
         all_violations = []
         for report in latency_reports:
-            test_class = str(report.get("testClass") or "").strip()
-            test_name = str(report.get("testName") or "unknown").strip()
-            label = f"{test_class}.{test_name}" if test_class else test_name
-            elapsed = report.get("elapsedMs")
-            elapsed_str = str(elapsed) if isinstance(elapsed, (int, float)) else "—"
-            p95 = report.get("p95Ms")
-            p95_str = str(p95) if isinstance(p95, (int, float)) else "—"
-            rtt = report.get("lastPingRttMs")
-            rtt_str = str(rtt) if isinstance(rtt, (int, float)) and rtt >= 0 else "—"
+            label = f"{report['suite']}.{report['testName']}" if report.get("suite") else report["testName"]
+            total_ms = report.get("totalElapsedMs")
+            total_str = str(total_ms) if isinstance(total_ms, (int, float)) else "—"
+            ops_str = _format_latency_cell_ops(report.get("operations") or [])
+            ping_ms = report.get("lastPingRttMs")
+            ping_str = str(ping_ms) if isinstance(ping_ms, (int, float)) and ping_ms >= 0 else "—"
             loss = report.get("packetLossRatio")
             loss_str = f"{loss * 100.0:.2f}%" if isinstance(loss, (int, float)) and loss >= 0 else "—"
-            assets_str = _format_asset_summary(report.get("assets"))
-            status = str(report.get("budgetStatus") or "—")
+            assets_str = _format_assets_cell(report.get("assets"))
+            status = report.get("status") or "PASS"
             lines.append(
-                f"| `{label}` | {elapsed_str} | {p95_str} | {rtt_str} | {loss_str} | {assets_str} | `{status}` |"
+                f"| `{_escape_md_cell(label)}` | {total_str} | {_escape_md_cell(ops_str)} | "
+                f"{ping_str} | {loss_str} | {_escape_md_cell(assets_str)} | `{_escape_md_cell(status)}` |"
             )
-            violations = report.get("violations")
-            if isinstance(violations, list):
-                for v in violations:
-                    if isinstance(v, dict):
-                        all_violations.append((label, v))
+            for v in report.get("budgetViolations") or []:
+                if isinstance(v, dict) and v.get("message"):
+                    all_violations.append((label, v["message"]))
         lines.append("")
         if all_violations:
-            lines.append("#### Budget Violations")
+            lines.append("#### Budget Threshold Notices")
             lines.append("")
-            for label, v in all_violations:
-                metric = v.get("metric", "metric")
-                measured = v.get("measured", "—")
-                threshold = v.get("threshold", "—")
-                severity = v.get("severity", "WARN")
-                lines.append(
-                    f"- **`{label}`** (`{severity}`): `{metric}` measured `{measured}` (threshold `{threshold}`)"
-                )
+            for label, msg in all_violations:
+                lines.append(f"- **`{label}`**: {msg}")
             lines.append("")
 
     if include_log_section:
@@ -379,10 +398,10 @@ def build_arg_parser():
     ap.add_argument(
         "--latency-dir",
         "--latency-metrics",
-        dest="latency",
+        dest="latency_dirs",
         action="append",
         default=[],
-        help="Optional directory, JSON file, or glob pattern of live latency reports (may be repeated).",
+        help="Optional directory, JSON file, or glob pattern containing live latency metrics (may be repeated).",
     )
     ap.add_argument(
         "--summary-file",
@@ -398,7 +417,7 @@ def main(argv=None):
 
     result_inputs = list(args.results) + list(args.paths)
     totals, failures = parse_junit_reports(result_inputs)
-    latency_reports = parse_latency_reports(args.latency) if args.latency else []
+    latency_reports = parse_latency_reports(args.latency_dirs)
     emit_annotations(failures)
 
     include_log = False

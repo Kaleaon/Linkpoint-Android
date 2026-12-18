@@ -597,11 +597,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">同期された AISv3 サムネイルを設定または消去</string>
     <string name="inventory_action_cleanup_broken_links">壊れたリンクを整理…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">ぶら下がったアウトフィットまたはインベントリのリンクを検査して削除</string>
+    <string name="inventory_action_copy">コピー</string>
     <string name="inventory_action_copy_to_my_inventory">マイインベントリにコピー…</string>
     <string name="inventory_action_find_all_links">すべてのリンクを検索</string>
     <string name="inventory_action_find_all_links_subtitle">このアイテムにリンクしているすべてのアウトフィットとフォルダーを一覧表示</string>
     <string name="inventory_action_find_original">オリジナルを検索</string>
     <string name="inventory_action_find_original_subtitle">インベントリ内の元のアイテムまたはフォルダへ移動</string>
+    <string name="inventory_action_paste">貼り付け</string>
+    <string name="inventory_action_paste_as_link">リンクとして貼り付け</string>
     <string name="inventory_action_properties">プロパティ</string>
     <string name="inventory_action_properties_subtitle">許可、作成者、販売設定</string>
     <string name="inventory_action_replace_links">リンクを置換…</string>
@@ -655,6 +658,9 @@
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
+    <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -1041,6 +1047,8 @@
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
     <string name="phototools_action_2d_photo">2Dフォト</string>
     <string name="phototools_action_360_pano">360°パノ</string>
+    <string name="phototools_action_freeze_frame">フリーズフレーム</string>
+    <string name="phototools_action_freeze_frame_on">フリーズフレーム（オン）</string>
     <string name="phototools_action_full_eep_studio">フルEEPスタジオ</string>
     <string name="phototools_action_hide_hud">HUD を隠す</string>
     <string name="phototools_action_locked_rlva">ロック(RLVa)</string>
@@ -1272,6 +1280,8 @@
     <string name="snapshot_preview_fee_paid">有料: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">参加費: アップロードの見積もり</string>
     <string name="snapshot_preview_fee_quoted">料金:L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
+    <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
     <string name="snapshot_preview_hide_hud_label">キャプチャの前にHUDを隠す</string>
     <string name="snapshot_preview_hide_hud_summary">ショットを取り戻すときに、オーバーレイを一時的に隠します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
@@ -1503,6 +1513,9 @@
     <string name="world_eep_editor_load_from_inventory">インベントリから読み込み</string>
     <string name="world_fire_button">ファイアー</string>
     <string name="world_fire_button_cd">火をつけて下さい</string>
+    <string name="world_frozen_banner_label">ワールド一時停止中</string>
+    <string name="world_frozen_banner_resume">再開</string>
+    <string name="world_frozen_banner_resume_cd">ワールドの動きを再開</string>
     <string name="world_quick_prefs_audio_spoken_readout">移動中読み上げ</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>

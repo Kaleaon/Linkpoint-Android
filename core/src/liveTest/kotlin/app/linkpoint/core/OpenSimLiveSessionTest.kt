@@ -49,48 +49,51 @@ class OpenSimLiveSessionTest {
         }
     }
 
-    /** Runs [body] on a connected session and always logs out afterwards, so one failure cannot block the next test. */
-    private fun withLive(testName: String, body: suspend (Live) -> Any?): Unit = runBlocking {
-        assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val recorder = LiveLatencyRecorder("OpenSimLiveSessionTest", testName)
-        var completed = false
-        var live: Live? = null
-        try {
-            val l = connected(recorder)
-            live = l
-            val _ = body(l)
-            recorder.captureCircuit(l.s.currentCircuit)
-            completed = true
-        } finally {
-            live?.let { l ->
-                recorder.captureCircuit(l.s.currentCircuit)
-                l.finish()
-            }
-            val _ = recorder.finishAndWrite(enforceBudgets = completed)
-        }
-    }
-
     private class Live(
         val http: UrlConnectionHttp,
         val scope: CoroutineScope,
         val s: ViewerSession,
         val notices: MutableList<ViewerNotice>,
-        val recorder: LiveLatencyRecorder,
+        val loginMs: Long,
+        val regionHandshakeMs: Long,
     )
 
-    private suspend fun connected(recorder: LiveLatencyRecorder): Live {
+    private suspend fun connected(): Live {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
-        recorder.measure("login") {
-            s.connect(loginPatiently(http))
+        val loginStartNs = System.nanoTime()
+        s.connect(loginPatiently(http))
+        val loginMs = (System.nanoTime() - loginStartNs) / 1_000_000L
+        val handshakeStartNs = System.nanoTime()
+        val _ = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
+        val regionHandshakeMs = (System.nanoTime() - handshakeStartNs) / 1_000_000L
+        return Live(http, scope, s, notices, loginMs = loginMs, regionHandshakeMs = regionHandshakeMs)
+    }
+
+    /** Runs [body] on a connected session with structured latency/packet-loss telemetry and budget enforcement. */
+    private fun withLiveMetrics(
+        testName: String,
+        preCheck: () -> Unit = {},
+        body: suspend (Live, LiveLatencyRecorder) -> Unit,
+    ): Unit = runBlocking {
+        assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
+        preCheck()
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = testName)
+        val l = connected()
+        recorder.recordOperation("login", l.loginMs, recorder.budgets.loginMs)
+        recorder.recordOperation("region_handshake", l.regionHandshakeMs, recorder.budgets.regionHandshakeMs)
+        try {
+            body(l, recorder)
+            recorder.recordCircuit(l.s.currentCircuit)
+        } finally {
+            recorder.recordCircuit(l.s.currentCircuit)
+            l.finish()
+            val _ = recorder.writeReportIfNeeded()
         }
-        recorder.measure("region_handshake") {
-            val _ = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-        }
-        return Live(http, scope, s, notices, recorder)
+        val _ = recorder.finishAndEnforce()
     }
 
     private suspend fun Live.finish() {
@@ -124,9 +127,9 @@ class OpenSimLiveSessionTest {
         assertFalse(failure.mfaRequired)
     }
 
-    @Test fun ownChatIsEchoedAndInventoryLoads() = withLive("ownChatIsEchoedAndInventoryLoads") { l ->
+    @Test fun ownChatIsEchoedAndInventoryLoads() = withLiveMetrics("ownChatIsEchoedAndInventoryLoads") { l, recorder ->
         val s = l.s
-        val echo = l.recorder.measure("chat_echo") {
+        val echo = recorder.measure("chat_echo", recorder.budgets.chatEchoMs) {
             s.sendChat("live echo ${System.nanoTime()}")
             eventually(what = "own chat echoed by the simulator") { s.chat.value.lastOrNull { it.kind == ChatKind.LOCAL && it.text.startsWith("live echo") } }
         }
@@ -134,10 +137,10 @@ class OpenSimLiveSessionTest {
 
         val root = s.inventory.value.rootId
         assertNotNull(root)
-        l.recorder.measure("capabilities") {
-            val _ = eventually(what = "capabilities") { s.capabilities.value["FetchInventoryDescendents2"] }
+        val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+            eventually(what = "capabilities") { s.capabilities.value["FetchInventoryDescendents2"] }
         }
-        l.recorder.measure("inventory_fetch") {
+        recorder.measure("inventory_fetch", recorder.budgets.inventoryFetchMs) {
             s.fetchInventoryFolder(root!!)
         }
         val inv = s.inventory.value
@@ -147,21 +150,21 @@ class OpenSimLiveSessionTest {
     }
 
     /** A default OpenSim has no profile module, so it may never answer; the call must still return and leave the session usable. */
-    @Test fun profileRequestReturnsWithoutBreakingTheSession() = withLive("profileRequestReturnsWithoutBreakingTheSession") { l ->
+    @Test fun profileRequestReturnsWithoutBreakingTheSession() = withLiveMetrics("profileRequestReturnsWithoutBreakingTheSession") { l, recorder ->
         val profile = l.s.requestProfile(l.s.selfId!!)
         println("LIVE profile of self = ${profile ?: "no answer from this OpenSim (profile module not enabled)"}")
         // live.py enables the profile service and says so; then an answer is required, not optional.
         if (System.getenv("OPENSIM_PROFILES") == "1") assertNotNull("the profile service is enabled, so the simulator must answer", profile)
         assertEquals(ConnectionState.CONNECTED, l.s.state.value)
-        l.recorder.measure("chat_echo") {
+        val _ = recorder.measure("chat_echo", recorder.budgets.chatEchoMs) {
             l.s.sendChat("still alive after profile request")
-            val _ = eventually(what = "chat echo") { l.s.chat.value.firstOrNull { it.text == "still alive after profile request" } }
+            eventually(what = "chat echo") { l.s.chat.value.firstOrNull { it.text == "still alive after profile request" } }
         }
     }
 
-    @Test fun teleportWithinTheRegionIsAnnounced() = withLive("teleportWithinTheRegionIsAnnounced") { l ->
+    @Test fun teleportWithinTheRegionIsAnnounced() = withLiveMetrics("teleportWithinTheRegionIsAnnounced") { l, recorder ->
         val name = l.s.region.value!!.name!!
-        l.recorder.measure("local_teleport") {
+        recorder.measure("local_teleport", recorder.budgets.localTeleportMs) {
             l.s.teleport(name, 100f, 100f, 50f)
             val _ = eventually(what = "local teleport notice") { l.notices.filterIsInstance<ViewerNotice.Teleport>().firstOrNull { it.text.contains("within the region") } }
             val _ = eventually(what = "avatar moved") { l.s.agentPosition.value?.takeIf { it.x in 95f..105f } }
@@ -169,33 +172,35 @@ class OpenSimLiveSessionTest {
         println("LIVE local teleport -> position ${l.s.agentPosition.value}")
     }
 
-    @Test fun teleportToTheNeighbourAndBackByName() = withLive("teleportToTheNeighbourAndBackByName") { l ->
-        requireNeighbour()
+    @Test fun teleportToTheNeighbourAndBackByName() = withLiveMetrics(
+        testName = "teleportToTheNeighbourAndBackByName",
+        preCheck = { requireNeighbour() },
+    ) { l, recorder ->
         val s = l.s
         val first = s.currentCircuit
-        l.recorder.captureCircuit(first)
-        l.recorder.measure("inter_region_teleport") {
+        recorder.recordCircuit(first)
+        val _ = recorder.measure("inter_region_teleport_out", recorder.budgets.interRegionTeleportMs) {
             s.teleport(neighbour, 128f, 128f, 50f)
-            val _ = eventually(60_000, "arrival in $neighbour") { s.region.value?.takeIf { it.name == neighbour } }
+            eventually(60_000, "arrival in $neighbour") { s.region.value?.takeIf { it.name == neighbour } }
         }
         assertNotSame("a teleport opens a new circuit", first, s.currentCircuit)
         assertEquals(ConnectionState.CONNECTED, s.state.value)
-        l.recorder.measure("terrain_completion") {
-            val _ = eventually(what = "terrain of the new region") { s.heightmap.takeIf { it.isComplete } }
+        val _ = recorder.measure("terrain_completion", recorder.budgets.terrainCompletionMs) {
+            eventually(what = "terrain of the new region") { s.heightmap.takeIf { it.isComplete } }
         }
-        l.recorder.measure("capabilities") {
-            val _ = eventually(what = "capabilities of the new region") { s.capabilities.value.takeIf { "GetTexture" in it } }
+        val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+            eventually(what = "capabilities of the new region") { s.capabilities.value.takeIf { "GetTexture" in it } }
         }
-        l.recorder.measure("chat_echo") {
+        val _ = recorder.measure("chat_echo", recorder.budgets.chatEchoMs) {
             s.sendChat("hello from the neighbour")
-            val _ = eventually(what = "chat echo in the new region") { s.chat.value.firstOrNull { it.text == "hello from the neighbour" } }
+            eventually(what = "chat echo in the new region") { s.chat.value.firstOrNull { it.text == "hello from the neighbour" } }
         }
-        l.recorder.captureCircuit(s.currentCircuit)
+        recorder.recordCircuit(s.currentCircuit)
         println("LIVE teleported to $neighbour at ${s.agentPosition.value}; errors=${l.notices.filterIsInstance<ViewerNotice.Error>()}")
 
-        l.recorder.measure("inter_region_teleport") {
+        val _ = recorder.measure("inter_region_teleport_back", recorder.budgets.interRegionTeleportMs) {
             s.teleport(home, 128f, 128f, 50f)
-            val _ = eventually(60_000, "arrival back in $home") { s.region.value?.takeIf { it.name == home } }
+            eventually(60_000, "arrival back in $home") { s.region.value?.takeIf { it.name == home } }
         }
         assertTrue("error notices: ${l.notices}", l.notices.filterIsInstance<ViewerNotice.Error>().isEmpty())
     }
@@ -204,14 +209,16 @@ class OpenSimLiveSessionTest {
      * "Teleport home" needs a home location. OpenSim's console cannot set one for a fresh account ("Unable to set home"),
      * so on such a grid the request is answered with nothing; the test is skipped then rather than failing for a grid reason.
      */
-    @Test fun teleportHome() = withLive("teleportHome") { l ->
-        requireNeighbour()
+    @Test fun teleportHome() = withLiveMetrics(
+        testName = "teleportHome",
+        preCheck = { requireNeighbour() },
+    ) { l, recorder ->
         val s = l.s
-        l.recorder.measure("inter_region_teleport") {
+        val _ = recorder.measure("inter_region_teleport", recorder.budgets.interRegionTeleportMs) {
             s.teleport(neighbour, 128f, 128f, 50f)
-            val _ = eventually(60_000, "arrival in $neighbour") { s.region.value?.takeIf { it.name == neighbour } }
+            eventually(60_000, "arrival in $neighbour") { s.region.value?.takeIf { it.name == neighbour } }
         }
-        l.recorder.captureCircuit(s.currentCircuit)
+        recorder.recordCircuit(s.currentCircuit)
         val tpHomeStart = System.nanoTime()
         s.teleportHome()
         val end = System.currentTimeMillis() + (if (System.getenv("OPENSIM_HOME") == "1") 60_000 else 20_000)
@@ -223,76 +230,81 @@ class OpenSimLiveSessionTest {
         // live.py makes the home region the default region, which gives accounts a home; then arriving there is required.
         if (System.getenv("OPENSIM_HOME") == "1") assertNotNull("the account has a home, so teleport home must arrive", arrived)
         assumeTrue("this OpenSim account has no home location set, so there is nowhere to teleport to", arrived != null)
-        l.recorder.recordOperation("inter_region_teleport", (System.nanoTime() - tpHomeStart) / 1_000_000L)
+        recorder.recordOperation("inter_region_teleport_home", (System.nanoTime() - tpHomeStart) / 1_000_000L, recorder.budgets.interRegionTeleportMs)
         assertEquals(ConnectionState.CONNECTED, s.state.value)
     }
 
-    @Test fun walkingAcrossTheEastBorderEntersTheNeighbour() = withLive("walkingAcrossTheEastBorderEntersTheNeighbour") { l ->
-        requireNeighbour()
+    @Test fun walkingAcrossTheEastBorderEntersTheNeighbour() = withLiveMetrics(
+        testName = "walkingAcrossTheEastBorderEntersTheNeighbour",
+        preCheck = { requireNeighbour() },
+    ) { l, recorder ->
         val s = l.s
-        l.recorder.measure("local_teleport") {
+        val _ = recorder.measure("local_teleport", recorder.budgets.localTeleportMs) {
             s.teleport(home, 245f, 128f, 60f)
-            val _ = eventually(60_000, "avatar near the east border of $home") { s.agentPosition.value?.takeIf { s.region.value?.name == home && it.x > 240f } }
+            eventually(60_000, "avatar near the east border of $home") { s.agentPosition.value?.takeIf { s.region.value?.name == home && it.x > 240f } }
         }
         delay(3_000)
-        l.recorder.captureCircuit(s.currentCircuit)
-        val crossed = l.recorder.measure("border_crossing") {
-            s.setMovement(forward = 1, strafe = 0, yaw = 0f, fly = true) // yaw 0 faces +X (east)
-            try {
+        recorder.recordCircuit(s.currentCircuit)
+        s.setMovement(forward = 1, strafe = 0, yaw = 0f, fly = true) // yaw 0 faces +X (east)
+        val crossed = try {
+            recorder.measure("border_crossing", recorder.budgets.borderCrossingMs) {
                 eventually(60_000, "crossing into $neighbour") { s.region.value?.takeIf { it.name == neighbour } }
-            } finally {
-                s.setMovement(0, 0)
             }
+        } finally {
+            s.setMovement(0, 0)
         }
         println("LIVE crossed the border into ${crossed.name}; errors=${l.notices.filterIsInstance<ViewerNotice.Error>()}")
         assertEquals(ConnectionState.CONNECTED, s.state.value)
-        l.recorder.measure("chat_echo") {
+        val _ = recorder.measure("chat_echo", recorder.budgets.chatEchoMs) {
             s.sendChat("crossed on foot")
-            val _ = eventually(what = "chat echo after crossing") { s.chat.value.firstOrNull { it.text == "crossed on foot" } }
+            eventually(what = "chat echo after crossing") { s.chat.value.firstOrNull { it.text == "crossed on foot" } }
         }
     }
 
     @Test fun canLogOutAndInAgain() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val recorder = LiveLatencyRecorder("OpenSimLiveSessionTest", "canLogOutAndInAgain")
-        var completed = false
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = "canLogOutAndInAgain")
         try {
-            val first = connected(recorder)
-            recorder.captureCircuit(first.s.currentCircuit)
+            val first = connected()
+            recorder.recordOperation("login", first.loginMs, recorder.budgets.loginMs)
+            recorder.recordOperation("region_handshake", first.regionHandshakeMs, recorder.budgets.regionHandshakeMs)
+            recorder.recordCircuit(first.s.currentCircuit)
             first.finish()
             assertEquals(ConnectionState.DISCONNECTED, first.s.state.value)
-            val again = connected(recorder) // retries while OpenSim still holds the old presence
+            val again = connected() // retries while OpenSim still holds the old presence
+            recorder.recordOperation("relogin", again.loginMs, recorder.budgets.loginMs)
+            recorder.recordOperation("relogin_region_handshake", again.regionHandshakeMs, recorder.budgets.regionHandshakeMs)
             try {
                 assertEquals(ConnectionState.CONNECTED, again.s.state.value)
-                recorder.captureCircuit(again.s.currentCircuit)
-                completed = true
+                recorder.recordCircuit(again.s.currentCircuit)
             } finally {
-                recorder.captureCircuit(again.s.currentCircuit)
+                recorder.recordCircuit(again.s.currentCircuit)
                 again.finish()
             }
         } finally {
-            val _ = recorder.finishAndWrite(enforceBudgets = completed)
+            val _ = recorder.writeReportIfNeeded()
         }
+        val _ = recorder.finishAndEnforce()
     }
 
     /**
      * A rigged (skinned) mesh served by a real OpenSim through GetMesh2 keeps its rig: joint names, one inverse bind matrix per
      * joint, and normalised per-vertex weights on joints the rig has. The object comes from the generated OAR.
      */
-    @Test fun riggedMeshServedByOpenSimKeepsItsRig() = withLive("riggedMeshServedByOpenSimKeepsItsRig") { l ->
+    @Test fun riggedMeshServedByOpenSimKeepsItsRig() = withLiveMetrics("riggedMeshServedByOpenSimKeepsItsRig") { l, recorder ->
         val s = l.s
-        val caps = l.recorder.measure("capabilities") {
+        val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
             eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetMesh2" in it || "GetMesh" in it } }
         }
-        val obj = l.recorder.measure("object_streaming") {
+        val obj = recorder.measure("object_streaming", recorder.budgets.objectStreamingMs) {
             eventually(what = "the rigged mesh object streamed") { s.scene.snapshot().firstOrNull { it.sculpt?.assetId == app.linkpoint.core.mock.Wire.RIGGED_LIMB_ID } }
         }
         assertEquals(app.linkpoint.core.scene.SculptKind.MESH, obj.sculpt!!.kind)
         val fetcher = app.linkpoint.core.scene.MeshFetcher(l.http, l.scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
-        val mesh = l.recorder.measure("asset_fetches") {
+        val mesh = recorder.measure("asset_fetch", recorder.budgets.assetFetchMs) {
             fetcher.request(obj.sculpt.assetId)!!.await().getOrThrow()
         }
-        l.recorder.recordAssetCompletion("mesh", requested = 1, completed = 1, failed = 0)
+        recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
         val skin = mesh.skin
         assertNotNull("the rig must survive the trip through OpenSim", skin)
         println("LIVE rigged mesh: joints=${skin!!.jointNames}, faces=${mesh.faces.size}, vertices=${mesh.faces.sumOf { it.vertexCount }}, unknown joints=${skin.unknownJoints}")
@@ -324,10 +336,10 @@ class OpenSimLiveSessionTest {
         }
     }
 
-    @Test fun objectSoundsArriveFromOpenSimDownloadAndPlayInSpace() = withLive("objectSoundsArriveFromOpenSimDownloadAndPlayInSpace") { l ->
+    @Test fun objectSoundsArriveFromOpenSimDownloadAndPlayInSpace() = withLiveMetrics("objectSoundsArriveFromOpenSimDownloadAndPlayInSpace") { l, recorder ->
         val s = l.s
         // The sound fields of a real OpenSim object update.
-        val sounding = l.recorder.measure("object_streaming") {
+        val sounding = recorder.measure("object_streaming", recorder.budgets.objectStreamingMs) {
             eventually(what = "two objects with sounds") { s.scene.withSound().filter { it.sound?.soundId == toneId }.takeIf { it.size >= 2 } }
         }
         val speaker = sounding.single { it.sound!!.radius == 30f }
@@ -337,15 +349,15 @@ class OpenSimLiveSessionTest {
         assertTrue(speaker.sound.loops)
 
         // The data through the real ViewerAsset capability.
-        val caps = l.recorder.measure("capabilities") {
+        val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
             eventually(what = "ViewerAsset") { s.capabilities.value.takeIf { "ViewerAsset" in it } }
         }
         val fetcher = app.linkpoint.core.audio.SoundFetcher(l.http, l.scope, { caps["ViewerAsset"] })
-        val tone = l.recorder.measure("asset_fetches") {
+        val tone = recorder.measure("asset_fetch", recorder.budgets.assetFetchMs) {
             fetcher.request(toneId)
             eventually(what = "the sound download") { fetcher.peek(toneId) ?: fetcher.failure(toneId)?.let { throw AssertionError("sound download failed: $it") } }
         }
-        l.recorder.recordAssetCompletion("sound", requested = 1, completed = 1, failed = 0)
+        recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
         println("LIVE sound asset: ${tone.bytes.size} bytes, ${tone.info.channels} ch, ${tone.info.sampleRate} Hz, ${tone.info.durationMs} ms")
         assertEquals(1, tone.info.channels)
         assertEquals(44100, tone.info.sampleRate)
@@ -368,7 +380,7 @@ class OpenSimLiveSessionTest {
         assertTrue("next to the chime it plays", backend.plays.any { it.left > 0f || it.right > 0f } && scene.activeChannels >= 1)
     }
 
-    @Test fun theParcelsMusicAndMediaArriveFromOpenSim() = withLive("theParcelsMusicAndMediaArriveFromOpenSim") { l ->
+    @Test fun theParcelsMusicAndMediaArriveFromOpenSim() = withLiveMetrics("theParcelsMusicAndMediaArriveFromOpenSim") { l, _ ->
         val s = l.s
         val parcel = eventually(what = "parcel properties") { s.parcel.value?.takeIf { it.name.contains("Linkpoint media") || it.musicUrl.isNotBlank() } }
         println("LIVE parcel: name='${parcel.name}' music='${parcel.musicUrl}' media='${parcel.mediaUrl}'")

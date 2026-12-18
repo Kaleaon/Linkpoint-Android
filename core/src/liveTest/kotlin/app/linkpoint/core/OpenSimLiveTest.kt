@@ -56,112 +56,108 @@ class OpenSimLiveTest {
     @Test fun logsInAndStreamsTheRegion() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL")
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveTest", testName = "logsInAndStreamsTheRegion")
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        val recorder = LiveLatencyRecorder("OpenSimLiveTest", "logsInAndStreamsTheRegion")
-        var completed = false
         try {
-            val result = recorder.measure("login") {
-                val r = loginPatiently(http, url!!)
-                s.connect(r)
-                r
+            val result = recorder.measure("login", recorder.budgets.loginMs) {
+                val loginResult = loginPatiently(http, url!!)
+                s.connect(loginResult)
+                loginResult
             }
             assertEquals(ConnectionState.CONNECTED, s.state.value)
-            val region = recorder.measure("region_handshake") {
+            val region = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
                 eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
             }
             println("LIVE region=${region.name} grid=${region.gridX},${region.gridY} water=${region.waterHeight} terrainInfo=${region.terrain != null}")
-            recorder.measure("terrain_completion") {
-                val _ = eventually(what = "terrain") { s.heightmap.takeIf { it.isComplete } }
+            val _ = recorder.measure("terrain_completion", recorder.budgets.terrainCompletionMs) {
+                eventually(what = "terrain") { s.heightmap.takeIf { it.isComplete } }
             }
             println("LIVE terrain complete; height at 128,128 = ${s.heightmap.at(128f, 128f)}")
-            recorder.measure("capabilities") {
-                val _ = eventually(what = "capabilities") { s.capabilities.value.takeIf { it.isNotEmpty() } }
+            val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+                eventually(what = "capabilities") { s.capabilities.value.takeIf { it.isNotEmpty() } }
             }
             println("LIVE caps=${s.capabilities.value.keys.sorted()}")
             delay(5000)
             println("LIVE objects=${s.scene.size} avatars=${s.scene.snapshot().count { it.isAvatar }} inventoryRoot=${result.inventoryRootId}")
+            val chatStartNs = System.nanoTime()
             s.sendChat("hello from Linkpoint core")
-            delay(1500)
-            recorder.captureCircuit(s.currentCircuit)
+            val _ = eventually(what = "own chat echo") { s.chat.value.lastOrNull { it.text == "hello from Linkpoint core" } }
+            recorder.recordOperation("chat_echo", (System.nanoTime() - chatStartNs) / 1_000_000L, recorder.budgets.chatEchoMs)
+            recorder.recordCircuit(s.currentCircuit)
             s.logout()
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
-            completed = true
         } finally {
-            recorder.captureCircuit(s.currentCircuit)
+            recorder.recordCircuit(s.currentCircuit)
             val _ = runCatching { s.logout() }
             scope.cancel()
-            val _ = recorder.finishAndWrite(enforceBudgets = completed)
+            val _ = recorder.writeReportIfNeeded()
         }
+        val _ = recorder.finishAndEnforce()
     }
 
     /** Needs content in the region, e.g. the OAR from `./gradlew :mockgrid:runOar` or any downloaded one. */
     @Test fun streamsAndDecodesRegionContent() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL")
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveTest", testName = "streamsAndDecodesRegionContent")
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val failures = ArrayList<String>()
-        val recorder = LiveLatencyRecorder("OpenSimLiveTest", "streamsAndDecodesRegionContent")
-        var completed = false
         try {
-            val result = recorder.measure("login") {
-                val r = loginPatiently(http, url!!)
-                s.connect(r)
-                r
+            val _ = recorder.measure("login", recorder.budgets.loginMs) {
+                val result = loginPatiently(http, url!!)
+                s.connect(result)
+                result
             }
-            val _ = result
-            val caps = recorder.measure("capabilities") {
+            val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
             }
-            val objs = recorder.measure("object_streaming") {
-                delay(8000)
-                s.scene.snapshot().filter { !it.isAvatar }
-            }
+            val objStartNs = System.nanoTime()
+            delay(8000)
+            val objs = s.scene.snapshot().filter { !it.isAvatar }
+            recorder.recordOperation("object_streaming", (System.nanoTime() - objStartNs) / 1_000_000L, recorder.budgets.objectStreamingMs)
             println("LIVE scene: ${objs.size} objects")
             val texIds = LinkedHashSet<java.util.UUID>()
-            recorder.measure("prim_geometry") {
-                for (o in objs) {
-                    val kind = o.sculpt?.kind
-                    val te = o.textures
-                    te?.let { t ->
-                        texIds += t.default.textureId
-                        for (i in 0 until 8) texIds += t.face(i).textureId
-                    }
-                    val geo =
-                        try {
-                            if (o.sculpt == null) PrimVolume.build(o.params).let { "${it.faces.size} faces, ${it.faces.sumOf { f -> f.indices.size / 3 }} tris" } else "sculpt/mesh $kind ${o.sculpt.assetId}"
-                        } catch (e: Exception) {
-                            failures += "${o.localId}: ${e.message}"
-                            "FAILED ${e.message}"
-                        }
-                    println("LIVE  #${o.localId} pcode=${o.pcode} pos=${o.position} scale=${o.scale} parent=${o.parentId} text='${o.text}' particles=${o.particles != null} -> $geo")
+            val geoStartNs = System.nanoTime()
+            for (o in objs) {
+                val kind = o.sculpt?.kind
+                val te = o.textures
+                te?.let { t ->
+                    texIds += t.default.textureId
+                    for (i in 0 until 8) texIds += t.face(i).textureId
                 }
+                val geo =
+                    try {
+                        if (o.sculpt == null) PrimVolume.build(o.params).let { "${it.faces.size} faces, ${it.faces.sumOf { f -> f.indices.size / 3 }} tris" } else "sculpt/mesh $kind ${o.sculpt.assetId}"
+                    } catch (e: Exception) {
+                        failures += "${o.localId}: ${e.message}"
+                        "FAILED ${e.message}"
+                    }
+                println("LIVE  #${o.localId} pcode=${o.pcode} pos=${o.position} scale=${o.scale} parent=${o.parentId} text='${o.text}' particles=${o.particles != null} -> $geo")
             }
+            recorder.recordOperation("prim_geometry", (System.nanoTime() - geoStartNs) / 1_000_000L, recorder.budgets.primGeometryMs)
+            val assetStartNs = System.nanoTime()
             val textures = TextureFetcher(http, scope, { caps["GetTexture"] })
             val wanted = texIds.filter { it != FaceAppearance.BLANK_ID && it != FaceAppearance.NULL_ID }
+            wanted.forEach { val _ = textures.request(it) }
+            delay(8000)
+            for (id in wanted) println("LIVE  texture $id -> ${textures.peek(id)?.let { "${it.width}x${it.height}, ${it.levels.size} mips" } ?: "NOT LOADED"}")
             val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
             val sculpts = SculptFetcher(http, scope, { caps["GetTexture"] })
-            val meshAssetIds = LinkedHashSet<java.util.UUID>()
-            val sculptAssetIds = LinkedHashSet<java.util.UUID>()
-            recorder.measure("asset_fetches") {
-                wanted.forEach { textures.request(it) }
-                delay(8000)
-                for (id in wanted) println("LIVE  texture $id -> ${textures.peek(id)?.let { "${it.width}x${it.height}, ${it.levels.size} mips" } ?: "NOT LOADED"}")
-                for (o in objs) {
-                    val sc = o.sculpt ?: continue
-                    if (sc.kind == SculptKind.MESH) {
-                        meshAssetIds += sc.assetId
-                        meshes.request(sc.assetId)
-                    } else {
-                        sculptAssetIds += sc.assetId
-                        sculpts.request(sc.assetId)
-                    }
+            val meshAssetIds = objs.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
+            val sculptAssetIds = objs.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind != SculptKind.MESH }?.assetId }.distinct()
+            for (o in objs) {
+                val sc = o.sculpt ?: continue
+                if (sc.kind == SculptKind.MESH) {
+                    val _ = meshes.request(sc.assetId)
+                } else {
+                    val _ = sculpts.request(sc.assetId)
                 }
-                delay(8000)
             }
+            delay(8000)
             for (o in objs) {
                 val sc = o.sculpt ?: continue
                 if (sc.kind == SculptKind.MESH) {
@@ -170,21 +166,24 @@ class OpenSimLiveTest {
                     println("LIVE  sculpt ${sc.assetId} -> ${sculpts.peek(sc.assetId)?.let { img -> "${Sculpt.build(img, sc.type).vertexCount} verts" } ?: "NOT LOADED"}")
                 }
             }
-            val texOk = wanted.count { textures.peek(it) != null }
-            val meshOk = meshAssetIds.count { meshes.peek(it) != null }
-            val sculptOk = sculptAssetIds.count { sculpts.peek(it) != null }
-            recorder.recordAssetCompletion("texture", wanted.size, texOk, wanted.size - texOk)
-            recorder.recordAssetCompletion("mesh", meshAssetIds.size, meshOk, meshAssetIds.size - meshOk)
-            recorder.recordAssetCompletion("sculpt", sculptAssetIds.size, sculptOk, sculptAssetIds.size - sculptOk)
-            recorder.captureCircuit(s.currentCircuit)
-            assertTrue("geometry failures: $failures", failures.isEmpty())
-            completed = true
+            recorder.recordOperation("asset_fetch", (System.nanoTime() - assetStartNs) / 1_000_000L, recorder.budgets.assetFetchMs)
+            val totalRequested = wanted.size + meshAssetIds.size + sculptAssetIds.size
+            val totalDecoded = wanted.count { textures.peek(it) != null } +
+                meshAssetIds.count { meshes.peek(it) != null } +
+                sculptAssetIds.count { sculpts.peek(it) != null }
+            val totalFailed = wanted.count { textures.failure(it) != null } +
+                meshAssetIds.count { meshes.failure(it) != null } +
+                sculptAssetIds.count { sculpts.failure(it) != null }
+            recorder.recordAssetCompletion(requested = totalRequested, decoded = totalDecoded, failed = totalFailed)
+            recorder.recordCircuit(s.currentCircuit)
         } finally {
-            recorder.captureCircuit(s.currentCircuit)
+            recorder.recordCircuit(s.currentCircuit)
             val _ = runCatching { s.logout() }
             scope.cancel()
-            val _ = recorder.finishAndWrite(enforceBudgets = completed)
+            val _ = recorder.writeReportIfNeeded()
         }
+        assertTrue("geometry failures: $failures", failures.isEmpty())
+        val _ = recorder.finishAndEnforce()
     }
 
     /**
@@ -195,19 +194,19 @@ class OpenSimLiveTest {
         val url = System.getenv("OPENSIM_LOGIN_URL")
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("OPENSIM_BIG not set", System.getenv("OPENSIM_BIG") != null)
+        val recorder = LiveLatencyRecorder(suite = "OpenSimLiveTest", testName = "realWorldContentSummary")
         fun lim(n: String, d: Int) = System.getenv(n)?.toIntOrNull() ?: d
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val geoFail = ArrayList<String>()
-        val recorder = LiveLatencyRecorder("OpenSimLiveTest", "realWorldContentSummary")
-        var completed = false
         try {
-            recorder.measure("login") {
+            val _ = recorder.measure("login", recorder.budgets.loginMs) {
                 val result = loginPatiently(http, url!!)
                 s.connect(result)
+                result
             }
-            val caps = recorder.measure("capabilities") {
+            val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
             }
             // Wait for the object stream to settle.
@@ -224,10 +223,10 @@ class OpenSimLiveTest {
                     last = n
                 }
             }
-            val streamElapsedMs = System.currentTimeMillis() - t0
-            recorder.recordOperation("object_streaming", streamElapsedMs)
+            val objectStreamMs = System.currentTimeMillis() - t0
+            recorder.recordOperation("object_streaming", objectStreamMs, recorder.budgets.bigObjectStreamingMs)
             val objs = s.scene.snapshot().filter { !it.isAvatar }
-            println("LIVE streamed ${objs.size} objects in ${streamElapsedMs / 1000}s; root=${objs.count { it.parentId == 0L }} child=${objs.count { it.parentId != 0L }}")
+            println("LIVE streamed ${objs.size} objects in ${objectStreamMs / 1000}s; root=${objs.count { it.parentId == 0L }} child=${objs.count { it.parentId != 0L }}")
             println("LIVE kinds: plain=${objs.count { it.sculpt == null }} mesh=${objs.count { it.sculpt?.kind == SculptKind.MESH }} sculpt=${objs.count { it.sculpt?.kind == SculptKind.SCULPT }} particles=${objs.count { it.particles != null }} text=${objs.count { !it.text.isNullOrEmpty() }} withTextures=${objs.count { it.textures != null }}")
 
             var tris = 0L
@@ -239,8 +238,8 @@ class OpenSimLiveTest {
                     geoFail += "${o.localId}: $e"
                 }
             }
-            val primGeoMs = (System.nanoTime() - g0) / 1_000_000
-            recorder.recordOperation("prim_geometry", primGeoMs)
+            val primGeoMs = (System.nanoTime() - g0) / 1_000_000L
+            recorder.recordOperation("prim_geometry", primGeoMs, recorder.budgets.primGeometryMs)
             println("LIVE prim geometry: ${objs.count { it.sculpt == null } - geoFail.size} ok, ${geoFail.size} failed, $tris triangles, $primGeoMs ms; ${geoFail.take(3)}")
 
             // OARs often omit assets they reference; OPENSIM_ASSET_IDS (one id per line) restricts requests to ones the archive holds.
@@ -263,15 +262,15 @@ class OpenSimLiveTest {
             val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
             val sculpts = SculptFetcher(http, scope, { caps["GetTexture"] })
             val textures = TextureFetcher(http, scope, { caps["GetTexture"] })
-            meshIds.forEach { meshes.request(it) }
-            sculptIds.forEach { sculpts.request(it) }
-            texList.forEach { textures.request(it) }
+            meshIds.forEach { val _ = meshes.request(it) }
+            sculptIds.forEach { val _ = sculpts.request(it) }
+            texList.forEach { val _ = textures.request(it) }
             fun done() = meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } && sculptIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null } && texList.all { textures.peek(it) != null || textures.failure(it) != null }
             val a0 = System.currentTimeMillis()
             while (!done() && System.currentTimeMillis() - a0 < 300_000) delay(500)
-            val assetWaitMs = System.currentTimeMillis() - a0
-            recorder.recordOperation("asset_fetches", assetWaitMs)
-            println("LIVE assets waited ${assetWaitMs / 1000}s, finished=${done()}")
+            val assetFetchMs = System.currentTimeMillis() - a0
+            recorder.recordOperation("asset_fetch", assetFetchMs, recorder.budgets.bigAssetFetchMs)
+            println("LIVE assets waited ${assetFetchMs / 1000}s, finished=${done()}")
             val mOk = meshIds.count { meshes.peek(it) != null }
             val mFail = meshIds.mapNotNull { meshes.failure(it)?.toString() }
             println("LIVE meshes: requested ${meshIds.size}, decoded $mOk, failed ${mFail.size}, pending ${meshIds.size - mOk - mFail.size}; triangles=${meshIds.sumOf { meshes.peek(it)?.faces?.sumOf { f -> f.indices.size / 3 } ?: 0 }}; failures: ${mFail.groupingBy { it.take(90) }.eachCount().entries.take(5)}")
@@ -290,17 +289,19 @@ class OpenSimLiveTest {
             val sOk = sculptIds.count { sculpts.peek(it) != null }
             val sFail = sculptIds.mapNotNull { sculpts.failure(it)?.toString() }
             println("LIVE sculpt maps: requested ${sculptIds.size}, decoded $sOk, failed ${sFail.size}; failures: ${sFail.groupingBy { it.take(90) }.eachCount().entries.take(5)}")
-            recorder.recordAssetCompletion("mesh", meshIds.size, mOk, mFail.size)
-            recorder.recordAssetCompletion("texture", texList.size, tOk, tFail.size)
-            recorder.recordAssetCompletion("sculpt", sculptIds.size, sOk, sFail.size)
-            recorder.captureCircuit(s.currentCircuit)
-            assertTrue("geometry failures: ${geoFail.take(5)}", geoFail.isEmpty())
-            completed = true
+            recorder.recordAssetCompletion(
+                requested = meshIds.size + texList.size + sculptIds.size,
+                decoded = mOk + tOk + sOk,
+                failed = mFail.size + tFail.size + sFail.size,
+            )
+            recorder.recordCircuit(s.currentCircuit)
         } finally {
-            recorder.captureCircuit(s.currentCircuit)
+            recorder.recordCircuit(s.currentCircuit)
             val _ = runCatching { s.logout() }
             scope.cancel()
-            val _ = recorder.finishAndWrite(enforceBudgets = completed)
+            val _ = recorder.writeReportIfNeeded()
         }
+        assertTrue("geometry failures: ${geoFail.take(5)}", geoFail.isEmpty())
+        val _ = recorder.finishAndEnforce()
     }
 }
