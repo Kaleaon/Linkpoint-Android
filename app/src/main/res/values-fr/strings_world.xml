@@ -908,8 +908,15 @@
     <string name="world_build_studio_shininess_medium">Moyenne</string>
     <string name="world_build_studio_shininess_none">Aucune</string>
     <string name="world_build_studio_size_copied">Taille copiée</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Verrouiller les proportions de taille</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Déverrouillé</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Verrouillé</string>
     <string name="world_build_studio_size_pasted">Taille collée</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Mise à l\'échelle proportionnelle verrouillée</string>
+    <string name="world_build_studio_size_ratio_locked_status">Proportions de taille verrouillées</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Proportions de taille déverrouillées</string>
     <string name="world_build_studio_size_section">Taille (m)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Déverrouiller les proportions de taille</string>
     <string name="world_build_studio_size_x">Taille X</string>
     <string name="world_build_studio_size_y">Taille Y</string>
     <string name="world_build_studio_size_z">Taille Z</string>
