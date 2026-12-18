@@ -188,6 +188,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var avatarPoseState: AvatarPoseState
     val latestWeatherFrame: WeatherFrame
 
+    /**
+     * When true, holds local world simulation clocks (`elapsedSeconds`, `envTimeSeconds`)
+     * constant and pauses avatar animations, Animesh, flexi prims, texture animations,
+     * water surfaces, weather, and particles while keeping camera controls, EEP lighting,
+     * and post-processing interactive.
+     */
+    var freezeFrameEnabled: Boolean
+
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
 

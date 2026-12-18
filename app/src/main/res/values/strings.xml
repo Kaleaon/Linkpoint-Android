@@ -902,6 +902,8 @@
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
     <string name="phototools_action_2d_photo">2D Photo</string>
     <string name="phototools_action_360_pano">360° Pano</string>
+    <string name="phototools_action_freeze_frame">Freeze Frame</string>
+    <string name="phototools_action_freeze_frame_on">Freeze Frame (On)</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
@@ -1115,6 +1117,8 @@
     <string name="snapshot_preview_fee_paid">Paid: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Quote on upload</string>
     <string name="snapshot_preview_fee_quoted">Fee: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
+    <string name="snapshot_preview_freeze_frame_summary">Pause local avatars, particles, water, and weather while framing</string>
     <string name="snapshot_preview_hide_hud_label">Hide HUD before capture</string>
     <string name="snapshot_preview_hide_hud_summary">Temporarily hides overlays when retaking a shot</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
@@ -1325,6 +1329,9 @@
     <string name="world_eep_editor_load_from_inventory">Load from Inventory</string>
     <string name="world_fire_button">Fire</string>
     <string name="world_fire_button_cd">Hold to fire</string>
+    <string name="world_frozen_banner_label">World Frozen</string>
+    <string name="world_frozen_banner_resume">Resume</string>
+    <string name="world_frozen_banner_resume_cd">Resume world motion</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
 </resources>

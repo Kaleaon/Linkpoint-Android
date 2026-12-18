@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -221,6 +222,8 @@ fun PhototoolsDrawer(
     onStopVideoRecording: () -> Unit = {},
     onShareVideoClip: (SavedVideoClip) -> Unit = {},
     studioLightThermalCapActive: Boolean = false,
+    freezeFrameEnabled: Boolean = false,
+    onToggleFreezeFrame: (Boolean) -> Unit = {},
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
@@ -1647,13 +1650,45 @@ fun PhototoolsDrawer(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("phototools_pinned_capture_bar"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(
+                        if (freezeFrameEnabled) {
+                            R.string.phototools_action_freeze_frame_on
+                        } else {
+                            R.string.phototools_action_freeze_frame
+                        },
+                    ),
+                    icon = Icons.Filled.AcUnit,
+                    checked = freezeFrameEnabled,
+                    accent = cs.secondary,
+                    enabled = !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                    onClick = { onToggleFreezeFrame(!freezeFrameEnabled) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_freeze_frame"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.phototools_action_hide_hud),
+                    icon = Icons.Filled.VisibilityOff,
+                    onClick = onHideHud,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_hide_hud"),
+                )
+            }
             if (captureMode == PhototoolsCaptureMode.PHOTO) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
                         label =
@@ -1686,11 +1721,6 @@ fun PhototoolsDrawer(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("phototools_capture_360"),
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
                     ThemedHudChip(
                         label =
                         stringResource(
@@ -1706,15 +1736,6 @@ fun PhototoolsDrawer(
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("phototools_upload_sl"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.phototools_action_hide_hud),
-                        icon = Icons.Filled.VisibilityOff,
-                        onClick = onHideHud,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_hide_hud"),
                     )
                 }
             } else {
@@ -1768,15 +1789,6 @@ fun PhototoolsDrawer(
                                 .testTag("phototools_video_timer"),
                         )
                     }
-                    ThemedHudChip(
-                        label = stringResource(R.string.phototools_action_hide_hud),
-                        icon = Icons.Filled.VisibilityOff,
-                        onClick = onHideHud,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("phototools_hide_hud"),
-                    )
                 }
             }
         }

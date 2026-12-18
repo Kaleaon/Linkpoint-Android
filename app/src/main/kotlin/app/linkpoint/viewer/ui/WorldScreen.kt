@@ -64,6 +64,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
@@ -1102,6 +1103,24 @@ fun WorldScreen(
     var snapshotPreviewIs360 by remember { mutableStateOf(false) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
     var retakingSnapshotPreview by remember { mutableStateOf(false) }
+    var freezeFrameEnabled by remember { mutableStateOf(false) }
+    fun setFreezeFrameEnabled(enabled: Boolean) {
+        freezeFrameEnabled = enabled
+        renderer.freezeFrameEnabled = enabled
+    }
+    LaunchedEffect(renderer) {
+        renderer.freezeFrameEnabled = freezeFrameEnabled
+    }
+    LaunchedEffect(videoRecordingState.isRecording) {
+        if (videoRecordingState.isRecording && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
+    LaunchedEffect(activeTeleport) {
+        if (activeTeleport != null && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
     DisposableEffect(snapshotPreviewBitmap) {
         val current = snapshotPreviewBitmap
         onDispose {
@@ -1332,6 +1351,9 @@ fun WorldScreen(
                     (previous.first != null && regionIdentity.first != null && previous.first != regionIdentity.first)
                 )
             if (regionChanged) {
+                if (freezeFrameEnabled) {
+                    setFreezeFrameEnabled(false)
+                }
                 selectedPick = null
                 radialProfileTarget = null
                 sharedMediaTarget = null
@@ -1365,6 +1387,9 @@ fun WorldScreen(
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
             captureStatus = null
+            if (freezeFrameEnabled) {
+                setFreezeFrameEnabled(false)
+            }
             movementPadRevealed = false
             lastRegionIdentity = null
         }
@@ -3691,6 +3716,7 @@ fun WorldScreen(
                     renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
                     autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                     captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
+                    worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
                     cameraDecoupled = !zenMode && isCameraDecoupled,
                 )
                 LaunchedEffect(activeTopBanner) {
@@ -3755,6 +3781,10 @@ fun WorldScreen(
                         captureStatus = captureStatus,
                         captureInProgress = capturingPhoto || capturing360,
                         onDismissCaptureStatus = { captureStatus = null },
+                        onResumeFreezeFrame = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            setFreezeFrameEnabled(false)
+                        },
                         camMode = camMode,
                         camFocusTarget = camFocusTarget,
                     )
@@ -4188,6 +4218,11 @@ fun WorldScreen(
                                                 videoRecordingSupported = renderer.supportsViewportVideoRecording,
                                                 videoRecordingState = videoRecordingState,
                                                 studioLightThermalCapActive = studioLightThermalCapActive,
+                                                freezeFrameEnabled = freezeFrameEnabled,
+                                                onToggleFreezeFrame = { enabled ->
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    setFreezeFrameEnabled(enabled)
+                                                },
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
@@ -4199,7 +4234,9 @@ fun WorldScreen(
                                                         metadata = currentSnapshotMetadata(),
                                                         audioMode = selectedVideoAudioMode,
                                                     )
-                                                    if (!started) {
+                                                    if (started) {
+                                                        setFreezeFrameEnabled(false)
+                                                    } else {
                                                         performHaptic(HapticEffect.REJECT)
                                                     }
                                                 },
@@ -4992,6 +5029,11 @@ fun WorldScreen(
                             onSelectCaptureMode = { phototoolsCaptureMode = it },
                             videoRecordingSupported = renderer.supportsViewportVideoRecording,
                             videoRecordingState = videoRecordingState,
+                            freezeFrameEnabled = freezeFrameEnabled,
+                            onToggleFreezeFrame = { enabled ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                setFreezeFrameEnabled(enabled)
+                            },
                             selectedVideoResolution = selectedVideoResolution,
                             onSelectVideoResolution = { selectedVideoResolution = it },
                             onStartVideoRecording = {
@@ -5000,7 +5042,9 @@ fun WorldScreen(
                                     resolution = selectedVideoResolution,
                                     metadata = currentSnapshotMetadata(),
                                 )
-                                if (!started) {
+                                if (started) {
+                                    setFreezeFrameEnabled(false)
+                                } else {
                                     performHaptic(HapticEffect.REJECT)
                                 }
                             },
@@ -5036,6 +5080,11 @@ fun WorldScreen(
                 onSelectFormat = { selectedSnapshotFormat = it },
                 onSelectResolution = { selectedSnapshotResolution = it },
                 onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
+                freezeFrameEnabled = freezeFrameEnabled,
+                onFreezeFrameEnabledChange = { enabled ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    setFreezeFrameEnabled(enabled)
+                },
                 onRetake = { retakeSnapshotPreview() },
                 onDismiss = {
                     showSnapshotPreview = false
@@ -5083,6 +5132,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     captureStatus: String?,
     captureInProgress: Boolean,
     onDismissCaptureStatus: () -> Unit,
+    onResumeFreezeFrame: () -> Unit,
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
 ) {
@@ -5173,6 +5223,12 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                         onDismiss = onDismissCaptureStatus,
                     )
                 }
+            }
+
+            TopCenterBannerKind.WORLD_FROZEN -> {
+                WorldFrozenBanner(
+                    onResume = onResumeFreezeFrame,
+                )
             }
 
             TopCenterBannerKind.CAMERA_RESET -> {
@@ -7698,6 +7754,67 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+@Composable
+internal fun WorldFrozenBanner(
+    onResume: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        contentColor = cs.onSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_frozen_banner"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AcUnit,
+                contentDescription = null,
+                tint = cs.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_frozen_banner_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+            val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
+            Surface(
+                onClick = onResume,
+                shape = CircleShape,
+                color = cs.secondary.copy(alpha = 0.20f),
+                contentColor = cs.secondary,
+                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = resumeCd }
+                    .testTag("world_frozen_resume_button"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_frozen_banner_resume),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.secondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
