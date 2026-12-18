@@ -220,6 +220,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("saved_graphics_presets_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("graphics_auto_tier_applied_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("camera_bookmarks_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec("camera_rails_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_camera_bookmarks_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_cinematic_look_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_saved_look_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))

@@ -1229,6 +1229,15 @@ class Prefs(
         }
     }
 
+    /** Saved Phototools multi-keyframe camera rails (versioned JSON, bounded to 20 entries). */
+    fun loadCameraRails(): List<app.linkpoint.core.scene.CameraRail> = app.linkpoint.core.scene.CameraRailCodec.decode(sp.getString("camera_rails_v1", null))
+
+    fun saveCameraRails(rails: List<app.linkpoint.core.scene.CameraRail>) {
+        sp.edit {
+            putString("camera_rails_v1", app.linkpoint.core.scene.CameraRailCodec.encode(rails))
+        }
+    }
+
     /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries), scoped per grid. */
     fun loadAvatarOverrides(gridScope: String = activeGridCacheKey): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> {
         val scope = resolveGridScope(gridScope)

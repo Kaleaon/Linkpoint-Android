@@ -1467,4 +1467,173 @@ class ViewportVideoRecorderTest {
             resolveVideoRecordingErrorReason(context, unknownErrorSnapshot),
         )
     }
+
+    // ---- Instant Replay GOP ring buffer lifecycle ----
+
+    @Test
+    fun stateMachineEnforcesArmedReplayLifecycleTransitions() {
+        val sm = VideoRecorderStateMachine()
+        assertEquals(VideoRecordingState.IDLE, sm.state)
+
+        // Cannot markReplayArmed or stop while IDLE
+        assertFalse(sm.markReplayArmed())
+        assertFalse(sm.beginStop(VideoStopReason.USER_STOPPED))
+
+        // IDLE -> STARTING -> ARMED_REPLAY
+        assertTrue(sm.beginArmReplay())
+        assertEquals(VideoRecordingState.STARTING, sm.state)
+        assertFalse("Cannot start normal recording while arming replay", sm.beginStart())
+        assertFalse("Cannot double-arm replay", sm.beginArmReplay())
+
+        assertTrue(sm.markReplayArmed())
+        assertEquals(VideoRecordingState.ARMED_REPLAY, sm.state)
+        assertFalse("Cannot start normal recording while ARMED_REPLAY", sm.beginStart())
+
+        // ARMED_REPLAY -> STOPPING -> IDLE
+        assertTrue(sm.beginStop(VideoStopReason.POWER_OR_THERMAL_POLICY))
+        assertEquals(VideoRecordingState.STOPPING, sm.state)
+        assertEquals(VideoStopReason.POWER_OR_THERMAL_POLICY, sm.activeStopReason)
+        assertTrue(sm.markStopped())
+        assertEquals(VideoRecordingState.IDLE, sm.state)
+    }
+
+    @Test
+    fun armedReplayBuffersInMemoryWithZeroDiskWritesAndSavesAsyncWhileStayingArmed() = runBlocking {
+        val (context, provider) = setupFakeMediaStore()
+        val destFile = File.createTempFile("linkpoint_replay_dst_", ".mp4")
+        val keyframePayload = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x65, 0x11, 0x22, 0x33)
+        val deltaPayload = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x41, 0x44, 0x55, 0x66)
+        provider.openFileBehavior = {
+            ParcelFileDescriptor.open(destFile, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+        }
+
+        val createSessionCalls = AtomicInteger(0)
+        val createReplaySessionCalls = AtomicInteger(0)
+        val step = AtomicInteger(0)
+        val replayCacheDir = File(context.cacheDir, "linkpoint_replay_zero_disk_${System.nanoTime()}").apply {
+            val _ = mkdirs()
+        }
+
+        val recorder = ViewportVideoRecorder(
+            context = context,
+            deviceTier = DeviceTier.STANDARD,
+            minFreeDiskBytes = 1L,
+            freeDiskBytesProvider = { 1024L * 1024L * 1024L },
+            backend = object : VideoRecordingBackend {
+                override fun createSession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    cacheDir: File,
+                    bitrateBps: Int,
+                ): VideoEncoderSession {
+                    createSessionCalls.incrementAndGet()
+                    error("createSession must not be called when arming in-memory replay")
+                }
+
+                override fun createReplaySession(
+                    resolution: VideoResolution,
+                    targetFps: Int,
+                    bitrateBps: Int,
+                    includeAudio: Boolean,
+                ): VideoEncoderSession {
+                    createReplaySessionCalls.incrementAndGet()
+                    val codec = FakeCodecHandle(
+                        onGetOutputBuffer = { idx ->
+                            if (idx == 0) ByteBuffer.wrap(keyframePayload.copyOf()) else ByteBuffer.wrap(deltaPayload.copyOf())
+                        },
+                        onDequeue = { info ->
+                            when (step.getAndIncrement()) {
+                                0 -> MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+
+                                1 -> {
+                                    info.set(0, keyframePayload.size, 5_000_000L, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                                    0
+                                }
+
+                                2 -> {
+                                    info.set(0, deltaPayload.size, 5_033_333L, 0)
+                                    1
+                                }
+
+                                else -> MediaCodec.INFO_TRY_AGAIN_LATER
+                            }
+                        },
+                    )
+                    return VideoEncoderSession(
+                        codec = codec,
+                        surface = FakeSurfaceHandle(),
+                        swapChain = FakeSwapChainHandle(onRenderFrame = { true }),
+                        muxer = null,
+                        tempFile = null,
+                    )
+                }
+
+                override fun createMuxerForFile(file: File): VideoMuxerHandle = FakeMuxerHandle(file)
+            },
+        )
+
+        try {
+            val tempClipsBefore = context.cacheDir.listFiles { file ->
+                file.name.startsWith(ViewportVideoRecorder.TEMP_CLIP_PREFIX)
+            }?.size ?: 0
+
+            assertTrue(
+                recorder.armReplayBuffer(
+                    resolution = VideoResolution.HD_720P,
+                    audioMode = VideoAudioMode.MUTE,
+                    windowSeconds = 15,
+                    maxBufferBytes = 16L * 1024L * 1024L,
+                ),
+            )
+            assertEquals(VideoRecordingState.ARMED_REPLAY, recorder.state.value.state)
+            assertEquals(0, createSessionCalls.get())
+            assertEquals(1, createReplaySessionCalls.get())
+
+            // Drive a couple of frames so drain loop populates the ring buffer.
+            assertTrue(
+                recorder.renderFrameIfDue(null, null, null, 60f, 1280, 720, 16.0 / 9.0, 0.1f, 500f, 5_000_000_000L),
+            )
+            val armedWithSamples = withTimeout(5_000L) {
+                recorder.state.first { it.state == VideoRecordingState.ARMED_REPLAY && it.replayBufferedBytes > 0L }
+            }
+            assertTrue(armedWithSamples.replayBufferedBytes >= (keyframePayload.size + deltaPayload.size).toLong())
+
+            // Zero temp clip files created on disk while armed and idle.
+            val tempClipsWhileArmed = context.cacheDir.listFiles { file ->
+                file.name.startsWith(ViewportVideoRecorder.TEMP_CLIP_PREFIX)
+            }?.size ?: 0
+            assertEquals(tempClipsBefore, tempClipsWhileArmed)
+            assertTrue(provider.insertedValues.isEmpty())
+
+            // Save replay clip asynchronously without stopping the live armed encoder.
+            assertTrue(
+                recorder.saveReplayClip(
+                    metadata = SnapshotMetadata(regionName = "Ahern", x = 128, y = 128, z = 25),
+                ),
+            )
+            val afterSave = withTimeout(5_000L) {
+                recorder.state.first { it.lastSavedClip != null && !it.isSavingReplay }
+            }
+            assertEquals(
+                "Live encoder must remain ARMED_REPLAY while and after saving a replay clip",
+                VideoRecordingState.ARMED_REPLAY,
+                afterSave.state,
+            )
+            assertNotNull(afterSave.lastSavedClip)
+            assertEquals(1, provider.insertedValues.size)
+            assertEquals(0, provider.updatedValues.single().second.getAsInteger(MediaStore.Video.Media.IS_PENDING))
+            assertArrayEquals(keyframePayload + deltaPayload, destFile.readBytes())
+
+            // Disarm cleanly back to IDLE.
+            recorder.disarmReplayBuffer(VideoStopReason.USER_STOPPED)
+            val disarmed = withTimeout(5_000L) {
+                recorder.state.first { it.state == VideoRecordingState.IDLE }
+            }
+            assertEquals(0L, disarmed.replayBufferedBytes)
+        } finally {
+            recorder.destroy()
+            val _ = destFile.delete()
+            val _ = replayCacheDir.deleteRecursively()
+        }
+    }
 }

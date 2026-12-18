@@ -1590,6 +1590,7 @@ class GlesWorldRenderer(
             avatarEyeHeight = eyeHeight,
             avatarHeadingRad = avatarHeadingRad,
         )
+        val _ = cameraRig.stepCameraRail(dt)
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         camPos[0] = pose.eye.x
