@@ -71,8 +71,7 @@ internal fun StreamMeta.forCandidate(url: String, reopening: Boolean): StreamMet
  * "nothing playing" from the station (track ended, DJ talk break), so it
  * clears [StreamMeta.nowPlaying] instead of leaving the last track up.
  */
-internal fun StreamMeta.withIcyTitle(rawTitle: String?): StreamMeta =
-    copy(nowPlaying = rawTitle?.trim()?.takeIf { it.isNotEmpty() })
+internal fun StreamMeta.withIcyTitle(rawTitle: String?): StreamMeta = copy(nowPlaying = rawTitle?.trim()?.takeIf { it.isNotEmpty() })
 
 /**
  * Production Jetpack Media3 / ExoPlayer internet audio stream engine for Second Life parcel music

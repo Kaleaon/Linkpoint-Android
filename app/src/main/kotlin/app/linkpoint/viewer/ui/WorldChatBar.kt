@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -151,10 +152,12 @@ enum class LocalChatRange(
     val chatType: Int,
     val shortLabel: String,
     val placeholder: String,
+    @param:StringRes val shortLabelRes: Int,
+    @param:StringRes val placeholderRes: Int,
 ) {
-    SAY(chatType = 1, shortLabel = "Say", placeholder = "Say in local chat…"),
-    SHOUT(chatType = 2, shortLabel = "Shout", placeholder = "Shout in local chat…"),
-    WHISPER(chatType = 0, shortLabel = "Whisper", placeholder = "Whisper in local chat…"),
+    SAY(chatType = 1, shortLabel = "Say", placeholder = "Say in local chat…", shortLabelRes = R.string.enum_local_chat_range_say_short_label, placeholderRes = R.string.enum_local_chat_range_say_placeholder),
+    SHOUT(chatType = 2, shortLabel = "Shout", placeholder = "Shout in local chat…", shortLabelRes = R.string.enum_local_chat_range_shout_short_label, placeholderRes = R.string.enum_local_chat_range_shout_placeholder),
+    WHISPER(chatType = 0, shortLabel = "Whisper", placeholder = "Whisper in local chat…", shortLabelRes = R.string.enum_local_chat_range_whisper_short_label, placeholderRes = R.string.enum_local_chat_range_whisper_placeholder),
     ;
 
     fun next(): LocalChatRange = when (this) {
@@ -1977,9 +1980,10 @@ fun WorldChatBar(
                     LocalChatRange.SHOUT -> cs.onTertiaryContainer
                     LocalChatRange.WHISPER -> cs.onSecondaryContainer
                 }
-                val rangeLabel = if (pack.uppercaseHeaders) range.shortLabel.uppercase() else range.shortLabel
+                val rangeShortLabel = stringResource(range.shortLabelRes)
+                val rangeLabel = if (pack.uppercaseHeaders) rangeShortLabel.uppercase() else rangeShortLabel
                 if (compactLayout) {
-                    val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, range.shortLabel, activeChannelLabel)
+                    val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1988,9 +1992,7 @@ fun WorldChatBar(
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 range = range.next()
                             }
-                            .semantics {
-                                contentDescription = rangeChannelCd
-                            }
+                            .semantics { contentDescription = rangeChannelCd }
                             .padding(vertical = 4.dp)
                             .testTag("world_chat_range_toggle"),
                         contentAlignment = Alignment.Center,
@@ -2026,7 +2028,7 @@ fun WorldChatBar(
                         }
                     }
                 } else {
-                    val rangeOnlyCd = stringResource(R.string.social_world_chat_range_cd, range.shortLabel)
+                    val rangeOnlyCd = stringResource(R.string.social_world_chat_range_cd, rangeShortLabel)
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -2089,7 +2091,7 @@ fun WorldChatBar(
                     ) {
                         if (text.isEmpty()) {
                             Text(
-                                text = range.placeholder,
+                                text = stringResource(range.placeholderRes),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = lp.mutedOnSurface,
                                 maxLines = 1,

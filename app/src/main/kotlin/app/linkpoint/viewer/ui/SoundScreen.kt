@@ -992,8 +992,8 @@ fun SoundScreen(host: ViewerHost) {
 
     pendingClearBucket?.let { bucket ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
-            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, stringResource(bucket.labelRes())),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, stringResource(bucket.labelRes())),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
             onConfirm = {
                 pendingClearBucket = null
