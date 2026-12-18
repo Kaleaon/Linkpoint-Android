@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -34,7 +36,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.util.Locale
 import java.util.UUID
 
@@ -795,42 +799,51 @@ class GestureEditorComposeRobolectricTest {
     }
 
     /**
-     * Waits for an async step-picker condition, pumping the main looper between polls.
+     * Waits for an async step-picker condition, pumping both virtual clocks between checks.
      *
-     * The picker filters on Dispatchers.Default from a LaunchedEffect inside a nested
-     * Dialog, so its result resumes through the Android main-thread dispatcher. Under
-     * Robolectric's paused looper, Compose's waitUntil only advances the test frame
-     * clock and sleeps on the main thread, which starves that posted resume forever;
-     * waitForIdle idles the looper and lets it land (the sibling picker test passes
-     * for exactly this reason). Same 10s budget and conditions as the waitUntil calls
-     * this replaces; on timeout the message names which picker surfaces were present
-     * so a future failure distinguishes "dialog never opened" from "filter never
-     * returned" from "items filtered out".
+     * Two different clocks gate the picker result, and neither advances on its own here:
+     * the query-coalescing `delay(...)` in the picker's LaunchedEffect is scheduled on the
+     * Compose test clock (75 ms once a previous result exists, so the initial blank-query
+     * load with a 0 ms delay lands but a typed search never does), while the
+     * Dispatchers.Default filter result and the nested Dialog's recomposition resume
+     * through the Android main looper, which Robolectric pauses. `waitForIdle()` stops as
+     * soon as composition is idle -- before the coalescing delay elapses -- and real time
+     * passing does not move either virtual clock, so each condition check first advances
+     * the test clock past the coalescing delay and idles the paused looper forward by the
+     * same step, letting the delay fire, the off-main-thread filter run, and its posted
+     * resume plus Dialog recomposition land. Compose's `waitUntil` supplies the real-time
+     * 10s bound (the filter itself runs on a real Dispatchers.Default thread); on timeout
+     * the message names which picker surfaces were present so a future failure
+     * distinguishes "dialog never opened" from "filter never returned" from "items
+     * filtered out".
      */
     private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
-        val deadlineNanos = System.nanoTime() + 10_000L * 1_000_000L
-        while (!condition()) {
-            composeRule.waitForIdle()
-            if (condition()) {
-                return
-            }
-            if (System.nanoTime() > deadlineNanos) {
-                val presentTags = listOf(
-                    "gesture_step_animation_dialog",
-                    "gesture_step_sound_dialog",
-                    "gesture_step_picker_search",
-                    "gesture_step_picker_loading",
-                    "gesture_step_picker_empty",
-                    "gesture_step_picker_error",
-                ).filter { tag ->
-                    composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        try {
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                if (condition()) {
+                    true
+                } else {
+                    composeRule.mainClock.advanceTimeBy(100L)
+                    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100L))
+                    condition()
                 }
-                throw AssertionError(
-                    "Timed out after 10000 ms waiting for $description; " +
-                        "picker surfaces present: $presentTags",
-                )
             }
-            Thread.sleep(10L)
+        } catch (timeout: ComposeTimeoutException) {
+            val presentTags = listOf(
+                "gesture_step_animation_dialog",
+                "gesture_step_sound_dialog",
+                "gesture_step_picker_search",
+                "gesture_step_picker_loading",
+                "gesture_step_picker_empty",
+                "gesture_step_picker_error",
+            ).filter { tag ->
+                composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            throw AssertionError(
+                "Timed out after 10000 ms waiting for $description; " +
+                    "picker surfaces present: $presentTags",
+                timeout,
+            )
         }
     }
 }
