@@ -1040,6 +1040,17 @@
     <string name="outfits_action_unsupported_item">This item type cannot be worn, attached, or rezzed.</string>
     <string name="outfits_action_wear_count">Wear (%1$d)</string>
     <string name="outfits_active_badge">Active</string>
+    <string name="outfits_arc_above_limit">Above %1$s limit</string>
+    <string name="outfits_arc_ceiling_tris">%1$s ceiling · %2$s tris</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s over ceiling · %2$s tris</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Sort by ARC</string>
+    <string name="outfits_arc_sort_cd">Sort worn attachments by Avatar Complexity</string>
+    <string name="outfits_arc_tris_only">%1$s tris</string>
+    <string name="outfits_arc_unavailable">Avatar Complexity is unavailable until the region scene loads.</string>
+    <string name="outfits_arc_unlimited">Unlimited</string>
+    <string name="outfits_arc_within_limit">Within %1$s limit</string>
     <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
     <string name="outfits_detach_all">Detach All</string>
     <string name="outfits_detach_all_confirm_body">Detaches all worn body attachments in one step. HUDs and RLVa-locked attachments stay worn.</string>
