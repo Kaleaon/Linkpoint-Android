@@ -7174,8 +7174,8 @@ class ViewerSession(
                                 mapBlocksBacking[activeKey] = preservedActive
                             }
                         }
+                        _mapBlocksFetchedAtMs.value = clock()
                         _mapBlocks.value = mapBlocksBacking.toMap()
-                        _mapBlocksFetchedAtMs.value = System.currentTimeMillis()
                     }
                     enrichResolvedLandmarksFromBlocks(m.blocks)
                 }
@@ -29580,6 +29580,22 @@ class ViewerSession(
         if (_region.value?.handle == regionHandle) {
             return teleportLocal(clampedX, clampedY, clampedZ, recordHistory = recordHistory)
         }
+        val (gridX, gridY) = MapTiles.regionHandleToGrid(regionHandle)
+        val health = MapTiles.regionHealth(
+            _mapBlocks.value[gridX to gridY],
+            _mapBlocksFetchedAtMs.value,
+            clock(),
+        )
+        if (health == MapTiles.RegionHealth.OFFLINE) {
+            val attempt = startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE).attemptId
+            val classified = TeleportMessages.classifyFailure(TeleportMessages.CODE_NO_HOST)
+            failTeleportSession(
+                classified.message,
+                attemptId = attempt,
+                reasonCode = TeleportMessages.CODE_NO_HOST,
+            )
+            return false
+        }
         if (recordHistory) recordDepartureForHistory()
         startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE)
         scope.launch {
@@ -29801,6 +29817,15 @@ class ViewerSession(
             val err = IllegalArgumentException("No region named \"$regionName\"")
             failTeleportSession(err.message ?: "No region named \"$regionName\"", attemptId = attempt)
             throw err
+        }
+        if (block.access == 254) {
+            val classified = TeleportMessages.classifyFailure(TeleportMessages.CODE_NO_HOST)
+            failTeleportSession(
+                classified.message,
+                attemptId = attempt,
+                reasonCode = TeleportMessages.CODE_NO_HOST,
+            )
+            return
         }
         val handle = ((block.x * 256L) shl 32) or (block.y * 256L)
         if (_region.value?.handle == handle && handle != 0L) {

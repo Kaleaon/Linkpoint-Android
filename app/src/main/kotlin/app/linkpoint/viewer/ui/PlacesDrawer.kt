@@ -83,7 +83,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.LandmarkAssetParser
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlParser
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
+import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -515,6 +518,7 @@ fun PlacesDrawer(
     val currentParcel by host.session.parcel.collectAsState()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsState()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val hasTrashFolder = remember(inv) { PlacesUiLogic.hasTrashFolder(inv) }
 
@@ -1021,12 +1025,8 @@ fun PlacesDrawer(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(favorites, key = { it.id }) { item ->
-                                val assetId = remember(item, inv) {
-                                    inv.resolveItem(item).assetId ?: item.assetId
-                                }
-                                val canMutate = remember(item, inv) {
-                                    PlacesUiLogic.canMutateLandmark(item, inv)
-                                }
+                                val assetId = remember(item, inv) { inv.resolveItem(item).assetId ?: item.assetId }
+                                val canMutate = remember(item, inv) { PlacesUiLogic.canMutateLandmark(item, inv) }
                                 PlacesLandmarkRow(
                                     item = item,
                                     isPinned = true,
@@ -1034,6 +1034,7 @@ fun PlacesDrawer(
                                     canTogglePin = isConnected,
                                     canEdit = isConnected && canMutate && !isMutatingLandmark,
                                     canDelete = isConnected && canMutate && !isMutatingLandmark,
+                                    regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                                     onTeleport = {
                                         if (assetId != null) {
                                             if (runConnectedSessionAction(
@@ -1094,15 +1095,9 @@ fun PlacesDrawer(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(filteredLandmarks, key = { it.id }) { item ->
-                                val assetId = remember(item, inv) {
-                                    inv.resolveItem(item).assetId ?: item.assetId
-                                }
-                                val pinned = remember(item, favorites, inv) {
-                                    PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
-                                }
-                                val canMutate = remember(item, inv) {
-                                    PlacesUiLogic.canMutateLandmark(item, inv)
-                                }
+                                val assetId = remember(item, inv) { inv.resolveItem(item).assetId ?: item.assetId }
+                                val pinned = remember(item, favorites, inv) { PlacesUiLogic.isLandmarkPinned(item, favorites, inv) }
+                                val canMutate = remember(item, inv) { PlacesUiLogic.canMutateLandmark(item, inv) }
                                 PlacesLandmarkRow(
                                     item = item,
                                     isPinned = pinned,
@@ -1110,6 +1105,7 @@ fun PlacesDrawer(
                                     canTogglePin = isConnected,
                                     canEdit = isConnected && canMutate && !isMutatingLandmark,
                                     canDelete = isConnected && canMutate && !isMutatingLandmark,
+                                    regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                                     onTeleport = {
                                         if (assetId != null) {
                                             if (runConnectedSessionAction(
@@ -1169,6 +1165,7 @@ fun PlacesDrawer(
                                 PlacesHistoryRow(
                                     entry = entry,
                                     canTeleport = canLocationTeleport,
+                                    regionHealth = placesHistoryRegionHealth(entry, mapBlocks, mapBlocksFetchedAtMs),
                                     onTeleport = {
                                         if (canLocationTeleport) {
                                             host.teleportToHistoryLocation(entry)
@@ -1860,6 +1857,29 @@ internal fun EditLandmarkDialog(
     }
 }
 
+private fun placesLandmarkRegionHealth(
+    item: InventoryItem,
+    inv: InventoryState,
+    resolvedLandmarks: Map<java.util.UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
+): MapTiles.RegionHealth {
+    val target = inv.resolveItem(item)
+    val resolved = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+    val gx = resolved?.gridX ?: return MapTiles.RegionHealth.UNKNOWN
+    val gy = resolved.gridY ?: return MapTiles.RegionHealth.UNKNOWN
+    return MapTiles.regionHealth(mapBlocks[gx to gy], mapBlocksFetchedAtMs, System.currentTimeMillis())
+}
+
+private fun placesHistoryRegionHealth(
+    entry: TeleportHistoryEntry,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksFetchedAtMs: Long,
+): MapTiles.RegionHealth {
+    if (entry.regionHandle == 0L) return MapTiles.RegionHealth.UNKNOWN
+    return MapTiles.regionHealth(mapBlocks[entry.gridX to entry.gridY], mapBlocksFetchedAtMs, System.currentTimeMillis())
+}
+
 @Composable
 internal fun PlacesLandmarkRow(
     item: InventoryItem,
@@ -1875,6 +1895,7 @@ internal fun PlacesLandmarkRow(
     onPreviewOnMap: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1920,6 +1941,13 @@ internal fun PlacesLandmarkRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (MapTiles.showsDestinationBadge(regionHealth)) {
+                Spacer(Modifier.width(6.dp))
+                RegionHealthBadge(
+                    health = regionHealth,
+                    testTag = "places_landmark_health_${item.id}",
+                )
             }
             ThemedIconButton(
                 onClick = onTogglePin,
@@ -2041,12 +2069,13 @@ internal fun PlacesLandmarkRow(
 }
 
 @Composable
-private fun PlacesHistoryRow(
+internal fun PlacesHistoryRow(
     entry: TeleportHistoryEntry,
     canTeleport: Boolean,
     onTeleport: () -> Unit,
     onPreviewOnMap: () -> Unit,
     onShowQr: () -> Unit,
+    regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedClickableSurface(
@@ -2086,6 +2115,13 @@ private fun PlacesHistoryRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                )
+            }
+            if (MapTiles.showsDestinationBadge(regionHealth)) {
+                Spacer(Modifier.width(6.dp))
+                RegionHealthBadge(
+                    health = regionHealth,
+                    testTag = "places_history_health_${entry.regionName}_${entry.timestampMs}",
                 )
             }
             ThemedIconButton(
