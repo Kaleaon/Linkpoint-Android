@@ -868,7 +868,12 @@
     <string name="social_profile_your_resident_profile">Ваш профиль жителя</string>
     <string name="social_radar_freeze_order">Зафиксировать порядок</string>
     <string name="social_radar_legend_cd">Легенда радара: ромб — друг, круг — житель, перечёркнутый квадрат — заблокирован, прицел — вы</string>
-    <string name="social_rlva_audit_panel_subtitle_active">Активных ограничений: %1$d</string>
+    <plurals name="social_rlva_audit_panel_subtitle_active">
+        <item quantity="one">Активное ограничение: %1$d</item>
+        <item quantity="few">Активных ограничения: %1$d</item>
+        <item quantity="many">Активных ограничений: %1$d</item>
+        <item quantity="other">Активных ограничений: %1$d</item>
+    </plurals>
     <string name="social_rlva_audit_panel_subtitle_off">RLVa ВЫКЛ. (включается в Настройках)</string>
     <string name="social_rlva_audit_panel_title">Статус и аудит RLVa</string>
     <string name="social_rlva_disable">Отключить RLVa</string>

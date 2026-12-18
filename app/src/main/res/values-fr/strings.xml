@@ -734,8 +734,16 @@
         <item quantity="many">%1$s · %2$d liens trouvés</item>
         <item quantity="other">%1$s · %2$d liens trouvés</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Annulé : %1$d réussis, %2$d ignorés, %3$d échoués.</string>
-    <string name="link_manager_status_done">Terminé : %1$d réussis, %2$d ignorés, %3$d échoués.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Annulé : %1$d réussi, %2$d ignorés, %3$d échoués.</item>
+        <item quantity="many">Annulé : %1$d réussis, %2$d ignorés, %3$d échoués.</item>
+        <item quantity="other">Annulé : %1$d réussis, %2$d ignorés, %3$d échoués.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Terminé : %1$d réussi, %2$d ignorés, %3$d échoués.</item>
+        <item quantity="many">Terminé : %1$d réussis, %2$d ignorés, %3$d échoués.</item>
+        <item quantity="other">Terminé : %1$d réussis, %2$d ignorés, %3$d échoués.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Liens cassés</string>
     <string name="link_manager_tab_broken_count">Liens cassés (%1$d)</string>
     <string name="link_manager_tab_find">Trouver des liens</string>

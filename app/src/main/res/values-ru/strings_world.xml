@@ -1522,7 +1522,12 @@
     <string name="world_planet_leave">Выйти</string>
     <string name="world_planet_leave_confirm_message">Выйти из %1$s и вернуться на экран входа?</string>
     <string name="world_planet_leave_confirm_title">Выйти из мира?</string>
-    <string name="world_poser_bones_posed_locally">Локально настроено костей: %1$d</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="one">Локально настроена кость: %1$d</item>
+        <item quantity="few">Локально настроено кости: %1$d</item>
+        <item quantity="many">Локально настроено костей: %1$d</item>
+        <item quantity="other">Локально настроено костей: %1$d</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">Доступ к камере отклонён. Вы всё ещё можете захватить позу с фотографии.</string>
     <string name="world_poser_capture_camera_hint">Поместите в кадр всю фигуру или верхнюю часть тела, затем нажмите Захватить кадр.</string>
     <string name="world_poser_capture_camera_live">Живая камера</string>
@@ -1530,7 +1535,12 @@
     <string name="world_poser_capture_dialog_subtitle">Распознавание поз выполняется строго на устройстве. Кадры камеры и ключевые точки никогда не передаются по сети.</string>
     <string name="world_poser_capture_dialog_title">Захват позы</string>
     <string name="world_poser_capture_frame_action">Захватить кадр</string>
-    <string name="world_poser_capture_landmarks_detected">Обнаружено %1$d ключевых точек · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="one">Обнаружена %1$d ключевая точка · %2$s</item>
+        <item quantity="few">Обнаружено %1$d ключевых точек · %2$s</item>
+        <item quantity="many">Обнаружено %1$d ключевых точек · %2$s</item>
+        <item quantity="other">Обнаружено %1$d ключевых точек · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
@@ -1560,11 +1570,21 @@
     <string name="world_poser_mirror_lr_summary">Применяет симметричный поворот и крен к парным конечностям.</string>
     <string name="world_poser_mirror_lr_title">Отразить лево ↔ право</string>
     <string name="world_poser_override_joints_summary">Переопределяет суставы аватара для фотосъёмки</string>
-    <string name="world_poser_panel_subtitle_active">Активно костей: %1$d · Локальный предпросмотр</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="one">Активна кость: %1$d · Локальный предпросмотр</item>
+        <item quantity="few">Активно кости: %1$d · Локальный предпросмотр</item>
+        <item quantity="many">Активно костей: %1$d · Локальный предпросмотр</item>
+        <item quantity="other">Активно костей: %1$d · Локальный предпросмотр</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">Настройка суставов и пресеты в реальном времени</string>
     <string name="world_poser_panel_title">Студия поз аватара</string>
     <string name="world_poser_publish_anim_action">Опубликовать анимацию</string>
-    <string name="world_poser_publish_anim_summary">%1$d суставов · Приоритет %2$d · %3$s · %4$d байт</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="one">%1$d сустав · Приоритет %2$d · %3$s · %4$d байт</item>
+        <item quantity="few">%1$d сустава · Приоритет %2$d · %3$s · %4$d байт</item>
+        <item quantity="many">%1$d суставов · Приоритет %2$d · %3$s · %4$d байт</item>
+        <item quantity="other">%1$d суставов · Приоритет %2$d · %3$s · %4$d байт</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">Подтвердить и загрузить (%1$s)</string>
     <string name="world_poser_publish_confirm_body">Загрузить \"%1$s\" в папку инвентаря Анимации за %2$s?</string>
     <string name="world_poser_publish_confirm_title">Подтверждение стоимости загрузки</string>
@@ -1766,7 +1786,12 @@
     </plurals>
     <string name="world_sound_explorer_title">Обозреватель звуков</string>
     <string name="world_sound_head_tracked_spatial_audio">Пространственный звук с отслеживанием головы</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">Активных каналов: %1$d · Короткие и петли 30 с</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="one">Активный канал: %1$d · Короткие и петли 30 с</item>
+        <item quantity="few">Активных канала: %1$d · Короткие и петли 30 с</item>
+        <item quantity="many">Активных каналов: %1$d · Короткие и петли 30 с</item>
+        <item quantity="other">Активных каналов: %1$d · Короткие и петли 30 с</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">Локальные 3D-звуки в мире</string>
     <string name="world_sound_local_sounds">Локальные звуки: %1$s / %2$s</string>
     <string name="world_sound_media_kind_audio">Аудио</string>
@@ -1812,7 +1837,12 @@
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
     <string name="world_teleport_history_empty">Вы ещё не посещали локации</string>
-    <string name="world_teleport_history_recent_summary">Недавних: %1$d · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="one">Недавних: %1$d · %2$s</item>
+        <item quantity="few">Недавних: %1$d · %2$s</item>
+        <item quantity="many">Недавних: %1$d · %2$s</item>
+        <item quantity="other">Недавних: %1$d · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">Телепортация в %1$s</string>
     <string name="world_theater_mode_cd">Вывести 3D-мир на внешний экран в режиме театра</string>
     <string name="world_theater_mode_chip">Театр</string>

@@ -3853,202 +3853,202 @@ class ViewerHost(
             var seenNonDisconnectedState = false
             session.state.collect { st ->
                 try {
-                if (st != ConnectionState.DISCONNECTED) {
-                    seenNonDisconnectedState = true
-                }
-                bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
-                if (st != ConnectionState.DISCONNECTED) {
-                    syncPowerWifiLock(state = st)
-                }
-                if (st == ConnectionState.CONNECTING) {
-                    groupChatHydratedForSession.set(false)
-                    connectivityObserver.start()
-                    syncForegroundService()
-                }
-                if (st == ConnectionState.RECONNECTING) {
-                    connectivityObserver.start()
-                    syncForegroundService(statusOverride = "Reconnecting…")
-                }
-                if (st == ConnectionState.CONNECTED) {
-                    connectivityObserver.start()
-                    wasConnected = true
-                    userInitiatedLogout = false
-                    lastDisconnectWasKick = false
-                    autoReconnectController.cancel()
-                    lastDisconnectNotice.value = null
-                    bugReporter.onLoginCompleted()
-                    val selfId = session.selfId
-                    appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
-                    if (selfId != null) {
-                        multiHudPersistence.bindAndHydrate(
-                            avatarId = selfId,
-                            gridScope = prefs.activeGridCacheKey,
-                        )
-                        val savedHover = prefs.avatarHoverHeight(selfId)
-                        if (kotlin.math.abs(savedHover) > 0.005f) {
-                            localHoverHeight.value = savedHover
-                            session.setLocalHoverHeight(
-                                zMeters = savedHover,
-                                syncToGrid = true,
+                    if (st != ConnectionState.DISCONNECTED) {
+                        seenNonDisconnectedState = true
+                    }
+                    bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
+                    if (st != ConnectionState.DISCONNECTED) {
+                        syncPowerWifiLock(state = st)
+                    }
+                    if (st == ConnectionState.CONNECTING) {
+                        groupChatHydratedForSession.set(false)
+                        connectivityObserver.start()
+                        syncForegroundService()
+                    }
+                    if (st == ConnectionState.RECONNECTING) {
+                        connectivityObserver.start()
+                        syncForegroundService(statusOverride = "Reconnecting…")
+                    }
+                    if (st == ConnectionState.CONNECTED) {
+                        connectivityObserver.start()
+                        wasConnected = true
+                        userInitiatedLogout = false
+                        lastDisconnectWasKick = false
+                        autoReconnectController.cancel()
+                        lastDisconnectNotice.value = null
+                        bugReporter.onLoginCompleted()
+                        val selfId = session.selfId
+                        appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
+                        if (selfId != null) {
+                            multiHudPersistence.bindAndHydrate(
+                                avatarId = selfId,
+                                gridScope = prefs.activeGridCacheKey,
                             )
-                        } else {
-                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
-                                ?.takeIf { it.isFinite() }
-                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                                ?: 0f
-                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
-                        }
-                    }
-                    val accountKey = activeAccountKey()
-                    val legacyAccount = legacyActiveAccountKey()
-                    chatDrafts.bindAccount(accountKey)
-                    dismissedImThreads.bindAccount(accountKey)
-                    lindenLedger.bindAccount(accountKey)
-                    pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
-                    contactSetState.value = prefs.loadContactSets(accountKey)
-                    aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
-                    assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
-                        clearTemporary = true,
-                        selfAvatarId = session.selfId,
-                    )
-                    evaluateAoNow()
-                    syncForegroundService()
-                    flushPendingInboundActionsOnConnect()
-                    val _ = flushOutboundChatQueueOnConnect()
-                    chatHydrationJob?.cancel()
-                    session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
-                    if (chatLogsEnabled.value && selfId != null) {
-                        launchLocalChatHistoryHydration(
-                            accountKey = accountKey,
-                            legacyAccount = legacyAccount,
-                            selfId = selfId,
-                            includeGroupChat = !groupChatHydratedForSession.get(),
-                        )
-                    }
-                }
-                if (st == ConnectionState.DISCONNECTED) {
-                    chatHydrationJob?.cancel()
-                    chatHydrationJob = null
-                    groupChatHydratedForSession.set(false)
-                    session.clearHistoricalChat()
-                    errorRecoveryManager.clearActiveError()
-                    val reconnectAlreadyScheduled =
-                        isAutoReconnectActive() &&
-                            userWantsConnected &&
-                            autoReconnect.value &&
-                            !userInitiatedLogout &&
-                            !lastDisconnectWasKick
-                    val canStartAutoReconnect =
-                        wasConnected &&
-                            userWantsConnected &&
-                            autoReconnect.value &&
-                            !userInitiatedLogout &&
-                            !lastDisconnectWasKick &&
-                            canAutoReconnect()
-                    val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
-                    syncPowerWifiLock(
-                        state = st,
-                        autoReconnectActive = willAutoReconnect,
-                    )
-                    val drainedQueuedIds = if (!willAutoReconnect) {
-                        val drained = if (userInitiatedLogout) {
-                            outboundChatQueue.clear()
-                            emptyList()
-                        } else if (seenNonDisconnectedState) {
-                            outboundChatQueue.drainAll().map { it.clientId }
-                        } else {
-                            emptyList()
-                        }
-                        stopViewerService()
-                        drained
-                    } else {
-                        if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
-                            stopSessionForegroundService()
-                        }
-                        emptyList()
-                    }
-                    val wasUserInitiatedLogout = userInitiatedLogout
-                    userInitiatedLogout = false
-                    lastDisconnectWasKick = false
-                    if (seenNonDisconnectedState) {
-                        hoverSyncJob?.cancel()
-                        localHoverHeight.value = 0f
-                        appearanceDraft.reset(selfId = null, appearance = null)
-                        pendingTeleportPrompt.value = null
-                        pendingCrossGridReminderTeleport.value = null
-                        pendingMapDestination.value = null
-                        pendingChatCommandPrompt.value = null
-                        groupInspectorJob?.cancel()
-                        groupInspectorState.value = null
-                        parcelInspectorJob?.cancel()
-                        parcelInspectorState.value = null
-                        paymentTarget.value = null
-                        inventoryShareTarget.value = null
-                        pendingChatDropPayload.value = null
-                        inventoryShareFeedback.value = null
-                        abuseReportTarget.value = null
-                        groupTarget.value = null
-                        conferenceTarget.value = null
-                        groupNoticeTarget.value = null
-                        peopleHubTab.value = null
-                        notificationDrawerOpen.value = false
-                        placesDrawerOpen.value = false
-                        pendingMapRegionQuery.value = null
-                        mcpPolicy.resetSessionState(
-                            reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
-                            clearAuditLog = !willAutoReconnect,
-                        )
-                        mcpApprovalNotifications.cancelForSessionReset()
-                    }
-                    if (!willAutoReconnect) {
-                        if (seenNonDisconnectedState) {
-                            parcelAudio.resetMeteredAudioOverride()
-                            clearUntilRelogGroupSnoozes()
-                            chatTranslationController.resetSessionState()
-                            voiceLiveCaptions.resetForDisconnect()
-                        }
-                        if (wasUserInitiatedLogout) {
-                            clearSessionNotifications()
-                        } else {
-                            backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                clearSessionNotifications()
+                            val savedHover = prefs.avatarHoverHeight(selfId)
+                            if (kotlin.math.abs(savedHover) > 0.005f) {
+                                localHoverHeight.value = savedHover
+                                session.setLocalHoverHeight(
+                                    zMeters = savedHover,
+                                    syncToGrid = true,
+                                )
+                            } else {
+                                val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                    ?.takeIf { it.isFinite() }
+                                    ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                    ?: 0f
+                                localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                             }
                         }
-                    }
-                    uiSoundPolicy.resetCooldowns()
-                    silencedIncomingCallId.value = null
-                    incomingCallRingtone.stop()
-                    VoiceCallNotifications.dismissIncomingCall(app)
-                    if (seenNonDisconnectedState) {
-                        subViews.reset()
-                        boxUnpackCoordinator.reset()
-                        miniMapState.update {
-                            it.copy(
-                                activeWaypoint = null,
-                                panOffsetX = 0f,
-                                panOffsetY = 0f,
-                                trackedAvatarId = null,
+                        val accountKey = activeAccountKey()
+                        val legacyAccount = legacyActiveAccountKey()
+                        chatDrafts.bindAccount(accountKey)
+                        dismissedImThreads.bindAccount(accountKey)
+                        lindenLedger.bindAccount(accountKey)
+                        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
+                        contactSetState.value = prefs.loadContactSets(accountKey)
+                        aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
+                        assetBlacklistStore.loadPermanent(
+                            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
+                            clearTemporary = true,
+                            selfAvatarId = session.selfId,
+                        )
+                        evaluateAoNow()
+                        syncForegroundService()
+                        flushPendingInboundActionsOnConnect()
+                        val _ = flushOutboundChatQueueOnConnect()
+                        chatHydrationJob?.cancel()
+                        session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
+                        if (chatLogsEnabled.value && selfId != null) {
+                            launchLocalChatHistoryHydration(
+                                accountKey = accountKey,
+                                legacyAccount = legacyAccount,
+                                selfId = selfId,
+                                includeGroupChat = !groupChatHydratedForSession.get(),
                             )
                         }
-                        if (miniMapTrackingBeaconOwned) {
-                            miniMapTrackingBeaconOwned = false
-                            activeBeacon.value = null
-                        }
-                        clearAccountScopedState()
-                        sharedRenderPool.clear()
                     }
-                    if (canStartAutoReconnect) {
-                        scheduleAutoReconnect()
-                        syncForegroundService(
-                            statusOverride = "Reconnecting…",
+                    if (st == ConnectionState.DISCONNECTED) {
+                        chatHydrationJob?.cancel()
+                        chatHydrationJob = null
+                        groupChatHydratedForSession.set(false)
+                        session.clearHistoricalChat()
+                        errorRecoveryManager.clearActiveError()
+                        val reconnectAlreadyScheduled =
+                            isAutoReconnectActive() &&
+                                userWantsConnected &&
+                                autoReconnect.value &&
+                                !userInitiatedLogout &&
+                                !lastDisconnectWasKick
+                        val canStartAutoReconnect =
+                            wasConnected &&
+                                userWantsConnected &&
+                                autoReconnect.value &&
+                                !userInitiatedLogout &&
+                                !lastDisconnectWasKick &&
+                                canAutoReconnect()
+                        val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
+                        syncPowerWifiLock(
+                            state = st,
                             autoReconnectActive = willAutoReconnect,
                         )
-                    } else if (!willAutoReconnect && seenNonDisconnectedState) {
-                        syncActiveGridSelection()
+                        val drainedQueuedIds = if (!willAutoReconnect) {
+                            val drained = if (userInitiatedLogout) {
+                                outboundChatQueue.clear()
+                                emptyList()
+                            } else if (seenNonDisconnectedState) {
+                                outboundChatQueue.drainAll().map { it.clientId }
+                            } else {
+                                emptyList()
+                            }
+                            stopViewerService()
+                            drained
+                        } else {
+                            if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
+                                stopSessionForegroundService()
+                            }
+                            emptyList()
+                        }
+                        val wasUserInitiatedLogout = userInitiatedLogout
+                        userInitiatedLogout = false
+                        lastDisconnectWasKick = false
+                        if (seenNonDisconnectedState) {
+                            hoverSyncJob?.cancel()
+                            localHoverHeight.value = 0f
+                            appearanceDraft.reset(selfId = null, appearance = null)
+                            pendingTeleportPrompt.value = null
+                            pendingCrossGridReminderTeleport.value = null
+                            pendingMapDestination.value = null
+                            pendingChatCommandPrompt.value = null
+                            groupInspectorJob?.cancel()
+                            groupInspectorState.value = null
+                            parcelInspectorJob?.cancel()
+                            parcelInspectorState.value = null
+                            paymentTarget.value = null
+                            inventoryShareTarget.value = null
+                            pendingChatDropPayload.value = null
+                            inventoryShareFeedback.value = null
+                            abuseReportTarget.value = null
+                            groupTarget.value = null
+                            conferenceTarget.value = null
+                            groupNoticeTarget.value = null
+                            peopleHubTab.value = null
+                            notificationDrawerOpen.value = false
+                            placesDrawerOpen.value = false
+                            pendingMapRegionQuery.value = null
+                            mcpPolicy.resetSessionState(
+                                reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
+                                clearAuditLog = !willAutoReconnect,
+                            )
+                            mcpApprovalNotifications.cancelForSessionReset()
+                        }
+                        if (!willAutoReconnect) {
+                            if (seenNonDisconnectedState) {
+                                parcelAudio.resetMeteredAudioOverride()
+                                clearUntilRelogGroupSnoozes()
+                                chatTranslationController.resetSessionState()
+                                voiceLiveCaptions.resetForDisconnect()
+                            }
+                            if (wasUserInitiatedLogout) {
+                                clearSessionNotifications()
+                            } else {
+                                backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
+                                    clearSessionNotifications()
+                                }
+                            }
+                        }
+                        uiSoundPolicy.resetCooldowns()
+                        silencedIncomingCallId.value = null
+                        incomingCallRingtone.stop()
+                        VoiceCallNotifications.dismissIncomingCall(app)
+                        if (seenNonDisconnectedState) {
+                            subViews.reset()
+                            boxUnpackCoordinator.reset()
+                            miniMapState.update {
+                                it.copy(
+                                    activeWaypoint = null,
+                                    panOffsetX = 0f,
+                                    panOffsetY = 0f,
+                                    trackedAvatarId = null,
+                                )
+                            }
+                            if (miniMapTrackingBeaconOwned) {
+                                miniMapTrackingBeaconOwned = false
+                                activeBeacon.value = null
+                            }
+                            clearAccountScopedState()
+                            sharedRenderPool.clear()
+                        }
+                        if (canStartAutoReconnect) {
+                            scheduleAutoReconnect()
+                            syncForegroundService(
+                                statusOverride = "Reconnecting…",
+                                autoReconnectActive = willAutoReconnect,
+                            )
+                        } else if (!willAutoReconnect && seenNonDisconnectedState) {
+                            syncActiveGridSelection()
+                        }
+                        wasConnected = false
                     }
-                    wasConnected = false
-                }
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {

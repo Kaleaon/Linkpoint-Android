@@ -884,7 +884,7 @@ class LocalUiSounds internal constructor(
                 }
             }
         }
-        duplicateToRelease?.let { unused ->
+        duplicateToRelease?.takeIf { it !== chosen }?.let { unused ->
             val _ = runCatching { unused.release() }
         }
         return chosen
@@ -1249,10 +1249,14 @@ class LocalUiSounds internal constructor(
         if (isValidMonoWavFile(existing)) {
             return existing
         }
-        return writeWavFile(
-            fileName = fileName,
-            pcm = synthesizer(effect),
-        )
+        val pcm = synthesizer(effect)
+        return synchronized(cacheIoLock) {
+            pruneCacheOnce()
+            writeWavFile(
+                fileName = fileName,
+                pcm = pcm,
+            )
+        }
     }
 
     private fun writeInteractionWav(key: CueCacheKey): File {
@@ -1262,10 +1266,14 @@ class LocalUiSounds internal constructor(
         if (isValidMonoWavFile(existing)) {
             return existing
         }
-        return writeWavFile(
-            fileName = fileName,
-            pcm = synthesizeInteractionPcm(key.sound, key.profile),
-        )
+        val pcm = synthesizeInteractionPcm(key.sound, key.profile)
+        return synchronized(cacheIoLock) {
+            pruneCacheOnce()
+            writeWavFile(
+                fileName = fileName,
+                pcm = pcm,
+            )
+        }
     }
 
     private fun writeWavFile(fileName: String, pcm: ShortArray): File {

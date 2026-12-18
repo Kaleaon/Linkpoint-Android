@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -342,7 +343,7 @@ internal fun DeveloperSettingsScreen(
                 )
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_dev_file_log_export_title),
-                    subtitle = stringResource(R.string.shell_dev_file_log_export_subtitle, reports.size, exportModeLabel),
+                    subtitle = pluralStringResource(R.plurals.shell_dev_file_log_export_subtitle, reports.size, reports.size, exportModeLabel),
                     accentColor = exportAccent,
                     modifier = Modifier.testTag("dev_settings_file_log_panel"),
                 ) {

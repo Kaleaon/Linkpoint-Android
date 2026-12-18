@@ -757,8 +757,18 @@
         <item quantity="many">%1$s · найдено %2$d ссылок</item>
         <item quantity="other">%1$s · найдено %2$d ссылки</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Отменено: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</string>
-    <string name="link_manager_status_done">Готово: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Отменено: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+        <item quantity="few">Отменено: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+        <item quantity="many">Отменено: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+        <item quantity="other">Отменено: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Готово: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+        <item quantity="few">Готово: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+        <item quantity="many">Готово: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+        <item quantity="other">Готово: %1$d успешно, %2$d пропущено, %3$d с ошибкой.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Битые ссылки</string>
     <string name="link_manager_tab_broken_count">Битые ссылки (%1$d)</string>
     <string name="link_manager_tab_find">Найти ссылки</string>

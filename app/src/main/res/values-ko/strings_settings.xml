@@ -197,7 +197,9 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
     <string name="settings_brand_header_title">Linkpoint 설정</string>
-    <string name="settings_cache_bg_panel_subtitle_active">디스크 임계치 자동 정리 활성 · 아바타 에셋 %1$d개 예열됨</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="other">디스크 임계치 자동 정리 활성 · 아바타 에셋 %1$d개 예열됨</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">자동 정리 일시 중지 · 비동기 glTF 및 에셋 캐싱 활성</string>
     <string name="settings_cache_bg_panel_title">백그라운드 캐싱 및 자동 정리</string>
     <string name="settings_cache_breakdown_chart_cd">%2$s 중 %1$s 사용을 표시하는 캐시 저장소 분석 차트</string>
@@ -220,7 +222,9 @@
     <string name="settings_cache_confirm_switch_root_title">Cache 위치 및 Wipe 오래된 뿌리를 전환?</string>
     <string name="settings_cache_disk_pressure_healthy">디스크 여유 공간이 충분합니다 (%1$s 남음).</string>
     <string name="settings_cache_disk_pressure_low">디스크 여유 공간 부족 (%1$s 남음) — 공간이 확보될 때까지 새 캐시 쓰기를 일시 중지합니다.</string>
-    <string name="settings_cache_encrypted_passwords_stored">Android 키스토어에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="other">Android 키스토어에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">앱 전용 외부 캐시 (저장소 권한 불필요)</string>
     <string name="settings_cache_external_unavailable">이 기기에서 사용 불가 — 앱 내부 캐시 사용 중</string>
     <string name="settings_cache_grid_share_cd">%1$s 캐시 점유율</string>
@@ -263,7 +267,9 @@
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s 중 %2$s 사용</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · %3$s 중 %2$s 사용 (%5$d개 그리드 총 %4$s)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="other">%1$s · %3$s 중 %2$s 사용 (%5$d개 그리드 총 %4$s)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">저장소, 캐시 (최대 100 GB) 및 자격 증명</string>
     <string name="settings_cellular_data_saver_badge_active">활성</string>
     <string name="settings_cellular_data_saver_badge_standby">대기</string>
@@ -581,7 +587,9 @@
     <string name="settings_graphics_openxr_stereo">OpenXR / 스테레오 양안 모드</string>
     <string name="settings_graphics_openxr_stereo_summary_active">런타임: %1$s · 활성 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">런타임: %1$s · 꺼짐</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · 가시 %2$dm · %3$d개 · LOD %4$sx%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="other">%1$s · 가시 %2$dm · %3$d개 · LOD %4$sx%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">그래픽 및 품질</string>
     <string name="settings_graphics_pbr_materials_summary_off">꺼짐 — 표준 기존 디퓨즈 재질과 지형을 사용합니다</string>
     <string name="settings_graphics_pbr_materials_summary_on">활성 — glTF 2.0 PBR 재질과 PBR 지형 레이어를 렌더링합니다</string>
@@ -593,7 +601,9 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
     <string name="settings_graphics_predictive_preload">예측 텍스처 사전 로드</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="other">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">켜짐 — 오브젝트가 시야에 들어오기 전 확장 시야각에서 저해상도 밉맵(32–128px)을 미리 불러옵니다%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">꺼짐 — 오브젝트가 활성 시야에 들어온 뒤에만 텍스처를 불러옵니다</string>
     <string name="settings_graphics_preset_high">높음</string>
@@ -1129,7 +1139,9 @@
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>
     <string name="settings_rlva_disabled_summary">기본 꺼짐 — 스크립트 기반 뷰어 제한을 모두 무시합니다</string>
-    <string name="settings_rlva_enabled_summary">활성 (제한 %1$d개) — 착용 중인 오브젝트가 @명령을 보낼 수 있습니다</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="other">활성 (제한 %1$d개) — 착용 중인 오브젝트가 @명령을 보낼 수 있습니다</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">활성 제한 숨기기</string>
     <string name="settings_rlva_inspect_active_restrictions">활성 제한 검사 (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">모두 허용</string>

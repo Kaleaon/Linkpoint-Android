@@ -2141,7 +2141,7 @@ class AccessibleControlsTest {
     fun interactivePointerInputControlsExposeFocusableAndKeyHandlers() {
         // Verify migrated hold controls use ThemedHoldActionButton (no raw pointerInput)
         val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
-        val fireButtonFn = worldSrc.substringAfter("private fun ContextualFireButton(").substringBefore("internal fun resolveSitTargetId(")
+        val fireButtonFn = worldSrc.substringAfter("internal fun ContextualFireButton(").substringBefore("internal fun resolveSitTargetId(")
         assertTrue("ContextualFireButton must delegate to ThemedHoldActionButton", fireButtonFn.contains("ThemedHoldActionButton("))
         assertFalse("ContextualFireButton must not use raw pointerInput", fireButtonFn.contains(".pointerInput("))
         assertTrue("ContextualFireButton must preserve world_fire_button testTag", fireButtonFn.contains("world_fire_button"))

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AssetUploadQuote
@@ -126,7 +127,7 @@ fun PoserDrawer(
         title = stringResource(R.string.world_poser_panel_title),
         subtitle =
         if (poseState.enabled) {
-            stringResource(R.string.world_poser_panel_subtitle_active, poseState.activeBoneCount)
+            pluralStringResource(R.plurals.world_poser_panel_subtitle_active, poseState.activeBoneCount, poseState.activeBoneCount)
         } else {
             stringResource(R.string.world_poser_panel_subtitle_idle)
         },
@@ -162,7 +163,7 @@ fun PoserDrawer(
                 if (poseState.activeBoneCount >
                     0
                 ) {
-                    stringResource(R.string.world_poser_bones_posed_locally, poseState.activeBoneCount)
+                    pluralStringResource(R.plurals.world_poser_bones_posed_locally, poseState.activeBoneCount, poseState.activeBoneCount)
                 } else {
                     stringResource(R.string.world_poser_override_joints_summary)
                 },

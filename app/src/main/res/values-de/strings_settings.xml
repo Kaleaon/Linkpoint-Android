@@ -204,7 +204,10 @@
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
     <string name="settings_brand_header_title">Linkpoint-Einstellungen</string>
-    <string name="settings_cache_bg_panel_subtitle_active">Automatische Speicherbereinigung aktiv · %1$d Avatar-Assets vorgewärmt</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="one">Automatische Speicherbereinigung aktiv · %1$d Avatar-Asset vorgewärmt</item>
+        <item quantity="other">Automatische Speicherbereinigung aktiv · %1$d Avatar-Assets vorgewärmt</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Auto-Bereinigung pausiert · asynchrones glTF- &amp; Asset-Caching aktiv</string>
     <string name="settings_cache_bg_panel_title">Hintergrund-Caching &amp; Auto-Bereinigung</string>
     <string name="settings_cache_breakdown_chart_cd">Cache-Speicherdiagramm mit %1$s von %2$s belegt</string>
@@ -229,7 +232,10 @@
     <string name="settings_cache_confirm_switch_root_title">Cache-Ort wechseln &amp; alten Ordner löschen?</string>
     <string name="settings_cache_disk_pressure_healthy">Speicherreserve gesund (%1$s frei).</string>
     <string name="settings_cache_disk_pressure_low">Wenig freier Speicher (%1$s frei) — neue Cache-Schreibvorgänge pausiert, bis wieder Platz frei ist.</string>
-    <string name="settings_cache_encrypted_passwords_stored">%1$d verschlüsselte(s) Kontopasswort(e) im Android Keystore gespeichert.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="one">%1$d verschlüsseltes Kontopasswort im Android Keystore gespeichert.</item>
+        <item quantity="other">%1$d verschlüsselte Kontopasswörter im Android Keystore gespeichert.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">App-privater externer Cache (keine Speicherberechtigung nötig)</string>
     <string name="settings_cache_external_unavailable">Auf diesem Gerät nicht verfügbar — interner App-Cache wird genutzt</string>
     <string name="settings_cache_grid_share_cd">%1$s-Cache-Anteil</string>
@@ -272,7 +278,10 @@
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s von %3$s belegt</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="one">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grid)</item>
+        <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
     <string name="settings_cellular_data_saver_badge_active">Aktiv</string>
     <string name="settings_cellular_data_saver_badge_standby">Bereitschaft</string>
@@ -594,7 +603,10 @@
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo-Doppelaugenmodus</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Laufzeit: %1$s · Aktiv (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Laufzeit: %1$s · Aus</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · %2$dm Sicht · %3$d Obj. · %4$sx LOD%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="one">%1$s · %2$dm Sicht · %3$d Obj. · %4$sx LOD%5$s</item>
+        <item quantity="other">%1$s · %2$dm Sicht · %3$d Obj. · %4$sx LOD%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">Grafik &amp; Qualität</string>
     <string name="settings_graphics_pbr_materials_summary_off">Aus — verwendet klassische diffuse Standardmaterialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Aktiv — rendert glTF-2.0-PBR-Materialien und PBR-Terrainschichten</string>
@@ -606,7 +618,10 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Eingeschränkte Geräteklasse aktiv — Lichtstrahlen, Polarlicht und Bloom sind zum Schutz der Bildrate deaktiviert.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
     <string name="settings_graphics_predictive_preload">Vorausschauendes Textur-Vorladen</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · %1$d Vorschau-Mips vorgeladen, %2$d aktualisiert"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="one">" · %1$d Vorschau-Mip vorgeladen, %2$d aktualisiert"</item>
+        <item quantity="other">" · %1$d Vorschau-Mips vorgeladen, %2$d aktualisiert"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Aktiv — lädt niedrigauflösende Mipmaps (32–128px) im erweiterten Sichtkegel vor, bevor Objekte ins Bild kommen%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">Aus — Texturen werden erst geladen, nachdem Objekte den aktiven Sichtbereich betreten</string>
     <string name="settings_graphics_preset_high">Hoch</string>
@@ -1153,7 +1168,10 @@
     <string name="settings_reduce_motion_disabled_summary">Befolgt die Einstellung Android-Animationen entfernen; Schalten Sie die Deaktivierung nicht wesentlicher Bewegungen in Linkpoint ein</string>
     <string name="settings_reduce_motion_enabled_summary">Dekorative Branding- und Recovery-Animationen werden sofort in statische Frames aufgenommen</string>
     <string name="settings_rlva_disabled_summary">Standardmäßig aus — alle skriptgesteuerten Viewer-Einschränkungen werden ignoriert</string>
-    <string name="settings_rlva_enabled_summary">Aktiv (%1$d Einschränkungen) — getragene Objekte können @Befehle senden</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="one">Aktiv (%1$d Einschränkung) — getragene Objekte können @Befehle senden</item>
+        <item quantity="other">Aktiv (%1$d Einschränkungen) — getragene Objekte können @Befehle senden</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">Aktive Einschränkungen ausblenden</string>
     <string name="settings_rlva_inspect_active_restrictions">Aktive Einschränkungen prüfen (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">Lassen Sie alle</string>

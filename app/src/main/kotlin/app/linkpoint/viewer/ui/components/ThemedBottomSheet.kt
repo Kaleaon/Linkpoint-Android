@@ -599,7 +599,9 @@ private fun ThemedBottomSheetImpl(
         resolvedLook = resolvedLook,
     )
     val density = LocalDensity.current
-    val windowWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val windowWidthDp = with(density) {
+        LocalWindowInfo.current.containerSize.width.toDp()
+    }
     val adaptiveSpec = resolveAdaptiveSheetSpec(windowWidthDp = windowWidthDp, archetype = archetype)
 
     val sheetSurfaceContent: @Composable (Modifier, Boolean) -> Unit = { surfaceModifier, displayDragHandle ->

@@ -83,6 +83,7 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
@@ -119,7 +120,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -774,8 +774,9 @@ fun DiagnosticsAndBugReportsContent(
             item(key = "bug_reporting_settings") {
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_bug_report_auto_reporting_title),
-                    subtitle = stringResource(
-                        R.string.shell_bug_report_auto_reporting_subtitle,
+                    subtitle = pluralStringResource(
+                        R.plurals.shell_bug_report_auto_reporting_subtitle,
+                        profileReports.size,
                         profileReports.size,
                         pendingCount,
                         sentCount,
@@ -2257,8 +2258,9 @@ private fun MeshAssetReportRow(
                         if (faceFlagged) R.string.shell_bug_report_face_flagged_prefix else R.string.shell_bug_report_face_ok_prefix,
                     )
                     Text(
-                        text = stringResource(
-                            R.string.shell_bug_report_mesh_face_detail,
+                        text = pluralStringResource(
+                            R.plurals.shell_bug_report_mesh_face_detail,
+                            f.invertedUvTriangleCount,
                             faceStatusPrefix,
                             f.faceIndex,
                             f.vertexCount,

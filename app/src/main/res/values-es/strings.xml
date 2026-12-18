@@ -734,8 +734,16 @@
         <item quantity="many">%1$s · %2$d enlaces encontrados</item>
         <item quantity="other">%1$s · %2$d enlaces encontrados</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Cancelado: %1$d correctos, %2$d omitidos, %3$d fallidos.</string>
-    <string name="link_manager_status_done">Hecho: %1$d correctos, %2$d omitidos, %3$d fallidos.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Cancelado: %1$d correcto, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="many">Cancelado: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="other">Cancelado: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Hecho: %1$d correcto, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="many">Hecho: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="other">Hecho: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Enlaces rotos</string>
     <string name="link_manager_tab_broken_count">Enlaces rotos (%1$d)</string>
     <string name="link_manager_tab_find">Buscar enlaces</string>

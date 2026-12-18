@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -501,17 +502,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     fun alertToastHostCapsWidthTo460dpOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val toastId = "responsive-toast-cap-test"
-        app.host.notificationPresentation.onLiveNotification(
-            NotificationRecord(
-                id = toastId,
-                category = NotificationCategory.ALERTS,
-                kind = NotificationKind.SIMULATOR_ALERT,
-                title = "Region Notice",
-                body = "Simulator restart scheduled in 15 minutes.",
-                timestampMs = 1_700_000_000_000L,
-                modal = false,
-            ),
-        )
+        app.host.notificationPresentation.reset()
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -522,6 +513,20 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         )
                     }
                 }
+            }
+            app.host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = toastId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Region Notice (responsive cap)",
+                    body = "Simulator restart scheduled in 15 minutes (responsive cap).",
+                    timestampMs = 1_700_000_000_000L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_host").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("alert_toast_host").assertIsDisplayed()

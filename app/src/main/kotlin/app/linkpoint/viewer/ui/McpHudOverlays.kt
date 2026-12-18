@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
@@ -319,7 +320,7 @@ fun McpApprovalOverlayCard(
                 }
                 Text(
                     text = if (queueCount > 1) {
-                        stringResource(R.string.shell_mcp_hud_queued_countdown, remainingSec, queueCount - 1)
+                        pluralStringResource(R.plurals.shell_mcp_hud_queued_countdown, queueCount - 1, remainingSec, queueCount - 1)
                     } else {
                         "${remainingSec}s"
                     },

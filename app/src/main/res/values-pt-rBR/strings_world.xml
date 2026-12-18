@@ -1474,7 +1474,11 @@
     <string name="world_planet_leave">Sair</string>
     <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
     <string name="world_planet_leave_confirm_title">Sair do mundo?</string>
-    <string name="world_poser_bones_posed_locally">%1$d ossos posados localmente</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="one">%1$d osso posado localmente</item>
+        <item quantity="many">%1$d ossos posados localmente</item>
+        <item quantity="other">%1$d ossos posados localmente</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">Permissão da câmera negada. Você ainda pode capturar uma pose a partir de uma foto.</string>
     <string name="world_poser_capture_camera_hint">Enquadre o corpo inteiro ou o tronco e toque em Capturar quadro.</string>
     <string name="world_poser_capture_camera_live">Câmera ao vivo</string>
@@ -1482,7 +1486,11 @@
     <string name="world_poser_capture_dialog_subtitle">Toda a detecção de pose ocorre estritamente no dispositivo. Quadros da câmera e pontos de referência nunca são enviados pela rede.</string>
     <string name="world_poser_capture_dialog_title">Capturar pose</string>
     <string name="world_poser_capture_frame_action">Capturar quadro</string>
-    <string name="world_poser_capture_landmarks_detected">%1$d pontos de referência detectados · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="one">%1$d ponto de referência detectado · %2$s</item>
+        <item quantity="many">%1$d pontos de referência detectados · %2$s</item>
+        <item quantity="other">%1$d pontos de referência detectados · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">Nenhuma pose corporal clara foi detectada. Tente melhor iluminação ou uma visão mais completa da pessoa.</string>
     <string name="world_poser_capture_pick_photo">Escolher foto</string>
     <string name="world_poser_capture_pose_action">Capturar pose</string>
@@ -1510,11 +1518,19 @@
     <string name="world_poser_mirror_lr_summary">Aplica guinada/rolagem simétricas aos membros pareados.</string>
     <string name="world_poser_mirror_lr_title">Espelhar esquerda ↔ direita</string>
     <string name="world_poser_override_joints_summary">Substitui articulações do avatar para fotografia</string>
-    <string name="world_poser_panel_subtitle_active">%1$d ossos ativos · Prévia local</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="one">%1$d osso ativo · Prévia local</item>
+        <item quantity="many">%1$d ossos ativos · Prévia local</item>
+        <item quantity="other">%1$d ossos ativos · Prévia local</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">Ajustes de articulações e predefinições ao vivo</string>
     <string name="world_poser_panel_title">Estúdio de poses de avatar</string>
     <string name="world_poser_publish_anim_action">Publicar animação</string>
-    <string name="world_poser_publish_anim_summary">%1$d articulações · Prioridade %2$d · %3$s · %4$d bytes</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="one">%1$d articulação · Prioridade %2$d · %3$s · %4$d bytes</item>
+        <item quantity="many">%1$d articulações · Prioridade %2$d · %3$s · %4$d bytes</item>
+        <item quantity="other">%1$d articulações · Prioridade %2$d · %3$s · %4$d bytes</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">Confirmar e enviar (%1$s)</string>
     <string name="world_poser_publish_confirm_body">Enviar \"%1$s\" para a pasta Animações do seu inventário por %2$s?</string>
     <string name="world_poser_publish_confirm_title">Confirmar taxa de envio da animação</string>
@@ -1714,7 +1730,11 @@
     </plurals>
     <string name="world_sound_explorer_title">Explorador de sons</string>
     <string name="world_sound_head_tracked_spatial_audio">Áudio espacial com rastreamento de cabeça</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">%1$d canal(is) ativo(s) · Curtos e loops de 30 s</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="one">%1$d canal ativo · Curtos e loops de 30 s</item>
+        <item quantity="many">%1$d canais ativos · Curtos e loops de 30 s</item>
+        <item quantity="other">%1$d canais ativos · Curtos e loops de 30 s</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">Sons locais 3D no mundo</string>
     <string name="world_sound_local_sounds">Sons locais: %1$s / %2$s</string>
     <string name="world_sound_media_kind_audio">Áudio</string>
@@ -1760,7 +1780,11 @@
     <string name="world_teleport_destination_fallback">Destino</string>
     <string name="world_teleport_failed_destination">Falha no teleporte · %1$s</string>
     <string name="world_teleport_history_empty">Nenhum local visitado ainda</string>
-    <string name="world_teleport_history_recent_summary">%1$d recentes · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="one">%1$d recente · %2$s</item>
+        <item quantity="many">%1$d recentes · %2$s</item>
+        <item quantity="other">%1$d recentes · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">Teleportando para %1$s</string>
     <string name="world_theater_mode_cd">Projetar o mundo 3D na tela externa no modo Teatro</string>
     <string name="world_theater_mode_chip">Teatro</string>

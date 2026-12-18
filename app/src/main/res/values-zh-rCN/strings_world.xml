@@ -1378,7 +1378,9 @@
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
-    <string name="world_poser_bones_posed_locally">本地已摆姿 %1$d 根骨骼</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="other">本地已摆姿 %1$d 根骨骼</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">相机权限已被拒绝。您仍可从照片中捕获姿势。</string>
     <string name="world_poser_capture_camera_hint">将全身或上半身置于取景框内，然后点击捕获画面。</string>
     <string name="world_poser_capture_camera_live">实时相机</string>
@@ -1386,7 +1388,9 @@
     <string name="world_poser_capture_dialog_subtitle">所有姿势检测均严格在设备本地运行。相机画面和关键点绝不会通过网络发送。</string>
     <string name="world_poser_capture_dialog_title">捕获姿势</string>
     <string name="world_poser_capture_frame_action">捕获画面</string>
-    <string name="world_poser_capture_landmarks_detected">已检测到 %1$d 个关键点 · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="other">已检测到 %1$d 个关键点 · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">未检测到清晰的人体姿势。请尝试更好的光线或更完整的拍摄视角。</string>
     <string name="world_poser_capture_pick_photo">选择照片</string>
     <string name="world_poser_capture_pose_action">捕获姿势</string>
@@ -1410,11 +1414,15 @@
     <string name="world_poser_mirror_lr_summary">对成对肢体应用对称偏航/翻滚。</string>
     <string name="world_poser_mirror_lr_title">左右镜像 ↔</string>
     <string name="world_poser_override_joints_summary">覆盖化身关节用于摄影摆姿</string>
-    <string name="world_poser_panel_subtitle_active">%1$d 根骨骼生效中 · 本地预览</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="other">%1$d 根骨骼生效中 · 本地预览</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">实时关节调节与预设</string>
     <string name="world_poser_panel_title">化身摆姿工作室</string>
     <string name="world_poser_publish_anim_action">发布动画</string>
-    <string name="world_poser_publish_anim_summary">%1$d 个关节 · 优先级 %2$d · %3$s · %4$d 字节</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="other">%1$d 个关节 · 优先级 %2$d · %3$s · %4$d 字节</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">确认并上传（%1$s）</string>
     <string name="world_poser_publish_confirm_body">是否支付 %2$s 将“%1$s”上传至您的动画物品栏文件夹？</string>
     <string name="world_poser_publish_confirm_title">确认动画上传费用</string>
@@ -1610,7 +1618,9 @@
     </plurals>
     <string name="world_sound_explorer_title">声音浏览器</string>
     <string name="world_sound_head_tracked_spatial_audio">头部追踪空间音频</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">%1$d 个活跃声道 · 短音与 30 秒循环</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="other">%1$d 个活跃声道 · 短音与 30 秒循环</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">世界内 3D 本地音效</string>
     <string name="world_sound_local_sounds">本地声音: %1$s / %2$s</string>
     <string name="world_sound_media_kind_audio">音频</string>
@@ -1656,7 +1666,9 @@
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">传送失败 · %1$s</string>
     <string name="world_teleport_history_empty">尚未访问任何地点</string>
-    <string name="world_teleport_history_recent_summary">最近 %1$d 处 · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="other">最近 %1$d 处 · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">正在传送至 %1$s</string>
     <string name="world_theater_mode_cd">在影院模式下将3D世界投射到外部显示器</string>
     <string name="world_theater_mode_chip">影院模式</string>

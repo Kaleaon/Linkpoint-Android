@@ -86,7 +86,7 @@ class PhototoolsVideoUiComposeTest {
         }
 
         // Initially in Photo mode
-        composeRule.onNodeWithTag("phototools_capture_2d").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_capture_2d").assertIsDisplayed()
 
         // Switch to Video mode
         composeRule.onNodeWithTag("phototools_mode_video").performClick()

@@ -2346,7 +2346,7 @@ class BodyShapeStudioTest {
         composeRule.waitForIdle()
 
         assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
-        val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").performClick()
         composeRule.waitForIdle()
 

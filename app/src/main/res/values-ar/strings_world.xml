@@ -1618,7 +1618,14 @@
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
-    <string name="world_poser_bones_posed_locally">تم ضبط %1$d عظمة محلياً</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="zero">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="one">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="two">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="few">تم ضبط %1$d عظام محلياً</item>
+        <item quantity="many">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="other">تم ضبط %1$d عظمة محلياً</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">تم رفض إذن الكاميرا. لا يزال بإمكانك التقاط وضعية من صورة.</string>
     <string name="world_poser_capture_camera_hint">اضبط الإطار ليشمل الجسم بالكامل أو الجزء العلوي، ثم اضغط على التقاط إطار.</string>
     <string name="world_poser_capture_camera_live">كاميرا مباشرة</string>
@@ -1626,7 +1633,14 @@
     <string name="world_poser_capture_dialog_subtitle">يعمل كشف الوضعية بالكامل على الجهاز فقط. لا يتم إرسال إطارات الكاميرا أو النقاط المرجعية عبر الشبكة أبداً.</string>
     <string name="world_poser_capture_dialog_title">التقاط وضعية</string>
     <string name="world_poser_capture_frame_action">التقاط إطار</string>
-    <string name="world_poser_capture_landmarks_detected">تم اكتشاف %1$d نقطة مرجعية · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="zero">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="one">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="two">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="few">تم اكتشاف %1$d نقاط مرجعية · %2$s</item>
+        <item quantity="many">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="other">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
     <string name="world_poser_capture_pick_photo">اختيار صورة</string>
     <string name="world_poser_capture_pose_action">التقاط وضعية</string>
@@ -1660,11 +1674,25 @@
     <string name="world_poser_mirror_lr_summary">يطبق انعراجاً وتدحرجاً متماثلاً على الأطراف المتقابلة.</string>
     <string name="world_poser_mirror_lr_title">عكس اليسار ↔ اليمين</string>
     <string name="world_poser_override_joints_summary">يتجاوز مفاصل الأفاتار للتصوير الفوتوغرافي</string>
-    <string name="world_poser_panel_subtitle_active">%1$d عظمة نشطة · معاينة محلية</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="zero">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="one">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="two">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="few">%1$d عظام نشطة · معاينات محلية</item>
+        <item quantity="many">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="other">%1$d عظمة نشطة · معاينة محلية</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">تعديل المفاصل المباشر والإعدادات المسبقة</string>
     <string name="world_poser_panel_title">استوديو وضعيات الأفاتار</string>
     <string name="world_poser_publish_anim_action">نشر الحركة</string>
-    <string name="world_poser_publish_anim_summary">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="zero">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="one">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="two">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="few">%1$d مفاصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="many">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="other">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">تأكيد ورفع (%1$s)</string>
     <string name="world_poser_publish_confirm_body">هل تريد رفع \"%1$s\" إلى مجلد حركات المخزون مقابل %2$s؟</string>
     <string name="world_poser_publish_confirm_title">تأكيد رسوم رفع الحركة</string>
@@ -1870,7 +1898,14 @@
     </plurals>
     <string name="world_sound_explorer_title">مستكشف الأصوات</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="two">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="few">%1$d قنوات نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="many">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="other">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">أصوات 3D المحلية في العالم</string>
     <string name="world_sound_local_sounds">أصوات محلية: %1$s / %2$s</string>
     <string name="world_sound_media_kind_audio">صوت</string>
@@ -1916,7 +1951,14 @@
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
     <string name="world_teleport_history_empty">لم تتم زيارة أي مواقع بعد</string>
-    <string name="world_teleport_history_recent_summary">%1$d أخيرة · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="zero">%1$d أخيرة · %2$s</item>
+        <item quantity="one">%1$d أخيرة · %2$s</item>
+        <item quantity="two">%1$d أخيرة · %2$s</item>
+        <item quantity="few">%1$d أخيرة · %2$s</item>
+        <item quantity="many">%1$d أخيرة · %2$s</item>
+        <item quantity="other">%1$d أخيرة · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="world_theater_mode_cd">عرض العالم ثلاثي الأبعاد على الشاشة الخارجية بوضع المسرح</string>
     <string name="world_theater_mode_chip">وضع المسرح</string>

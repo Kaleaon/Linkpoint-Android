@@ -843,7 +843,11 @@
     <string name="social_profile_your_resident_profile">Su perfil de residente</string>
     <string name="social_radar_freeze_order">Orden de congelación</string>
     <string name="social_radar_legend_cd">Leyenda del radar: rombo es amigo, círculo es residente, cuadrado tachado es bloqueado, mira eres tú</string>
-    <string name="social_rlva_audit_panel_subtitle_active">%1$d restricciones activas</string>
+    <plurals name="social_rlva_audit_panel_subtitle_active">
+        <item quantity="one">%1$d restricción activa</item>
+        <item quantity="many">%1$d restricciones activas</item>
+        <item quantity="other">%1$d restricciones activas</item>
+    </plurals>
     <string name="social_rlva_audit_panel_subtitle_off">RLVa está DESACTIVADO (actívalo en Ajustes)</string>
     <string name="social_rlva_audit_panel_title">Estado y auditoría de RLVa</string>
     <string name="social_rlva_disable">Desactivar RLVa</string>

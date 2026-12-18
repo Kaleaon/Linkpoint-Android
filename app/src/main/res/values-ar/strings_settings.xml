@@ -232,7 +232,14 @@
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
     <string name="settings_brand_header_title">إعدادات Linkpoint</string>
-    <string name="settings_cache_bg_panel_subtitle_active">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="zero">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</item>
+        <item quantity="one">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</item>
+        <item quantity="two">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</item>
+        <item quantity="few">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</item>
+        <item quantity="many">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</item>
+        <item quantity="other">التنظيف التلقائي حسب حد القرص نشط · تم تحضير %1$d من موارد الأفاتار</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">التنظيف التلقائي متوقف مؤقتاً · تخزين glTF والموارد بالخلفية نشط</string>
     <string name="settings_cache_bg_panel_title">التخزين المؤقت بالخلفية والتنظيف التلقائي</string>
     <string name="settings_cache_breakdown_chart_cd">مخطط تفصيلي لتخزين الذاكرة المؤقتة يعرض استخدام %1$s من أصل %2$s</string>
@@ -265,7 +272,14 @@
     <string name="settings_cache_confirm_switch_root_title">تبديل موقع الذاكرة المؤقتة ومسح المجلد القديم؟</string>
     <string name="settings_cache_disk_pressure_healthy">مساحة القرص المتاحة سليمة (%1$s متاحة).</string>
     <string name="settings_cache_disk_pressure_low">مساحة القرص منخفضة (%1$s متاحة) — تم إيقاف الكتابة المؤقتة حتى تتوفر مساحة.</string>
-    <string name="settings_cache_encrypted_passwords_stored">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="two">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">ذاكرة مؤقتة خارجية خاصة بالتطبيق (دون إذن تخزين)</string>
     <string name="settings_cache_external_unavailable">غير متاحة على هذا الجهاز — يتم استخدام الذاكرة الداخلية للتطبيق</string>
     <string name="settings_cache_grid_share_cd">حصة ذاكرة التخزين المؤقت لـ %1$s</string>
@@ -308,7 +322,14 @@
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">بيانات WebView المشتركة</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · مستخدم %2$s من %3$s</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="zero">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
+        <item quantity="one">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
+        <item quantity="two">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
+        <item quantity="few">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
+        <item quantity="many">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
+        <item quantity="other">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكات)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">التخزين والذاكرة المؤقتة (حتى 100 جيجابايت) وبيانات الدخول</string>
     <string name="settings_cellular_data_saver_badge_active">نشط</string>
     <string name="settings_cellular_data_saver_badge_standby">استعداد</string>
@@ -646,7 +667,14 @@
     <string name="settings_graphics_openxr_stereo">وضع OpenXR / ستيريو ثنائي العين</string>
     <string name="settings_graphics_openxr_stereo_summary_active">بيئة التشغيل: %1$s · نشط (%2$s مم IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">بيئة التشغيل: %1$s · متوقف</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="zero">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+        <item quantity="one">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+        <item quantity="two">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+        <item quantity="few">%1$s · مدى %2$dم · %3$d أجسام · LOD %4$sx%5$s</item>
+        <item quantity="many">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+        <item quantity="other">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">الرسومات والجودة</string>
     <string name="settings_graphics_pbr_materials_summary_off">متوقف — يستخدم مواد وتضاريس منتشرة تقليدية قياسية</string>
     <string name="settings_graphics_pbr_materials_summary_on">نشط — يعرض مواد glTF 2.0 PBR وطبقات تضاريس PBR</string>
@@ -658,7 +686,14 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
     <string name="settings_graphics_predictive_preload">التحميل المسبق التنبؤي للقوام</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+        <item quantity="one">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+        <item quantity="two">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+        <item quantity="few">" · تم تحميل %1$d معاينات مسبقاً وترقية %2$d"</item>
+        <item quantity="many">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+        <item quantity="other">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">نشط — يحمّل مستويات دقة منخفضة (32–128 بكسل) مسبقاً قبل دخول الأجسام مجال الرؤية%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
     <string name="settings_graphics_preset_high">عالٍ</string>
@@ -1249,7 +1284,14 @@
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">علامــة مــن الممكــن - الماركــة الزيتيــة والتحسيــن المتحركــة إلى أطار ثابتة على الفور</string>
     <string name="settings_rlva_disabled_summary">متوقف افتراضياً — يتم تجاهل جميع قيود البرامج النصية للعارض</string>
-    <string name="settings_rlva_enabled_summary">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="zero">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
+        <item quantity="one">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
+        <item quantity="two">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
+        <item quantity="few">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
+        <item quantity="many">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
+        <item quantity="other">نشط (%1$d قيود) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">إخفاء القيود النشطة</string>
     <string name="settings_rlva_inspect_active_restrictions">فحص القيود النشطة (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">اسمح للجميع</string>

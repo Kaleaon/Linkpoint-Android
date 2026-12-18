@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -188,8 +189,9 @@ fun PoseCaptureDialog(
                 )
                 Text(
                     text = if (liveLandmarks.isNotEmpty()) {
-                        stringResource(
-                            R.string.world_poser_capture_landmarks_detected,
+                        pluralStringResource(
+                            R.plurals.world_poser_capture_landmarks_detected,
+                            liveLandmarks.size,
                             liveLandmarks.size,
                             stringResource(R.string.world_poser_capture_camera_hint),
                         )

@@ -688,8 +688,12 @@
     <plurals name="link_manager_source_summary">
         <item quantity="other">%1$s · 找到 %2$d 个链接</item>
     </plurals>
-    <string name="link_manager_status_cancelled">已取消：%1$d 成功，%2$d 跳过，%3$d 失败。</string>
-    <string name="link_manager_status_done">完成：%1$d 成功，%2$d 跳过，%3$d 失败。</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="other">已取消：%1$d 成功，%2$d 跳过，%3$d 失败。</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="other">完成：%1$d 成功，%2$d 跳过，%3$d 失败。</item>
+    </plurals>
     <string name="link_manager_tab_broken">损坏的链接</string>
     <string name="link_manager_tab_broken_count">损坏的链接 (%1$d)</string>
     <string name="link_manager_tab_find">查找链接</string>

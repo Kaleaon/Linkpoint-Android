@@ -734,8 +734,16 @@
         <item quantity="many">%1$s · %2$d links encontrados</item>
         <item quantity="other">%1$s · %2$d links encontrados</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Cancelado: %1$d com sucesso, %2$d ignorados, %3$d com falha.</string>
-    <string name="link_manager_status_done">Concluído: %1$d com sucesso, %2$d ignorados, %3$d com falha.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Cancelado: %1$d com sucesso, %2$d ignorados, %3$d com falha.</item>
+        <item quantity="many">Cancelado: %1$d com sucesso, %2$d ignorados, %3$d com falha.</item>
+        <item quantity="other">Cancelado: %1$d com sucesso, %2$d ignorados, %3$d com falha.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Concluído: %1$d com sucesso, %2$d ignorados, %3$d com falha.</item>
+        <item quantity="many">Concluído: %1$d com sucesso, %2$d ignorados, %3$d com falha.</item>
+        <item quantity="other">Concluído: %1$d com sucesso, %2$d ignorados, %3$d com falha.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Links quebrados</string>
     <string name="link_manager_tab_broken_count">Links quebrados (%1$d)</string>
     <string name="link_manager_tab_find">Encontrar links</string>
