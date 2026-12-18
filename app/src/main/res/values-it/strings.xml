@@ -86,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">Impossibile creare elementi in Outfit attuale.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossibile creare cartelle nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossibile creare gesti nella Libreria.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Impossibile salvare i segnaposto nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossibile creare note nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossibile creare script nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossibile caricare elementi nella Libreria.</string>
@@ -897,7 +898,9 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="link_manager_hide_error_details">Nascondi dettagli</string>
     <string name="link_manager_jump">Vai</string>
+    <string name="link_manager_picker_cap_notice">Visualizzazione dei primi %1$d di %2$d elementi corrispondenti. Affina la ricerca per restringere i risultati.</string>
     <string name="link_manager_picker_empty">Nessun elemento corrispondente trovato.</string>
     <string name="link_manager_picker_replacement_title">Seleziona elemento sostitutivo</string>
     <string name="link_manager_picker_search_hint">Cerca elementi…</string>
@@ -917,9 +920,14 @@
     </plurals>
     <string name="link_manager_replace_source">Sostituisci sorgente</string>
     <string name="link_manager_replacement_item">Elemento sostitutivo</string>
+    <string name="link_manager_retry_failed">Riprova falliti</string>
     <string name="link_manager_scan_remaining_folders">Analizza cartelle rimanenti</string>
     <string name="link_manager_scope_all_inventory">Tutto l’inventario</string>
     <string name="link_manager_scope_my_outfits">I miei outfit</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostra dettagli (%1$d)</item>
+        <item quantity="other">Mostra dettagli (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Sorgente di collegamento interrotto · %1$d collegamento trovato</item>
         <item quantity="many">Sorgente di collegamento interrotto · %1$d collegamenti trovati</item>
