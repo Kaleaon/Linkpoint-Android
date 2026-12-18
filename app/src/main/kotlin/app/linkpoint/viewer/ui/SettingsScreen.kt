@@ -367,6 +367,7 @@ internal const val SETTINGS_GRAPHICS_PANEL_KEY = "settings_graphics_panel"
 internal const val SETTINGS_CONTROLS_PANEL_KEY = "settings_controls_panel"
 internal const val SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY = "settings_hud_overlay_layout_panel"
 internal const val SETTINGS_CHAT_TRANSLATION_PANEL_KEY = "settings_chat_translation_panel"
+internal const val SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY = "settings_chat_intelligence_panel"
 internal const val SETTINGS_LOVENSE_PANEL_KEY = "settings_lovense_panel"
 internal const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 internal const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
@@ -492,6 +493,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         titleRes = R.string.settings_chat_translation_title,
         keywordsRes = R.string.settings_search_keywords_chat_translation,
         keywords = listOf("chat", "translation", "translate", "ml", "offline"),
+        category = SettingsPanelCategory.NOTIFICATIONS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
+        titleRes = R.string.settings_chat_ai_title,
+        keywordsRes = R.string.settings_search_keywords_chat_ai,
+        keywords = listOf("chat", "ai", "digest", "summary", "smart", "reply", "aicore"),
         category = SettingsPanelCategory.NOTIFICATIONS,
         defaultExpanded = true,
     ),
@@ -1377,6 +1386,17 @@ internal fun SettingsScreen(
 
                             SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
                                 ChatTranslationSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY -> item(key = "settings_chat_intelligence_panel") {
+                                ChatIntelligenceSettingsPanel(
                                     host = host,
                                     presetGroup = activeGroup,
                                     collapsible = descriptor.collapsible,

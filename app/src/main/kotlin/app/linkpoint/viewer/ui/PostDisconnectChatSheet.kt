@@ -403,11 +403,15 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
+            val activeThreadKey: String
+            val activeThreadTitle: String
             val displayedMessages: List<TranscriptMessage>
             val emptyMessage: String
             val rowPrefix: String
             when (activeTab) {
                 PostDisconnectChatTab.LOCAL -> {
+                    activeThreadKey = "post_disconnect_local"
+                    activeThreadTitle = stringResource(R.string.login_disconnect_chat_tab_local)
                     displayedMessages = localMessages
                     emptyMessage = stringResource(R.string.login_disconnect_chat_empty_local)
                     rowPrefix = "post_disconnect_local_msg_"
@@ -416,6 +420,8 @@ internal fun PostDisconnectChatSheet(
                 PostDisconnectChatTab.IM -> {
                     val activeThread = imThreads.firstOrNull { it.key == selectedImThreadKey }
                         ?: imThreads.firstOrNull()
+                    activeThreadKey = activeThread?.key?.let { "post_disconnect_$it" } ?: "post_disconnect_im"
+                    activeThreadTitle = activeThread?.title ?: stringResource(R.string.login_disconnect_chat_tab_im)
                     displayedMessages = activeThread?.messages.orEmpty()
                     emptyMessage = stringResource(R.string.login_disconnect_chat_empty_im)
                     rowPrefix = "post_disconnect_im_msg_"
@@ -424,10 +430,45 @@ internal fun PostDisconnectChatSheet(
                 PostDisconnectChatTab.GROUPS -> {
                     val activeThread = groupThreads.firstOrNull { it.key == selectedGroupThreadKey }
                         ?: groupThreads.firstOrNull()
+                    activeThreadKey = activeThread?.key?.let { "post_disconnect_$it" } ?: "post_disconnect_group"
+                    activeThreadTitle = activeThread?.title ?: stringResource(R.string.login_disconnect_chat_tab_groups)
                     displayedMessages = activeThread?.messages.orEmpty()
                     emptyMessage = stringResource(R.string.login_disconnect_chat_empty_groups)
                     rowPrefix = "post_disconnect_group_msg_"
                 }
+            }
+
+            val digestEnabled by host.chatAiDigestEnabled.collectAsState()
+            val digestStates by host.chatIntelligenceController.digestStates.collectAsState()
+            val retainedDigestMessages = remember(displayedMessages) {
+                displayedMessages.map { msg ->
+                    app.linkpoint.core.chat.ChatDigestMessage(
+                        id = msg.id,
+                        senderName = msg.senderHeader,
+                        text = msg.bodyText,
+                        timestampMs = msg.timestampMs,
+                        isOutgoing = msg.outgoing,
+                        isSystem = msg.isSystem,
+                    )
+                }
+            }
+            LaunchedEffect(activeThreadKey, retainedDigestMessages, digestEnabled) {
+                if (digestEnabled && retainedDigestMessages.size >= app.linkpoint.viewer.chat.ChatIntelligenceController.DEFAULT_RETAINED_THREAD_MIN_MESSAGES) {
+                    host.chatIntelligenceController.summarizeRetainedThread(
+                        threadKey = activeThreadKey,
+                        threadTitle = activeThreadTitle,
+                        messages = retainedDigestMessages,
+                    )
+                }
+            }
+            val retainedDigestState = digestStates[activeThreadKey]
+            if (digestEnabled && retainedDigestState != null) {
+                ChatCatchUpDigestCard(
+                    state = retainedDigestState,
+                    onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(activeThreadKey) },
+                    onDismiss = { host.chatIntelligenceController.dismissDigest(activeThreadKey) },
+                    testTagPrefix = "post_disconnect_digest_card",
+                )
             }
 
             Box(

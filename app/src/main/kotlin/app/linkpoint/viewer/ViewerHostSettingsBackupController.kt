@@ -203,6 +203,12 @@ internal class ViewerHostSettingsBackupController(
         host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)
         host.reloadPersistedGroupChatSilence(activeGridScope, clearUntilRelog = false)
         host.chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
+        host.chatAiDigestEnabled.value = prefs.chatAiDigestEnabled
+        host.chatAiSmartReplyEnabled.value = prefs.chatAiSmartReplyEnabled
+        host.chatAiSmartReplyAutoSend.value = prefs.chatAiSmartReplyAutoSend
+        host.chatAiDigestUnreadThreshold.value = prefs.chatAiDigestUnreadThreshold
+        host.chatAiWifiOnly.value = prefs.chatAiWifiOnly
+        host.chatAiOptOutThreadIds.value = prefs.loadChatAiOptOutThreadIds(activeGridScope)
         host.notifyPrivateIm.value = prefs.notifyPrivateIm
         host.notifyGroupChat.value = prefs.notifyGroupChat
         host.notifyLocalChat.value = prefs.notifyLocalChat

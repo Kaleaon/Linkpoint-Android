@@ -889,6 +889,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.smart.reply)
+    implementation(libs.mlkit.genai.summarization)
     implementation(libs.mlkit.pose.detection)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
