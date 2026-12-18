@@ -566,8 +566,7 @@ jobs:
               --draft \
               --target "$COMMIT_SHA" \
               --title "$RELEASE_TITLE" \
-              --notes-file release-body.md \
-              --generate-notes
+              --notes-file release-body.md
           elif [ "$RELEASE_STATE" = "draft" ]; then
             gh release edit "$RELEASE_TAG" \
               --target "$COMMIT_SHA" \
