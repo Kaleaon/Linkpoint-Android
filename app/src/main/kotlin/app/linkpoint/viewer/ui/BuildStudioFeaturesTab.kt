@@ -296,30 +296,14 @@ internal fun BuildStudioFeaturesTab(
 
     val selectedObjectId = selectedObject.localId
     val resolvedLight = initialLight ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT
-    var lightEnabled by remember(selectedObjectId, initialLight != null) {
-        mutableStateOf(initialLight != null)
-    }
-    var lightR by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.colorR)
-    }
-    var lightG by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.colorG)
-    }
-    var lightB by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.colorB)
-    }
-    var lightIntensity by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.intensity)
-    }
-    var lightRadius by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.radius)
-    }
-    var lightFalloff by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.falloff)
-    }
-    var lightCutoff by remember(selectedObjectId, initialLight) {
-        mutableFloatStateOf(resolvedLight.cutoff)
-    }
+    var lightEnabled by remember(selectedObjectId, initialLight != null) { mutableStateOf(initialLight != null) }
+    var lightR by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.colorR) }
+    var lightG by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.colorG) }
+    var lightB by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.colorB) }
+    var lightIntensity by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.intensity) }
+    var lightRadius by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.radius) }
+    var lightFalloff by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.falloff) }
+    var lightCutoff by remember(selectedObjectId, initialLight) { mutableFloatStateOf(resolvedLight.cutoff) }
 
     fun commitLight(enabled: Boolean) {
         val nextParams = if (enabled) {

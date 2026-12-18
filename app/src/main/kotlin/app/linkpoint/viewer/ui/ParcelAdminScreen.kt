@@ -302,13 +302,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
     var draft by remember { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
-    LaunchedEffect(p) {
-        if (p != null) {
-            draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p)
-        }
-    }
+    LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
     val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
-
     val activeDraftLocalId = activeDraft?.localId
     val parcelLocalId = p?.localId
     var autoReturnError by remember(activeDraftLocalId) { mutableStateOf<String?>(null) }
