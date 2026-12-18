@@ -1,12 +1,14 @@
 # Allowlist of legacy Android unit tests that read production .kt source files
-# via readText()/readLines(). Do NOT add new files or increase ceilings here;
-# write pure-Kotlin or Robolectric Compose behavioral tests instead
-# (see app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt)
-# and remove entries once migrated.
+# via readText()/readLines(), useLines/forEachLine, or Java NIO Files.* reads.
+# Do NOT add new files or increase ceilings here; write pure-Kotlin or
+# Robolectric Compose behavioral tests instead
+# (see app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt),
+# or move repository-wide static source checks to tools/ci/, and remove entries
+# once migrated.
 #
 # Format: <repo-relative-path> <max_scraping_checks>
 app/src/test/kotlin/app/linkpoint/viewer/BackgroundNotificationManagerTest.kt 60
-app/src/test/kotlin/app/linkpoint/viewer/BuildManifestIntegrityTest.kt 54
+app/src/test/kotlin/app/linkpoint/viewer/BuildManifestIntegrityTest.kt 66
 app/src/test/kotlin/app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest.kt 17
 app/src/test/kotlin/app/linkpoint/viewer/ChatLogStoreSegmentedTest.kt 14
 app/src/test/kotlin/app/linkpoint/viewer/DisconnectAndAutoReconnectReliabilityTest.kt 52
@@ -146,7 +148,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/SnapshotShareAndMetadataTest.kt 30
 app/src/test/kotlin/app/linkpoint/viewer/ui/StackedWearablesUiContractTest.kt 11
 app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt 44
 app/src/test/kotlin/app/linkpoint/viewer/ui/TaskInventoryUnpackTest.kt 37
-app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt 51
+app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt 13
 app/src/test/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystickContractTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt 16

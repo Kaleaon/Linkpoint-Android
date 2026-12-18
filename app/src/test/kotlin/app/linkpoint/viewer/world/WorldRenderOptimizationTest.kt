@@ -2042,6 +2042,27 @@ class WorldRenderOptimizationTest {
             dofKey,
         )
 
+        for (focusMode in app.linkpoint.core.scene.DofFocusMode.entries) {
+            val modeGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+                app.linkpoint.core.scene.CinematicLookSettings(
+                    dofEnabled = true,
+                    dofFocusMode = focusMode,
+                    dofFocusDistanceMeters = 3.4f,
+                    dofApertureFStop = 2.8f,
+                ),
+            )
+            val modeKey = WorldRenderOptimization.buildColorGradingKey(
+                grade = modeGrade,
+                lutQuality = dofProfile.lutQuality,
+                wideColorGamutEnabled = dofProfile.wideColorGamutEnabled,
+            )
+            assertEquals(
+                "Switching DoF focus mode to $focusMode must not trigger ColorGrading LUT rebuild",
+                neutralKey,
+                modeKey,
+            )
+        }
+
         // Bloom slider edits change FilamentPostProcessPlan without altering ColorGradingBuildKey.
         val bloomLow = app.linkpoint.core.scene.FilamentRenderPolicy.resolvePostProcess(
             glowOn = true,

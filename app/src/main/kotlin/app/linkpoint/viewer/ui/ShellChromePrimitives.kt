@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -61,6 +62,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -761,6 +763,50 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
  * (navigation bar and bottom/side display cutouts).
  */
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+
+/**
+ * Shared edge-to-edge bottom-bar container for Linkpoint layout shells.
+ *
+ * Draws the outer chrome background, shape, border, and elevation continuously behind the system
+ * navigation bar, then applies [safeBottomBarPadding] BEFORE enforcing `heightIn(min = minHeight)`
+ * on the inner content column so gesture insets never shrink the interactive bar area.
+ */
+@Composable
+internal fun ShellBottomBarContainer(
+    minHeight: Dp,
+    color: Color,
+    modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
+    shape: Shape = RectangleShape,
+    border: BorderStroke? = null,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        color = color,
+        shape = shape,
+        border = border,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(containerModifier),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .safeBottomBarPadding()
+                .heightIn(min = minHeight)
+                .then(modifier),
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+            content = content,
+        )
+    }
+}
 
 /**
  * Reusable vertically scrollable wide-screen navigation rail container that guarantees

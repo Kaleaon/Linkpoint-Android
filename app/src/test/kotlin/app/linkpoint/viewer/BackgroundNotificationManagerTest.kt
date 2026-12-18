@@ -2731,7 +2731,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `silenced group suppresses background notifications including keyword alerts while preserving notices and unmuted groups`() {
+    fun `silenced group suppresses background notifications including keyword alerts and group notices while preserving unmuted groups`() {
         val silencedGroup = UUID.randomUUID()
         val activeGroup = UUID.randomUUID()
         var mutedGroups = setOf(silencedGroup)
@@ -2759,7 +2759,7 @@ class BackgroundNotificationManagerTest {
         assertTrue("Silenced group must not post any background notification", poster.postedConversations.isEmpty())
         assertNull(poster.latestSummary)
 
-        // Group notices remain controlled by server-side acceptNotices and are not muted by group chat mute.
+        // Group notices for a muted group must also be suppressed without mutating store or summary.
         manager.onIncomingGroupNotice(
             GroupNotice(
                 id = UUID.randomUUID(),
@@ -2771,7 +2771,10 @@ class BackgroundNotificationManagerTest {
                 timestampMs = 1_500L,
             ),
         )
-        assertEquals(1, poster.postedConversations.size)
+        val groupKey = BackgroundNotificationManager.groupChatKey(silencedGroup)
+        assertTrue("Muted group notice must not post any background notification", poster.postedConversations.isEmpty())
+        assertNull("Muted group notice must not update notification summary", poster.latestSummary)
+        assertNull("Muted group notice must not mutate unread conversation store", manager.store.snapshotFor(groupKey))
 
         // Active (unmuted) group continues to post normally.
         manager.onIncomingGroupMessage(
@@ -2779,16 +2782,15 @@ class BackgroundNotificationManagerTest {
             groupName = "Friends Guild",
             entry = GroupChatEntry(2L, activeGroup, UUID.randomUUID(), "Bob", "Ready for the event?", false, 2_000L),
         )
-        assertEquals(2, poster.postedConversations.size)
+        assertEquals(1, poster.postedConversations.size)
 
-        // Unmuting restores notifications for subsequent messages.
+        // Unmuting restores notifications for subsequent messages and notices.
         mutedGroups = emptySet()
         manager.onIncomingGroupMessage(
             groupId = silencedGroup,
             groupName = "Noisy Store",
             entry = GroupChatEntry(3L, silencedGroup, UUID.randomUUID(), "Carol", "Now unmuted", false, 3_000L),
         )
-        val groupKey = BackgroundNotificationManager.groupChatKey(silencedGroup)
         val snapshot = manager.store.snapshotFor(groupKey)
         assertNotNull(snapshot)
         assertTrue(snapshot!!.messages.any { it.text == "Now unmuted" })
