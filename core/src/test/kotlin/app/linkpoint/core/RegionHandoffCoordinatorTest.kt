@@ -184,6 +184,7 @@ class RegionHandoffCoordinatorTest {
             assertEquals(targetA, coordinator.activeDestination())
             synchronized(uncaught) {
                 assertEquals(1, uncaught.size)
+                assertTrue(uncaught.single() is IllegalStateException)
                 assertEquals("simulated handshake failure", uncaught.single().message)
             }
 

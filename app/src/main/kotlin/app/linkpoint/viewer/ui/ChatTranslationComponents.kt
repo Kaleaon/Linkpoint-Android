@@ -206,6 +206,7 @@ internal data class OutgoingTranslationPreviewState(
     val isLoading: Boolean = false,
     val isExcluded: Boolean = false,
     val errorMessage: String? = null,
+    val sourceText: String = "",
 )
 
 /**
@@ -222,6 +223,8 @@ internal fun rememberOutgoingTranslationPreview(
 ): OutgoingTranslationPreviewState {
     val activeGestures by host.session.activeGestures.collectAsState()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
+    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
+    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsState()
     val sessionEpoch by host.chatTranslationController.sessionEpoch.collectAsState()
     var previewState by remember { mutableStateOf(OutgoingTranslationPreviewState()) }
 
@@ -232,6 +235,8 @@ internal fun rememberOutgoingTranslationPreview(
         isLocalChat,
         activeGestures,
         chatBarCommandLineEnabled,
+        chatAutoReplaceEnabled,
+        chatAutoReplaceLists,
         sessionEpoch,
     ) {
         if (!enabled) {
@@ -243,16 +248,27 @@ internal fun rememberOutgoingTranslationPreview(
             previewState = OutgoingTranslationPreviewState()
             return@LaunchedEffect
         }
+        val expandedText = if (chatAutoReplaceEnabled && chatAutoReplaceLists.isNotEmpty()) {
+            app.linkpoint.core.chat.ChatAutoReplaceEngine.expandFinalWordOnSend(
+                text = trimmed,
+                lists = chatAutoReplaceLists,
+                isLocalChat = isLocalChat,
+                commandLineEnabled = chatBarCommandLineEnabled,
+                isViewerCommandInput = { raw -> isViewerChatBarCommandInput(raw, chatBarCommandLineEnabled) },
+            )
+        } else {
+            trimmed
+        }
         val rlvaRestricted = isLocalChat && !host.session.rlva.canSendChat(0)
-        val matchesGesture = isLocalChat && GestureEngine.matchChatTrigger(trimmed, activeGestures) != null
+        val matchesGesture = isLocalChat && GestureEngine.matchChatTrigger(expandedText, activeGestures) != null
         val isChatBarCommand = isLocalChat && isViewerChatBarCommandInput(
-            raw = trimmed,
+            raw = expandedText,
             commandLineEnabled = chatBarCommandLineEnabled,
         )
         if (
             isChatBarCommand ||
             TranslationExclusionPolicy.shouldExclude(
-                text = trimmed,
+                text = expandedText,
                 isSystemMessage = false,
                 isRlvaRestricted = rlvaRestricted,
                 matchesGestureTrigger = matchesGesture,
@@ -266,14 +282,17 @@ internal fun rememberOutgoingTranslationPreview(
         delay(220L)
         when (
             val result = host.chatTranslationController.translateOutgoing(
-                text = trimmed,
+                text = expandedText,
                 replyTargetLanguage = replyLanguageCode,
                 isRlvaRestricted = rlvaRestricted,
                 matchesGestureTrigger = matchesGesture,
             )
         ) {
             is TranslationResult.Translated -> {
-                previewState = OutgoingTranslationPreviewState(translatedText = result.translatedText)
+                previewState = OutgoingTranslationPreviewState(
+                    translatedText = result.translatedText,
+                    sourceText = expandedText,
+                )
             }
 
             is TranslationResult.Skipped -> {

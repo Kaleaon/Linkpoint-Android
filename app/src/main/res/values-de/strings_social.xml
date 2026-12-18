@@ -280,6 +280,8 @@
     <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
     <string name="social_alt_switch_biometric_title">Gespeichertes Konto entsperren</string>
     <string name="social_chat_accept">Annehmen</string>
+    <string name="social_chat_auto_replace_banner_summary">Erweitert „%1$s“ → „%2$s“</string>
+    <string name="social_chat_auto_replace_undo">Rückgängig</string>
     <string name="social_chat_auto_translate_cd">Eingehende Nachrichten automatisch übersetzen</string>
     <string name="social_chat_auto_translate_chip">Auto-Übersetzung</string>
     <string name="social_chat_auto_translate_pair">Auto-Übersetzung: %1$s -&gt; %2$s</string>

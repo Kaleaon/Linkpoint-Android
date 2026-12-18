@@ -34,6 +34,7 @@ import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -2165,6 +2166,12 @@ class ViewerHost(
 
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
+
+    /** Firestorm-compatible live chat auto-replace toggle (default off). */
+    val chatAutoReplaceEnabled = MutableStateFlow(prefs.chatAutoReplaceEnabled)
+
+    /** Priority-ordered chat auto-replace lists (index 0 has highest priority). */
+    val chatAutoReplaceLists = MutableStateFlow(prefs.loadChatAutoReplaceLists())
 
     val incomingVoiceCallRingtoneUri = MutableStateFlow(
         normalizeNotificationToneUri(
@@ -8267,6 +8274,101 @@ class ViewerHost(
     fun setChatBarCommandLineEnabled(on: Boolean) {
         prefs.chatBarCommandLineEnabled = on
         chatBarCommandLineEnabled.value = on
+    }
+
+    fun setChatAutoReplaceEnabled(on: Boolean) {
+        prefs.chatAutoReplaceEnabled = on
+        chatAutoReplaceEnabled.value = on
+    }
+
+    fun setChatAutoReplaceLists(lists: List<AutoReplaceList>) {
+        prefs.saveChatAutoReplaceLists(lists)
+        chatAutoReplaceLists.value = lists
+    }
+
+    fun addAutoReplaceList(name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val current = chatAutoReplaceLists.value
+        if (current.any { it.name.equals(trimmed, ignoreCase = true) }) return false
+        setChatAutoReplaceLists(current + AutoReplaceList(name = trimmed, entries = emptyMap()))
+        return true
+    }
+
+    fun deleteAutoReplaceList(name: String) {
+        val updated = chatAutoReplaceLists.value.filterNot { it.name == name }
+        setChatAutoReplaceLists(updated)
+    }
+
+    fun moveAutoReplaceList(index: Int, delta: Int) {
+        val current = chatAutoReplaceLists.value
+        val target = index + delta
+        if (index !in current.indices || target !in current.indices || index == target) return
+        val mutable = current.toMutableList()
+        val item = mutable.removeAt(index)
+        mutable.add(target, item)
+        setChatAutoReplaceLists(mutable)
+    }
+
+    fun upsertAutoReplaceEntry(
+        listName: String,
+        originalKeyword: String?,
+        keyword: String,
+        replacement: String,
+    ) {
+        val cleanKeyword = keyword.trim()
+        if (cleanKeyword.isEmpty()) return
+        val updated = chatAutoReplaceLists.value.map { list ->
+            if (list.name != listName) {
+                list
+            } else {
+                val mutable = LinkedHashMap<String, String>(list.entries.size + 1)
+                var replacedInPlace = false
+                for ((k, v) in list.entries) {
+                    if (originalKeyword != null && k == originalKeyword) {
+                        mutable[cleanKeyword] = replacement
+                        replacedInPlace = true
+                    } else if (k != cleanKeyword) {
+                        mutable[k] = v
+                    }
+                }
+                if (!replacedInPlace) {
+                    mutable[cleanKeyword] = replacement
+                }
+                list.copy(entries = mutable)
+            }
+        }
+        setChatAutoReplaceLists(updated)
+    }
+
+    fun deleteAutoReplaceEntry(listName: String, keyword: String) {
+        val updated = chatAutoReplaceLists.value.map { list ->
+            if (list.name != listName) {
+                list
+            } else {
+                val mutable = LinkedHashMap(list.entries)
+                val _ = mutable.remove(keyword)
+                list.copy(entries = mutable)
+            }
+        }
+        setChatAutoReplaceLists(updated)
+    }
+
+    fun importAutoReplaceLists(imported: List<AutoReplaceList>) {
+        if (imported.isEmpty()) return
+        val merged = chatAutoReplaceLists.value.toMutableList()
+        for (incoming in imported) {
+            val existingIdx = merged.indexOfFirst { it.name.equals(incoming.name, ignoreCase = true) }
+            if (existingIdx >= 0) {
+                val existing = merged[existingIdx]
+                val combinedEntries = LinkedHashMap(existing.entries)
+                combinedEntries.putAll(incoming.entries)
+                merged[existingIdx] = existing.copy(entries = combinedEntries)
+            } else {
+                merged.add(incoming)
+            }
+        }
+        setChatAutoReplaceLists(merged)
     }
 
     internal var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO

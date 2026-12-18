@@ -308,6 +308,8 @@
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
     <string name="social_alt_switch_biometric_title">Разблокировать сохранённый аккаунт</string>
     <string name="social_chat_accept">Принять</string>
+    <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
+    <string name="social_chat_auto_replace_undo">Отменить</string>
     <string name="social_chat_auto_translate_cd">Автоматически переводить входящие сообщения</string>
     <string name="social_chat_auto_translate_chip">Автоперевод</string>
     <string name="social_chat_auto_translate_pair">Автоперевод: %1$s -&gt; %2$s</string>

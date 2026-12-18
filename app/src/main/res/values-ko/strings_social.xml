@@ -266,6 +266,8 @@
     <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
     <string name="social_alt_switch_biometric_title">저장된 계정 잠금 해제</string>
     <string name="social_chat_accept">수락</string>
+    <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>
+    <string name="social_chat_auto_replace_undo">실행 취소</string>
     <string name="social_chat_auto_translate_cd">수신 메시지 자동 번역</string>
     <string name="social_chat_auto_translate_chip">자동 번역</string>
     <string name="social_chat_auto_translate_pair">자동 번역: %1$s -&gt; %2$s</string>

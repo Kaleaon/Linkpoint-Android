@@ -913,6 +913,7 @@ private fun LocalChat(
                 host.worldInput.textInputFocused = focused
             },
             dictationKey = ChatDraftKey.Local,
+            isLocalChat = true,
             canAutoSend = isConnected || host.canQueueOutboundChat(),
             onDictationError = { msg ->
                 commandError = msg
@@ -993,7 +994,7 @@ private fun LocalChat(
             host.session.setLocalChatTyping(false)
             val payload = if (
                 replyTranslateEnabled &&
-                outgoingText == text &&
+                (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
                 !isViewerChatBarCommandInput(outgoingText, chatBarCommandLineEnabled) &&
                 !outgoingPreview.isExcluded &&
                 !outgoingPreview.translatedText.isNullOrBlank()
@@ -2164,7 +2165,7 @@ private fun Messages(
                     host.session.setImTyping(id, false)
                     val payload = if (
                         replyTranslateEnabled &&
-                        outgoingText == text &&
+                        (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
                         !outgoingPreview.isExcluded &&
                         !outgoingPreview.translatedText.isNullOrBlank()
                     ) {
@@ -3665,7 +3666,7 @@ private fun GroupsChat(
                     ) { outgoingText ->
                         val payload = if (
                             replyTranslateEnabled &&
-                            outgoingText == text &&
+                            (outgoingText == text || outgoingPreview.sourceText == outgoingText.trim()) &&
                             !outgoingPreview.isExcluded &&
                             !outgoingPreview.translatedText.isNullOrBlank()
                         ) {
@@ -4405,6 +4406,7 @@ private fun Composer(
     errorMessage: String? = null,
     onFocusChange: (Boolean) -> Unit = {},
     dictationKey: Any = Unit,
+    isLocalChat: Boolean = false,
     canAutoSend: Boolean = true,
     onDictationError: ((String) -> Unit)? = null,
     leadingControl: (@Composable () -> Unit)? = null,
@@ -4418,6 +4420,13 @@ private fun Composer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
+    val autoReplace = rememberChatAutoReplaceController(
+        host = host,
+        text = text,
+        onTextChange = onText,
+        isLocalChat = isLocalChat,
+        resetKey = dictationKey,
+    )
     val testHooks = LocalComposerDictationTestHooks.current
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
@@ -4461,7 +4470,9 @@ private fun Composer(
         if (dictationState is DictationState.Listening) {
             dictationController.cancel()
         }
-        onSend(outgoingText)
+        val expanded = autoReplace.expandForSend(outgoingText)
+        autoReplace.resetTransientState()
+        onSend(expanded)
     }
 
     LaunchedEffect(dictationState) {
@@ -4479,7 +4490,9 @@ private fun Composer(
                     onText(merged)
                     dictationController.acknowledgeOutcome()
                     if (autoSendDictatedChat && canAutoSend && merged.isNotBlank()) {
-                        onSend(merged)
+                        val expanded = autoReplace.expandForSend(merged)
+                        autoReplace.resetTransientState()
+                        onSend(expanded)
                     } else {
                         performHaptic(HapticEffect.CONFIRM)
                     }
@@ -4550,6 +4563,11 @@ private fun Composer(
                     }
                 }
             }
+            ChatAutoReplaceUndoBanner(
+                edit = autoReplace.pendingUndo,
+                onUndo = autoReplace.onUndo,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
             previewBanner?.invoke()
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
             Row(
@@ -4561,8 +4579,8 @@ private fun Composer(
             ) {
                 leadingControl?.invoke()
                 ThemedTextField(
-                    value = text,
-                    onValueChange = onText,
+                    value = autoReplace.fieldValue,
+                    onValueChange = autoReplace.onFieldValueChange,
                     placeholder = {
                         Text(
                             text = hint,
