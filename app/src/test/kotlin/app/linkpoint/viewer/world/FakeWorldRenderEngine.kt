@@ -92,6 +92,8 @@ open class FakeWorldRenderEngine(
     override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
     override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
+    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)? = null
+    override fun selfComplexityReport(): AvatarComplexityReport? = null
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) = Unit
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit

@@ -46,6 +46,12 @@ internal class AvatarRenderer(
             coordinator.selfPoserOverrides = value
         }
 
+    var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+        get() = coordinator.onSelfComplexityUpdated
+        set(value) {
+            coordinator.onSelfComplexityUpdated = value
+        }
+
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
         animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,
@@ -70,6 +76,7 @@ internal class AvatarRenderer(
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
+        nameLookup: ((SimObject) -> String?)? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -87,6 +94,7 @@ internal class AvatarRenderer(
         batterySaverEnabled = batterySaverEnabled,
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
+        nameLookup = nameLookup,
     )
 
     fun updatePoses(
@@ -107,6 +115,7 @@ internal class AvatarRenderer(
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
+        nameLookup: ((SimObject) -> String?)? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -125,6 +134,7 @@ internal class AvatarRenderer(
         batterySaverEnabled = batterySaverEnabled,
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
+        nameLookup = nameLookup,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
@@ -136,6 +146,7 @@ internal class AvatarRenderer(
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = coordinator.complexityReportFor(avatarFullId)
+    fun selfComplexityReport(): AvatarComplexityReport? = coordinator.selfComplexityReport()
 
     fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean = coordinator.isClassicSlotHidden(avatarLocalId, bakedSlot)
 

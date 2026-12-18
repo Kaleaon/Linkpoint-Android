@@ -125,6 +125,8 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -2400,8 +2402,69 @@ class ViewerHost(
     /** Active 3D [WorldRenderEngine] currently mounted by WorldScreen, or null when unmounted. */
     val activeWorldRenderEngine: StateFlow<WorldRenderEngine?> = _activeWorldRenderEngine.asStateFlow()
 
+    private val _selfAvatarComplexity = MutableStateFlow<AvatarComplexityReport?>(null)
+
+    /**
+     * Live evaluated Avatar Rendering Cost (ARC) report for the local resident published by the
+     * active 3D renderer (Filament or GLES), or null when no renderer is actively publishing.
+     */
+    val selfAvatarComplexity: StateFlow<AvatarComplexityReport?> = _selfAvatarComplexity.asStateFlow()
+
+    internal fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
+        _selfAvatarComplexity.value = report
+    }
+
+    /**
+     * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
+     * when it matches the current scene's body attachments and falling back to evaluating
+     * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
+     * triangle counts from [meshes]) when no 3D renderer is actively publishing or when attachments
+     * changed while the 3D view was paused.
+     */
+    fun resolveSelfAvatarComplexity(
+        rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+    ): AvatarComplexityReport? {
+        val selfId = session.selfId
+        val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
+        if (selfAvatar == null) {
+            return rendererReport
+        }
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        if (rendererReport != null &&
+            rendererReport.localId == selfAvatar.localId &&
+            rendererReport.attachmentCount == bodyAttachments.size
+        ) {
+            return rendererReport
+        }
+        return AvatarComplexity.evaluate(
+            avatar = selfAvatar,
+            bodyAttachments = bodyAttachments,
+            triangleLookup = { obj ->
+                val sculpt = obj.sculpt
+                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+                    meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
+                } else {
+                    AvatarComplexity.defaultTriangleEstimate(obj)
+                }
+            },
+            maxComplexity = maxAvatarComplexity.value,
+            isSelf = true,
+            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+        )
+    }
+
     internal fun registerActiveWorldRenderEngine(engine: WorldRenderEngine?) {
+        val previous = _activeWorldRenderEngine.value
+        if (previous != null && previous !== engine) {
+            previous.onSelfComplexityUpdated = null
+        }
         _activeWorldRenderEngine.value = engine
+        if (engine != null) {
+            engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
+            _selfAvatarComplexity.value = engine.selfComplexityReport()
+        } else {
+            _selfAvatarComplexity.value = null
+        }
         if (engine == null || !engine.supportsExternalPresentationDisplay) {
             _externalPresentationState.update { current ->
                 if (current.theaterModeEnabled) {

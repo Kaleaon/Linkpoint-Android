@@ -863,6 +863,14 @@ class GlesWorldRenderer(
 
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarTracker.complexityReportFor(avatarId)
 
+    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+        get() = avatarTracker.onSelfComplexityUpdated
+        set(value) {
+            avatarTracker.onSelfComplexityUpdated = value
+        }
+
+    override fun selfComplexityReport(): AvatarComplexityReport? = avatarTracker.selfComplexityReport()
+
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
         val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
@@ -1695,6 +1703,7 @@ class GlesWorldRenderer(
             } else {
                 GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
             },
+            nameLookup = attachmentNameLookup,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -2221,6 +2230,10 @@ class GlesWorldRenderer(
         } else {
             AvatarComplexity.defaultTriangleEstimate(obj)
         }
+    }
+
+    private val attachmentNameLookup: (SimObject) -> String? = { obj ->
+        session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
