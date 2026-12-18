@@ -32,6 +32,7 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
@@ -837,6 +838,7 @@ class ViewerHost(
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
 ) {
     companion object {
@@ -868,6 +870,15 @@ class ViewerHost(
 
     @Volatile
     internal var renderBackendProbeJob: kotlinx.coroutines.Job? = null
+        private set
+
+    /**
+     * Failure thrown by the async render-backend probe / tier reclassification, if any.
+     * The probe runs under a [SupervisorJob], so without this record a mid-propagation
+     * failure would leave later StateFlows stale with no observable cause.
+     */
+    @Volatile
+    internal var renderBackendProbeFailure: Throwable? = null
         private set
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
@@ -1016,8 +1027,17 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
-                bytesUsedProvider = { webViewStorageRef?.cachedSharedStorageBytes() ?: 0L },
-                perGridBytesProvider = { webViewStorageRef?.cachedPerGridStorageBytes() ?: emptyMap() },
+                snapshotProvider = {
+                    val snapshot = webViewStorageRef?.cachedStorageSnapshot()
+                    if (snapshot == null) {
+                        ExternalStorageSnapshot()
+                    } else {
+                        ExternalStorageSnapshot(
+                            sharedBytes = snapshot.sharedBytes,
+                            perGridBytes = snapshot.perGridBytes,
+                        )
+                    }
+                },
                 reclaimer = { bytesToFree ->
                     webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
                 },
@@ -9464,7 +9484,20 @@ class ViewerHost(
         }
     }
 
-    internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
+    internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(
+        renderBackendProbeDispatcher,
+    ) {
+        try {
+            refreshRenderBackendCapability()
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            renderBackendProbeFailure = t
+            throw t
+        }
+    }
+
+    private fun refreshRenderBackendCapability() {
         val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
         val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(
             context = app,
@@ -9591,10 +9624,11 @@ class ViewerHost(
                 ).normalized()
             }
         }
-        if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
-            val enabled = prefs.predictiveTexturePreloading
-            predictiveTexturePreloading.value = enabled
-            syncCellularDataSaverRuntime()
+        // Every unset-key StateFlow update lands before the cellular/cache side
+        // effects below, so a failure there cannot leave trailing flows stale.
+        val updatePredictivePreloading = !prefs.hasPersistedKey("predictive_texture_preloading")
+        if (updatePredictivePreloading) {
+            predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
         }
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
@@ -9605,10 +9639,28 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("glass_effects_enabled")) {
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
         }
-        if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
-            val resolvedLimitMb = prefs.cacheTotalLimitMb
-            cacheTotalLimitMb.value = resolvedLimitMb
-            val _ = applyCacheTotalLimitMbAsync(resolvedLimitMb)
+        val resolvedCacheLimitMb = if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
+            prefs.cacheTotalLimitMb.also { cacheTotalLimitMb.value = it }
+        } else {
+            null
+        }
+        if (updatePredictivePreloading) {
+            runCatching { syncCellularDataSaverRuntime() }
+                .onFailure { t ->
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Cellular data saver sync failed during tier reclassification",
+                    )
+                }
+        }
+        if (resolvedCacheLimitMb != null) {
+            runCatching { applyCacheTotalLimitMbAsync(resolvedCacheLimitMb) }
+                .onFailure { t ->
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Cache limit reconfigure failed during tier reclassification",
+                    )
+                }
         }
     }
 
