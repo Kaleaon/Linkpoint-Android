@@ -75,6 +75,11 @@ data class DeviceTierDefaults(
     val maxRetainedGroupChatSessions: Int = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
     val maxRetainedConferenceChatSessions: Int = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
     val maxTotalGroupAndConferenceChatEntries: Int = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+    val serverDmInitialPrefetchThreads: Int = STANDARD_SERVER_DM_INITIAL_PREFETCH_THREADS,
+    val serverDmPageLimit: Int = STANDARD_SERVER_DM_PAGE_LIMIT,
+    val serverDmMaxRetainedPeers: Int = STANDARD_SERVER_DM_MAX_RETAINED_PEERS,
+    val serverDmMaxMessagesPerPeer: Int = STANDARD_SERVER_DM_MAX_MESSAGES_PER_PEER,
+    val serverDmMaxTotalMessages: Int = STANDARD_SERVER_DM_MAX_TOTAL_MESSAGES,
     val inventoryAutoCrawlAllFolders: Boolean,
     val inventoryMaxLoadedItems: Int,
     val inventoryMaxLoadedFolders: Int,
@@ -95,6 +100,9 @@ data class DeviceTierDefaults(
     val maxWebViewProfiles: Int = STANDARD_MAX_WEBVIEW_PROFILES,
     val maxTranslationModels: Int = STANDARD_MAX_TRANSLATION_MODELS,
     val minFreeDiskForModelDownloadMb: Int = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+    val maxLiveTranslators: Int = STANDARD_MAX_LIVE_TRANSLATORS,
+    val translationCacheMaxEntries: Int = STANDARD_TRANSLATION_CACHE_MAX_ENTRIES,
+    val maxTranslationMessageStates: Int = DEFAULT_MAX_TRANSLATION_MESSAGE_STATES,
     val allowHiRes2kSnapshot: Boolean = true,
     val panoramaFaceSizePx: Int = DEFAULT_PANORAMA_FACE_SIZE_PX,
     val panoramaOutputWidth: Int = DEFAULT_PANORAMA_OUTPUT_WIDTH,
@@ -158,6 +166,21 @@ data class DeviceTierDefaults(
         const val DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS: Int = 8
         const val CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 1_000
         const val DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 4_000
+        const val CONSTRAINED_SERVER_DM_INITIAL_PREFETCH_THREADS: Int = 4
+        const val STANDARD_SERVER_DM_INITIAL_PREFETCH_THREADS: Int = 20
+        const val HIGH_END_SERVER_DM_INITIAL_PREFETCH_THREADS: Int = 20
+        const val CONSTRAINED_SERVER_DM_PAGE_LIMIT: Int = 30
+        const val STANDARD_SERVER_DM_PAGE_LIMIT: Int = 100
+        const val HIGH_END_SERVER_DM_PAGE_LIMIT: Int = 100
+        const val CONSTRAINED_SERVER_DM_MAX_RETAINED_PEERS: Int = 8
+        const val STANDARD_SERVER_DM_MAX_RETAINED_PEERS: Int = 24
+        const val HIGH_END_SERVER_DM_MAX_RETAINED_PEERS: Int = 48
+        const val CONSTRAINED_SERVER_DM_MAX_MESSAGES_PER_PEER: Int = 60
+        const val STANDARD_SERVER_DM_MAX_MESSAGES_PER_PEER: Int = 200
+        const val HIGH_END_SERVER_DM_MAX_MESSAGES_PER_PEER: Int = 400
+        const val CONSTRAINED_SERVER_DM_MAX_TOTAL_MESSAGES: Int = 300
+        const val STANDARD_SERVER_DM_MAX_TOTAL_MESSAGES: Int = 2_000
+        const val HIGH_END_SERVER_DM_MAX_TOTAL_MESSAGES: Int = 4_000
         const val CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS = 5_000
         const val CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS = 128
         const val CONSTRAINED_INVENTORY_MAX_KNOWN_IDS = 4_096
@@ -176,6 +199,14 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 512
         const val STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 256
         const val HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 128
+        const val CONSTRAINED_MAX_LIVE_TRANSLATORS = 2
+        const val STANDARD_MAX_LIVE_TRANSLATORS = 4
+        const val HIGH_END_MAX_LIVE_TRANSLATORS = 6
+        const val CONSTRAINED_TRANSLATION_CACHE_MAX_ENTRIES = 64
+        const val STANDARD_TRANSLATION_CACHE_MAX_ENTRIES = 128
+        const val HIGH_END_TRANSLATION_CACHE_MAX_ENTRIES = 256
+        const val CONSTRAINED_MAX_TRANSLATION_MESSAGE_STATES = CONSTRAINED_MAX_CHAT_ENTRIES
+        const val DEFAULT_MAX_TRANSLATION_MESSAGE_STATES = DEFAULT_MAX_CHAT_ENTRIES
         const val CONSTRAINED_PANORAMA_FACE_SIZE_PX = 256
         const val DEFAULT_PANORAMA_FACE_SIZE_PX = 512
         const val CONSTRAINED_PANORAMA_OUTPUT_WIDTH = 1024
@@ -228,6 +259,11 @@ data class DeviceTierDefaults(
             maxRetainedGroupChatSessions = CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS,
             maxRetainedConferenceChatSessions = CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
             maxTotalGroupAndConferenceChatEntries = CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            serverDmInitialPrefetchThreads = CONSTRAINED_SERVER_DM_INITIAL_PREFETCH_THREADS,
+            serverDmPageLimit = CONSTRAINED_SERVER_DM_PAGE_LIMIT,
+            serverDmMaxRetainedPeers = CONSTRAINED_SERVER_DM_MAX_RETAINED_PEERS,
+            serverDmMaxMessagesPerPeer = CONSTRAINED_SERVER_DM_MAX_MESSAGES_PER_PEER,
+            serverDmMaxTotalMessages = CONSTRAINED_SERVER_DM_MAX_TOTAL_MESSAGES,
             inventoryAutoCrawlAllFolders = false,
             inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
@@ -248,6 +284,9 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = CONSTRAINED_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = CONSTRAINED_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            maxLiveTranslators = CONSTRAINED_MAX_LIVE_TRANSLATORS,
+            translationCacheMaxEntries = CONSTRAINED_TRANSLATION_CACHE_MAX_ENTRIES,
+            maxTranslationMessageStates = CONSTRAINED_MAX_TRANSLATION_MESSAGE_STATES,
             allowHiRes2kSnapshot = false,
             panoramaFaceSizePx = CONSTRAINED_PANORAMA_FACE_SIZE_PX,
             panoramaOutputWidth = CONSTRAINED_PANORAMA_OUTPUT_WIDTH,
@@ -287,6 +326,11 @@ data class DeviceTierDefaults(
             maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
             maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
             maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            serverDmInitialPrefetchThreads = STANDARD_SERVER_DM_INITIAL_PREFETCH_THREADS,
+            serverDmPageLimit = STANDARD_SERVER_DM_PAGE_LIMIT,
+            serverDmMaxRetainedPeers = STANDARD_SERVER_DM_MAX_RETAINED_PEERS,
+            serverDmMaxMessagesPerPeer = STANDARD_SERVER_DM_MAX_MESSAGES_PER_PEER,
+            serverDmMaxTotalMessages = STANDARD_SERVER_DM_MAX_TOTAL_MESSAGES,
             inventoryAutoCrawlAllFolders = true,
             inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
@@ -307,6 +351,9 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = STANDARD_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = STANDARD_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            maxLiveTranslators = STANDARD_MAX_LIVE_TRANSLATORS,
+            translationCacheMaxEntries = STANDARD_TRANSLATION_CACHE_MAX_ENTRIES,
+            maxTranslationMessageStates = DEFAULT_MAX_TRANSLATION_MESSAGE_STATES,
             allowHiRes2kSnapshot = true,
             panoramaFaceSizePx = DEFAULT_PANORAMA_FACE_SIZE_PX,
             panoramaOutputWidth = DEFAULT_PANORAMA_OUTPUT_WIDTH,
@@ -346,6 +393,11 @@ data class DeviceTierDefaults(
             maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
             maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
             maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            serverDmInitialPrefetchThreads = HIGH_END_SERVER_DM_INITIAL_PREFETCH_THREADS,
+            serverDmPageLimit = HIGH_END_SERVER_DM_PAGE_LIMIT,
+            serverDmMaxRetainedPeers = HIGH_END_SERVER_DM_MAX_RETAINED_PEERS,
+            serverDmMaxMessagesPerPeer = HIGH_END_SERVER_DM_MAX_MESSAGES_PER_PEER,
+            serverDmMaxTotalMessages = HIGH_END_SERVER_DM_MAX_TOTAL_MESSAGES,
             inventoryAutoCrawlAllFolders = true,
             inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,
@@ -366,6 +418,9 @@ data class DeviceTierDefaults(
             maxWebViewProfiles = HIGH_END_MAX_WEBVIEW_PROFILES,
             maxTranslationModels = HIGH_END_MAX_TRANSLATION_MODELS,
             minFreeDiskForModelDownloadMb = HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            maxLiveTranslators = HIGH_END_MAX_LIVE_TRANSLATORS,
+            translationCacheMaxEntries = HIGH_END_TRANSLATION_CACHE_MAX_ENTRIES,
+            maxTranslationMessageStates = DEFAULT_MAX_TRANSLATION_MESSAGE_STATES,
             allowHiRes2kSnapshot = true,
             panoramaFaceSizePx = DEFAULT_PANORAMA_FACE_SIZE_PX,
             panoramaOutputWidth = DEFAULT_PANORAMA_OUTPUT_WIDTH,

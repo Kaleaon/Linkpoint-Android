@@ -288,7 +288,6 @@
     <string name="group_members_loading">로드 멤버 roster …</string>
     <string name="group_membership_default_title">그룹 회원</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">그룹 채팅 음소거 또는 일시 중지</string>
     <string name="group_mute_chip_label">음소거</string>
     <string name="group_mute_option_15m">15분 일시 중지</string>
     <string name="group_mute_option_1h">1시간 일시 중지</string>
@@ -749,6 +748,7 @@
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
     <string name="outfits_item_added">%1$s 추가됨</string>
+    <string name="outfits_item_badge_in_trash">휴지통에 있음</string>
     <string name="outfits_item_detached">%1$s 분리됨</string>
     <string name="outfits_item_remove_from_outfit">의상에서 제거</string>
     <string name="outfits_item_remove_from_outfit_failed">의상에서 %1$s을(를) 제거할 수 없습니다</string>

@@ -290,7 +290,6 @@
     <string name="group_members_loading">Chargement de la liste des membres…</string>
     <string name="group_membership_default_title">Composition du groupe</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Mettre en sourdine ou suspendre la discussion de groupe</string>
     <string name="group_mute_chip_label">Sourdine</string>
     <string name="group_mute_option_15m">Suspendre 15 min</string>
     <string name="group_mute_option_1h">Suspendre 1 heure</string>
@@ -785,6 +784,7 @@
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
     <string name="outfits_item_added">%1$s ajouté</string>
+    <string name="outfits_item_badge_in_trash">Dans la corbeille</string>
     <string name="outfits_item_detached">%1$s détaché</string>
     <string name="outfits_item_remove_from_outfit">Retirer de la tenue</string>
     <string name="outfits_item_remove_from_outfit_failed">Impossible de retirer %1$s de la tenue</string>

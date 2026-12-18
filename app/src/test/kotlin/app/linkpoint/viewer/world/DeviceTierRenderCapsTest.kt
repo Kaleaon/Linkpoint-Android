@@ -39,6 +39,11 @@ class DeviceTierRenderCapsTest {
             "CONSTRAINED must enable RGB565 compaction from frame zero in BALANCED",
             gov.currentSnapshot.preferCompactOpaqueRgb565,
         )
+        assertFalse(
+            "CONSTRAINED must disable predictive preloads from frame zero in BALANCED",
+            gov.currentSnapshot.predictivePreloadsAllowed,
+        )
+        assertEquals(0, gov.currentSnapshot.maxPreloadUploadsPerFrame)
 
         // Sustained healthy frames never promote CONSTRAINED to FULL.
         repeat(30) {
@@ -51,6 +56,8 @@ class DeviceTierRenderCapsTest {
             )
             assertEquals(BudgetTier.BALANCED, snap.tier)
             assertTrue(snap.preferCompactOpaqueRgb565)
+            assertFalse(snap.predictivePreloadsAllowed)
+            assertEquals(0, snap.maxPreloadUploadsPerFrame)
         }
 
         // Frame-time overload steps BALANCED -> CONSERVE.
@@ -74,6 +81,8 @@ class DeviceTierRenderCapsTest {
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
         assertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
+        assertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
+        assertEquals(0, gov.currentSnapshot.maxPreloadUploadsPerFrame)
 
         // Battery Saver and ThermalPressure.THROTTLING force immediate CONSERVE.
         val saverSnap = gov.recordFrameTimeNanos(
@@ -85,6 +94,8 @@ class DeviceTierRenderCapsTest {
 
         gov.reset()
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
+        assertEquals(0, gov.currentSnapshot.maxPreloadUploadsPerFrame)
 
         val thermalSnap = gov.recordFrameTimeNanos(
             frameDurationNanos = 6_000_000L,
@@ -118,6 +129,8 @@ class DeviceTierRenderCapsTest {
             )
             assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
             assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
+            assertTrue(gov.currentSnapshot.predictivePreloadsAllowed)
+            assertEquals(4, gov.currentSnapshot.maxPreloadUploadsPerFrame)
 
             repeat(3) {
                 val _ = gov.recordFrameTimeNanos(
@@ -132,6 +145,11 @@ class DeviceTierRenderCapsTest {
                 "$tier must keep preferCompactOpaqueRgb565 disabled in BALANCED",
                 gov.currentSnapshot.preferCompactOpaqueRgb565,
             )
+            assertTrue(
+                "$tier must keep predictivePreloadsAllowed enabled in thermally healthy BALANCED",
+                gov.currentSnapshot.predictivePreloadsAllowed,
+            )
+            assertEquals(2, gov.currentSnapshot.maxPreloadUploadsPerFrame)
 
             repeat(10) {
                 val _ = gov.recordFrameTimeNanos(
@@ -143,10 +161,86 @@ class DeviceTierRenderCapsTest {
             }
             assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
             assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
+            assertTrue(gov.currentSnapshot.predictivePreloadsAllowed)
+            assertEquals(4, gov.currentSnapshot.maxPreloadUploadsPerFrame)
 
             gov.reset()
             assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
             assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
+            assertTrue(gov.currentSnapshot.predictivePreloadsAllowed)
+            assertEquals(4, gov.currentSnapshot.maxPreloadUploadsPerFrame)
+        }
+    }
+
+    @Test
+    fun `AdaptiveFrameGovernor gates predictive preloads on ELEVATED thermal pressure and runtime CONSTRAINED reclassification`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val gov = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 2,
+                stepUpThresholdFrames = 5,
+                deviceTier = tier,
+            )
+            assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+            assertTrue(gov.currentSnapshot.predictivePreloadsAllowed)
+            assertEquals(4, gov.currentSnapshot.maxPreloadUploadsPerFrame)
+
+            // ThermalPressure.ELEVATED clamps to BALANCED and disables predictive preloads immediately.
+            val elevated = gov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+            assertEquals(BudgetTier.BALANCED, elevated.tier)
+            assertFalse(
+                "$tier must disable predictivePreloadsAllowed under ThermalPressure.ELEVATED",
+                elevated.predictivePreloadsAllowed,
+            )
+            assertEquals(0, elevated.maxPreloadUploadsPerFrame)
+
+            // Returning to ThermalPressure.NONE re-enables BALANCED preloads on the next frame.
+            val cooled = gov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            assertEquals(BudgetTier.BALANCED, cooled.tier)
+            assertTrue(
+                "$tier must re-enable predictivePreloadsAllowed once thermal pressure returns to NONE",
+                cooled.predictivePreloadsAllowed,
+            )
+            assertEquals(2, cooled.maxPreloadUploadsPerFrame)
+
+            // reset() clears tracked thermal pressure even when called while ELEVATED.
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+            assertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
+            gov.reset()
+            assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+            assertTrue(gov.currentSnapshot.predictivePreloadsAllowed)
+            assertEquals(4, gov.currentSnapshot.maxPreloadUploadsPerFrame)
+
+            // Runtime reclassification to CONSTRAINED clamps to BALANCED and disables predictive preloads.
+            val reclassified = gov.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertEquals(BudgetTier.BALANCED, reclassified.tier)
+            assertFalse(reclassified.predictivePreloadsAllowed)
+            assertEquals(0, reclassified.maxPreloadUploadsPerFrame)
+
+            // Thermally healthy frames after reclassification keep predictive preloads disabled.
+            val afterReclassify = gov.recordFrameTimeNanos(
+                frameDurationNanos = 6_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            assertEquals(BudgetTier.BALANCED, afterReclassify.tier)
+            assertFalse(afterReclassify.predictivePreloadsAllowed)
+            assertEquals(0, afterReclassify.maxPreloadUploadsPerFrame)
         }
     }
 

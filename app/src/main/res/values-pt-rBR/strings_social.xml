@@ -194,6 +194,19 @@
         <item quantity="other">%1$d notificações não lidas</item>
     </plurals>
     <string name="notif_world_alert_fallback">Alerta do mundo</string>
+    <string name="outfits_attachment_actions_cd">Opções do anexo</string>
+    <string name="outfits_worn_attachment_attach_to">Anexar a…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">Mover para outro ponto do corpo ou HUD</string>
+    <string name="outfits_worn_attachment_edit">Editar no Build Studio</string>
+    <string name="outfits_worn_attachment_edit_desc">Abrir na visualização 3D do mundo para ajustar posição e escala</string>
+    <string name="outfits_worn_attachment_find_original_desc">Revelar item original no inventário</string>
+    <string name="outfits_worn_attachment_scene_unavailable">O anexo ainda não foi carregado na cena atual.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">Usado em %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">Remover do avatar</string>
+    <string name="outfits_worn_attachment_touch">Tocar</string>
+    <string name="outfits_worn_attachment_touch_desc">Acionar scripts do anexo ou menu de tamanho</string>
+    <string name="outfits_worn_attachment_touch_failed">Não foi possível tocar em %1$s.</string>
+    <string name="outfits_worn_attachment_touched">Tocou em %1$s.</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>

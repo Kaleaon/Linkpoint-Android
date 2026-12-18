@@ -288,7 +288,6 @@
     <string name="group_members_loading">正在装入会员名册…</string>
     <string name="group_membership_default_title">集团成员</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">静音或暂停群聊提醒</string>
     <string name="group_mute_chip_label">静音</string>
     <string name="group_mute_option_15m">暂停 15 分钟</string>
     <string name="group_mute_option_1h">暂停 1 小时</string>
@@ -749,6 +748,7 @@
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
     <string name="outfits_item_added">已添加 %1$s</string>
+    <string name="outfits_item_badge_in_trash">在回收站中</string>
     <string name="outfits_item_detached">已取下 %1$s</string>
     <string name="outfits_item_remove_from_outfit">从装扮中移除</string>
     <string name="outfits_item_remove_from_outfit_failed">无法从装扮中移除 %1$s</string>

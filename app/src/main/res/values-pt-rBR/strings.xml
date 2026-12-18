@@ -290,7 +290,6 @@
     <string name="group_members_loading">Carregando lista de membros…</string>
     <string name="group_membership_default_title">Membro do grupo</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">Silenciar ou adiar chat de grupo</string>
     <string name="group_mute_chip_label">Silenciar</string>
     <string name="group_mute_option_15m">Adiar por 15 min</string>
     <string name="group_mute_option_1h">Adiar por 1 hora</string>
@@ -785,6 +784,7 @@
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
     <string name="outfits_item_added">Adicionado %1$s</string>
+    <string name="outfits_item_badge_in_trash">Na Lixeira</string>
     <string name="outfits_item_detached">Desanexado %1$s</string>
     <string name="outfits_item_remove_from_outfit">Remover do traje</string>
     <string name="outfits_item_remove_from_outfit_failed">Não foi possível remover %1$s do traje</string>

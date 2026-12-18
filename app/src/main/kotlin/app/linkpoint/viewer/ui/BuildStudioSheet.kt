@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -105,6 +106,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
@@ -167,6 +169,7 @@ enum class BuildStudioTab(
     TEXTURE("Texture"),
     CONTENTS("Contents"),
     FEATURES("Features"),
+    ALIGN("Align"),
 }
 
 internal enum class BuildEditKind {
@@ -634,6 +637,7 @@ fun BuildStudioSheet(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsState()
@@ -734,6 +738,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.TEXTURE,
                 BuildStudioTab.CONTENTS,
                 BuildStudioTab.FEATURES,
+                BuildStudioTab.ALIGN,
             )
         }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -844,6 +849,10 @@ fun BuildStudioSheet(
         }
     val canLink = effectiveSelectedIds.size >= 2
     val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObjectId
+    val promotedAlignRoots = remember(effectiveSelectedIds, sceneStructuralRevision) {
+        PrimAlignSolver.promoteLinksetRoots(session.scene, effectiveSelectedIds)
+    }
+    val alignAnchorRootId = resolveAlignAnchorRootId(promotedAlignRoots, rootLocalId)
 
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
@@ -859,6 +868,9 @@ fun BuildStudioSheet(
     val activeHistory = selectedObjectId?.let { id ->
         historyByObject.getOrPut(id) { EditHistoryStack() }
     }
+    val batchPositionHistory = remember { BuildBatchPositionHistory() }
+    var batchHistoryRevision by remember { mutableIntStateOf(0) }
+    var lastEditWasBatch by remember { mutableStateOf(false) }
     val baselineObject = liveSelectedObject ?: selectedObject
     val baselineRotation = baselineObject?.rotation
     val initialEuler = remember(selectedObjectId, baselineRotation) {
@@ -923,18 +935,26 @@ fun BuildStudioSheet(
     val historyRevision = extendedFields.historyRevision
     val canUndoBuild = remember(activeHistory, historyRevision) { activeHistory?.canUndo == true }
     val canRedoBuild = remember(activeHistory, historyRevision) { activeHistory?.canRedo == true }
+    val canUndoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canUndo }
+    val canRedoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canRedo }
     val nextUndoKind = remember(activeHistory, historyRevision) {
         if (activeHistory?.canUndo == true) activeHistory.current?.kind else null
     }
     val nextRedoKind = remember(activeHistory, historyRevision) {
         activeHistory?.nextRedo?.kind
     }
-    val undoContentDesc = nextUndoKind?.let { kind ->
-        stringResource(R.string.world_build_undo_kind_cd, editKindLabels.getValue(kind))
-    } ?: stringResource(R.string.shell_undo_action)
-    val redoContentDesc = nextRedoKind?.let { kind ->
-        stringResource(R.string.world_build_redo_kind_cd, editKindLabels.getValue(kind))
-    } ?: stringResource(R.string.shell_redo_action)
+    val undoRedoUi = resolveBuildUndoRedoUiState(
+        resources = resources,
+        activeTab = activeTab,
+        hasSelectedObject = selectedObject != null,
+        canUndoBuild = canUndoBuild,
+        canRedoBuild = canRedoBuild,
+        canUndoBatch = canUndoBatch,
+        canRedoBatch = canRedoBatch,
+        lastEditWasBatch = lastEditWasBatch,
+        nextUndoKindLabel = nextUndoKind?.let { editKindLabels.getValue(it) },
+        nextRedoKindLabel = nextRedoKind?.let { editKindLabels.getValue(it) },
+    )
 
     fun recordEditTransition(
         kind: BuildEditKind,
@@ -950,6 +970,15 @@ fun BuildStudioSheet(
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
         )
+        lastEditWasBatch = false
+    }
+
+    fun syncPositionFieldsIfSelected(positionsByLocalId: Map<Long, Vec3>) {
+        val currentId = selectedObjectId ?: return
+        val updatedPos = positionsByLocalId[currentId] ?: return
+        px = LocaleFormatters.formatDecimal(updatedPos.x, decimals = 3)
+        py = LocaleFormatters.formatDecimal(updatedPos.y, decimals = 3)
+        pz = LocaleFormatters.formatDecimal(updatedPos.z, decimals = 3)
     }
 
     fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
@@ -968,6 +997,23 @@ fun BuildStudioSheet(
     }
 
     fun handleBuildUndo() {
+        if (undoRedoUi.preferBatchUndo) {
+            replayBuildStudioBatchHistory(
+                isRedo = false,
+                isConnected = isConnected,
+                session = session,
+                resources = resources,
+                disconnectedMsg = disconnectedMsg,
+                batchPositionHistory = batchPositionHistory,
+                onReject = { performHaptic(HapticEffect.REJECT) },
+                onStatus = { msg, isError -> setStatus(msg, isError = isError) },
+                onApplied = { positions ->
+                    syncPositionFieldsIfSelected(positions)
+                    batchHistoryRevision += 1
+                },
+            )
+            return
+        }
         val obj = selectedObject ?: return
         val history = activeHistory ?: return
         if (!history.canUndo) return
@@ -1000,6 +1046,23 @@ fun BuildStudioSheet(
     }
 
     fun handleBuildRedo() {
+        if (undoRedoUi.preferBatchRedo) {
+            replayBuildStudioBatchHistory(
+                isRedo = true,
+                isConnected = isConnected,
+                session = session,
+                resources = resources,
+                disconnectedMsg = disconnectedMsg,
+                batchPositionHistory = batchPositionHistory,
+                onReject = { performHaptic(HapticEffect.REJECT) },
+                onStatus = { msg, isError -> setStatus(msg, isError = isError) },
+                onApplied = { positions ->
+                    syncPositionFieldsIfSelected(positions)
+                    batchHistoryRevision += 1
+                },
+            )
+            return
+        }
         val obj = selectedObject ?: return
         val history = activeHistory ?: return
         if (!history.canRedo) return
@@ -1068,14 +1131,14 @@ fun BuildStudioSheet(
         showBody = !collapsed,
         headerActions = {
             ThemedUndoRedoHeaderActions(
-                canUndo = selectedObject != null && canUndoBuild,
-                canRedo = selectedObject != null && canRedoBuild,
+                canUndo = undoRedoUi.canUndo,
+                canRedo = undoRedoUi.canRedo,
                 onUndo = ::handleBuildUndo,
                 onRedo = ::handleBuildRedo,
                 undoTestTag = "build_studio_undo_button",
                 redoTestTag = "build_studio_redo_button",
-                undoContentDescription = undoContentDesc,
-                redoContentDescription = redoContentDesc,
+                undoContentDescription = undoRedoUi.undoContentDesc,
+                redoContentDescription = undoRedoUi.redoContentDesc,
             )
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
@@ -1167,10 +1230,25 @@ fun BuildStudioSheet(
                             }
                         }
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
                     ) {
+                        if (canLink) {
+                            ThemedButton(
+                                onClick = {
+                                    host.subViews.select(
+                                        app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                                        BuildStudioTab.ALIGN.name.lowercase(),
+                                    )
+                                    onSelectTab(BuildStudioTab.ALIGN)
+                                },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_tab_align))
+                            }
+                        }
                         ThemedButton(
                             enabled = isConnected && canLink,
                             onClick = {
@@ -1318,6 +1396,7 @@ fun BuildStudioSheet(
                             BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
                             BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
                             BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
+                            BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
                         }
                     app.linkpoint.viewer.SubViewEntry(
                         id = tab.name.lowercase(),
@@ -2500,6 +2579,36 @@ fun BuildStudioSheet(
                         )
                     }
                 }
+
+                BuildStudioTab.ALIGN -> {
+                    BuildStudioAlignTab(
+                        promotedRoots = promotedAlignRoots,
+                        anchorRootId = alignAnchorRootId,
+                        isConnected = isConnected,
+                        onExecuteAlign = { mode, axis, edge, anchorToRoot ->
+                            executeBuildStudioAlign(
+                                session = session,
+                                resources = resources,
+                                effectiveSelectedIds = effectiveSelectedIds,
+                                propsMap = propsMap,
+                                activeGroupId = activeGroupId,
+                                mode = mode,
+                                axis = axis,
+                                edge = edge,
+                                anchorToRoot = anchorToRoot,
+                                disconnectedMsg = disconnectedMsg,
+                                batchPositionHistory = batchPositionHistory,
+                                onReject = { performHaptic(HapticEffect.REJECT) },
+                                onStatus = { msg, isError -> setStatus(msg, isError = isError) },
+                                onBatchApplied = { afterMap ->
+                                    batchHistoryRevision += 1
+                                    lastEditWasBatch = true
+                                    syncPositionFieldsIfSelected(afterMap)
+                                },
+                            )
+                        },
+                    )
+                }
             }
         }
 
@@ -2623,7 +2732,17 @@ fun BuildStudioSheet(
             host = host,
             objectId = objId,
             scriptItem = openScript,
-            canModify = openScript.canModify,
+            canModify = ObjectPermissionsLogic.canModifyTaskItem(
+                inspectInfo = inspectInfo,
+                item = openScript,
+                agentId = session.selfId,
+                activeGroupId = activeGroupId,
+            ),
+            canControlScript = ObjectPermissionsLogic.canControlTaskScripts(
+                inspectInfo = inspectInfo,
+                agentId = session.selfId,
+                activeGroupId = activeGroupId,
+            ),
             onDismiss = { editingScript = null },
         )
     }
@@ -3823,7 +3942,7 @@ internal fun BuildStudioContentsTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = canMutateContents,
                         onClick = { pendingBulkScriptAction = BulkScriptAction.RESET_ALL },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_reset_all"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -3836,19 +3955,27 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_reset_all))
                     }
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = canMutateContents,
                         onClick = {
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { onStatus(it, true) },
-                                ) {
-                                    for (script in scriptItems) {
-                                        session.setScriptRunning(objId, script.itemId, running = true)
+                            if (!canModify) {
+                                onStatus(readOnlyMsg, true)
+                            } else {
+                                try {
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { onStatus(it, true) },
+                                        ) {
+                                            for (script in scriptItems) {
+                                                session.setScriptRunning(objId, script.itemId, running = true)
+                                            }
+                                        }
+                                    ) {
+                                        onStatus(runAllStatusMsg, false)
                                     }
+                                } catch (e: IllegalArgumentException) {
+                                    onStatus(e.message ?: readOnlyMsg, true)
                                 }
-                            ) {
-                                onStatus(runAllStatusMsg, false)
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_run_all"),
@@ -3862,7 +3989,7 @@ internal fun BuildStudioContentsTab(
                         Text(stringResource(R.string.world_build_studio_scripts_run_all))
                     }
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = canMutateContents,
                         onClick = { pendingBulkScriptAction = BulkScriptAction.STOP_ALL },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_scripts_stop_all"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -4110,24 +4237,38 @@ internal fun BuildStudioContentsTab(
                             if (item.isScript) {
                                 val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
+                                val canEditScript = ObjectPermissionsLogic.canModifyTaskItem(
+                                    inspectInfo = inspectInfo,
+                                    item = item,
+                                    agentId = session.selfId,
+                                    activeGroupId = activeGroupId,
+                                )
                                 ThemedIconButton(
-                                    enabled = isConnected && objId != null && isStatusKnown,
+                                    enabled = canMutateContents && objId != null && isStatusKnown,
                                     onClick = {
                                         if (!isStatusKnown) return@ThemedIconButton
+                                        if (!canModify) {
+                                            onStatus(readOnlyMsg, true)
+                                            return@ThemedIconButton
+                                        }
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         val nextRunning = !isScriptRunning
-                                        if (runConnectedSessionAction(
-                                                session = session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { onStatus(it, true) },
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.setScriptRunning(targetObjectId, item.itemId, nextRunning)
+                                                }
                                             ) {
-                                                session.setScriptRunning(targetObjectId, item.itemId, nextRunning)
+                                                onStatus(
+                                                    if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
+                                                    false,
+                                                )
                                             }
-                                        ) {
-                                            onStatus(
-                                                if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
-                                                false,
-                                            )
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyMsg, true)
                                         }
                                     },
                                     modifier =
@@ -4156,18 +4297,26 @@ internal fun BuildStudioContentsTab(
                                     )
                                 }
                                 ThemedIconButton(
-                                    enabled = isConnected && objId != null,
+                                    enabled = canMutateContents && objId != null,
                                     onClick = {
+                                        if (!canModify) {
+                                            onStatus(readOnlyMsg, true)
+                                            return@ThemedIconButton
+                                        }
                                         val targetObjectId = objId ?: return@ThemedIconButton
-                                        if (runConnectedSessionAction(
-                                                session = session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { onStatus(it, true) },
+                                        try {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { onStatus(it, true) },
+                                                ) {
+                                                    session.resetScript(targetObjectId, item.itemId)
+                                                }
                                             ) {
-                                                session.resetScript(targetObjectId, item.itemId)
+                                                onStatus(scriptResetMsg, false)
                                             }
-                                        ) {
-                                            onStatus(scriptResetMsg, false)
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(e.message ?: readOnlyMsg, true)
                                         }
                                     },
                                     modifier =
@@ -4194,7 +4343,7 @@ internal fun BuildStudioContentsTab(
                                 ) {
                                     Text(
                                         stringResource(
-                                            if (item.canModify) {
+                                            if (canEditScript) {
                                                 R.string.world_build_studio_edit
                                             } else {
                                                 R.string.world_build_studio_inspect
@@ -4339,20 +4488,28 @@ internal fun BuildStudioContentsTab(
             confirmLabel = confirmLabel,
             onConfirm = {
                 pendingBulkScriptAction = null
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        for (script in scriptItems) {
-                            when (bulkAction) {
-                                BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
-                                BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                if (!canModify) {
+                    onStatus(readOnlyMsg, true)
+                } else {
+                    try {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { onStatus(it, true) },
+                            ) {
+                                for (script in scriptItems) {
+                                    when (bulkAction) {
+                                        BulkScriptAction.RESET_ALL -> session.resetScript(objId, script.itemId)
+                                        BulkScriptAction.STOP_ALL -> session.setScriptRunning(objId, script.itemId, running = false)
+                                    }
+                                }
                             }
+                        ) {
+                            onStatus(statusMsg, false)
                         }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(e.message ?: readOnlyMsg, true)
                     }
-                ) {
-                    onStatus(statusMsg, false)
                 }
             },
             onDismiss = { pendingBulkScriptAction = null },

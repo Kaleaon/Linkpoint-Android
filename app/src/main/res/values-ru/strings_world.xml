@@ -231,6 +231,31 @@
     <string name="world_always_run_state_locked">Заблокировано RLVa</string>
     <string name="world_always_run_state_off">Выкл.</string>
     <string name="world_always_run_state_on">Вкл.</string>
+    <string name="world_animation_explorer_action_blacklist">В ЧС</string>
+    <string name="world_animation_explorer_action_blacklisted">В ЧС</string>
+    <string name="world_animation_explorer_action_preview">Предпросмотр</string>
+    <string name="world_animation_explorer_action_preview_stop">Стоп показ</string>
+    <string name="world_animation_explorer_action_stop">Стоп</string>
+    <string name="world_animation_explorer_action_stop_revoke">Стоп и отзыв</string>
+    <string name="world_animation_explorer_close_cd">Закрыть обозреватель анимаций</string>
+    <string name="world_animation_explorer_empty_active">Нет активных анимаций</string>
+    <string name="world_animation_explorer_empty_recent">Нет недавних анимаций</string>
+    <string name="world_animation_explorer_hide_owned">Скрыть свои</string>
+    <string name="world_animation_explorer_offline_hint">Не в сети — подключитесь, чтобы остановить или отозвать анимации</string>
+    <string name="world_animation_explorer_owned_badge">Своя</string>
+    <string name="world_animation_explorer_priority_unknown">Приоритет —</string>
+    <string name="world_animation_explorer_priority_value">Приоритет %1$d</string>
+    <string name="world_animation_explorer_state_playing">Играет</string>
+    <string name="world_animation_explorer_state_stopped">Остановлена</string>
+    <string name="world_animation_explorer_status_blacklisted">%1$s добавлен в чёрный список</string>
+    <string name="world_animation_explorer_status_preview_stopped">Локальный предпросмотр остановлен</string>
+    <string name="world_animation_explorer_status_previewing">Предпросмотр: %1$s</string>
+    <string name="world_animation_explorer_status_revoked">Остановлено и отозвано: %1$s</string>
+    <string name="world_animation_explorer_status_stopped">Остановлена 1 анимация от %1$s</string>
+    <string name="world_animation_explorer_tab_active">Активные (%1$d)</string>
+    <string name="world_animation_explorer_tab_recent">Недавние (%1$d)</string>
+    <string name="world_animation_explorer_title">Обозреватель анимаций</string>
+    <string name="world_animation_explorer_unknown_source">Неизвестный источник</string>
     <string name="world_ao_add_animation_chip">Добавить анимацию</string>
     <string name="world_ao_client_enabled_summary">Заменяет стойку, ходьбу, бег, полёт, парение и сидение без скриптовых HUD</string>
     <string name="world_ao_client_enabled_title">Клиентский AO включён</string>
@@ -413,6 +438,8 @@
         <item quantity="many">Анимирующих объектов</item>
         <item quantity="other">Анимирующих объектов</item>
     </plurals>
+    <string name="world_avatar_health_animation_explorer_subtitle">Просмотр активных и недавних анимаций, остановка и блокировка источников</string>
+    <string name="world_avatar_health_animation_explorer_title">Обозреватель анимаций</string>
     <plurals name="world_avatar_health_captured_controls" tools:ignore="ImpliedQuantity">
         <item quantity="one">Перехваченный элемент управления</item>
         <item quantity="few">Перехваченных элемента управления</item>
@@ -461,6 +488,83 @@
     <string name="world_beacon_width_label">Ширина маяков</string>
     <string name="world_beacons_highlights_section">Маяки и подсветка</string>
     <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">Пропущен %1$d заблокированный набор</item>
+        <item quantity="few">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="many">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="other">Пропущено %1$d заблокированных наборов</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Выбранные наборы уже выровнены</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="few">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="many">Уже выровнено · Пропущено %1$d</item>
+        <item quantity="other">Уже выровнено · Пропущено %1$d</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Закрепить за корнем (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Закрепить за корнем</string>
+    <string name="world_build_align_axis_section">Мировая ось</string>
+    <string name="world_build_align_distribute_action">Распределить равномерно</string>
+    <string name="world_build_align_distribute_section">Интервал</string>
+    <string name="world_build_align_edge_center">Центр</string>
+    <string name="world_build_align_edge_max">Макс</string>
+    <string name="world_build_align_edge_min">Мин</string>
+    <string name="world_build_align_edge_section">Край выравнивания</string>
+    <string name="world_build_align_edit_kind">Выравнивание</string>
+    <string name="world_build_align_mode_distribute">Распределить</string>
+    <string name="world_build_align_mode_flush">Вровень</string>
+    <string name="world_build_align_mode_section">Режим выравнивания</string>
+    <string name="world_build_align_mode_stack">Встык</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Выравнивание повторено (%1$d набор обновлён)</item>
+        <item quantity="few">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="many">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="other">Выравнивание повторено (%1$d наборов обновлено)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">Распределён %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">Распределён %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">Выровнен %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">Выровнен %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">Сложен %1$d набор по %2$s · Отменить для возврата</item>
+        <item quantity="few">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="many">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="other">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">Сложен %1$d набор по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="many">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="other">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Выберите 3 или более наборов для распределения.</string>
+    <string name="world_build_align_select_two_hint">Выберите 2 или более примов для выравнивания.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Выравнивание отменено (%1$d набор восстановлен)</item>
+        <item quantity="few">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
@@ -785,6 +889,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>
     <string name="world_build_studio_tab_features">Свойства</string>
@@ -997,6 +1102,8 @@
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
+    <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
+    <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Уменьшить масштаб HUD</string>
     <string name="world_hud_scale_increase_cd">Увеличить масштаб HUD</string>
     <string name="world_hud_scale_reset_cd">Сбросить масштаб и положение HUD</string>
@@ -1285,6 +1392,15 @@
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_light_color_temperature">Цветовая температура студийного света</string>
+    <string name="world_phototools_studio_light_intensity">Интенсивность студийного света</string>
+    <string name="world_phototools_studio_light_placement_fill">Заполняющий</string>
+    <string name="world_phototools_studio_light_placement_front">Фронтальный</string>
+    <string name="world_phototools_studio_light_placement_key">Ключевой</string>
+    <string name="world_phototools_studio_light_placement_overhead">Верхний</string>
+    <string name="world_phototools_studio_light_summary">Портретный свет только на клиенте — никогда не отправляется в грид</string>
+    <string name="world_phototools_studio_light_thermal_cap">Тепловая защита ограничивает студийный свет до %1$d кд.</string>
+    <string name="world_phototools_studio_light_title">Студийный свет</string>
     <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
     <string name="world_phototools_sun_elevation">Высота солнца</string>
@@ -1383,6 +1499,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Датчик вращения недоступен на этом устройстве</string>
     <string name="world_quick_prefs_hover_text">Парящий текст</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Горизонталь джойстика</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Скрыто при активном Щите приватности (сохранённая настройка сохранена)</string>
     <string name="world_quick_prefs_labels_section">Подписи и таблички имён</string>
     <string name="world_quick_prefs_land_owners">Владельцы земли</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
@@ -1413,6 +1530,24 @@
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
     <string name="world_rlva_locked_state">Заблокировано RLVa</string>
+    <string name="world_script_debug_action_clear_all_cd">Очистить все журналы отладки скриптов</string>
+    <string name="world_script_debug_action_clear_tab">Очистить вкладку</string>
+    <string name="world_script_debug_action_copy">Копировать</string>
+    <string name="world_script_debug_action_inspect">Осмотреть</string>
+    <string name="world_script_debug_action_mute">Заглушить</string>
+    <string name="world_script_debug_all_tab">Все (%1$d)</string>
+    <string name="world_script_debug_badge_cd">Ошибка скрипта %1$s (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">Очищать при закрытии</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
+    <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
+    <string name="world_script_debug_empty_body">Ошибки выполнения LSL и предупреждения DEBUG_CHANNEL отображаются здесь вместо локального чата.</string>
+    <string name="world_script_debug_empty_title">Ошибок скриптов нет</string>
+    <string name="world_script_debug_hud_chip">Отладка скриптов</string>
+    <string name="world_script_debug_hud_chip_cd">Отладка скриптов (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">Дублировать в локальный чат</string>
+    <string name="world_script_debug_out_of_scene_hint">Объект больше не находится в активной сцене</string>
+    <string name="world_script_debug_title">Отладка скриптов</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d байт</string>
     <string name="world_shared_media_action_details">Подробности</string>
     <string name="world_shared_media_action_focus">Фокус</string>
@@ -1503,6 +1638,7 @@
     <string name="world_tool_dock_detent_peek">Только заголовок</string>
     <string name="world_tool_dock_drag_handle_cd">Изменить размер закреплённой панели</string>
     <string name="world_tool_dock_expand">Развернуть панель инструментов</string>
+    <string name="world_tools_animation_explorer">Обозреватель анимаций</string>
     <string name="world_tools_avatar_health">Здоровье аватара</string>
     <string name="world_tools_category_avatar_appearance">Аватар и внешность</string>
     <string name="world_tools_category_camera_photo">Камера и фото</string>

@@ -79,6 +79,7 @@ string:world_map_coord_z
 string:world_map_mini_coords
 string:world_map_mini_north
 string:world_quick_prefs_audio_chat
+string:world_script_debug_coords
 string:world_shared_media_badge_status
 string:world_tools_rlva_count
 string:world_world_action_uuid
@@ -123,6 +124,7 @@ string:world_world_objs_fps_mb
 
 [values-pt-rBR]
 string:chat_link_clipboard_link_label
+string:commerce_inventory_shopping_too_bytes_utf_8
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original

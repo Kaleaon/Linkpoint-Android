@@ -194,6 +194,19 @@
         <item quantity="other">%1$d notifiche non lette</item>
     </plurals>
     <string name="notif_world_alert_fallback">Avviso del mondo</string>
+    <string name="outfits_attachment_actions_cd">Opzioni accessorio</string>
+    <string name="outfits_worn_attachment_attach_to">Collega a…</string>
+    <string name="outfits_worn_attachment_attach_to_desc">Sposta su un altro punto del corpo o dell\'HUD</string>
+    <string name="outfits_worn_attachment_edit">Modifica in Build Studio</string>
+    <string name="outfits_worn_attachment_edit_desc">Apri nella vista 3D del mondo per regolare posizione e scala</string>
+    <string name="outfits_worn_attachment_find_original_desc">Mostra l\'elemento originale nell\'inventario</string>
+    <string name="outfits_worn_attachment_scene_unavailable">L\'accessorio non è ancora caricato nella scena corrente.</string>
+    <string name="outfits_worn_attachment_sheet_subtitle">Indossato su %1$s</string>
+    <string name="outfits_worn_attachment_take_off_desc">Scollega dall\'avatar</string>
+    <string name="outfits_worn_attachment_touch">Tocca</string>
+    <string name="outfits_worn_attachment_touch_desc">Attiva gli script dell\'accessorio o il menu di ridimensionamento</string>
+    <string name="outfits_worn_attachment_touch_failed">Impossibile toccare %1$s.</string>
+    <string name="outfits_worn_attachment_touched">%1$s toccato.</string>
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>

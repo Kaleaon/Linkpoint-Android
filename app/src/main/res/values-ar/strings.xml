@@ -293,7 +293,6 @@
     <string name="group_members_loading">قائمة أعضاء تحديد الموقع</string>
     <string name="group_membership_default_title">العضوية</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">كتم أو تأجيل دردشة المجموعة</string>
     <string name="group_mute_chip_label">كتم</string>
     <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
     <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
@@ -839,6 +838,7 @@
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
     <string name="outfits_item_added">تمت إضافة %1$s</string>
+    <string name="outfits_item_badge_in_trash">في سلة المهملات</string>
     <string name="outfits_item_detached">تم فصل %1$s</string>
     <string name="outfits_item_remove_from_outfit">إزالة من الزي</string>
     <string name="outfits_item_remove_from_outfit_failed">تعذرت إزالة %1$s من الزي</string>

@@ -103,6 +103,35 @@ object PrivacyShieldPolicy {
         senderName = null,
         senderId = null,
     )
+
+    /** Outcome of tapping the top-bar active Privacy Shield pill. */
+    enum class HeaderTapOutcome {
+        NO_OP,
+        DISABLED_MANUAL,
+        SHOW_RECORDING_LOCKED_NOTICE,
+    }
+
+    /**
+     * Resolves a tap on the top-bar active Privacy Shield pill.
+     *
+     * - When [state] is inactive, returns [HeaderTapOutcome.NO_OP].
+     * - When [PrivacyShieldState.screenRecordingActive] is true, keeps protection active without
+     *   mutating saved manual preferences and returns [HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE].
+     * - Otherwise invokes [onDisableManual] and returns [HeaderTapOutcome.DISABLED_MANUAL].
+     */
+    fun handleHeaderPillTap(
+        state: PrivacyShieldState,
+        onDisableManual: () -> Unit,
+    ): HeaderTapOutcome = when {
+        !state.isActive -> HeaderTapOutcome.NO_OP
+
+        state.screenRecordingActive -> HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE
+
+        else -> {
+            onDisableManual()
+            HeaderTapOutcome.DISABLED_MANUAL
+        }
+    }
 }
 
 /**

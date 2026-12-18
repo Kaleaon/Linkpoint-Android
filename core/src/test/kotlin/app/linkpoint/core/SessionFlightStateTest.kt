@@ -263,7 +263,7 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(10_000L)
-            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() })
+            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() }, monotonicClock = { nowMs.get() })
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
 
@@ -390,7 +390,7 @@ class SessionFlightStateTest {
         FakeSim().use { sim ->
             val sc = scope()
             val nowMs = AtomicLong(20_000L)
-            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() })
+            val s = createTestViewerSession(noHttp, sc, clock = { nowMs.get() }, monotonicClock = { nowMs.get() })
             val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
             val hoverUuid = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
             val otherAvatar = UUID.randomUUID()
@@ -406,15 +406,9 @@ class SessionFlightStateTest {
                 assertTrue("Stale grounded animation during grace window must not clear isFlying", s.isFlying.value)
                 assertTrue(s.locomotion.value.isFlying)
 
-                // Another avatar's grounded animation must never affect our flight state even after grace expires.
+                // Once the grace window expires, cached own-avatar grounded animation reconciles on followOwnAvatar tick.
                 nowMs.addAndGet(4_000L)
-                sim.inject(avatarAnimationPacket(otherAvatar, standUuid))
-                delay(150)
-                assertTrue("Other avatar animation must not affect own isFlying", s.isFlying.value)
-
-                // Once the grace window has expired, own-avatar grounded animation clears flight and AgentControl.FLY.
-                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
-                val _ = s.isFlying.awaitState(what = "isFlying false after stand animation") { !it }
+                val _ = s.isFlying.awaitState(what = "isFlying false after grace expiry") { !it }
                 val _ = s.locomotion.awaitState(what = "locomotion.isFlying false") { !it.isFlying }
                 assertFalse(s.isFlying.value)
                 assertFalse(s.locomotion.value.isFlying)
@@ -430,6 +424,16 @@ class SessionFlightStateTest {
                 val _ = s.isFlying.awaitState(what = "isFlying true after hover animation") { it }
                 val _ = s.locomotion.awaitState(what = "locomotion.isFlying true") { it.isFlying }
                 assertEquals(AoSlot.HOVER, s.locomotion.value.detectSlot())
+
+                // Another avatar's grounded animation must never affect our flight state.
+                sim.inject(avatarAnimationPacket(otherAvatar, standUuid))
+                delay(150)
+                assertTrue("Other avatar animation must not affect own isFlying", s.isFlying.value)
+
+                // Own-avatar grounded animation after grace clears flight immediately.
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                val _ = s.isFlying.awaitState(what = "isFlying false after stand animation") { !it }
+                assertFalse(s.locomotion.value.isFlying)
             } finally {
                 s.logout()
                 sc.cancel()
@@ -577,6 +581,7 @@ class SessionFlightStateTest {
                 noHttp,
                 sc,
                 clock = { nowMs.get() },
+                monotonicClock = { nowMs.get() },
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -1734,6 +1739,149 @@ class SessionFlightStateTest {
                 val _ = s.region.awaitState(what = "waterHeight raised to 25m") { it?.waterHeight == 25f }
                 val _ = s.locomotion.awaitState(what = "swimming when waterHeight raised above agentZ") { it.isSwimming }
                 assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun followOwnAvatarExpiresRejectedFlightAfterMonotonicGraceWithoutNewAnimationPacket() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val monoMs = AtomicLong(50_000L)
+            val s = createTestViewerSession(
+                noHttp,
+                sc,
+                clock = { 1_700_000_000_000L },
+                monotonicClock = { monoMs.get() },
+            )
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                // Seed cached grounded animation before requesting flight (simulator will send no new packet on rejection).
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                val _ = s._selfActiveAnimations.awaitState(what = "cached STAND animation") { standUuid in it }
+
+                // 1. Rejected setFlying(true): suppressed during the 3s grace window, cleared after expiry with no new packet.
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+
+                monoMs.addAndGet(2_999L)
+                s.followOwnAvatar()
+                delay(150)
+                assertTrue("followOwnAvatar must suppress cached STAND during grace window", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+
+                monoMs.addAndGet(1L)
+                val _ = s.isFlying.awaitState(what = "isFlying false after monotonic grace expiry") { !it }
+                val _ = s.locomotion.awaitState(what = "locomotion.isFlying false after expiry") { !it.isFlying }
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+                val _ = sim.awaitState(what = "AgentUpdate without FLY after rejected setFlying") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) == 0L }
+                }
+
+                // 2. Rejected setMovement(fly = true): also armed with monotonicClock and expired on followOwnAvatar tick.
+                s.setMovement(forward = 1, strafe = 0, fly = true)
+                assertTrue(s.isFlying.value)
+                monoMs.addAndGet(2_500L)
+                s.followOwnAvatar()
+                assertTrue("setMovement flight latch must stay active inside grace window", s.isFlying.value)
+
+                monoMs.addAndGet(500L)
+                val _ = s.isFlying.awaitState(what = "isFlying false after setMovement grace expiry") { !it }
+                assertFalse(s.locomotion.value.isFlying)
+                val _ = sim.awaitState(what = "AgentUpdate without FLY after rejected setMovement") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) == 0L }
+                }
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun followOwnAvatarPreservesFlightWhenCachedAnimationsAreEmptyOrCustomOnly() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val monoMs = AtomicLong(60_000L)
+            val s = createTestViewerSession(
+                noHttp,
+                sc,
+                monotonicClock = { monoMs.get() },
+            )
+            val customAoAnim = UUID.randomUUID()
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. No cached animations at all -> inferFlightState is null -> flight is preserved after grace expiry.
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                monoMs.addAndGet(5_000L)
+                s.followOwnAvatar()
+                delay(150)
+                assertTrue("Empty cached animations must not force-land after grace expiry", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+
+                // 2. Custom-only cached animation -> inferFlightState returns null -> flight is preserved after grace expiry.
+                s.setFlying(false)
+                sim.inject(avatarAnimationPacket(sim.agent, customAoAnim))
+                val _ = s._selfActiveAnimations.awaitState(what = "cached custom animation") { customAoAnim in it }
+
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                monoMs.addAndGet(5_000L)
+                s.followOwnAvatar()
+                delay(150)
+                assertTrue("Custom-only cached animations must not force-land after grace expiry", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun pendingFlightGraceWindowUsesMonotonicClockAndIgnoresWallClockJumps() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val wallMs = AtomicLong(1_700_000_000_000L)
+            val monoMs = AtomicLong(70_000L)
+            val s = createTestViewerSession(
+                noHttp,
+                sc,
+                clock = { wallMs.get() },
+                monotonicClock = { monoMs.get() },
+            )
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                val _ = s._selfActiveAnimations.awaitState(what = "cached STAND animation") { standUuid in it }
+
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+
+                // Large forward wall-clock jump (e.g. NTP step +60s) must NOT expire the monotonic grace window.
+                wallMs.addAndGet(60_000L)
+                monoMs.addAndGet(1_000L)
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                s.followOwnAvatar()
+                delay(150)
+                assertTrue("Forward wall-clock jump must not expire pending flight grace window", s.isFlying.value)
+
+                // Large backward wall-clock jump (-120s) must NOT prevent monotonic expiry once 3s have elapsed.
+                wallMs.addAndGet(-120_000L)
+                monoMs.addAndGet(2_000L)
+                val _ = s.isFlying.awaitState(what = "isFlying false once monotonic grace elapses despite backward wall jump") { !it }
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
             } finally {
                 s.logout()
                 sc.cancel()

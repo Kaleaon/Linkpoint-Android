@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -671,6 +672,588 @@ class PruneMergedBranchesTest(unittest.TestCase):
             prefixes=("",),
         )
         self.assertEqual(parsed, ["stitch/cleanup-me"])
+
+    def test_classify_pr_close_all_guardrails(self) -> None:
+        head_sha = "a" * 40
+        moved_sha = "b" * 40
+
+        # Same-repo merged PR matching remote ref SHA -> delete_merged_pr
+        d_merged = prune_merged_branches.classify_pr_close(
+            branch="stitch/feature-a",
+            pr_number=1600,
+            pr_head_sha=head_sha,
+            pr_merged=True,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            current_ref_sha=head_sha,
+        )
+        self.assertEqual(d_merged.action, "delete_merged_pr")
+
+        # Same-repo closed-unmerged PR matching remote ref SHA -> delete_closed_pr
+        d_closed = prune_merged_branches.classify_pr_close(
+            branch="fix/abandoned-pr",
+            pr_number=1577,
+            pr_head_sha=head_sha,
+            pr_merged=False,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            current_ref_sha=head_sha,
+        )
+        self.assertEqual(d_closed.action, "delete_closed_pr")
+
+        # Fork PR or deleted fork (None) -> skip_fork
+        for fork_repo in ("Contributor/Linkpoint-Android", None):
+            d_fork = prune_merged_branches.classify_pr_close(
+                branch="stitch/fork-pr",
+                pr_number=1601,
+                pr_head_sha=head_sha,
+                pr_merged=True,
+                head_repo_full_name=fork_repo,
+                base_repo_full_name="Kaleaon/Linkpoint-Android",
+                current_ref_sha=head_sha,
+            )
+            self.assertEqual(d_fork.action, "skip_fork")
+
+        # Protected branches -> skip_protected
+        for protected in ("main", "master", "HEAD", "import-build", "tests-only", "stitch/pr-assets"):
+            d_prot = prune_merged_branches.classify_pr_close(
+                branch=protected,
+                pr_number=1602,
+                pr_head_sha=head_sha,
+                pr_merged=True,
+                head_repo_full_name="Kaleaon/Linkpoint-Android",
+                base_repo_full_name="Kaleaon/Linkpoint-Android",
+                current_ref_sha=head_sha,
+            )
+            self.assertEqual(d_prot.action, "skip_protected", msg=protected)
+
+        # Other open PR on same branch -> skip_open_pr (while ignoring closed PR's own number)
+        d_open = prune_merged_branches.classify_pr_close(
+            branch="stitch/shared-branch",
+            pr_number=1603,
+            pr_head_sha=head_sha,
+            pr_merged=False,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            other_open_pr_numbers=[1603, 1604],
+            current_ref_sha=head_sha,
+        )
+        self.assertEqual(d_open.action, "skip_open_pr")
+
+        d_self_only = prune_merged_branches.classify_pr_close(
+            branch="stitch/shared-branch",
+            pr_number=1603,
+            pr_head_sha=head_sha,
+            pr_merged=True,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            other_open_pr_numbers=[1603],
+            current_ref_sha=head_sha,
+        )
+        self.assertEqual(d_self_only.action, "delete_merged_pr")
+
+        # Already deleted remote ref -> skip_already_deleted
+        d_gone = prune_merged_branches.classify_pr_close(
+            branch="stitch/already-gone",
+            pr_number=1605,
+            pr_head_sha=head_sha,
+            pr_merged=True,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            current_ref_sha=None,
+        )
+        self.assertEqual(d_gone.action, "skip_already_deleted")
+
+        # Newer commit pushed after merge -> skip_post_merge_commits
+        d_post_merge = prune_merged_branches.classify_pr_close(
+            branch="stitch/pr1592",
+            pr_number=1592,
+            pr_head_sha=head_sha,
+            pr_merged=True,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            current_ref_sha=moved_sha,
+        )
+        self.assertEqual(d_post_merge.action, "skip_post_merge_commits")
+
+        # Newer commit pushed after unmerged close -> skip_sha_mismatch
+        d_mismatch = prune_merged_branches.classify_pr_close(
+            branch="stitch/pr1577",
+            pr_number=1577,
+            pr_head_sha=head_sha,
+            pr_merged=False,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            current_ref_sha=moved_sha,
+        )
+        self.assertEqual(d_mismatch.action, "skip_sha_mismatch")
+
+    def test_classify_post_merge_push_cases(self) -> None:
+        sha = "c" * 40
+        open_pr = prune_merged_branches.PullRequestInfo(
+            number=1700,
+            state="open",
+            head_ref="stitch/active",
+            head_sha=sha,
+        )
+        merged_pr = prune_merged_branches.PullRequestInfo(
+            number=1592,
+            state="closed",
+            head_ref="stitch/pr1592",
+            head_sha="a" * 40,
+            merged=True,
+            merged_at="2026-12-17T10:00:00Z",
+        )
+        closed_unmerged_pr = prune_merged_branches.PullRequestInfo(
+            number=1577,
+            state="closed",
+            head_ref="stitch/pr1577",
+            head_sha="a" * 40,
+            merged=False,
+            closed_at="2026-12-17T10:00:00Z",
+        )
+
+        self.assertEqual(
+            prune_merged_branches.classify_post_merge_push(
+                branch="stitch/pr1592", pushed_sha=sha, deleted=True
+            ).action,
+            "skip_deleted_ref",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_post_merge_push(
+                branch="stitch/pr1592", pushed_sha=prune_merged_branches.ZERO_SHA
+            ).action,
+            "skip_deleted_ref",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_post_merge_push(
+                branch="import-build", pushed_sha=sha, closed_prs=[merged_pr]
+            ).action,
+            "skip_protected",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_post_merge_push(
+                branch="stitch/active", pushed_sha=sha, open_prs=[open_pr], closed_prs=[merged_pr]
+            ).action,
+            "skip_open_pr",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_post_merge_push(
+                branch="stitch/pr1577", pushed_sha=sha, closed_prs=[closed_unmerged_pr]
+            ).action,
+            "skip_no_merged_pr",
+        )
+        warn = prune_merged_branches.classify_post_merge_push(
+            branch="stitch/pr1592", pushed_sha=sha, closed_prs=[merged_pr]
+        )
+        self.assertEqual(warn.action, "warn_post_merge_push")
+        self.assertIsNotNone(warn.pr)
+        assert warn.pr is not None
+        self.assertEqual(warn.pr.number, 1592)
+
+    def test_classify_reconciliation_branch_protects_post_merge_commits_in_both_modes(self) -> None:
+        merged_sha = "1" * 40
+        post_merge_sha = "2" * 40
+        merged_pr = prune_merged_branches.PullRequestInfo(
+            number=1518,
+            state="closed",
+            head_ref="stitch/resurrected",
+            head_sha=merged_sha,
+            merged=True,
+            merged_at="2026-12-10T00:00:00Z",
+        )
+
+        # Exact squash-merged SHA -> delete_merged_pr in merged mode, skipped in stale mode
+        d_exact = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/resurrected",
+            current_sha=merged_sha,
+            is_git_merged=False,
+            open_pr_branches=set(),
+            closed_prs=[merged_pr],
+            stale_mode=False,
+        )
+        self.assertEqual(d_exact.action, "delete_merged_pr")
+
+        # Post-merge commit -> skip_post_merge_commits in BOTH merged mode and stale mode (even 800 commits behind)
+        for stale_mode in (False, True):
+            d_post = prune_merged_branches.classify_reconciliation_branch(
+                branch="stitch/resurrected",
+                current_sha=post_merge_sha,
+                is_git_merged=False,
+                open_pr_branches=set(),
+                closed_prs=[merged_pr],
+                stale_mode=stale_mode,
+                commits_behind=800,
+                min_commits_behind=500,
+            )
+            self.assertEqual(d_post.action, "skip_post_merge_commits", msg=f"stale_mode={stale_mode}")
+
+        # Stale PR-less branch >= threshold -> delete_stale_prless
+        d_stale = prune_merged_branches.classify_reconciliation_branch(
+            branch="fix/ci-compile-sdk-37-1",
+            current_sha=post_merge_sha,
+            is_git_merged=False,
+            open_pr_branches=set(),
+            closed_prs=[],
+            stale_mode=True,
+            commits_behind=550,
+            min_commits_behind=500,
+        )
+        self.assertEqual(d_stale.action, "delete_stale_prless")
+
+    def test_handle_pr_close_deletes_safe_branch_and_skips_fork_without_api_calls(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        summary = tmpdir / "summary.md"
+        head_sha = "d" * 40
+
+        # Fork PR makes zero GitHub API calls
+        with mock.patch("urllib.request.urlopen") as mock_open:
+            rc = prune_merged_branches.handle_pr_close(
+                repo="Kaleaon/Linkpoint-Android",
+                pr_number=1610,
+                head_ref="stitch/fork-fix",
+                head_sha=head_sha,
+                head_repo="ForkUser/Linkpoint-Android",
+                pr_merged=True,
+                summary_file=summary,
+            )
+        self.assertEqual(rc, 0)
+        mock_open.assert_not_called()
+        self.assertIn("skip_fork", summary.read_text(encoding="utf-8"))
+
+        # Safe same-repo PR deletes branch and logs 40-char recovery SHA
+        summary2 = tmpdir / "summary2.md"
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8") if payload is not None else b""
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        responses = [
+            _FakeResp([]),  # GET open PRs for branch
+            _FakeResp({"object": {"sha": head_sha}}),  # GET git/ref/heads/...
+            _FakeResp(None, status=204),  # DELETE git/refs/heads/...
+        ]
+        with mock.patch("urllib.request.urlopen", side_effect=responses) as mock_open:
+            rc2 = prune_merged_branches.handle_pr_close(
+                repo="Kaleaon/Linkpoint-Android",
+                pr_number=1611,
+                head_ref="stitch/squash-merged-branch",
+                head_sha=head_sha,
+                head_repo="Kaleaon/Linkpoint-Android",
+                pr_merged=True,
+                token="tok",
+                summary_file=summary2,
+            )
+        self.assertEqual(rc2, 0)
+        self.assertEqual(mock_open.call_count, 3)
+        summary_text = summary2.read_text(encoding="utf-8")
+        self.assertIn("`deleted`", summary_text)
+        self.assertIn(f"git push origin {head_sha}:refs/heads/stitch/squash-merged-branch", summary_text)
+
+    def test_handle_pr_close_is_idempotent_on_404_and_fails_closed_on_api_error(self) -> None:
+        head_sha = "e" * 40
+
+        class _FakeResp:
+            def __init__(self, payload: object) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = 200
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        not_found = urllib.error.HTTPError(
+            url="https://api.github.com/repos/Kaleaon/Linkpoint-Android/git/ref/heads/stitch/gone",
+            code=404,
+            msg="Not Found",
+            hdrs=None,  # type: ignore[arg-type]
+            fp=io.BytesIO(b'{"message": "Not Found"}'),
+        )
+        with mock.patch("urllib.request.urlopen", side_effect=[_FakeResp([]), not_found]):
+            rc = prune_merged_branches.handle_pr_close(
+                repo="Kaleaon/Linkpoint-Android",
+                pr_number=1612,
+                head_ref="stitch/gone",
+                head_sha=head_sha,
+                head_repo="Kaleaon/Linkpoint-Android",
+                pr_merged=True,
+                token="tok",
+            )
+        self.assertEqual(rc, 0)
+
+        server_err = urllib.error.HTTPError(
+            url="https://api.github.com/repos/Kaleaon/Linkpoint-Android/pulls",
+            code=500,
+            msg="Internal Server Error",
+            hdrs=None,  # type: ignore[arg-type]
+            fp=io.BytesIO(b'{"message": "boom"}'),
+        )
+        with mock.patch("urllib.request.urlopen", side_effect=server_err):
+            with self.assertRaises(prune_merged_branches.PruneError):
+                prune_merged_branches.handle_pr_close(
+                    repo="Kaleaon/Linkpoint-Android",
+                    pr_number=1613,
+                    head_ref="stitch/fail-closed",
+                    head_sha=head_sha,
+                    head_repo="Kaleaon/Linkpoint-Android",
+                    pr_merged=True,
+                    token="tok",
+                )
+
+    def test_handle_post_merge_push_fast_path_and_warning_comment(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        summary = tmpdir / "push-summary.md"
+        pushed_sha = "7" * 40
+        merged_sha = "6" * 40
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        # Fast path: branch with active open PR makes only 1 bounded API call and returns 0
+        open_pr_payload = [{"number": 1701, "state": "open", "head": {"ref": "stitch/active", "sha": pushed_sha}}]
+        with mock.patch("urllib.request.urlopen", side_effect=[_FakeResp(open_pr_payload)]) as mock_open:
+            rc_open = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/active",
+                pushed_sha=pushed_sha,
+                token="tok",
+            )
+        self.assertEqual(rc_open, 0)
+        self.assertEqual(mock_open.call_count, 1)
+        req_url = mock_open.call_args_list[0].args[0].full_url
+        self.assertIn("per_page=1", req_url)
+
+        # Post-merge push: posts warning comment with commit SHA and follow-up PR instructions, never deletes
+        closed_pr_payload = [
+            {
+                "number": 1592,
+                "state": "closed",
+                "merged_at": "2026-12-17T09:00:00Z",
+                "head": {"ref": "stitch/pr1592", "sha": merged_sha},
+            }
+        ]
+        posted_bodies: list[str] = []
+
+        def _fake_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST":
+                assert req.data is not None
+                posted_bodies.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 999}, status=201)
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_pr_payload)
+            if "/issues/1592/comments" in req.full_url:
+                return _FakeResp([])
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            rc_warn = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1592",
+                pushed_sha=pushed_sha,
+                actor="dev-bot",
+                token="tok",
+                summary_file=summary,
+            )
+        self.assertEqual(rc_warn, 0)
+        self.assertEqual(len(posted_bodies), 1)
+        self.assertIn(pushed_sha, posted_bodies[0])
+        self.assertIn("PR #1592", posted_bodies[0])
+        self.assertIn("follow-up pull request", posted_bodies[0].lower())
+        self.assertIn("cherry-pick", posted_bodies[0])
+        self.assertIn(pushed_sha, summary.read_text(encoding="utf-8"))
+
+        # Idempotent retry: skips duplicate comment when marker already exists
+        existing_comment = [{"body": posted_bodies[0]}]
+
+        def _fake_urlopen_duplicate(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST":
+                raise AssertionError("should not post duplicate comment")
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_pr_payload)
+            if "/issues/1592/comments" in req.full_url:
+                return _FakeResp(existing_comment)
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen_duplicate):
+            rc_dup = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr1592",
+                pushed_sha=pushed_sha,
+                token="tok",
+            )
+        self.assertEqual(rc_dup, 0)
+
+    def test_daily_reconciliation_prunes_squash_merged_and_closed_prs_while_preserving_post_merge_commits(
+        self,
+    ) -> None:
+        work, shas = self._setup_stale_unmerged_repo()
+        initial_sha = self._git(work, "rev-list", "--max-parents=0", "origin/main")
+
+        # Squash-merged branch (unmerged in git history, matches merged PR head SHA)
+        self._git(work, "checkout", "-b", "stitch/squash-merged-pr", initial_sha)
+        squash_sha = self._commit_file(work, "squash.txt", "squash\n", "squash feature")
+        self._git(work, "push", "-u", "origin", "stitch/squash-merged-pr")
+
+        # Closed-unmerged non-stitch branch (matches closed PR head SHA)
+        self._git(work, "checkout", "-b", "fix/closed-unmerged-pr", initial_sha)
+        closed_sha = self._commit_file(work, "closed.txt", "closed\n", "abandoned fix")
+        self._git(work, "push", "-u", "origin", "fix/closed-unmerged-pr")
+
+        # Resurrected post-merge branch (5 commits behind main, moved past merged PR head SHA)
+        self._git(work, "checkout", "-b", "stitch/resurrected-post-merge", initial_sha)
+        merged_head_sha = self._commit_file(work, "part1.txt", "part1\n", "merged part")
+        post_merge_sha = self._commit_file(work, "part2.txt", "part2\n", "post-merge bugfix")
+        self._git(work, "push", "-u", "origin", "stitch/resurrected-post-merge")
+
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_pr_branch = "stitch/raise-minsdk-29-remove-legacy-shims-jm0-567fa696-a484-4b13-8cbf-ad895c5b9d8c"
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text(json.dumps([open_pr_branch]), encoding="utf-8")
+
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 1590,
+                        "state": "closed",
+                        "merged_at": "2026-12-16T00:00:00Z",
+                        "head": {"ref": "stitch/squash-merged-pr", "sha": squash_sha},
+                    },
+                    {
+                        "number": 1577,
+                        "state": "closed",
+                        "merged_at": None,
+                        "closed_at": "2026-12-15T00:00:00Z",
+                        "head": {"ref": "fix/closed-unmerged-pr", "sha": closed_sha},
+                    },
+                    {
+                        "number": 1592,
+                        "state": "closed",
+                        "merged_at": "2026-12-14T00:00:00Z",
+                        "head": {"ref": "stitch/resurrected-post-merge", "sha": merged_head_sha},
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        # Step 1: Default (merged/closed PR) reconciliation with --prefix ""
+        merged_res = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(open_prs_file),
+                "--closed-prs-file",
+                str(closed_prs_file),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(merged_res.returncode, 0, msg=merged_res.stderr)
+        self.assertIn("Deleted 2/2 merged branch(es)", merged_res.stdout)
+        self.assertIn("skipped_post_merge_commits=1", merged_res.stdout)
+        self.assertIn(f"sha={post_merge_sha}; post-merge commits beyond PR #1592", merged_res.stdout)
+
+        self._git(work, "fetch", "--prune", "origin")
+        after_merged = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/stitch/squash-merged-pr", after_merged)
+        self.assertNotIn("origin/fix/closed-unmerged-pr", after_merged)
+        self.assertIn("origin/stitch/resurrected-post-merge", after_merged)
+        self.assertIn("origin/fix/legacy-stale-branch", after_merged)
+
+        # Step 2: Stale PR-less sweep with --prefix "" deletes PR-less stale branches (including fix/*)
+        # while STILL preserving stitch/resurrected-post-merge even though it is 5 commits behind main!
+        stale_res = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prune-stale-without-pr",
+                "--min-commits-behind",
+                "4",
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(open_prs_file),
+                "--closed-prs-file",
+                str(closed_prs_file),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(stale_res.returncode, 0, msg=stale_res.stderr)
+        self.assertIn("Deleted 2/2 stale unmerged PR-less branch(es)", stale_res.stdout)
+        self.assertIn("skipped_post_merge_commits=1", stale_res.stdout)
+
+        self._git(work, "fetch", "--prune", "origin")
+        after_stale = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/stitch/abandoned-old-branch", after_stale)
+        self.assertNotIn("origin/fix/legacy-stale-branch", after_stale)
+        self.assertIn("origin/stitch/resurrected-post-merge", after_stale)
+        self.assertIn(f"origin/{open_pr_branch}", after_stale)
+        self.assertIn("origin/stitch/recent-branch", after_stale)
+        self.assertIn("origin/stitch/pr-assets", after_stale)
+        self.assertIn("origin/main", after_stale)
+
+    def test_workflows_configure_event_cleanup_and_full_prefix_reconciliation(self) -> None:
+        pr_cleanup_wf = (REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request:", pr_cleanup_wf)
+        self.assertIn("types: [closed]", pr_cleanup_wf)
+        self.assertIn("push:", pr_cleanup_wf)
+        self.assertIn("branches-ignore:", pr_cleanup_wf)
+        self.assertNotIn("pull_request_target", pr_cleanup_wf)
+        self.assertIn("contents: write", pr_cleanup_wf)
+        self.assertIn("pull-requests: write", pr_cleanup_wf)
+        self.assertIn("--handle-pr-close", pr_cleanup_wf)
+        self.assertIn("--handle-post-merge-push", pr_cleanup_wf)
+        self.assertIn("cancel-in-progress: false", pr_cleanup_wf)
+
+        # post-merge-push-guard runs on `push` using the pushed commit's workflow YAML,
+        # so it must check out the pushed commit (not default_branch) to keep CLI flags in sync.
+        post_merge_section = pr_cleanup_wf.split("post-merge-push-guard:", 1)[1]
+        self.assertNotIn("default_branch", post_merge_section)
+
+        hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
+        self.assertGreaterEqual(hygiene_wf.count('--prefix ""'), 2)
 
 
 if __name__ == "__main__":

@@ -4,10 +4,11 @@
 Inspects open non-draft pull requests against ``origin/main`` (or the configured
 base branch), classifies each PR as ``conflicting``, ``excluded``, ``waiting``,
 or ``queue-eligible``, applies/removes managed labels idempotently, maintains at
-most one bot triage comment per PR, enables GitHub auto-merge via GraphQL
-``enablePullRequestAutoMerge`` only for eligible, non-excluded, green PRs with
-no blocking reviews, and disables auto-merge via ``disablePullRequestAutoMerge``
-when an auto-merge PR regresses out of ``queue-eligible``.
+most one bot triage comment per PR, performs guarded direct merges via GraphQL
+``mergePullRequest`` (with head SHA pinning) for ``CLEAN`` ``queue-eligible``
+PRs, enables GitHub auto-merge via GraphQL ``enablePullRequestAutoMerge`` for
+eligible and eagerly-eligible pending clean PRs, and disables auto-merge via
+``disablePullRequestAutoMerge`` when an auto-merge PR regresses.
 
 Never rewrites Git history or pushes to any PR branch.
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -66,7 +68,7 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    "verify / Sensitive Path Gate",
+    "Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate",
 )
@@ -348,6 +350,26 @@ mutation($pullRequestId: ID!) {
 }
 """
 
+MERGE_PULL_REQUEST_MUTATION = """
+mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!, $expectedHeadOid: GitObjectID!) {
+  mergePullRequest(
+    input: {
+      pullRequestId: $pullRequestId
+      mergeMethod: $mergeMethod
+      expectedHeadOid: $expectedHeadOid
+    }
+  ) {
+    pullRequest {
+      number
+      merged
+      mergeCommit {
+        oid
+      }
+    }
+  }
+}
+"""
+
 IGNORABLE_DISABLE_AUTO_MERGE_ERRORS: tuple[str, ...] = (
     "auto merge is not enabled",
     "auto-merge is not enabled",
@@ -355,6 +377,37 @@ IGNORABLE_DISABLE_AUTO_MERGE_ERRORS: tuple[str, ...] = (
     "auto-merge is already disabled",
     "already merged",
     "pull request is closed",
+)
+
+SKIPPABLE_DIRECT_MERGE_ERRORS: tuple[str, ...] = (
+    "head branch was modified",
+    "head sha",
+    "expectedheadoid",
+    "expected head oid",
+    "expected head sha",
+    "does not match",
+    "sha mismatch",
+    "branch protection",
+    "protected branch",
+    "required status check",
+    "not mergeable",
+    "cannot be merged",
+    "base branch was modified",
+    "review is required",
+    "code owner",
+    "changes requested",
+    "unresolved",
+    "merge queue",
+    "repository rule",
+    "ruleset",
+    "already merged",
+    "was already merged",
+    "pull request is closed",
+)
+
+_DRIFT_LINE_COUNT_RE = re.compile(
+    r"^(- \*\*Drift behind `[^`]+`\*\*: )\d+( commit\(s\)(?: \(stale\))?)$",
+    re.MULTILINE,
 )
 
 
@@ -423,6 +476,8 @@ class AuditDecision:
     changes_requested_by: tuple[str, ...] = ()
     has_blocking_review: bool = False
     should_disable_auto_merge: bool = False
+    is_empty_diff: bool = False
+    should_direct_merge: bool = False
 
 
 @dataclass(frozen=True)
@@ -434,6 +489,7 @@ class AuditActionPlan:
     comment_body: str | None = None
     enable_auto_merge: bool = False
     disable_auto_merge: bool = False
+    direct_merge: bool = False
 
 
 def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
@@ -759,6 +815,7 @@ def classify_pr(
         or bool(pr.conflicting_files)
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
+    is_empty_diff = pr.files_complete and len(pr.changed_files) == 0
 
     exclusion_reasons: list[str] = []
     effective_policy_error = policy_error
@@ -807,6 +864,10 @@ def classify_pr(
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
 
     waiting_reasons: list[str] = []
+    if is_empty_diff:
+        waiting_reasons.append(
+            f"PR has 0 changed files relative to `{pr.base_ref_name}` (changes may already be landed; close or rebase if obsolete)"
+        )
     if mergeable != "MERGEABLE":
         waiting_reasons.append(f"GitHub mergeability is {mergeable or 'UNKNOWN'}")
     if not pr.check_contexts_complete:
@@ -855,14 +916,40 @@ def classify_pr(
     else:
         classification = "waiting"
 
+    is_eager_auto_merge_eligible = (
+        not pr.is_draft
+        and not is_conflicting
+        and not is_excluded
+        and not is_empty_diff
+        and mergeable == "MERGEABLE"
+        and pr.check_contexts_complete
+        and pr.threads_complete
+        and pr.reviews_complete
+        and pr.unresolved_thread_count == 0
+        and not has_blocking_review
+        and not failing_checks
+        and bool(pending_checks)
+    )
+    is_auto_merge_safe = (
+        (classification == "queue-eligible" and not pr.is_draft)
+        or is_eager_auto_merge_eligible
+    )
+
+    should_direct_merge = (
+        not pr.is_draft
+        and classification == "queue-eligible"
+        and merge_state == "CLEAN"
+        and not pr.in_merge_queue
+        and bool(pr.head_ref_oid)
+    )
     should_enable_auto_merge = (
-        classification == "queue-eligible"
+        is_auto_merge_safe
         and merge_state != "CLEAN"
         and not pr.auto_merge_enabled
         and not pr.in_merge_queue
     )
     should_disable_auto_merge = (
-        classification != "queue-eligible"
+        not is_auto_merge_safe
         and pr.auto_merge_enabled
     )
 
@@ -886,6 +973,8 @@ def classify_pr(
         changes_requested_by=changes_requested_by,
         has_blocking_review=has_blocking_review,
         should_disable_auto_merge=should_disable_auto_merge,
+        is_empty_diff=is_empty_diff,
+        should_direct_merge=should_direct_merge,
     )
 
 
@@ -929,24 +1018,44 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
         for reason in decision.exclusion_reasons:
             lines.append(f"- {reason}")
 
+    if decision.is_empty_diff:
+        lines.append("")
+        lines.append("#### Empty Diff Detected")
+        lines.append(
+            f"This PR has 0 changed files relative to `{pr.base_ref_name}` — its changes appear to have already landed. "
+            "Auto-merge will not be enabled; close this PR if it is obsolete."
+        )
+
     if decision.classification == "waiting" and decision.waiting_reasons:
         lines.append("")
         lines.append("#### Waiting Before Merge Queue")
         for reason in decision.waiting_reasons:
             lines.append(f"- {reason}")
+        if (
+            (pr.auto_merge_enabled and not decision.should_disable_auto_merge)
+            or decision.should_enable_auto_merge
+        ):
+            lines.append("")
+            lines.append(
+                "Auto-merge is enabled so GitHub will merge this PR automatically once pending required checks pass."
+            )
 
     if decision.classification == "queue-eligible":
         lines.append("")
         lines.append("#### Merge Queue Ready")
         if pr.in_merge_queue:
             lines.append("This PR is currently in the GitHub Merge Queue.")
+        elif decision.should_direct_merge:
+            lines.append(
+                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is in `CLEAN` status and eligible for guarded direct merge."
+            )
         elif pr.auto_merge_enabled or decision.should_enable_auto_merge:
             lines.append(
                 "All required checks passed with zero unresolved review threads and no blocking reviews; auto-merge is enabled for Merge Queue."
             )
         elif pr.merge_state_status.upper() == "CLEAN":
             lines.append(
-                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `CLEAN` status and ready for direct merge without auto-merge enrollment."
+                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `CLEAN` status and ready for direct merge."
             )
 
     return "\n".join(lines) + "\n"
@@ -995,13 +1104,19 @@ def _extract_http_status_code(exc: Exception) -> int | None:
     return None
 
 
+def _normalize_triage_comment_for_churn_check(body: str) -> str:
+    """Normalize only the numeric behind_by count so drift-only updates are suppressed."""
+    normalized = body.replace("\r\n", "\n").strip()
+    return _DRIFT_LINE_COUNT_RE.sub(r"\1<N>\2", normalized)
+
+
 def plan_actions(
     pr: PullRequestSnapshot,
     decision: AuditDecision,
     *,
     allowed_bot_logins: Iterable[str] | None = None,
 ) -> AuditActionPlan:
-    """Compute idempotent label, comment, and auto-merge mutations for a PR."""
+    """Compute idempotent label, comment, auto-merge, and direct-merge mutations for a PR."""
     current_labels = set(pr.labels)
     managed_names = set(MANAGED_LABELS.keys())
 
@@ -1020,6 +1135,7 @@ def plan_actions(
         decision.is_conflicting
         or decision.is_stale
         or decision.is_excluded
+        or decision.is_empty_diff
         or decision.has_blocking_review
         or decision.should_disable_auto_merge
     )
@@ -1031,7 +1147,9 @@ def plan_actions(
     if existing_bot_comments:
         target_comment = existing_bot_comments[-1]
         rendered = render_triage_comment(decision, pr)
-        if target_comment.body.strip() != rendered.strip():
+        if _normalize_triage_comment_for_churn_check(
+            target_comment.body
+        ) != _normalize_triage_comment_for_churn_check(rendered):
             comment_action = "update"
             comment_id = target_comment.database_id
             comment_body = rendered
@@ -1047,6 +1165,7 @@ def plan_actions(
         comment_body=comment_body,
         enable_auto_merge=decision.should_enable_auto_merge,
         disable_auto_merge=decision.should_disable_auto_merge,
+        direct_merge=decision.should_direct_merge,
     )
 
 
@@ -1387,6 +1506,74 @@ class GitHubClient:
             if not any(msg in lowered for msg in IGNORABLE_DISABLE_AUTO_MERGE_ERRORS):
                 raise
 
+    def merge_pull_request(
+        self,
+        pull_request_id: str,
+        merge_method: str,
+        expected_head_oid: str,
+    ) -> None:
+        self.graphql(
+            MERGE_PULL_REQUEST_MUTATION,
+            {
+                "pullRequestId": pull_request_id,
+                "mergeMethod": merge_method,
+                "expectedHeadOid": expected_head_oid,
+            },
+        )
+
+
+def _is_expected_direct_merge_rejection(exc: Exception) -> bool:
+    """Return True if a direct merge failure is an expected race or branch-protection rejection."""
+    if isinstance(exc, GitHubGraphQLError) and exc.error_types == frozenset({"UNPROCESSABLE"}):
+        return True
+    lowered = str(exc).lower()
+    return any(pattern in lowered for pattern in SKIPPABLE_DIRECT_MERGE_ERRORS)
+
+
+def _describe_direct_merge_rejection(exc: Exception) -> str:
+    """Return a concise category label for a gracefully skipped direct merge error."""
+    lowered = str(exc).lower()
+    if any(
+        token in lowered
+        for token in (
+            "head branch was modified",
+            "head sha",
+            "expectedheadoid",
+            "expected head oid",
+            "expected head sha",
+            "does not match",
+            "sha mismatch",
+        )
+    ):
+        return "head SHA mismatch"
+    if any(
+        token in lowered
+        for token in ("already merged", "was already merged", "pull request is closed")
+    ):
+        return "already merged"
+    if any(
+        token in lowered
+        for token in (
+            "branch protection",
+            "protected branch",
+            "required status check",
+            "not mergeable",
+            "cannot be merged",
+            "base branch was modified",
+            "review is required",
+            "code owner",
+            "changes requested",
+            "unresolved",
+            "merge queue",
+            "repository rule",
+            "ruleset",
+        )
+    ):
+        return "branch protection rejection"
+    if isinstance(exc, GitHubGraphQLError) and exc.error_types == frozenset({"UNPROCESSABLE"}):
+        return "GraphQL UNPROCESSABLE"
+    return "merge rejected"
+
 
 def apply_actions(
     client: Any,
@@ -1464,6 +1651,29 @@ def apply_actions(
                 executed.append(f"{prefix}enable auto-merge ({merge_method})")
         else:
             executed.append(f"{prefix}enable auto-merge ({merge_method})")
+
+    if plan.direct_merge:
+        head_short = pr.head_ref_oid[:12]
+        if not dry_run:
+            try:
+                client.merge_pull_request(pr.node_id, merge_method, pr.head_ref_oid)
+            except RuntimeError as exc:
+                if _is_expected_direct_merge_rejection(exc):
+                    reason = _describe_direct_merge_rejection(exc)
+                    print(
+                        f"[audit_open_prs] warning: skipping direct merge for PR #{pr.number} "
+                        f"({reason}): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"{prefix}skip direct merge ({merge_method}): {reason}"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
+        else:
+            executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
 
     return executed
 
@@ -1552,7 +1762,14 @@ def audit_pull_requests(
         auto_merge_skipped = any(
             action.startswith("skip auto-merge") for action in actions
         )
-        if auto_merge_skipped:
+        direct_merge_skipped = any(
+            action.startswith("skip direct merge") for action in actions
+        )
+        if direct_merge_skipped:
+            auto_merge_action = "skip-merge"
+        elif plan.direct_merge:
+            auto_merge_action = "direct-merge"
+        elif auto_merge_skipped:
             auto_merge_action = "skip"
         elif plan.enable_auto_merge:
             auto_merge_action = "enable"
@@ -1579,6 +1796,7 @@ def audit_pull_requests(
                 "auto_merge_action": auto_merge_action,
                 "enable_auto_merge": plan.enable_auto_merge and not auto_merge_skipped,
                 "disable_auto_merge": plan.disable_auto_merge,
+                "direct_merge": plan.direct_merge and not direct_merge_skipped and error_message is None,
                 "actions": actions,
                 "error": error_message,
             }
@@ -1621,7 +1839,7 @@ def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str
         auto_merge_raw = item.get("auto_merge_action", "none")
         auto_merge = (
             f"`{auto_merge_raw}`"
-            if auto_merge_raw in ("enable", "disable", "skip")
+            if auto_merge_raw in ("enable", "disable", "skip", "direct-merge", "skip-merge")
             else "—"
         )
         labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"

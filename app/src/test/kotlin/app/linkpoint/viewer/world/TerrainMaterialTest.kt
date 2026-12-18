@@ -46,15 +46,24 @@ class TerrainMaterialTest {
         assertFalse("terrain.mat must not use shadingModel : unlit", src.contains("shadingModel : unlit"))
         assertTrue("terrain.mat must require uv0 and tangents", src.contains("requires : [ uv0, tangents ]"))
         val pbrRequired = listOf(
+            "{ type : sampler2dArray, name : uDetailArray }",
             "{ type : sampler2dArray, name : uNormalArray }",
             "{ type : sampler2dArray, name : uMrArray }",
+            "{ type : sampler2dArray, name : uEmissiveArray }",
             "{ type : float4, name : uOcclusionUse }",
+            "{ type : float4, name : uEmissiveUse }",
+            "{ type : float3, name : uEmissiveFactor0 }",
+            "{ type : float3, name : uEmissiveFactor1 }",
+            "{ type : float3, name : uEmissiveFactor2 }",
+            "{ type : float3, name : uEmissiveFactor3 }",
             "{ type : float,  name : uUseTriplanar }",
+            "reflections : screenspace,",
             "material.normal = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));",
             "textureGrad(materialParams_uMrArray, vec3(occuv, layer), occddx, occddy).a",
             "material.roughness = clamp(mrAo.x, 0.04, 1.0);",
             "material.metallic = clamp(mrAo.y, 0.0, 1.0);",
             "material.ambientOcclusion = clamp(mrAo.z, 0.0, 1.0);",
+            "material.emissive = vec4(emissive, 1.0);",
             "{ type : float4, name : uBaseOffset01 }",
             "{ type : float4, name : uBaseOffset23 }",
             "{ type : float4, name : uNormalOffset01 }",
@@ -63,6 +72,12 @@ class TerrainMaterialTest {
             "{ type : float4, name : uMrOffset23 }",
             "{ type : float4, name : uOcclusionOffset01 }",
             "{ type : float4, name : uOcclusionOffset23 }",
+            "{ type : float4, name : uEmissiveXform0 }",
+            "{ type : float4, name : uEmissiveXform1 }",
+            "{ type : float4, name : uEmissiveXform2 }",
+            "{ type : float4, name : uEmissiveXform3 }",
+            "{ type : float4, name : uEmissiveOffset01 }",
+            "{ type : float4, name : uEmissiveOffset23 }",
         )
         for (snippet in pbrRequired) {
             assertTrue("terrain.mat missing PBR snippet: $snippet", snippet in src)
@@ -71,9 +86,9 @@ class TerrainMaterialTest {
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uNormalRot", "uNormalRot" in src)
         assertFalse("terrain.mat must not use legacy scalar rotation uniform uMrRot", "uMrRot" in src)
 
-        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (<= 9 user samplers).
+        // Stay well within Filament Feature Level 1 / OpenGL ES 3.0 budget with screenspace reflections (7 user samplers <= 9).
         val samplerCount = Regex("""\{\s*type\s*:\s*sampler2d(?:Array)?\b""").findAll(src).count()
-        assertTrue("terrain.mat must stay within <= 9 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount <= 9)
+        assertTrue("terrain.mat must use exactly 7 user samplers for ES 3.0 + SSR, found $samplerCount", samplerCount == 7)
     }
 
     @Test
@@ -90,13 +105,17 @@ class TerrainMaterialTest {
             add("else if (base < 1.5)")
             add("vec3 srgbToLinear(vec3 c)")
             add("srgbToLinear(materialParams.uWaterFogColor)")
+            add("materialParams_uDetailArray,")
+            add("materialParams_uEmissiveArray,")
             add("material.baseColor = vec4(albedo, 1.0);")
+            add("material.emissive = vec4(emissive, 1.0);")
             val channels = listOf("x", "y", "z", "w")
             for (i in 0..3) {
                 add("materialParams.uDetailUse.${channels[i]} > 0.5")
-                add("materialParams_uDetail$i,")
+                add("materialParams.uEmissiveUse.${channels[i]}")
                 add("materialParams.uFallback$i")
                 add("materialParams.uBaseColorFactor$i")
+                add("materialParams.uEmissiveFactor$i")
             }
         }
         for (snippet in requiredSnippets) {
@@ -105,9 +124,11 @@ class TerrainMaterialTest {
 
         val forbiddenSnippets = buildList {
             for (i in 0..3) {
+                add("{ type : sampler2d, name : uDetail$i }")
                 add("srgbToLinear(materialParams.uFallback$i)")
                 add("srgbToLinear(texture(materialParams_uDetail$i")
                 add("texture(materialParams_uDetail$i")
+                add("materialParams_uDetail$i")
             }
         }
         for (snippet in forbiddenSnippets) {
@@ -299,11 +320,15 @@ class TerrainMaterialTest {
         }
         for (
         pbrUniform in listOf(
+            "uDetailArray",
             "uNormalArray",
             "uMrArray",
+            "uEmissiveArray",
             "uNormalUse",
             "uMrUse",
             "uOcclusionUse",
+            "uEmissiveUse",
+            "uEmissiveFactor0",
             "uRoughnessFactors",
             "uMetallicFactors",
             "uNormalScales",
@@ -316,6 +341,9 @@ class TerrainMaterialTest {
             "uOcclusionXform0",
             "uOcclusionOffset01",
             "uOcclusionOffset23",
+            "uEmissiveXform0",
+            "uEmissiveOffset01",
+            "uEmissiveOffset23",
             "uUseTriplanar",
         )
         ) {

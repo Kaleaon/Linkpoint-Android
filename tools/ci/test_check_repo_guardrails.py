@@ -108,9 +108,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
+                parents=True, exist_ok=True
+            )
 
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
+
+            composable_allowlist_path = root / "tools/ci/composable_size_allowlist.txt"
+            composable_allowlist_path.write_text(
+                "# Stub composable size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
 
             _set_tree_writable(root, writable=False)
             cls._snapshot_root = root
@@ -214,6 +223,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("merge=android-strings", result.stderr)
 
+    def test_fails_when_gitattributes_omits_verification_metadata_merge_driver(self) -> None:
+        fixture = self._create_repo_fixture()
+        gitattributes = fixture / ".gitattributes"
+        original = gitattributes.read_text(encoding="utf-8")
+        updated = "\n".join(
+            line for line in original.splitlines() if "merge=gradle-verification-metadata" not in line
+        ) + "\n"
+        self.assertNotEqual(original, updated)
+        gitattributes.write_text(updated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge=gradle-verification-metadata", result.stderr)
+
     def test_fails_when_merge_strings_xml_is_not_executable(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         driver = fixture / "tools/ci/merge_strings_xml.py"
@@ -222,6 +245,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("tools/ci/merge_strings_xml.py", result.stderr)
+        self.assertIn("not executable on disk", result.stderr)
+
+    def test_fails_when_merge_verification_metadata_xml_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        driver = fixture / "tools/ci/merge_verification_metadata_xml.py"
+        driver.chmod(driver.stat().st_mode & ~0o111)
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("tools/ci/merge_verification_metadata_xml.py", result.stderr)
         self.assertIn("not executable on disk", result.stderr)
 
     def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
@@ -265,7 +298,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_downstream_job_omits_preflight_need(self) -> None:
         downstream_jobs = (
-            ("ci-helper-tests", "    name: CI & OpenSim Helper Tests\n", "    needs: [preflight]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
             ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n", "    needs: [preflight]\n"),
             ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [preflight]\n"),
@@ -275,7 +307,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n",
+                "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -312,13 +344,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
+            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
+            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -336,13 +368,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
+            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
+            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-release, app-build, app-instrumentation, import-build-compile]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -752,7 +784,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = ruleset_path.read_text(encoding="utf-8")
         target = (
             '          {\n'
-            '            "context": "verify / Sensitive Path Gate",\n'
+            '            "context": "Sensitive Path Gate",\n'
             '            "integration_id": 15368\n'
             '          },\n'
         )
@@ -761,7 +793,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("verify / Sensitive Path Gate", result.stderr)
+        self.assertIn("Sensitive Path Gate", result.stderr)
 
     def test_fails_when_codeowners_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -909,18 +941,46 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
+    def test_fails_when_sensitive_path_gate_workflow_or_preflight_drifts(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        workflow_path = fixture / ".github/workflows/sensitive-path-gate.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Sensitive Path Gate\n    needs: [preflight]\n"
+        target = "    name: Sensitive Path Gate\n"
         self.assertIn(target, content)
-        workflow_path.write_text(content.replace(target, "    name: Sensitive Path Gate\n", 1), encoding="utf-8")
+        workflow_path.write_text(content.replace(target, "    name: Renamed Gate\n", 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job sensitive-path-gate", result.stderr)
-        self.assertIn("must declare needs: [preflight]", result.stderr)
+        self.assertIn('sensitive-path-gate.yml (job sensitive-path-gate): display name must be "Sensitive Path Gate"', result.stderr)
+
+        fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path2 = fixture2 / ".github/workflows/sensitive-path-gate.yml"
+        content2 = workflow_path2.read_text(encoding="utf-8")
+        gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"'
+        self.assertIn(gate_cmd, content2)
+        workflow_path2.write_text(content2.replace(gate_cmd, 'run: echo "bypassed"', 1), encoding="utf-8")
+
+        result2 = self._run_guardrails(fixture2)
+        self.assertNotEqual(result2.returncode, 0)
+        self.assertIn("must include the fail-closed Sensitive Path Gate check step", result2.stderr)
+
+        fixture3 = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path3 = fixture3 / ".github/workflows/reusable-verify.yml"
+        content3 = workflow_path3.read_text(encoding="utf-8")
+        preflight_target = "          ./tools/ci/check_repo_guardrails.sh\n"
+        self.assertIn(preflight_target, content3)
+        workflow_path3.write_text(
+            content3.replace(
+                preflight_target,
+                preflight_target + "          python3 tools/ci/detect_ci_changes.py --check-gate\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result3 = self._run_guardrails(fixture3)
+        self.assertNotEqual(result3.returncode, 0)
+        self.assertIn("must not inline tools/ci/detect_ci_changes.py --check-gate", result3.stderr)
 
     def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1110,20 +1170,51 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sync_branches_workflow_disables_cancel_in_progress(self) -> None:
+    def test_fails_when_sync_branches_workflow_enables_cancel_in_progress(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         sync_wf = fixture / ".github/workflows/sync-branches.yml"
         content = sync_wf.read_text(encoding="utf-8")
-        self.assertIn("cancel-in-progress: true", content)
+        target = "  cancel-in-progress: false"
+        self.assertIn(target, content)
         sync_wf.write_text(
-            content.replace("cancel-in-progress: true", "cancel-in-progress: false", 1),
+            content.replace(target, "  cancel-in-progress: true", 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: true",
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_workflow_omits_cancel_in_progress(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        target = "  cancel-in-progress: false\n"
+        self.assertIn(target, content)
+        sync_wf.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set concurrency.cancel-in-progress: false",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_workflow_has_empty_concurrency_group(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        sync_wf = fixture / ".github/workflows/sync-branches.yml"
+        content = sync_wf.read_text(encoding="utf-8")
+        target = "  group: sync-branches-${{ github.workflow }}"
+        self.assertIn(target, content)
+        sync_wf.write_text(content.replace(target, '  group: ""', 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches workflow guardrail: .github/workflows/sync-branches.yml must set a non-empty concurrency.group",
             result.stderr,
         )
 

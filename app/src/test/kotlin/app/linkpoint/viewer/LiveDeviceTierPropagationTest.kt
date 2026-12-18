@@ -234,7 +234,11 @@ class LiveDeviceTierPropagationTest {
             tierUpdates.add(tier)
         }
 
-        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) {
             flushCalls.add(flushTextures to flushGeometry)
         }
     }

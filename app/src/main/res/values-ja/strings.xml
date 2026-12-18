@@ -288,7 +288,6 @@
     <string name="group_members_loading">ロードメンバーのロスター…</string>
     <string name="group_membership_default_title">グループ会員</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
-    <string name="group_mute_chip_cd">グループチャットをミュートまたはスヌーズ</string>
     <string name="group_mute_chip_label">ミュート</string>
     <string name="group_mute_option_15m">15分間スヌーズ</string>
     <string name="group_mute_option_1h">1時間スヌーズ</string>
@@ -749,6 +748,7 @@
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
     <string name="outfits_item_added">%1$s を追加しました</string>
+    <string name="outfits_item_badge_in_trash">ゴミ箱内</string>
     <string name="outfits_item_detached">%1$s を取り外しました</string>
     <string name="outfits_item_remove_from_outfit">アウトフィットから削除</string>
     <string name="outfits_item_remove_from_outfit_failed">アウトフィットから%1$sを削除できませんでした</string>
