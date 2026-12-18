@@ -279,6 +279,6 @@ sealed class ObjectChange {
     ) : ObjectChange()
     data class Killed(val localId: Long) : ObjectChange()
 
-    /** Objects announced by `ObjectUpdateCached`; each entry's CRC and flags are checked against live scene state. */
+    /** Objects announced by `ObjectUpdateCached`; each entry's CRC is checked against live scene state and, on a hit, its UpdateFlags are adopted. */
     data class NeedsFull(val entries: List<CachedObjectRef>) : ObjectChange()
 }
