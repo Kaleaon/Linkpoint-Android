@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.Size
@@ -736,6 +737,37 @@ class ThemeAndLayoutTest {
         assertTrue(drawer.bottomStart.toPx(sampleSize, density) > 0f)
         assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
         assertTrue(polished.dragHandleShape().topStart.toPx(sampleSize, density) > 0f)
+    }
+
+    @Test
+    fun chamferLayoutPacksEmitCutCornerShapeAcrossAllMaterialShapeSlots() {
+        val sampleSize = Size(200f, 100f)
+        val density = Density(1f)
+
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK)) {
+            assertEquals("${pack.key} must have CardStyle.CHAMFER", CardStyle.CHAMFER, pack.look.card)
+            val shapes = LayoutPacks.shapesFor(pack)
+            val slots = listOf(
+                "extraSmall" to shapes.extraSmall,
+                "small" to shapes.small,
+                "medium" to shapes.medium,
+                "large" to shapes.large,
+                "extraLarge" to shapes.extraLarge,
+            )
+            for ((slotName, shape) in slots) {
+                assertTrue(
+                    "${pack.key}.$slotName must be CutCornerShape, got ${shape::class.simpleName}",
+                    shape is CutCornerShape,
+                )
+                val cut = shape as CutCornerShape
+                assertTrue(
+                    "${pack.key}.$slotName cut corner must be > 0px",
+                    cut.topStart.toPx(sampleSize, density) > 0f,
+                )
+            }
+            assertEquals(shapes.small, shapes.extraSmall)
+            assertEquals(shapes.large, shapes.extraLarge)
+        }
     }
 
     private fun hueDegrees(color: Color): Float? {

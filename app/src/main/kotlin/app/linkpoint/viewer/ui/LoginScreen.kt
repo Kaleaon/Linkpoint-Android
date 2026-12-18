@@ -145,6 +145,8 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
@@ -1519,11 +1521,12 @@ private fun ColumnScope.LoginStatusBanners(
         }
     }
     if (queuedActionLabel != null) {
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = cs.primaryContainer.copy(alpha = 0.2f),
+        val bannerLook = LocalLinkpointLook.current
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.primaryContainer.copy(alpha = 0.2f),
             contentColor = cs.primary,
-            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+            border = BorderStroke(bannerLook.controlBorderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_pending_inbound_banner"),
@@ -1583,11 +1586,10 @@ private fun ColumnScope.LoginStatusBanners(
             else -> stringResource(R.string.login_auto_reconnecting_title)
         }
         val reconnectColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = reconnectColors.container,
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = reconnectColors.container,
             contentColor = reconnectColors.content,
-            border = BorderStroke(1.dp, cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_auto_reconnect_banner"),
@@ -1637,12 +1639,13 @@ private fun ColumnScope.LoginStatusBanners(
         } else {
             stringResource(R.string.login_reconnect_generic)
         }
+        val disconnectLook = LocalLinkpointLook.current
         val disconnectColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = disconnectColors.container,
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = disconnectColors.container,
             contentColor = disconnectColors.content,
-            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+            border = BorderStroke(disconnectLook.controlBorderWidth.coerceAtLeast(1.dp), cs.error.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
