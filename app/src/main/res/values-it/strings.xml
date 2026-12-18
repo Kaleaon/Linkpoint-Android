@@ -623,11 +623,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">Imposta o rimuovi la miniatura sincronizzata AISv3</string>
     <string name="inventory_action_cleanup_broken_links">Pulisci collegamenti interrotti…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Ispeziona e rimuovi collegamenti orfani di outfit o inventario</string>
+    <string name="inventory_action_copy">Copia</string>
     <string name="inventory_action_copy_to_my_inventory">Copia nel mio inventario…</string>
     <string name="inventory_action_find_all_links">Trova tutti i collegamenti</string>
     <string name="inventory_action_find_all_links_subtitle">Elenca ogni outfit e cartella che rimanda a questo elemento</string>
     <string name="inventory_action_find_original">Trova originale</string>
     <string name="inventory_action_find_original_subtitle">Vai all\'oggetto o alla cartella originale nell\'inventario</string>
+    <string name="inventory_action_paste">Incolla</string>
+    <string name="inventory_action_paste_as_link">Incolla come collegamento</string>
     <string name="inventory_action_properties">Proprietà</string>
     <string name="inventory_action_properties_subtitle">Permessi, creatore e impostazioni di vendita</string>
     <string name="inventory_action_replace_links">Sostituisci collegamenti…</string>
@@ -691,6 +694,9 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
