@@ -1058,8 +1058,12 @@ class TextureFetcher(
      * (or returns `null` if no capability is available or decoding fails). Intended for
      * lightweight 2D UI previews such as resident profile portraits and pick/classified snapshots.
      */
-    suspend fun awaitTexture(id: UUID): TextureData? {
+    suspend fun awaitTexture(
+        id: UUID,
+        targetMaxDimension: Int = maxDimension,
+    ): TextureData? {
         if (AvatarTextureSlots.isBomSentinel(id)) return null
+        val activeMax = targetMaxDimension.coerceIn(1, maxDimension.coerceAtLeast(1))
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let { return it }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
@@ -1069,7 +1073,6 @@ class TextureFetcher(
             return runCatching {
                 val rawBytes = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                 withContext(Dispatchers.Default) {
-                    val activeMax = maxDimension.coerceAtLeast(1)
                     val discard = J2kHeader.discardLevelsFor(rawBytes, activeMax)
                     val img = J2kDecoder.decode(
                         rawBytes,
@@ -1087,7 +1090,7 @@ class TextureFetcher(
                 if (err is CancellationException) throw err
             }.getOrNull()
         }
-        if (!request(id)) return null
+        if (!requestForDistance(id, targetMaxDimension = activeMax)) return null
         return runCatching {
             fullCache[UsageCacheKey(id, TextureUsage.LINEAR_DATA)]?.await()?.getOrNull()
         }.onFailure { err ->

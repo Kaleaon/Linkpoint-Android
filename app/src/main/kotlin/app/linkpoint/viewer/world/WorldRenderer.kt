@@ -4538,10 +4538,15 @@ class WorldRenderer(
             if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now, step = terrainStep)) {
                 projectorShadowSceneMotionDirty = true
             }
+            val terrainPbrEnabled = resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = effectiveBatterySaver,
+            )
             terrain.updateDetail(
                 region.terrain,
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
-                pbrEnabled = pbrMaterialsEnabled,
+                pbrEnabled = terrainPbrEnabled,
             )
         }
         val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(

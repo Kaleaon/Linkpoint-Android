@@ -803,4 +803,54 @@ class TextureFetcherConcurrencyTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun awaitTextureRespectsOptionalTargetMaxDimension(): Unit = runBlocking {
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, rev5Bytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher =
+                TextureFetcher(
+                    http = http,
+                    scope = scope,
+                    capability = { "https://sim.example/GetTexture" },
+                    maxDimension = 512,
+                )
+
+            val cappedId = UUID.randomUUID()
+            val capped = fetcher.awaitTexture(cappedId, targetMaxDimension = 256)
+            assertNotNull(capped)
+            assertEquals(256, fetcher.requestedTargetDimension(cappedId))
+
+            val defaultId = UUID.randomUUID()
+            val defaultDecoded = fetcher.awaitTexture(defaultId)
+            assertNotNull(defaultDecoded)
+            assertEquals(512, fetcher.requestedTargetDimension(defaultId))
+
+            val oversizedId = UUID.randomUUID()
+            val oversized = fetcher.awaitTexture(oversizedId, targetMaxDimension = 2048)
+            assertNotNull(oversized)
+            assertEquals(512, fetcher.requestedTargetDimension(oversizedId))
+        } finally {
+            scope.cancel()
+        }
+    }
 }
