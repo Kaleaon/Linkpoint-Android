@@ -8833,12 +8833,12 @@ class ViewerSession(
             requireNotLibraryFolder(
                 targetFolderId,
                 "Cannot save landmarks inside the Library.",
-                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.LANDMARK),
             )
             requireNotTrashFolder(
                 targetFolderId,
                 "Cannot save landmarks inside Trash.",
-                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.LANDMARK),
             )
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId

@@ -7975,7 +7975,7 @@ internal fun WorldFrozenBanner(
                 maxLines = 1,
             )
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
-            Surface(
+            ThemedClickableSurface(
                 onClick = onResume,
                 shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),

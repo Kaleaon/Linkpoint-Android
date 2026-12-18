@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Contraído</string>
+    <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_retry">Reintentar</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -84,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">No se pueden crear elementos dentro de Atuendo actual.</string>
     <string name="core_notice_cannot_create_in_library_folder">No se pueden crear carpetas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">No se pueden crear gestos en la Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">No se pueden guardar hitos en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">No se pueden crear notas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">No se pueden crear scripts en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">No se pueden subir elementos a la Biblioteca.</string>
@@ -895,7 +898,9 @@
     <string name="link_manager_error_unexpected_delete">Error inesperado al eliminar los enlaces.</string>
     <string name="link_manager_error_unexpected_replace">Error inesperado al reemplazar los enlaces.</string>
     <string name="link_manager_error_unknown_folder">carpeta desconocida</string>
+    <string name="link_manager_hide_error_details">Ocultar detalles</string>
     <string name="link_manager_jump">Ir</string>
+    <string name="link_manager_picker_cap_notice">Mostrando los primeros %1$d de %2$d elementos coincidentes. Refina tu búsqueda para acotar los resultados.</string>
     <string name="link_manager_picker_empty">No se encontraron elementos coincidentes.</string>
     <string name="link_manager_picker_replacement_title">Seleccionar elemento de reemplazo</string>
     <string name="link_manager_picker_search_hint">Buscar elementos…</string>
@@ -915,9 +920,14 @@
     </plurals>
     <string name="link_manager_replace_source">Reemplazar origen</string>
     <string name="link_manager_replacement_item">Elemento de reemplazo</string>
+    <string name="link_manager_retry_failed">Reintentar fallidos</string>
     <string name="link_manager_scan_remaining_folders">Escanear carpetas restantes</string>
     <string name="link_manager_scope_all_inventory">Todo el inventario</string>
     <string name="link_manager_scope_my_outfits">Mis atuendos</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostrar detalles (%1$d)</item>
+        <item quantity="other">Mostrar detalles (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Origen de enlace roto · %1$d enlace encontrado</item>
         <item quantity="many">Origen de enlace roto · %1$d enlaces encontrados</item>
