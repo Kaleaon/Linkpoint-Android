@@ -242,6 +242,6 @@ class TaskInventoryUnpackTest {
 
         val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
         assertTrue(infoSrc.contains("inventory_sheet_unpack_box"))
-        assertTrue(infoSrc.contains("clickable(enabled = !unpackRunning"))
+        assertTrue(infoSrc.contains("audioClickable(enabled = !unpackRunning"))
     }
 }

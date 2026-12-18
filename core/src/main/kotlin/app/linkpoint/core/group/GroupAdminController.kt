@@ -13,6 +13,7 @@ import app.linkpoint.core.model.GroupInfoUpdate
 import app.linkpoint.core.model.GroupRoleChange
 import app.linkpoint.core.model.GroupRoleUpdateAction
 import app.linkpoint.core.model.GroupRoleUpdateType
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -59,7 +60,8 @@ class GroupAdminController(
     private val requestAgentDataUpdate: () -> Unit,
     private val onMembersBanned: (groupId: UUID, bannedIds: Collection<UUID>) -> Unit,
     private val onSystemMessage: (String) -> Unit,
-    private val onErrorNotice: (String) -> Unit,
+    private val onErrorNotice: (String) -> Unit = {},
+    private val onTypedErrorNotice: ((SessionNoticeReason, String) -> Unit)? = null,
     private val createGroupTimeoutMs: Long = CREATE_GROUP_TIMEOUT_MS,
     private val scope: CoroutineScope? = null,
     private val roleMembersFlushWindowMs: Long = DEFAULT_ROLE_MEMBERS_FLUSH_WINDOW_MS,
@@ -71,6 +73,11 @@ class GroupAdminController(
 
     @Volatile
     private var effectiveMaxMembersPerGroup: Int = maxMembersPerGroup.coerceAtLeast(1)
+
+    private fun emitErrorNotice(reason: SessionNoticeReason, message: String) {
+        onTypedErrorNotice?.invoke(reason, message)
+        onErrorNotice(message)
+    }
 
     private class RoleMemberBuffer(
         val groupId: UUID,
@@ -277,7 +284,10 @@ class GroupAdminController(
                 }
                 false
             } else if (!response.ok) {
-                onErrorNotice("Group ban request failed (HTTP ${response.status})")
+                emitErrorNotice(
+                    SessionNoticeReason.GroupBanRequestHttpFailed(response.status),
+                    "Group ban request failed (HTTP ${response.status})",
+                )
                 false
             } else {
                 true
@@ -285,7 +295,11 @@ class GroupAdminController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            onErrorNotice("Group ban request failed: ${e.message ?: e::class.simpleName}")
+            val detail = e.message ?: e::class.simpleName
+            emitErrorNotice(
+                SessionNoticeReason.GroupBanRequestFailed(detail),
+                "Group ban request failed: $detail",
+            )
             false
         }
     }
@@ -608,7 +622,7 @@ class GroupAdminController(
             requestAgentDataUpdate()
             onSystemMessage("Created group \"$cleanName\"")
         } else if (reply.message.isNotBlank()) {
-            onErrorNotice(reply.message)
+            emitErrorNotice(SessionNoticeReason.GroupServerMessage(reply.message), reply.message)
         }
         return reply
     }

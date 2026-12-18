@@ -173,6 +173,8 @@ data class SimObject(
     val sound: ObjectSound? = null,
     val physicsData: ObjectPhysicsData? = null,
     val costData: ObjectCostData? = null,
+    /** Unsigned 32-bit wire `CRC` from `ObjectUpdate` / `ObjectUpdateCompressed`. */
+    val crc: Long = 0L,
 ) {
     val isAvatar get() = pcode == PCode.AVATAR
 
@@ -230,6 +232,13 @@ data class SimObject(
     }
 }
 
+/** One entry from an `ObjectUpdateCached` packet (`ID`, `CRC`, `UpdateFlags`). */
+data class CachedObjectRef(
+    val localId: Long,
+    val crc: Long,
+    val updateFlags: Long,
+)
+
 /** A change reported by a decoded update message. */
 sealed class ObjectChange {
     data class Full(val obj: SimObject) : ObjectChange()
@@ -246,9 +255,10 @@ sealed class ObjectChange {
         val angularVelocity: Vec3 = Vec3.ZERO,
         val collisionPlane: Vec4? = null,
         val motionTimestampNanos: Long = 0L,
+        val attachmentPoint: Int = 0,
     ) : ObjectChange()
     data class Killed(val localId: Long) : ObjectChange()
 
-    /** Objects the simulator says exist but expects the viewer to request: we keep no cache. */
-    data class NeedsFull(val localIds: List<Long>) : ObjectChange()
+    /** Objects announced by `ObjectUpdateCached`; each entry's CRC and flags are checked against live scene state. */
+    data class NeedsFull(val entries: List<CachedObjectRef>) : ObjectChange()
 }

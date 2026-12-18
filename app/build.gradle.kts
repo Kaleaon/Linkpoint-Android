@@ -41,6 +41,9 @@ val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j
 val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
 val hasNativeJ2kTestSource =
     !isImportBuild && nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory
+val nativeVorbisTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_test.cpp")
+val hasNativeVorbisTestSource =
+    !isImportBuild && nativeVorbisTestSource.asFile.isFile
 val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
 val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
 val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
@@ -498,6 +501,32 @@ android {
             } else {
                 emptyList()
             }
+    val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
+    val benchmarkAbis =
+        if (rawBenchmarkAbis == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            val parsed =
+                rawBenchmarkAbis
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            if (parsed.isEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.benchmarkAbis must specify at least one supported ABI " +
+                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+                )
+            }
+            val invalid = parsed.filterNot { it in supportedNdkAbis }
+            if (invalid.isNotEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
+                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+                )
+            }
+            parsed
+        }
 
     buildTypes {
         debug {
@@ -553,6 +582,23 @@ android {
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        create("benchmark") {
+            initWith(getByName("release"))
+            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            // Respect the repository no-R8 build policy (Dec 15, 2026 directive).
+            isMinifyEnabled = false
+            isShrinkResources = false
+            ndk {
+                // Override release ARM-only ABIs so benchmark builds target
+                // arm64-v8a physical devices and x86_64 managed emulators.
+                abiFilters.clear()
+                //noinspection ChromeOsAbiSupport
+                abiFilters += benchmarkAbis
             }
         }
     }
@@ -875,6 +921,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)
     implementation(libs.filamat.android)
@@ -889,7 +936,11 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.smart.reply)
+    implementation(libs.mlkit.genai.summarization)
     implementation(libs.mlkit.pose.detection)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
@@ -1040,8 +1091,13 @@ internal object DesignTokenCodegen {
         return "${d}f"
     }
 
+    private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
+
     @Suppress("UNCHECKED_CAST")
-    fun render(snapshotFile: java.io.File): Map<String, String> {
+    fun render(
+        snapshotFile: java.io.File,
+        onWarning: (String) -> Unit = {},
+    ): Map<String, String> {
         val parsed = groovy.json.JsonSlurper().parse(snapshotFile) as Map<String, Any?>
         val layouts = parsed["layouts"] as List<Map<String, Any?>>
         val palettes = parsed["palettes"] as List<Map<String, Any?>>
@@ -1049,7 +1105,7 @@ internal object DesignTokenCodegen {
         val paletteAliases = parsed["paletteAliases"] as Map<String, String>
 
         return mapOf(
-            "GeneratedCanonicalLayoutPacks.kt" to renderLayoutPacks(layouts, layoutAliases),
+            "GeneratedCanonicalLayoutPacks.kt" to renderLayoutPacks(layouts, layoutAliases, onWarning),
             "GeneratedCanonicalPalettes.kt" to renderPalettes(palettes, paletteAliases),
         )
     }
@@ -1058,6 +1114,7 @@ internal object DesignTokenCodegen {
     private fun renderLayoutPacks(
         layouts: List<Map<String, Any?>>,
         aliases: Map<String, String>,
+        onWarning: (String) -> Unit,
     ): String = buildString {
         appendLine(
             "// AUTO-GENERATED by :app:generateDesignTokens from " +
@@ -1077,7 +1134,15 @@ internal object DesignTokenCodegen {
             val name = escapeKotlinString(layout["name"] as String)
             val subtitle = escapeKotlinString(layout["subtitle"] as String)
             val rawNavChrome = layout["navChrome"] as String
-            val navChrome = navChromeAliases[rawNavChrome] ?: rawNavChrome
+            val remappedNavChrome = navChromeAliases[rawNavChrome]
+            if (remappedNavChrome != null) {
+                onWarning(
+                    "[generateDesignTokens] Layout '$constName' (androidKey='$androidKey') uses legacy " +
+                        "navChrome alias '$rawNavChrome'; remapping to '$remappedNavChrome'. " +
+                        "Re-export canonical-tokens.json from linkpoint-design to remove this warning.",
+                )
+            }
+            val navChrome = remappedNavChrome ?: rawNavChrome
             val cornerSmall = formatDp(layout["cornerSmallDp"] as Number)
             val cornerMedium = formatDp(layout["cornerMediumDp"] as Number)
             val cornerLarge = formatDp(layout["cornerLargeDp"] as Number)
@@ -1096,11 +1161,18 @@ internal object DesignTokenCodegen {
             val cornerProfile = layout["cornerProfile"] as String
             val densityProfile = layout["densityProfile"] as String
             val motionProfile = layout["motionProfile"] as String
-            val shadowPolicy = requireNotNull(layout["shadowPolicy"] as? String) {
-                "Missing required 'shadowPolicy' on layout '$constName' in canonical-tokens.json"
+            val rawShadowPolicy = layout["shadowPolicy"] as? String
+            require(!rawShadowPolicy.isNullOrBlank()) {
+                "Missing required 'shadowPolicy' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validShadowPolicies.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs to emit 'shadowPolicy' from " +
+                    "docs/layout-variations.json and re-export canonical-tokens.json."
             }
-            require(shadowPolicy in setOf("NONE", "BEVEL", "ELEVATED")) {
-                "Invalid 'shadowPolicy' '$shadowPolicy' on layout '$constName' in canonical-tokens.json; expected NONE, BEVEL, or ELEVATED"
+            val shadowPolicy = rawShadowPolicy
+            require(shadowPolicy in validShadowPolicies) {
+                "Invalid 'shadowPolicy' '$shadowPolicy' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validShadowPolicies.joinToString(", ")} " +
+                    "(uppercased from linkpoint-design/docs/layout-variations.json)."
             }
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
@@ -1348,7 +1420,9 @@ abstract class GenerateDesignTokensTask : org.gradle.api.DefaultTask() {
 
     @org.gradle.api.tasks.TaskAction
     fun generate() {
-        val rendered = DesignTokenCodegen.render(snapshotFile.get().asFile)
+        val rendered = DesignTokenCodegen.render(snapshotFile.get().asFile) { warning ->
+            logger.warn(warning)
+        }
         val layoutOut = layoutPacksOutputFile.get().asFile
         layoutOut.parentFile?.mkdirs()
         layoutOut.writeText(rendered.getValue("GeneratedCanonicalLayoutPacks.kt"), Charsets.UTF_8)
@@ -1377,7 +1451,9 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
 
     @org.gradle.api.tasks.TaskAction
     fun verify() {
-        val expected = DesignTokenCodegen.render(snapshotFile.get().asFile)
+        val expected = DesignTokenCodegen.render(snapshotFile.get().asFile) { warning ->
+            logger.warn(warning)
+        }
         val pairs =
             listOf(
                 "GeneratedCanonicalLayoutPacks.kt" to layoutPacksFile.get().asFile,
@@ -1737,6 +1813,150 @@ constructor(
     }
 }
 
+@org.gradle.api.tasks.CacheableTask
+abstract class TestNativeVorbisTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val headerFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val sourceFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val testSourceFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val oggDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val vorbisDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cxxCompilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cxxCompilerVersion: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsName: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val hostOsArch: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Internal
+    abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val resultFile: org.gradle.api.file.RegularFileProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun runNativeTests() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val testSource = testSourceFile.get().asFile
+        val ogg = oggDir.get().asFile
+        val vorbis = vorbisDir.get().asFile
+        val cc = cCompilerExecutable.get()
+        val cxx = cxxCompilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val marker = resultFile.get().asFile
+        marker.delete()
+        val objDir = outDir.resolve("obj")
+        objDir.mkdirs()
+
+        val isWindows = hostOsName.get().lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_vorbis_test.exe" else "linkpoint_vorbis_test")
+        binary.delete()
+
+        val oggObj = objDir.resolve("ogg_amalgam.o")
+        val vorbisObj = objDir.resolve("vorbis_amalgam.o")
+
+        fun compileC(cFile: java.io.File, objFile: java.io.File, includeDirs: List<java.io.File>) {
+            val cmd = mutableListOf(cc, "-O2", "-fvisibility=hidden", "-c")
+            includeDirs.forEach { cmd.add("-I${it.absolutePath}") }
+            cmd.add(cFile.absolutePath)
+            cmd.add("-o")
+            cmd.add(objFile.absolutePath)
+            val res = execOperations.exec {
+                commandLine(cmd)
+                isIgnoreExitValue = true
+            }
+            if (res.exitValue != 0) {
+                throw org.gradle.api.GradleException(
+                    "Failed to compile ${cFile.name} with '$cc' (exit code ${res.exitValue}).",
+                )
+            }
+        }
+
+        compileC(ogg.resolve("ogg_amalgam.c"), oggObj, listOf(ogg))
+        compileC(vorbis.resolve("vorbis_amalgam.c"), vorbisObj, listOf(ogg, vorbis))
+
+        val linkCmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-I${header.parentFile.absolutePath}",
+                "-I${ogg.absolutePath}",
+                "-I${vorbis.absolutePath}",
+                source.absolutePath,
+                testSource.absolutePath,
+                oggObj.absolutePath,
+                vorbisObj.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        if (!isWindows) {
+            linkCmd.add("-lm")
+        }
+
+        val compileResult =
+            execOperations.exec {
+                commandLine(linkCmd)
+                isIgnoreExitValue = true
+            }
+        if (compileResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "Failed to compile linkpoint_vorbis_test with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val testResult =
+            execOperations.exec {
+                commandLine(binary.absolutePath)
+                isIgnoreExitValue = true
+            }
+        if (testResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "linkpoint_vorbis_test failed (exit code ${testResult.exitValue}).",
+            )
+        }
+
+        marker.parentFile?.mkdirs()
+        marker.writeText(
+            "PASSED\nos=${hostOsName.get()}\narch=${hostOsArch.get()}\n" +
+                "cc=${cCompilerVersion.get()}\ncxx=${cxxCompilerVersion.get()}\n",
+            Charsets.UTF_8,
+        )
+    }
+}
+
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val generatedLayoutPacksKt =
     layout.projectDirectory.file(
@@ -1840,13 +2060,42 @@ val testNativeJ2k =
         null
     }
 
+val testNativeVorbis =
+    if (hasNativeVorbisTestSource) {
+        tasks.register<TestNativeVorbisTask>("testNativeVorbis") {
+            group = "verification"
+            description = "Compiles and runs host C++17 libogg/libvorbisenc tests for linkpoint_vorbis using CC/cc and CXX/c++."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.cpp"))
+            testSourceFile.set(nativeVorbisTestSource)
+            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+            cCompilerExecutable.set(hostCCompilerProvider)
+            cCompilerVersion.set(hostCCompilerVersionProvider)
+            cxxCompilerExecutable.set(hostCxxCompilerProvider)
+            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-tests/vorbis"))
+            resultFile.set(layout.buildDirectory.file("native-tests/vorbis/test-passed.txt"))
+        }
+    } else {
+        null
+    }
+
 tasks.named("check") {
     verifyDesignTokensParity?.let { dependsOn(it) }
     testNativeTexcomp?.let { dependsOn(it) }
     testNativeJ2k?.let { dependsOn(it) }
+    testNativeVorbis?.let { dependsOn(it) }
 }
 
 if (hasAppBenchmarkTestSources) {
+    val appBenchmarkReportDir =
+        providers
+            .gradleProperty("linkpoint.benchmark.reportDir")
+            .map { rootProject.layout.projectDirectory.dir(it) }
+            .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
         description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
@@ -1855,6 +2104,23 @@ if (hasAppBenchmarkTestSources) {
         maxHeapSize = "2g"
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
+        outputs.upToDateWhen { false }
+        val reportDirFile = appBenchmarkReportDir.get().asFile
+        systemProperty("linkpoint.benchmark.reportDir", reportDirFile.absolutePath)
+        providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.isNotBlank() }?.let {
+            systemProperty("linkpoint.benchmark.commitSha", it)
+        }
+        val commitRef =
+            providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("GITHUB_REF").orNull?.takeIf { it.isNotBlank() }
+        commitRef?.let { systemProperty("linkpoint.benchmark.commitRef", it) }
+        doFirst {
+            if (reportDirFile.isDirectory) {
+                reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
+            } else {
+                reportDirFile.mkdirs()
+            }
+        }
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
