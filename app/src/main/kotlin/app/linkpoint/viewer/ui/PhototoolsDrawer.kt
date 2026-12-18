@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1013,13 +1014,14 @@ fun PhototoolsDrawer(
                                 )
                             }
                         }
+                        val evUnitTemplate = stringResource(R.string.world_phototools_unit_ev)
                         ThemedLabeledSlider(
                             label = stringResource(R.string.world_phototools_exposure_label),
                             value = cinematicLook.exposureEv,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
                             valueRange = -2.0f..2.0f,
                             enabled = offscreenPostEnabled,
-                            valueFormatter = { v -> "%+.2f EV".format(v) },
+                            valueFormatter = { v -> LocaleFormatters.formatSignedDecimal(v, decimals = 2, template = evUnitTemplate) },
                             sliderModifier = Modifier.testTag("phototools_exposure"),
                         )
                         ThemedLabeledSlider(
@@ -1113,13 +1115,14 @@ fun PhototoolsDrawer(
                                 unit = SliderValueUnit.METERS,
                                 sliderModifier = Modifier.testTag("phototools_dof_focus"),
                             )
+                            val fStopUnitTemplate = stringResource(R.string.world_phototools_unit_fstop)
                             ThemedLabeledSlider(
                                 label = stringResource(R.string.world_phototools_aperture_label),
                                 value = cinematicLook.dofApertureFStop,
                                 onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
                                 valueRange = 1.4f..11f,
                                 enabled = offscreenPostEnabled,
-                                valueFormatter = { v -> "f/%.1f".format(v) },
+                                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 1, template = fStopUnitTemplate) },
                                 sliderModifier = Modifier.testTag("phototools_dof_aperture"),
                             )
                         }
@@ -1253,6 +1256,7 @@ fun PhototoolsDrawer(
                                     )
                                 }
                             }
+                            val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
                             ThemedLabeledSlider(
                                 label = stringResource(R.string.world_phototools_studio_light_intensity),
                                 value = cinematicLook.studioLight.intensityCandela,
@@ -1266,7 +1270,7 @@ fun PhototoolsDrawer(
                                     )
                                 },
                                 valueRange = 0f..240f,
-                                valueFormatter = { v -> "%.0f cd".format(v) },
+                                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
                                 sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
                             )
                             if (
@@ -1287,6 +1291,7 @@ fun PhototoolsDrawer(
                                     ),
                                 )
                             }
+                            val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
                             ThemedLabeledSlider(
                                 label = stringResource(
                                     R.string.world_phototools_studio_light_color_temperature,
@@ -1302,7 +1307,7 @@ fun PhototoolsDrawer(
                                     )
                                 },
                                 valueRange = 2200f..7500f,
-                                valueFormatter = { v -> "%.0f K".format(v) },
+                                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
                                 sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
                             )
                         }

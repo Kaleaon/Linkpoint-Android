@@ -118,6 +118,12 @@ class LocaleFormattersTest {
         assertEquals(expectedDe, actualDe)
         assertEquals(expectedFr, actualFr)
         assertNotEquals("US and German medium time should reflect 12h vs 24h conventions", actualUs, actualDe)
+
+        val arEg = Locale.forLanguageTag("ar-EG")
+        val expectedAr = LocaleFormatters.formatLocalizedTime(epochMs, zoneId = ZoneOffset.UTC, locale = arEg)
+        assertEquals(expectedUs, formatScriptDebugTimestamp(epochMs, zoneId = ZoneOffset.UTC, locale = Locale.US))
+        assertEquals(expectedDe, formatScriptDebugTimestamp(epochMs, zoneId = ZoneOffset.UTC, locale = Locale.GERMANY))
+        assertEquals(expectedAr, formatScriptDebugTimestamp(epochMs, zoneId = ZoneOffset.UTC, locale = arEg))
     }
 
     @Test

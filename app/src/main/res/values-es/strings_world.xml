@@ -202,6 +202,13 @@
     <string name="teleport_maturity_raising">Actualizando clasificación…</string>
     <string name="teleport_maturity_settings">Ajustes de madurez</string>
     <string name="teleport_progress_cd">Progreso de teletransporte</string>
+    <string name="world_a11y_distance_meters">%1$s metros</string>
+    <string name="world_a11y_object_fallback">Objeto #%1$d</string>
+    <string name="world_a11y_resident_fallback">Residente #%1$d</string>
+    <string name="world_a11y_role_interactive_object">Objeto interactivo</string>
+    <string name="world_a11y_role_object">Objeto</string>
+    <string name="world_a11y_role_resident">Residente</string>
+    <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Contraído</string>
     <string name="world_action_accordion_expanded">Expandido</string>
     <string name="world_action_build_chip">Construir</string>
@@ -218,9 +225,13 @@
     <string name="world_action_section_name_description">Nombre y descripción del objeto</string>
     <string name="world_action_section_render_override">Anulación de renderizado de avatar</string>
     <string name="world_action_sheet_blocked_by_rlva">Bloqueado por RLVa</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">Cara %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">Propietario: %1$s · %2$s m · Cara %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">Propietario: %1$s · %2$s m · Cara %3$d · En venta L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">Residente · %1$s m</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">Sentarse bloqueado por RLVa (máx. %1$s)</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">Tocar bloqueado por RLVa (máx. %1$s)</string>
     <string name="world_action_sit_blocked_rlva">Sentarse bloqueado por RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Sentarse bloqueado por RLVa (máx. %1$.1f m)</string>
     <string name="world_action_stand_blocked_rlva">Levantarse bloqueado por RLVa</string>
@@ -1423,6 +1434,10 @@
     <string name="world_phototools_three_way_color_grading">Gradación de color en 3 vías</string>
     <string name="world_phototools_tint">Matiz</string>
     <string name="world_phototools_tone">Tono: %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_white_balance">Balance de blancos</string>
     <string name="world_phototools_wind_strength">Fuerza de viento</string>
     <string name="world_places_action_copy_slurl">Copiar SLurl</string>
@@ -1601,6 +1616,7 @@
     <string name="world_quick_prefs_sky_lighting">Cielo e iluminación</string>
     <string name="world_quick_prefs_subtitle">Rutinas · Presencia · Iluminación · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Colocación del palillo</string>
+    <string name="world_quick_touch_rlva_too_far">Demasiado lejos para tocar (límite RLVa: %1$s)</string>
     <string name="world_radial_pie_cancel">CANCELAR</string>
     <string name="world_radial_pie_cancel_cd">Cancelar acciones para %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Cerrar menú radial</string>
@@ -1866,6 +1882,7 @@
     <string name="world_tp_history_clear_search_cd">Borrar búsqueda de teletransporte</string>
     <string name="world_tp_history_close_recent_cd">Cerrar historial reciente de teletransportes</string>
     <string name="world_tp_history_teleport_to_cd">Teletransportarse a %1$s</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">Rota coordenadas Collada Z-Up al espacio diestro glTF 2.0 Y-Up</string>
     <string name="world_upload_convert_z_up_title">Convertir Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repite la reproducción continuamente de principio a fin</string>

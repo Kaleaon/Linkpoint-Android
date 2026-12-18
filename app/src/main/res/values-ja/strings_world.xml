@@ -198,6 +198,13 @@
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
     <string name="teleport_progress_cd">テレポートの進行状況</string>
+    <string name="world_a11y_distance_meters">%1$s メートル</string>
+    <string name="world_a11y_object_fallback">オブジェクト #%1$d</string>
+    <string name="world_a11y_resident_fallback">住人 #%1$d</string>
+    <string name="world_a11y_role_interactive_object">インタラクティブオブジェクト</string>
+    <string name="world_a11y_role_object">オブジェクト</string>
+    <string name="world_a11y_role_resident">住人</string>
+    <string name="world_a11y_target_label">%1$s、%2$s、%3$s</string>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <string name="world_action_build_chip">ビルド</string>
@@ -214,9 +221,13 @@
     <string name="world_action_section_name_description">オブジェクト名と説明</string>
     <string name="world_action_section_render_override">アバター描画の上書き</string>
     <string name="world_action_sheet_blocked_by_rlva">RLVaにより制限中</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">面 %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">所有者: %1$s · %2$s m · 面 %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">所有者: %1$s · %2$s m · 面 %3$d · 販売中 L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">住人 · %1$s m</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">RLVa により着席がブロックされています（最大 %1$s）</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">RLVa によりタッチがブロックされています（最大 %1$s）</string>
     <string name="world_action_sit_blocked_rlva">着席はRLVaによりブロックされています</string>
     <string name="world_action_sit_blocked_rlva_max">着席はRLVaによりブロックされています（最大 %1$.1f m）</string>
     <string name="world_action_stand_blocked_rlva">立ち上がりはRLVaによりブロックされています</string>
@@ -1327,6 +1338,10 @@
     <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
     <string name="world_phototools_tint">色合い</string>
     <string name="world_phototools_tone">トーン: %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
     <string name="world_places_action_copy_slurl">SLurlをコピー</string>
@@ -1493,6 +1508,7 @@
     <string name="world_quick_prefs_sky_lighting">空とライティング</string>
     <string name="world_quick_prefs_subtitle">ルーチン · プレゼンス · ライティング · グラフィック</string>
     <string name="world_quick_prefs_thumbstick_section">指棒配置</string>
+    <string name="world_quick_touch_rlva_too_far">遠すぎてタッチできません（RLVa 上限: %1$s）</string>
     <string name="world_radial_pie_cancel">キャンセル</string>
     <string name="world_radial_pie_cancel_cd">%1$s の操作をキャンセル</string>
     <string name="world_radial_pie_dismiss_scrim_cd">ラジアルメニューを閉じる</string>
@@ -1750,6 +1766,7 @@
     <string name="world_tp_history_clear_search_cd">テレポート検索をクリア</string>
     <string name="world_tp_history_close_recent_cd">最近のテレポート履歴を閉じる</string>
     <string name="world_tp_history_teleport_to_cd">%1$s へテレポート</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">Collada の Z-Up 座標を glTF 2.0 右手系 Y-Up 空間へ回転します</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up に変換</string>
     <string name="world_upload_loop_animation_summary">先頭から末尾まで連続して再生を繰り返します</string>

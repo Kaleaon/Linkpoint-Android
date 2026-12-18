@@ -208,6 +208,13 @@
     <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
     <string name="teleport_maturity_settings">إعدادات النضج</string>
     <string name="teleport_progress_cd">تقدم النقل الفوري</string>
+    <string name="world_a11y_distance_meters">%1$s متر</string>
+    <string name="world_a11y_object_fallback">كائن #%1$d</string>
+    <string name="world_a11y_resident_fallback">مقيم #%1$d</string>
+    <string name="world_a11y_role_interactive_object">كائن تفاعلي</string>
+    <string name="world_a11y_role_object">كائن</string>
+    <string name="world_a11y_role_resident">مقيم</string>
+    <string name="world_a11y_target_label">%1$s، %2$s، %3$s</string>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
     <string name="world_action_build_chip">بناء</string>
@@ -224,9 +231,13 @@
     <string name="world_action_section_name_description">اسم الكائن ووصفه</string>
     <string name="world_action_section_render_override">تجاوز عرض الأفاتار</string>
     <string name="world_action_sheet_blocked_by_rlva">محظور بواسطة RLVa</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">المالك: %1$s · %2$s م · الوجه %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · الوجه %3$d · للبيع L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">مقيم · %1$s م</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">اللمس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
     <string name="world_action_sit_blocked_rlva">الجلوس محظور بواسطة RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$.1f م)</string>
     <string name="world_action_stand_blocked_rlva">تم حظر الوقوف بواسطة RLVa</string>
@@ -1567,6 +1578,10 @@
     <string name="world_phototools_three_way_color_grading">تدرج الألوان الثلاثي</string>
     <string name="world_phototools_tint">الصبغة</string>
     <string name="world_phototools_tone">الدرجة اللونية: %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_white_balance">توازن اللون الأبيض</string>
     <string name="world_phototools_wind_strength">قوة الرياح</string>
     <string name="world_places_action_copy_slurl">نسخ SLurl</string>
@@ -1763,6 +1778,7 @@
     <string name="world_quick_prefs_sky_lighting">السماء والإضاءة</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>
+    <string name="world_quick_touch_rlva_too_far">بعيد جدًا للمس (حد RLVa: %1$s)</string>
     <string name="world_radial_pie_cancel">إلغاء</string>
     <string name="world_radial_pie_cancel_cd">إلغاء الإجراءات لـ %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">إغلاق القائمة الدائرية</string>
@@ -2040,6 +2056,7 @@
     <string name="world_tp_history_clear_search_cd">مسح بحث الانتقال</string>
     <string name="world_tp_history_close_recent_cd">إغلاق سجل الانتقالات الأخيرة</string>
     <string name="world_tp_history_teleport_to_cd">الانتقال إلى %1$s</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">يدور إحداثيات Collada Z-Up إلى فضاء glTF 2.0 الأيمن بنظام Y-Up</string>
     <string name="world_upload_convert_z_up_title">تحويل Z-Up / X-Up ← glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">يكرر التشغيل باستمرار من البداية إلى النهاية</string>

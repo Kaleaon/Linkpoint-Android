@@ -406,6 +406,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Gamepad %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Feedback tattile attivo · Controlli SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Feedback tattile disattivato · Controlli SL %1$s</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">Attiva HUD diagnostico 3D</string>
     <string name="settings_dev_activate_file_log_export">Attiva esportazione file di log in Download</string>
     <string name="settings_dev_activate_perf_overlay">Attiva sovrapposizione monitor prestazioni</string>

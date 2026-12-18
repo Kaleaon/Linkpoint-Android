@@ -380,6 +380,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">启用 3D 诊断 HUD</string>
     <string name="settings_dev_activate_file_log_export">启用日志文件导出到下载目录</string>
     <string name="settings_dev_activate_perf_overlay">启用性能监控悬浮层</string>

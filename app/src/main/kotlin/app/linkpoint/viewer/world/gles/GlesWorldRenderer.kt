@@ -5139,6 +5139,7 @@ class GlesWorldRenderer(
                 viewportWidth = vpWidth,
                 nearPlane = CAMERA_NEAR,
                 farPlane = CAMERA_FAR,
+                strings = app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings.fromContext(context),
             )
         if (hudNodes.isEmpty()) return sceneNodes
         val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)

@@ -5414,6 +5414,7 @@ class WorldRenderer(
         val fallbackPrims = ArrayList<VirtualAccessibilityTarget>(MAX_VIRTUAL_SCENE_NODES)
         val self = ownLocalId
 
+        val a11yStrings = app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings.fromContext(context)
         for (c in candidates) {
             val o = c.obj
             if (o.localId == self) continue
@@ -5427,6 +5428,7 @@ class WorldRenderer(
                 worldPos = c.pos,
                 worldRot = c.rot,
                 distMeters = sqrt(c.distSq),
+                strings = a11yStrings,
             )
             if (isPrioritized) {
                 prioritized += target
@@ -5495,6 +5497,7 @@ class WorldRenderer(
             viewportWidth = vpWidth,
             maxDistanceMeters = MAX_A11Y_SCENE_DISTANCE,
             preselectedTargets = targets,
+            strings = app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings.fromContext(context),
         )
 
         if (hudNodes.isEmpty()) return sceneNodes

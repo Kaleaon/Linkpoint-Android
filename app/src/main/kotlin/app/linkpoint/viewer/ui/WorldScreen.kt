@@ -1585,6 +1585,7 @@ fun WorldScreen(
                         scene = host.session.scene,
                         label = label,
                         rlvaEnabled = host.rlvaEnabled.value,
+                        tooFarToTouchFormatter = { dist -> ctx.getString(R.string.world_quick_touch_rlva_too_far, dist) },
                         evaluateTouchReach = {
                             host.session.queryRlvaTouchReach(
                                 localId = hit.obj.localId,
@@ -7531,13 +7532,14 @@ internal fun dispatchQuickTouch(
     onOpenMedia: () -> String? = { null },
     onZoom: () -> Unit = {},
     disconnectedBannerProvider: () -> String? = { null },
+    tooFarToTouchFormatter: (String) -> String = { dist -> "Too far to touch (RLVa limit: $dist)" },
 ): QuickTouchOutcome {
     fun dispatchTouch(): QuickTouchOutcome {
         val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
         if (touchReach.blockedByRlva) {
             val maxTouch = touchReach.maxDistanceMeters ?: 0f
             return QuickTouchOutcome(
-                bannerMessage = "Too far to touch (RLVa limit: %.1f m)".format(maxTouch),
+                bannerMessage = tooFarToTouchFormatter(LocaleFormatters.formatMeters(maxTouch)),
                 performHaptic = false,
             )
         }
