@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -339,6 +340,36 @@ class BugReportAndMatParserTest {
             "ApplicationExitInfo (traceInputStream: unavailable):\n  status: 11 (SIGSEGV)",
         )
         assertFalse("naked exit report must differ from synthetic seed", naked == synthetic)
+    }
+
+    @Test
+    fun persistedSessionContextRoundTripsRedactsAndGatesByExitTime() {
+        val exitTs = 1_797_600_000_000L
+        val context = PersistedSessionContext(
+            savedAtMs = exitTs - 5_000L,
+            currentScreen = "WORLD",
+            regionName = "Ahern",
+            connectionState = "CONNECTED",
+            breadcrumbs = listOf(
+                BugBreadcrumb(exitTs - 60_000L, "nav", "Screen: WORLD"),
+                BugBreadcrumb(exitTs - 30_000L, "net", "token=should_redact_123"),
+            ),
+            telemetryLines = listOf("password=hunter2secret"),
+        )
+        val parsed = BugReportFormatter.persistedContextFromJson(
+            BugReportFormatter.persistedContextToJson(context),
+        )
+        assertNotNull(parsed)
+        assertEquals("WORLD", parsed!!.currentScreen)
+        assertEquals("Ahern", parsed.regionName)
+        assertEquals(2, parsed.breadcrumbs.size)
+        assertFalse(parsed.breadcrumbs[1].message.contains("should_redact_123"))
+        assertFalse(parsed.telemetryLines[0].contains("hunter2secret"))
+        // Attaches to the exit it preceded; not to a later unrelated exit,
+        // and a context saved after relaunch never attaches backwards.
+        assertNotNull(parsed.forExit(exitTs))
+        assertNull(parsed.forExit(exitTs + 48 * 60 * 60 * 1000L))
+        assertNull(context.copy(savedAtMs = exitTs + 10 * 60_000L).forExit(exitTs))
     }
 
     @Test
