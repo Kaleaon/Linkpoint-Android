@@ -52,6 +52,7 @@ class QuickReplyToastArrivalMapperTest {
             chatEntry(),
             fallbacks,
             selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals(QuickReplyToastKind.PRIVATE_IM, arrival.candidate.kind)
@@ -71,6 +72,7 @@ class QuickReplyToastArrivalMapperTest {
             chatEntry(fromId = null, sessionId = sessionId),
             fallbacks,
             selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals("im:$sessionId", bySession.candidate.conversationKey)
@@ -80,6 +82,7 @@ class QuickReplyToastArrivalMapperTest {
             chatEntry(fromId = null, fromName = " ", peerName = "Grace Resident"),
             fallbacks,
             selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals("im:name:grace resident", byName.candidate.conversationKey)
@@ -89,6 +92,7 @@ class QuickReplyToastArrivalMapperTest {
             chatEntry(fromId = null, fromName = ""),
             fallbacks,
             selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals("Resident", anonymous.title)
@@ -103,6 +107,7 @@ class QuickReplyToastArrivalMapperTest {
                     chatEntry(kind = kind),
                     fallbacks,
                     selfId,
+                    canShowNames = true,
                     nowMs = 100_500L,
                 ),
             )
@@ -112,6 +117,7 @@ class QuickReplyToastArrivalMapperTest {
                 chatEntry(outgoing = true),
                 fallbacks,
                 selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
@@ -120,6 +126,7 @@ class QuickReplyToastArrivalMapperTest {
                 chatEntry(isHistorical = true),
                 fallbacks,
                 selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
@@ -128,6 +135,7 @@ class QuickReplyToastArrivalMapperTest {
                 chatEntry(text = "  "),
                 fallbacks,
                 selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
@@ -139,6 +147,7 @@ class QuickReplyToastArrivalMapperTest {
             chatEntry(fromId = selfId, timestampMs = 0L),
             fallbacks,
             selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertTrue(arrival.candidate.fromSelf)
@@ -160,6 +169,7 @@ class QuickReplyToastArrivalMapperTest {
             groupName = "Builders",
             fallbacks = fallbacks,
             selfId = selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals(QuickReplyToastKind.GROUP_IM, arrival.candidate.kind)
@@ -174,6 +184,7 @@ class QuickReplyToastArrivalMapperTest {
             groupName = " ",
             fallbacks = fallbacks,
             selfId = selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals("Group", anonymous.title)
@@ -185,6 +196,7 @@ class QuickReplyToastArrivalMapperTest {
                 groupName = "Builders",
                 fallbacks = fallbacks,
                 selfId = selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
@@ -194,6 +206,7 @@ class QuickReplyToastArrivalMapperTest {
                 groupName = "Builders",
                 fallbacks = fallbacks,
                 selfId = selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
@@ -214,6 +227,7 @@ class QuickReplyToastArrivalMapperTest {
             conferenceTitle = "Ada, Grace",
             fallbacks = fallbacks,
             selfId = selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals(QuickReplyToastKind.CONFERENCE_IM, arrival.candidate.kind)
@@ -227,6 +241,7 @@ class QuickReplyToastArrivalMapperTest {
             conferenceTitle = "",
             fallbacks = fallbacks,
             selfId = selfId,
+            canShowNames = true,
             nowMs = 100_500L,
         )!!
         assertEquals("Conference", anonymous.title)
@@ -238,6 +253,7 @@ class QuickReplyToastArrivalMapperTest {
                 conferenceTitle = "Ada, Grace",
                 fallbacks = fallbacks,
                 selfId = selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
@@ -247,8 +263,79 @@ class QuickReplyToastArrivalMapperTest {
                 conferenceTitle = "Ada, Grace",
                 fallbacks = fallbacks,
                 selfId = selfId,
+                canShowNames = true,
                 nowMs = 100_500L,
             ),
         )
+    }
+
+    @Test
+    fun hiddenNamesGateTitleAndSenderPrefixesButKeepIdentity() {
+        val im = QuickReplyToastArrivalMapper.fromChatEntry(
+            chatEntry(),
+            fallbacks,
+            selfId,
+            canShowNames = false,
+            nowMs = 100_500L,
+        )!!
+        assertEquals("Resident", im.title)
+        assertEquals("Ada Resident", im.replyPeerName)
+        assertEquals("im:$peerId", im.candidate.conversationKey)
+        assertEquals(peerId, im.replyTargetId)
+
+        val nameKeyed = QuickReplyToastArrivalMapper.fromChatEntry(
+            chatEntry(fromId = null, fromName = "Grace Resident"),
+            fallbacks,
+            selfId,
+            canShowNames = false,
+            nowMs = 100_500L,
+        )!!
+        assertEquals("Resident", nameKeyed.title)
+        assertEquals("im:name:grace resident", nameKeyed.candidate.conversationKey)
+
+        val self = QuickReplyToastArrivalMapper.fromChatEntry(
+            chatEntry(fromId = selfId),
+            fallbacks,
+            selfId,
+            canShowNames = false,
+            nowMs = 100_500L,
+        )!!
+        assertEquals("Ada Resident", self.title)
+
+        val group = QuickReplyToastArrivalMapper.fromGroupChatEntry(
+            GroupChatEntry(
+                id = 11L,
+                groupId = groupId,
+                fromId = peerId,
+                fromName = "Ada Resident",
+                text = "meeting at noon",
+                timestampMs = 100_000L,
+            ),
+            groupName = "Builders",
+            fallbacks = fallbacks,
+            selfId = selfId,
+            canShowNames = false,
+            nowMs = 100_500L,
+        )!!
+        assertEquals("Builders", group.title)
+        assertEquals("Member: meeting at noon", group.text)
+
+        val conference = QuickReplyToastArrivalMapper.fromConferenceChatEntry(
+            ConferenceChatEntry(
+                id = 13L,
+                sessionId = sessionId,
+                fromId = peerId,
+                fromName = "Ada Resident",
+                text = "can you hear me",
+                timestampMs = 100_000L,
+            ),
+            conferenceTitle = "Ada, Grace",
+            fallbacks = fallbacks,
+            selfId = selfId,
+            canShowNames = false,
+            nowMs = 100_500L,
+        )!!
+        assertEquals("Conference", conference.title)
+        assertEquals("Resident: can you hear me", conference.text)
     }
 }

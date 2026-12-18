@@ -29,6 +29,10 @@ import java.util.UUID
  *
  * Disconnecting clears every visible toast: a reply target from a
  * dead session must not stay answerable.
+ *
+ * Resident names on the card follow the RLVa `@shownames` gate sampled
+ * per arrival via [canShowNames]; the mapper collapses hidden names
+ * to the localized fallbacks while identity stays untouched.
  */
 class QuickReplyToastWiring(
     private val scope: CoroutineScope,
@@ -47,6 +51,7 @@ class QuickReplyToastWiring(
     private val openConversationKey: () -> String?,
     private val openBubbleConversationKeys: () -> Set<String>,
     private val isPrivacyShieldActive: () -> Boolean,
+    private val canShowNames: () -> Boolean,
     private val groupNameProvider: (UUID) -> String,
     private val conferenceTitleProvider: (UUID) -> String,
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -95,6 +100,7 @@ class QuickReplyToastWiring(
             title = arrival.title,
             text = arrival.text,
             replyTargetId = arrival.replyTargetId,
+            replyPeerName = arrival.replyPeerName,
             context = QuickReplyToastContext(
                 nowMs = nowMs,
                 appInForeground = appInForeground(),
@@ -131,6 +137,7 @@ class QuickReplyToastWiring(
                         entry,
                         fallbacksProvider(),
                         selfIdProvider(),
+                        canShowNames(),
                         nowMs,
                     )?.let(::onArrival)
                 }
@@ -172,6 +179,7 @@ class QuickReplyToastWiring(
                             groupNameProvider(gid),
                             fallbacksProvider(),
                             selfIdProvider(),
+                            canShowNames(),
                             nowMs,
                         )?.let(::onArrival)
                     }
@@ -214,6 +222,7 @@ class QuickReplyToastWiring(
                             conferenceTitleProvider(sid),
                             fallbacksProvider(),
                             selfIdProvider(),
+                            canShowNames(),
                             nowMs,
                         )?.let(::onArrival)
                     }

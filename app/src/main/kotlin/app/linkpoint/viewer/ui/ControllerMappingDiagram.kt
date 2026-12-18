@@ -655,18 +655,21 @@ private fun ShoulderButtonHotspot(
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
-                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                    pressed = pressed,
-                    selected = selected,
-                    isBound = isBound,
-                    analogPull = analogPull,
-                )
-                onClick(label = "Map ${spec.fullName}") {
-                    onClick()
-                    true
+            .let { mod ->
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                mod.clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                        pressed = pressed,
+                        selected = selected,
+                        isBound = isBound,
+                        analogPull = analogPull,
+                    )
+                    onClick(label = mapActionLabel) {
+                        onClick()
+                        true
+                    }
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
@@ -911,17 +914,20 @@ private fun PadNodeButton(
                 performHaptic(HapticEffect.CHIP_TAP)
                 onClick()
             }
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
-                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                    pressed = pressed,
-                    selected = selected,
-                    isBound = isBound,
-                )
-                onClick(label = "Map ${spec.fullName}") {
-                    onClick()
-                    true
+            .let { mod ->
+                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, spec.fullName)
+                mod.clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(spec, boundAction)
+                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                        pressed = pressed,
+                        selected = selected,
+                        isBound = isBound,
+                    )
+                    onClick(label = mapActionLabel) {
+                        onClick()
+                        true
+                    }
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),

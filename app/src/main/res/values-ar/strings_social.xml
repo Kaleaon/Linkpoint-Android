@@ -461,6 +461,8 @@
     <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_title">فتح الحساب المحفوظ</string>
+    <string name="social_blocked_list_empty">لا يوجد أي شخص أو عنصر محظور.</string>
+    <string name="social_blocked_list_filter_empty">لا تطابق أي إدخالات محظورة الفلتر الحالي.</string>
     <string name="social_calendar_start_format_error">استخدم الصيغة 2026-11-05 19:30.</string>
     <string name="social_chat_accept">قبول</string>
     <string name="social_chat_auto_replace_banner_summary">تم التوسيع «%1$s» ← «%2$s»</string>
@@ -517,6 +519,7 @@
     <string name="social_chat_group_roster_unblock_personally_cd">إلغاء حظر %1$s شخصياً</string>
     <string name="social_chat_group_roster_unmute_text_cd">إلغاء كتم النص في المجموعة لـ %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">إلغاء كتم الصوت في المجموعة لـ %1$s</string>
+    <string name="social_chat_group_session_joined_empty">تم الانضمام إلى جلسة المجموعة. ستظهر الرسائل المرسلة أثناء اتصالك هنا.</string>
     <string name="social_chat_groups">المجموعات</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · انتقال</string>
     <string name="social_chat_is_typing">%1$s يكتب…</string>
@@ -529,6 +532,7 @@
     <string name="social_chat_loading_older_messages">جارٍ تحميل رسائل أقدم…</string>
     <string name="social_chat_local">محلية</string>
     <string name="social_chat_logs_chip">السجلات</string>
+    <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
     <string name="social_chat_lure_from">من %1$s</string>
     <string name="social_chat_message_actions">الرسائل</string>
     <string name="social_chat_messages">الرسائل</string>
@@ -553,8 +557,10 @@
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_show_original">عرض الأصل</string>
     <string name="social_chat_show_translation">عرض الترجمة</string>
+    <string name="social_chat_switch_range_action">التبديل إلى نطاق %1$s</string>
     <string name="social_chat_tap_to_open_conversation">اضغط لفتح المحادثة</string>
     <string name="social_chat_teleport_offer">عرض عن بعد</string>
+    <string name="social_chat_transcript_empty">لا شيء حتى الآن.</string>
     <string name="social_chat_translate_action">ترجمة</string>
     <string name="social_chat_translated_from">مترجم من %1$s</string>
     <string name="social_chat_translating">جارٍ الترجمة…</string>
@@ -630,6 +636,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">نقل فوري للمجموعة</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
+    <string name="social_contacts_empty_hint">احفظ الأصدقاء من تبويب الأشخاص للاحتفاظ بهم هنا.</string>
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>
     <string name="social_contacts_send_im_cd">إرسال رسالة فورية إلى %1$s</string>
@@ -637,6 +644,7 @@
     <string name="social_display_name_format_display_only">الاسم فقط</string>
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>
     <string name="social_display_name_format_title">الاسم الرمزي</string>
+    <string name="social_groups_grid_sent_no_groups">لم ترسل الشبكة مجموعاتك (بعد).</string>
     <string name="social_info_activate_gesture">تفعيل الفتحة</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
     <string name="social_info_add_layer">يضاف لاير</string>
@@ -885,6 +893,9 @@
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
+    <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
+    <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
+    <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
     <string name="social_people_friends_search_clear">مسح بحث الأصدقاء</string>
     <string name="social_people_friends_search_empty">لا يوجد أصدقاء يطابقون بحثك.</string>
     <string name="social_people_friends_search_label">البحث في الأصدقاء</string>
@@ -1101,6 +1112,8 @@
     <string name="social_profile_hide_pick_form">إخفاء نموذج المكان المميز</string>
     <string name="social_profile_invite_to_group">دعوة إلى مجموعة</string>
     <string name="social_profile_listed_in_search">مدرج في بحث الشبكة</string>
+    <string name="social_profile_loading_listing_details">جارٍ تحميل تفاصيل الإعلان…</string>
+    <string name="social_profile_loading_pick_details">جارٍ تحميل تفاصيل الموقع المختار…</string>
     <string name="social_profile_more_actions_cd">المزيد من إجراءات الملف الشخصي</string>
     <string name="social_profile_new_classified_listing">إعلان مبوب جديد</string>
     <string name="social_profile_new_pick">مكان مميز جديد</string>
@@ -1147,6 +1160,9 @@
     <string name="social_profile_update_classified">تحديث الإعلان المبوب</string>
     <string name="social_profile_update_pick">تحديث المكان المميز</string>
     <string name="social_profile_your_resident_profile">ملامحك المقيمة</string>
+    <string name="social_radar_action_select_target">تحديد %1$s</string>
+    <string name="social_radar_action_teleport_center">الانتقال الفوري إلى مركز المنطقة</string>
+    <string name="social_radar_action_walk_center">المشي إلى مركز المنطقة</string>
     <plurals name="social_radar_avatars_nearby">
         <item quantity="zero">%1$d أفاتار قريب</item>
         <item quantity="one">أفاتار واحد قريب (%1$d)</item>
@@ -1177,6 +1193,8 @@
         <item quantity="many">%1$d مترًا</item>
         <item quantity="other">%1$d متر</item>
     </plurals>
+    <string name="social_radar_nearest_object_fallback">أقرب عنصر</string>
+    <string name="social_radar_nearest_resident_fallback">أقرب مقيم</string>
     <plurals name="social_radar_objects_nearby">
         <item quantity="zero">%1$d كائن قريب</item>
         <item quantity="one">كائن واحد قريب (%1$d)</item>
@@ -1185,6 +1203,9 @@
         <item quantity="many">%1$d كائنًا قريبًا</item>
         <item quantity="other">%1$d كائن قريب</item>
     </plurals>
+    <string name="social_radar_state_object_mode">وضع رادار العناصر</string>
+    <string name="social_radar_state_tap_teleport">وضع النقر: انتقال فوري</string>
+    <string name="social_radar_state_tap_walk">وضع النقر: المشي إلى</string>
     <string name="social_radar_summary_base">رادار المنطقة: %1$s</string>
     <string name="social_radar_summary_nearest">رادار المنطقة: %1$s، الأقرب %2$s</string>
     <string name="social_radar_summary_nearest_bearing">رادار المنطقة: %1$s، الأقرب %2$s %3$s</string>

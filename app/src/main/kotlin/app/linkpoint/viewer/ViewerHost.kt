@@ -926,6 +926,7 @@ class ViewerHost(
     @Volatile
     internal var renderBackendProbeFailure: Throwable? = null
         private set
+
     /**
      * Connectivity state owner. Production uses a [BasicNetworkMonitor] driven by
      * [AndroidConnectivityObserver]; when [networkMonitorOverride] is supplied (tests)
@@ -1228,6 +1229,12 @@ class ViewerHost(
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
     val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
+    val autoBackupSettingsEnabled = MutableStateFlow(prefs.autoBackupSettingsEnabled)
+
+    fun setAutoBackupSettingsEnabled(enabled: Boolean) {
+        prefs.autoBackupSettingsEnabled = enabled
+        autoBackupSettingsEnabled.value = enabled
+    }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
         prefs.biometricPaymentConfirmEnabled = enabled
@@ -2796,6 +2803,7 @@ class ViewerHost(
         openConversationKey = { quickReplyOpenConversationKey.value },
         openBubbleConversationKeys = { backgroundNotifications.openBubbleConversationKeys() },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         groupNameProvider = { gid ->
             session.groups.value.firstOrNull { it.id == gid }?.name.orEmpty()
         },
@@ -2824,7 +2832,7 @@ class ViewerHost(
                 QuickReplyToastKind.PRIVATE_IM -> session.sendInstantMessage(
                     toId = targetId,
                     text = cleanText,
-                    peerName = item.title,
+                    peerName = item.replyPeerName ?: item.title,
                 )
 
                 QuickReplyToastKind.GROUP_IM -> session.sendGroupChat(

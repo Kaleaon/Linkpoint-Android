@@ -1413,6 +1413,8 @@
     <string name="service_action_unmute_readout">إلغاء كتم القراءة</string>
     <string name="service_channel">الاتصال</string>
     <string name="service_title">Linkpoint متصل</string>
+    <string name="settings_backup_auto_backup_summary">تضمين تفضيلات العارض غير السرية في النسخ الاحتياطي التلقائي المشفر لنظام Android ونقل الأجهزة. قم بإيقافه لإبقاء الإعدادات محلية مع الاحتفاظ بالتصدير اليدوي.</string>
+    <string name="settings_backup_auto_backup_title">النسخ الاحتياطي التلقائي لإعدادات Android</string>
     <string name="settings_backup_cancel">إلغاء</string>
     <string name="settings_backup_cat_advanced_storage">متقدم والتخزين</string>
     <string name="settings_backup_cat_advanced_storage_summary">حدود التخزين المؤقت وخيارات الأقسام ووضع المطور والإبلاغ عن الأخطاء وإعدادات خادم MCP</string>
@@ -1495,6 +1497,9 @@
     <string name="shortcut_teleport_landmark_long">الانتقال إلى %1$s</string>
     <string name="shortcut_upload_texture_long">رفع نسيج</string>
     <string name="shortcut_upload_texture_short">رفع نسيج</string>
+    <string name="snapshot_preview_animated_webp_failed">تعذر تصدير حلقة WebP المتحركة</string>
+    <string name="snapshot_preview_animated_webp_label">حلقة WebP متحركة</string>
+    <string name="snapshot_preview_animated_webp_summary">تصدير ملف WebP متكرر بسرعة 15 إطارًا/ثانية (حتى 3 ثوانٍ، 5 ميجابايت كحد أقصى)</string>
     <string name="snapshot_preview_capturing">جارٍ التقاط منفذ العرض…</string>
     <string name="snapshot_preview_close_cd">اغلقي \"سنابشوت بريفيو\"</string>
     <string name="snapshot_preview_confirm_upload_fee">حمولة مؤكدة (L$%1$d)</string>
@@ -1517,6 +1522,10 @@
     <string name="snapshot_preview_include_location_summary">تضمين المنطقة والقطعة ورابط SLURL في بيانات الصورة ونص المشاركة</string>
     <string name="snapshot_preview_include_photographer_label">تضمين اسم المصوّر</string>
     <string name="snapshot_preview_include_photographer_summary">إضافة اسم الأفاتار إلى بيانات الصورة وشارة البطاقة البريدية</string>
+    <string name="snapshot_preview_loop_badge">حلقة</string>
+    <string name="snapshot_preview_motion_badge">متحركة</string>
+    <string name="snapshot_preview_motion_photo_label">صورة متحركة</string>
+    <string name="snapshot_preview_motion_photo_summary">إرفاق مقطع إعادة قصير لصور Google والمعرض</string>
     <string name="snapshot_preview_name_label">اسم الناصور</string>
     <string name="snapshot_preview_postcard_label">شارة البطاقة البريدية</string>
     <string name="snapshot_preview_postcard_summary">إضافة تذييل أنيق باسم المنطقة والقطعة ورابط SLURL إلى الصورة</string>

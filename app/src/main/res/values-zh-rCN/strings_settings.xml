@@ -383,11 +383,13 @@
     <string name="settings_appearance_density_value">密度：%1$s</string>
     <string name="settings_appearance_effects_paused_note">省电模式或温控保护启用时已暂停</string>
     <string name="settings_appearance_expand_all">全部展开</string>
+    <string name="settings_appearance_expand_group_action">展开 %1$s</string>
     <string name="settings_appearance_featured_combos_title">精选设计组合</string>
     <string name="settings_appearance_glass_summary">Android 13+ 上启用 AGSL 流体折射，旧版回退至清晰镜面玻璃</string>
     <string name="settings_appearance_glass_title">折射玻璃与高光模糊</string>
     <string name="settings_appearance_layout_pack_title">布局包 (%1$d)</string>
     <string name="settings_appearance_minimize_all">全部收起</string>
+    <string name="settings_appearance_minimize_group_action">收起 %1$s</string>
     <string name="settings_appearance_motion_value">动效：%1$s</string>
     <string name="settings_appearance_palette_dark_cd">深色调色板</string>
     <string name="settings_appearance_palette_light_cd">浅色调色板</string>
@@ -612,6 +614,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
+    <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_custom_summary">自定义按键映射 — 点击图示中的任意手柄按键即可编辑或互换。</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
     <string name="settings_controller_mapping_dia_all">全部( A)</string>
@@ -635,6 +638,9 @@
     <string name="settings_controls_keyboard_turn_speed">键盘转向速度</string>
     <string name="settings_controls_panel_title">控制与输入</string>
     <string name="settings_controls_primary_key_cd">%1$s，%2$s 主按键</string>
+    <string name="settings_controls_rebind_alternate_action">重新绑定 %1$s 备用按键</string>
+    <string name="settings_controls_rebind_controller_action">重新绑定 %1$s 手柄按钮</string>
+    <string name="settings_controls_rebind_primary_action">重新绑定 %1$s 主按键</string>
     <string name="settings_controls_reset_defaults_undo">重置键盘和游戏盘绑定默认值</string>
     <string name="settings_controls_scan_controllers_cd">扫描手柄</string>
     <string name="settings_controls_sensitivity_axes_title">灵敏度与摇杆轴</string>
@@ -1290,6 +1296,7 @@
     <string name="settings_panel_expand_cd">展开%1$s</string>
     <string name="settings_panel_state_collapsed">已折叠</string>
     <string name="settings_panel_state_expanded">已展开</string>
+    <string name="settings_panel_state_minimized">已收起</string>
     <string name="settings_parcel_admin_access_gates_apply">应用访问设置</string>
     <string name="settings_parcel_admin_access_gates_title">账户验证门禁</string>
     <string name="settings_parcel_admin_access_pass_apply">应用访问与通行证</string>

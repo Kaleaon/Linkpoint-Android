@@ -391,11 +391,13 @@
     <string name="settings_appearance_density_value">Density: %1$s</string>
     <string name="settings_appearance_effects_paused_note">Paused while Battery Saver or thermal protection is active</string>
     <string name="settings_appearance_expand_all">Expand all</string>
+    <string name="settings_appearance_expand_group_action">Expand %1$s</string>
     <string name="settings_appearance_featured_combos_title">Featured Design Combos</string>
     <string name="settings_appearance_glass_summary">AGSL fluid refraction on Android 13+ with crisp specular glass fallback</string>
     <string name="settings_appearance_glass_title">Refractive glass &amp; specular blur</string>
     <string name="settings_appearance_layout_pack_title">Layout Pack (%1$d)</string>
     <string name="settings_appearance_minimize_all">Minimize all</string>
+    <string name="settings_appearance_minimize_group_action">Minimize %1$s</string>
     <string name="settings_appearance_motion_value">Motion: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Dark palette</string>
     <string name="settings_appearance_palette_light_cd">Light palette</string>
@@ -629,6 +631,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_controller_map_button_action">Map %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Custom mapping — tap any controller button on the diagram to edit or swap.</string>
     <string name="settings_controller_mapping_dia_actions">ACTIONS</string>
     <string name="settings_controller_mapping_dia_all">All</string>
@@ -652,6 +655,9 @@
     <string name="settings_controls_keyboard_turn_speed">Keyboard Turn Speed</string>
     <string name="settings_controls_panel_title">Controls &amp; Input</string>
     <string name="settings_controls_primary_key_cd">%1$s, %2$s Primary Key</string>
+    <string name="settings_controls_rebind_alternate_action">Rebind %1$s Alternate Key</string>
+    <string name="settings_controls_rebind_controller_action">Rebind %1$s Controller Button</string>
+    <string name="settings_controls_rebind_primary_action">Rebind %1$s Primary Key</string>
     <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
     <string name="settings_controls_scan_controllers_cd">Scan for controllers</string>
     <string name="settings_controls_sensitivity_axes_title">Sensitivity &amp; Axes</string>
@@ -1325,6 +1331,7 @@
     <string name="settings_panel_expand_cd">Expand %1$s</string>
     <string name="settings_panel_state_collapsed">Collapsed</string>
     <string name="settings_panel_state_expanded">Expanded</string>
+    <string name="settings_panel_state_minimized">Minimized</string>
     <string name="settings_parcel_admin_access_gates_apply">Apply Access Settings</string>
     <string name="settings_parcel_admin_access_gates_title">Account Verification Gates</string>
     <string name="settings_parcel_admin_access_pass_apply">Apply Access &amp; Passes</string>

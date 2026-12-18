@@ -46,7 +46,7 @@ data class McpRelayConnectionState(
  *   and connected peer-IP validation in [defaultClient]
  * - Authenticates WebSocket handshake with a dedicated [relayRegistrationToken] (never `mcpBearerToken`)
  *   without ever logging credentials
- * - Enforces per-frame authenticated envelopes (`allowUnenvelopedOnAuthenticatedSocket = false`)
+ * - Relay authenticates the per-enable client token at upgrade (hash registered via header)
  * - Dispatches incoming frames off the OkHttp callback thread onto a bounded worker pool
  *   so interactive approval waits never stall keepalive pings
  */
@@ -54,6 +54,7 @@ class McpOkHttpRelayClient(
     private val rawRelayUrl: String,
     private val relayRegistrationToken: String,
     private val mcpServer: McpLocalServer,
+    private val clientToken: String? = null,
     private val onStateChanged: (McpRelayConnectionState) -> Unit,
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     private val webSocketFactory: WebSocket.Factory = defaultClient(endpointPolicy),
@@ -123,11 +124,21 @@ class McpOkHttpRelayClient(
         require(!mcpServer.matchesBearerToken(trimmedRelayToken)) {
             "Relay registration token must be separate from the local MCP Bearer token."
         }
-        return Request.Builder()
+        val builder = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $trimmedRelayToken")
             .header("X-Linkpoint-Mcp-Protocol", app.linkpoint.core.mcp.McpCatalog.PROTOCOL_VERSION)
-            .build()
+        // Shared relay spec: register the per-enable client token's
+        // hash so an agent pasting Joe's block can authenticate to
+        // the relay with that token. Only the hash leaves the phone.
+        val trimmedClientToken = clientToken?.trim().orEmpty()
+        if (trimmedClientToken.length >= 16) {
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(trimmedClientToken.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            builder.header("X-MCP-Client-Token-Hash", hash)
+        }
+        return builder.build()
     }
 
     private fun dial() {
@@ -170,7 +181,10 @@ class McpOkHttpRelayClient(
                         val outcome = McpRelayProtocol.handleIncomingRelayFrame(
                             rawText = text,
                             server = mcpServer,
-                            allowUnenvelopedOnAuthenticatedSocket = false,
+                            // Relay already authenticated the per-enable client
+                            // token at upgrade; direct JSON-RPC frames per the
+                            // shared block spec. Envelopes still accepted.
+                            allowUnenvelopedOnAuthenticatedSocket = true,
                             defaultClientName = "Internet WSS Relay",
                         )
                         when (outcome) {
@@ -223,6 +237,9 @@ class McpOkHttpRelayClient(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        // Toggle-off revocation: tell the relay to drop the pinned
+        // hashes and any connected agent before disconnecting.
+        val _ = runCatching { activeSocket?.send("{\"type\":\"mcp_revoke\"}") }
         val _ = runCatching { activeSocket?.close(1000, "Stopped") }
         activeSocket = null
         val _ = runCatching { reconnectScheduler.shutdownNow() }

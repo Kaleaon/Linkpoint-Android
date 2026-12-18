@@ -404,6 +404,8 @@
     <string name="social_alt_switch_biometric_failed">Falha no desbloqueio biométrico: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifique sua identidade para entrar como %1$s</string>
     <string name="social_alt_switch_biometric_title">Desbloquear conta salva</string>
+    <string name="social_blocked_list_empty">Ninguém e nada está bloqueado.</string>
+    <string name="social_blocked_list_filter_empty">Nenhuma entrada bloqueada corresponde ao filtro atual.</string>
     <string name="social_calendar_start_format_error">Use o formato 2026-11-05 19:30.</string>
     <string name="social_chat_accept">Aceitar</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido “%1$s” → “%2$s”</string>
@@ -457,6 +459,7 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear %1$s pessoalmente</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reativar texto do grupo para %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Reativar voz do grupo para %1$s</string>
+    <string name="social_chat_group_session_joined_empty">Você entrou na sessão do grupo. As mensagens enviadas enquanto estiver conectado aparecerão aqui.</string>
     <string name="social_chat_groups">Grupos</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s está digitando…</string>
@@ -469,6 +472,7 @@
     <string name="social_chat_loading_older_messages">Carregando mensagens anteriores…</string>
     <string name="social_chat_local">Local</string>
     <string name="social_chat_logs_chip">Registros</string>
+    <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
     <string name="social_chat_message_actions">Ações de mensagem</string>
     <string name="social_chat_messages">Mensagens</string>
@@ -493,8 +497,10 @@
     <string name="social_chat_send_im">Enviar IM</string>
     <string name="social_chat_show_original">Mostrar original</string>
     <string name="social_chat_show_translation">Mostrar tradução</string>
+    <string name="social_chat_switch_range_action">Alternar para o alcance %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Toque para abrir a conversa</string>
     <string name="social_chat_teleport_offer">Oferta de Teletransporte</string>
+    <string name="social_chat_transcript_empty">Nada ainda.</string>
     <string name="social_chat_translate_action">Traduzir</string>
     <string name="social_chat_translated_from">Traduzido de %1$s</string>
     <string name="social_chat_translating">Traduzindo…</string>
@@ -558,6 +564,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contatos</string>
+    <string name="social_contacts_empty_hint">Salve amigos na aba Pessoas para mantê-los aqui.</string>
     <string name="social_contacts_no_note_or_links">Sem nota ou links</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
     <string name="social_contacts_send_im_cd">Enviar MI para %1$s</string>
@@ -565,6 +572,7 @@
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>
     <string name="social_display_name_format_legacy_only">Só o nome de usuário do legado</string>
     <string name="social_display_name_format_title">Mostrar o Formato de Nome</string>
+    <string name="social_groups_grid_sent_no_groups">A grade (ainda) não enviou seus grupos.</string>
     <string name="social_info_activate_gesture">Ativar Gestura</string>
     <string name="social_info_add_event_ics">Adicionar evento (.ics)</string>
     <string name="social_info_add_layer">Adicionar Camada</string>
@@ -783,6 +791,9 @@
     <string name="social_outfits_status_saved_and_wearing">Salvo e vestindo \"%1$s\"</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
+    <string name="social_people_friends_list_empty">A grade não enviou nenhuma lista de amigos.</string>
+    <string name="social_people_friends_offline_empty">Nenhum amigo offline.</string>
+    <string name="social_people_friends_online_empty">Nenhum amigo online no momento.</string>
     <string name="social_people_friends_search_clear">Limpar busca de amigos</string>
     <string name="social_people_friends_search_empty">Nenhum amigo corresponde à sua busca.</string>
     <string name="social_people_friends_search_label">Buscar amigos</string>
@@ -993,6 +1004,8 @@
     <string name="social_profile_hide_pick_form">Ocultar formulário de destaque</string>
     <string name="social_profile_invite_to_group">Convidar para grupo</string>
     <string name="social_profile_listed_in_search">Listado na busca da grade</string>
+    <string name="social_profile_loading_listing_details">Carregando detalhes do anúncio…</string>
+    <string name="social_profile_loading_pick_details">Carregando detalhes do destaque…</string>
     <string name="social_profile_more_actions_cd">Mais ações do perfil</string>
     <string name="social_profile_new_classified_listing">Novo anúncio classificado</string>
     <string name="social_profile_new_pick">Novo destaque</string>
@@ -1039,6 +1052,9 @@
     <string name="social_profile_update_classified">Atualizar classificado</string>
     <string name="social_profile_update_pick">Atualizar destaque</string>
     <string name="social_profile_your_resident_profile">Seu perfil de residente.</string>
+    <string name="social_radar_action_select_target">Selecionar %1$s</string>
+    <string name="social_radar_action_teleport_center">Teleportar para o centro da região</string>
+    <string name="social_radar_action_walk_center">Caminhar até o centro da região</string>
     <plurals name="social_radar_avatars_nearby">
         <item quantity="one">%1$d avatar próximo</item>
         <item quantity="many">%1$d avatares próximos</item>
@@ -1060,11 +1076,16 @@
         <item quantity="many">%1$d metros</item>
         <item quantity="other">%1$d metros</item>
     </plurals>
+    <string name="social_radar_nearest_object_fallback">objeto mais próximo</string>
+    <string name="social_radar_nearest_resident_fallback">residente mais próximo</string>
     <plurals name="social_radar_objects_nearby">
         <item quantity="one">%1$d objeto próximo</item>
         <item quantity="many">%1$d objetos próximos</item>
         <item quantity="other">%1$d objetos próximos</item>
     </plurals>
+    <string name="social_radar_state_object_mode">Modo radar de objetos</string>
+    <string name="social_radar_state_tap_teleport">Modo de toque: Teleportar</string>
+    <string name="social_radar_state_tap_walk">Modo de toque: Caminhar até</string>
     <string name="social_radar_summary_base">Radar da região: %1$s</string>
     <string name="social_radar_summary_nearest">Radar da região: %1$s, mais próximo a %2$s</string>
     <string name="social_radar_summary_nearest_bearing">Radar da região: %1$s, mais próximo a %2$s %3$s</string>

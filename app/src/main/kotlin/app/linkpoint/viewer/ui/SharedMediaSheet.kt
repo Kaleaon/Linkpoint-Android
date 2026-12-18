@@ -1487,7 +1487,7 @@ fun SharedMediaSheet(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
                     )
                 }
             }
@@ -1502,7 +1502,7 @@ fun SharedMediaSheet(
 
             TransportCircleButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = if (isMuted) "Unmute" else "Mute",
+                contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
                 stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(isMuted),
                 enabled = true,
                 onClick = { isMuted = !isMuted },

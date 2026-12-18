@@ -655,11 +655,11 @@ fun McpControlCenterScreen(
                     var showMcpQrSheet by remember { mutableStateOf(false) }
                     var includeMcpQrSecrets by remember { mutableStateOf(false) }
 
-                    fun buildClientConfigSnippet(): String =
-                        buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
+                    fun buildClientConfigSnippet(): String = buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
 
                     McpCopyConnectionBlockButton(
                         accessScope = accessScope,
+                        relayUrlStored = relayUrlStored,
                         primaryDisplayUrl = primaryDisplayUrl,
                         token = token,
                         relayToken = relayToken,
@@ -1232,49 +1232,48 @@ private fun buildMcpClientConfigSnippet(
     token: String,
     relayToken: String,
     tlsFingerprint: String?,
-): String {
-    return if (accessScope == McpAccessScope.INTERNET_RELAY) {
-        """
-            {
-              "mcpServers": {
-                "linkpoint": {
-                  "type": "websocket-relay",
-                  "relayUrl": "$primaryDisplayUrl",
-                  "headers": {
-                    "Authorization": "Bearer $relayToken"
-                  },
-                  "envelope": {
-                    "bearerToken": "$token"
-                  }
-                }
+): String = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+    """
+        {
+          "mcpServers": {
+            "linkpoint": {
+              "type": "websocket-relay",
+              "relayUrl": "$primaryDisplayUrl",
+              "headers": {
+                "Authorization": "Bearer $relayToken"
+              },
+              "envelope": {
+                "bearerToken": "$token"
               }
             }
-        """.trimIndent()
-    } else {
-        val tlsLine =
-            tlsFingerprint
-                ?.let { fp ->
-                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
-                }.orEmpty()
-        """
-            {
-              "mcpServers": {
-                "linkpoint": {
-                  "type": "streamable-http",
-                  "url": "$primaryDisplayUrl"$tlsLine,
-                  "headers": {
-                    "Authorization": "Bearer $token"
-                  }
-                }
+          }
+        }
+    """.trimIndent()
+} else {
+    val tlsLine =
+        tlsFingerprint
+            ?.let { fp ->
+                ",\n          \"tlsFingerprintSha256\": \"$fp\""
+            }.orEmpty()
+    """
+        {
+          "mcpServers": {
+            "linkpoint": {
+              "type": "streamable-http",
+              "url": "$primaryDisplayUrl"$tlsLine,
+              "headers": {
+                "Authorization": "Bearer $token"
               }
             }
-        """.trimIndent()
-    }
+          }
+        }
+    """.trimIndent()
 }
 
 @Composable
 private fun McpCopyConnectionBlockButton(
     accessScope: McpAccessScope,
+    relayUrlStored: String,
     primaryDisplayUrl: String,
     token: String,
     relayToken: String,
@@ -1284,23 +1283,39 @@ private fun McpCopyConnectionBlockButton(
 ) {
     ThemedButton(
         onClick = {
+            // Internet first (Joe, Dec 18, 2026): when a relay URL is
+            // configured the block carries the relay's client address -
+            // reachable from anywhere, phone dials out, no PC/bridge -
+            // even before the relay scope is selected, with the scope
+            // step named as the NOT READY reason until it is.
+            val relayConfigured = relayUrlStored.isNotBlank() &&
+                !McpConnectionBlock.isPlaceholderEndpoint(relayUrlStored)
             onCopy(
                 "MCP connection block",
                 McpConnectionBlock.build(
-                    transport = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                    transport = if (relayConfigured) {
                         McpConnectionBlock.TRANSPORT_RELAY
                     } else {
                         McpConnectionBlock.TRANSPORT_HTTP
                     },
-                    endpointUrl = primaryDisplayUrl,
+                    endpointUrl = if (relayConfigured) {
+                        McpConnectionBlock.clientRelayEndpoint(relayUrlStored)
+                    } else {
+                        primaryDisplayUrl
+                    },
                     bearerToken = token,
-                    relayToken = if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                        relayToken
+                    relayToken = if (relayConfigured) relayToken else null,
+                    tlsFingerprintSha256 = tlsFingerprint,
+                    serverRunning = serverRunning &&
+                        (!relayConfigured || accessScope == McpAccessScope.INTERNET_RELAY),
+                    extraProblem = if (
+                        relayConfigured && accessScope != McpAccessScope.INTERNET_RELAY
+                    ) {
+                        "select the Internet WSS Relay scope in Linkpoint so " +
+                            "the phone connects out to this relay address"
                     } else {
                         null
                     },
-                    tlsFingerprintSha256 = tlsFingerprint,
-                    serverRunning = serverRunning,
                 ),
                 true,
             )
