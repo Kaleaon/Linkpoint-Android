@@ -316,13 +316,20 @@ class QuickRoutineRunner(
     suspend fun run(
         routine: QuickRoutine,
         triggerSource: String? = null,
+        userInitiated: Boolean = true,
+        clientNameOverride: String? = null,
     ): QuickRoutineStatus {
         if (!runningFlag.compareAndSet(false, true)) {
             return _status.value
         }
         stopRequested.set(false)
         stopReason = DEFAULT_STOP_REASON
-        return executeOwned(routine, triggerSource)
+        return executeOwned(
+            routine = routine,
+            triggerSource = triggerSource,
+            userInitiated = userInitiated,
+            clientNameOverride = clientNameOverride,
+        )
     }
 
     /**
@@ -395,7 +402,10 @@ class QuickRoutineRunner(
     private suspend fun executeOwned(
         routine: QuickRoutine,
         triggerSource: String? = null,
+        userInitiated: Boolean = true,
+        clientNameOverride: String? = null,
     ): QuickRoutineStatus {
+        val effectiveClientName = clientNameOverride?.takeIf { it.isNotBlank() } ?: clientName
         var completedSteps = 0
         try {
             // Defense-in-depth guardrail: never allow WORLD_BUILD or confirmation-floor tools in routines.
@@ -418,7 +428,7 @@ class QuickRoutineRunner(
 
             if (policy.killSwitchEngaged.value) {
                 policy.recordAuditEvent(
-                    clientName = clientName,
+                    clientName = effectiveClientName,
                     action = "ROUTINE_BLOCKED",
                     summary = "${routine.name} blocked by Emergency Kill Switch",
                     decision = McpAuditDecision.KILLED,
@@ -473,11 +483,11 @@ class QuickRoutineRunner(
                 )
 
                 val result = policy.authorizeAndExecuteTool(
-                    clientName = clientName,
+                    clientName = effectiveClientName,
                     toolName = step.toolName,
                     arguments = step.arguments,
                     bridge = bridge,
-                    userInitiated = true,
+                    userInitiated = userInitiated,
                 )
 
                 if (policy.killSwitchEngaged.value) {
