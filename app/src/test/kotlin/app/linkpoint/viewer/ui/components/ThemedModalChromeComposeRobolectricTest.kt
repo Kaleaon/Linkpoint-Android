@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -38,15 +39,23 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.ChatMessageActionSheet
+import app.linkpoint.viewer.ui.ChatMessageActionTarget
+import app.linkpoint.viewer.ui.ExperienceDetailSheetContent
+import app.linkpoint.viewer.ui.ExperienceDisplayItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,6 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying keyboard Escape dismissal, overlay pane traversal
@@ -576,5 +586,170 @@ class ThemedModalChromeComposeRobolectricTest {
         composeRule.runOnUiThread { optOutScroll = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Custom scroll item 0").assertIsDisplayed()
+    }
+
+    @Test
+    fun adaptiveSheetShapeMatchesPackAcrossAllLayoutPacks() {
+        val checkedPacks = mutableListOf<String>()
+
+        composeRule.setContent {
+            for (pack in LayoutPacks.ALL) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    val tokens = modalChromeTokens(
+                        pack = pack,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        colorScheme = MaterialTheme.colorScheme,
+                        typography = MaterialTheme.typography,
+                        extra = LocalLinkpoint.current,
+                        resolvedLook = LocalLinkpointLook.current,
+                    )
+                    assertEquals(
+                        "BOTTOM_SHEET shape mismatch for pack '${pack.key}'",
+                        sheetTopShapeFor(pack),
+                        adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.BOTTOM_SHEET, tokens.dialogShape),
+                    )
+                    assertEquals(
+                        "TRAILING_SIDE_SHEET shape mismatch for pack '${pack.key}'",
+                        sheetLeadingEdgeShapeFor(pack),
+                        adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tokens.dialogShape),
+                    )
+                    assertEquals(
+                        "CENTERED_MODAL shape mismatch for pack '${pack.key}'",
+                        tokens.dialogShape,
+                        adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.CENTERED_MODAL, tokens.dialogShape),
+                    )
+                    checkedPacks += pack.key
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(LayoutPacks.ALL.size, checkedPacks.size)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land")
+    fun chatMessageActionSheetScrollsAllActionsOnShortLandscapeAt200PercentFontScale() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            var blockClicked = false
+            val target = ChatMessageActionTarget(
+                messageId = 42L,
+                senderId = UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                senderName = "Resident Longname Example",
+                bodyText = "Hello from a short landscape viewport at 200% font scale.",
+                isObject = false,
+                isOutgoing = false,
+                canSendIm = true,
+                canBlock = true,
+                isMuted = false,
+                canTranslate = true,
+            )
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = baseDensity.density,
+                        fontScale = 2.0f,
+                    ),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        ChatMessageActionSheet(
+                            target = target,
+                            onDismiss = {},
+                            onOpenProfile = { _, _ -> },
+                            onCopyMessage = {},
+                            onToggleBlock = { _, _, _, _ -> blockClicked = true },
+                            onSendIm = { _, _ -> },
+                            onTranslateMessage = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithTag("chat_message_action_block")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            assertTrue("Expected bottom-most block action to be reachable and clickable", blockClicked)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land")
+    fun experienceDetailSheetContentScrollsAllActionsOnShortLandscapeAt200PercentFontScale() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            var blockClicked = false
+            val expId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+            val item = ExperienceDisplayItem(
+                experienceId = expId,
+                summary = ExperienceSummary(
+                    experienceId = expId,
+                    name = "Grand Adventure Experience",
+                    description = "A rich interactive world experience with HUD controls, teleports, and custom animations that spans multiple lines at large font scale.",
+                    ownerId = UUID.fromString("33333333-3333-3333-3333-333333333333"),
+                    ownerName = "Creator Resident",
+                    maturity = 21,
+                    slurl = "secondlife://AdventureRegion/128/128/25",
+                ),
+                isAllowed = true,
+            )
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = baseDensity.density,
+                        fontScale = 2.0f,
+                    ),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Experience Details",
+                            delegateHeaderFocus = true,
+                            playTransitionSound = false,
+                        ) {
+                            ExperienceDetailSheetContent(
+                                item = item,
+                                actionsEnabled = true,
+                                onClose = {},
+                                onForget = {},
+                                onBlock = { blockClicked = true },
+                                onAllow = {},
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithTag("experience_detail_forget")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule
+                .onNodeWithTag("experience_detail_block")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            assertTrue("Expected ExperienceDetailSheetContent block action to be reachable and clickable", blockClicked)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 }

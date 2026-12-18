@@ -395,6 +395,8 @@ internal class ProjectorUniformState<T : Any> {
         private set
     var currentProjectorTexture: T? = null
         private set
+    var currentProjectorRequiresShaderSrgbDecode: Boolean = false
+        private set
     var currentProjectorShadowTexture: T? = null
         private set
     var hasProjectorShadowMatrix: Boolean = false
@@ -422,13 +424,16 @@ internal class ProjectorUniformState<T : Any> {
         validShadowTexture: T? = null,
         lightSpaceMatrix: FloatArray? = null,
         isTextureValid: (T) -> Boolean = { true },
+        requiresShaderSrgbDecode: Boolean = false,
     ): ReprojectAction {
         val active = projector != null && validTexture != null
         val effectiveProjector = if (active) projector else null
         val effectiveTexture = if (active) validTexture else null
+        val effectiveRequiresShaderSrgbDecode = active && requiresShaderSrgbDecode
         val projectorChanged = !hasAppliedProjector ||
             lastAppliedProjector != effectiveProjector ||
-            currentProjectorTexture !== effectiveTexture
+            currentProjectorTexture !== effectiveTexture ||
+            currentProjectorRequiresShaderSrgbDecode != effectiveRequiresShaderSrgbDecode
 
         if (!active) {
             val shadowWasBound = currentProjectorShadowTexture != null || hasProjectorShadowMatrix
@@ -439,6 +444,7 @@ internal class ProjectorUniformState<T : Any> {
             hasAppliedProjector = true
             lastAppliedProjector = null
             currentProjectorTexture = null
+            currentProjectorRequiresShaderSrgbDecode = false
             currentProjectorShadowTexture = null
             hasProjectorShadowMatrix = false
             lastShadowDelta = if (shadowWasBound) {
@@ -464,6 +470,7 @@ internal class ProjectorUniformState<T : Any> {
             hasAppliedProjector = true
             lastAppliedProjector = effectiveProjector
             currentProjectorTexture = effectiveTexture
+            currentProjectorRequiresShaderSrgbDecode = effectiveRequiresShaderSrgbDecode
             return if (staleShadow) ReprojectAction.APPLY_PROJECTOR_AND_SHADOW else ReprojectAction.APPLY_PROJECTOR_ONLY
         }
 
@@ -483,6 +490,7 @@ internal class ProjectorUniformState<T : Any> {
         hasAppliedProjector = true
         lastAppliedProjector = effectiveProjector
         currentProjectorTexture = effectiveTexture
+        currentProjectorRequiresShaderSrgbDecode = effectiveRequiresShaderSrgbDecode
         applyShadowState(effectiveShadow, effectiveMatrix)
         return if (projectorChanged) {
             ReprojectAction.APPLY_PROJECTOR_AND_SHADOW
@@ -552,8 +560,12 @@ internal class ProjectorUniformState<T : Any> {
         }
     }
 
-    fun onProjectorTextureReplaced(validReplacement: T?) {
+    fun onProjectorTextureReplaced(
+        validReplacement: T?,
+        replacementRequiresShaderSrgbDecode: Boolean = false,
+    ) {
         currentProjectorTexture = validReplacement
+        currentProjectorRequiresShaderSrgbDecode = validReplacement != null && replacementRequiresShaderSrgbDecode
         if (validReplacement == null) {
             lastAppliedProjector = null
             currentProjectorShadowTexture = null
@@ -566,6 +578,7 @@ internal class ProjectorUniformState<T : Any> {
         hasAppliedProjector = false
         lastAppliedProjector = null
         currentProjectorTexture = null
+        currentProjectorRequiresShaderSrgbDecode = false
         currentProjectorShadowTexture = null
         hasProjectorShadowMatrix = false
         lastShadowDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
@@ -807,6 +820,33 @@ object LitMaterial {
         srgbChannelToLinear(app.color[1]) * resolved.baseColor[1],
         srgbChannelToLinear(app.color[2]) * resolved.baseColor[2],
         app.color[3] * resolved.baseColor.getOrElse(3) { 1f },
+    )
+
+    /**
+     * Computes the effective linear-space RGBA `uColor` uniform for an opaque
+     * planar mirror face (`prim_mirror.mat`) by linearizing the display-sRGB
+     * TextureEntry face colour (`app.color[0..2]`, clamped to `0f..1f`) with
+     * the IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear] and fixing
+     * alpha to `1f` for opaque blending.
+     */
+    fun resolveMirrorColor(app: FaceAppearance): FloatArray = floatArrayOf(
+        srgbChannelToLinear(app.color[0]),
+        srgbChannelToLinear(app.color[1]),
+        srgbChannelToLinear(app.color[2]),
+        1f,
+    )
+
+    /**
+     * Computes the linear-space RGBA `beamColor` uniform for `beacon.mat` by
+     * linearizing display-sRGB RGB channels (clamped to `0f..1f`) with the
+     * IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear] while keeping alpha
+     * linear (clamped to `0f..1f`).
+     */
+    fun resolveBeaconColor(r: Float, g: Float, b: Float, a: Float): FloatArray = floatArrayOf(
+        srgbChannelToLinear(r),
+        srgbChannelToLinear(g),
+        srgbChannelToLinear(b),
+        a.coerceIn(0f, 1f),
     )
 
     /**
@@ -1983,10 +2023,18 @@ class Materials(
                         if (shadowDisableDelta.hasChanges) {
                             applyProjectorShadowToInstance(mi, null, null, shadowDisableDelta)
                         }
+                    } else {
+                        mi.setParameter(
+                            "uUseProjector",
+                            TextureRebindLogic.resolveLitColorUseFlag(
+                                hasTexture = true,
+                                requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                            ),
+                        )
                     }
                 }
             }
-            projectorState.onProjectorTextureReplaced(validReplacement)
+            projectorState.onProjectorTextureReplaced(validReplacement, replacementRequiresShaderSrgbDecode)
         }
         if (projectorState.currentProjectorShadowTexture === oldTexture) {
             bindProjectorShadowMap(null, null)
@@ -2591,6 +2639,7 @@ class Materials(
                 projectorState.boundLightSpaceMatrixOrNull(),
                 applyShadow = shadowDelta.hasChanges,
                 shadowDelta = shadowDelta,
+                requiresShaderSrgbDecode = projectorState.currentProjectorRequiresShaderSrgbDecode,
             )
         }
         if (lastAmblitReady) {
@@ -2676,6 +2725,7 @@ class Materials(
     fun reproject(
         projector: SpotProjector?,
         texture: Texture?,
+        requiresShaderSrgbDecode: Boolean = false,
     ) {
         reprojectInternal(
             projector = projector,
@@ -2683,6 +2733,7 @@ class Materials(
             updateShadow = false,
             shadowTexture = null,
             lightSpaceMatrix = null,
+            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
         )
     }
 
@@ -2697,6 +2748,7 @@ class Materials(
         texture: Texture?,
         shadowTexture: Texture?,
         lightSpaceMatrix: FloatArray?,
+        requiresShaderSrgbDecode: Boolean = false,
     ) {
         reprojectInternal(
             projector = projector,
@@ -2704,6 +2756,7 @@ class Materials(
             updateShadow = true,
             shadowTexture = shadowTexture,
             lightSpaceMatrix = lightSpaceMatrix,
+            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
         )
     }
 
@@ -2713,6 +2766,7 @@ class Materials(
         updateShadow: Boolean,
         shadowTexture: Texture?,
         lightSpaceMatrix: FloatArray?,
+        requiresShaderSrgbDecode: Boolean = false,
     ) {
         val validTexture = validBindableTexture(texture)
         val validShadow = if (updateShadow) {
@@ -2727,6 +2781,7 @@ class Materials(
             validShadowTexture = validShadow,
             lightSpaceMatrix = lightSpaceMatrix,
             isTextureValid = { tex -> validBindableTexture(tex) != null },
+            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
         )
         when (action) {
             ProjectorUniformState.ReprojectAction.NONE -> return
@@ -2734,12 +2789,14 @@ class Materials(
             ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_ONLY -> {
                 val boundProjector = projectorState.lastAppliedProjector
                 val boundTexture = projectorState.currentProjectorTexture
+                val boundRequiresShaderSrgbDecode = projectorState.currentProjectorRequiresShaderSrgbDecode
                 forEachLitAndMaskedInstance { mi ->
                     applyProjectorToInstance(
                         mi = mi,
                         projector = boundProjector,
                         texture = boundTexture,
                         applyShadow = false,
+                        requiresShaderSrgbDecode = boundRequiresShaderSrgbDecode,
                     )
                 }
             }
@@ -2747,6 +2804,7 @@ class Materials(
             ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_AND_SHADOW -> {
                 val boundProjector = projectorState.lastAppliedProjector
                 val boundTexture = projectorState.currentProjectorTexture
+                val boundRequiresShaderSrgbDecode = projectorState.currentProjectorRequiresShaderSrgbDecode
                 val boundShadow = projectorState.currentProjectorShadowTexture
                 val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
                 val shadowDelta = projectorState.lastShadowDelta
@@ -2759,6 +2817,7 @@ class Materials(
                         lightSpaceMatrix = boundMatrix,
                         applyShadow = shadowDelta.hasChanges,
                         shadowDelta = shadowDelta,
+                        requiresShaderSrgbDecode = boundRequiresShaderSrgbDecode,
                     )
                 }
             }
@@ -2843,9 +2902,9 @@ class Materials(
                 )
             }
         }
-        val c = app.color
         if (mat.hasParameter("uColor")) {
-            mi.setParameter("uColor", c[0], c[1], c[2], 1f)
+            val uColor = LitMaterial.resolveMirrorColor(app)
+            mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
         }
         return mi
     }
@@ -2919,6 +2978,7 @@ class Materials(
         lightSpaceMatrix: FloatArray? = null,
         applyShadow: Boolean = true,
         shadowDelta: ProjectorShadowBindingLogic.ShadowUpdateDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC,
+        requiresShaderSrgbDecode: Boolean = false,
     ) {
         if (projector == null || texture == null) {
             mi.setParameter("uUseProjector", 0f)
@@ -2928,7 +2988,13 @@ class Materials(
             }
             return
         }
-        mi.setParameter("uUseProjector", 1f)
+        mi.setParameter(
+            "uUseProjector",
+            TextureRebindLogic.resolveLitColorUseFlag(
+                hasTexture = true,
+                requiresShaderSrgbDecode = requiresShaderSrgbDecode,
+            ),
+        )
         mi.setParameter("uProjOrigin", projector.origin.x, projector.origin.y, projector.origin.z)
         mi.setParameter("uProjAxis", projector.axis.x, projector.axis.y, projector.axis.z)
         mi.setParameter("uProjRight", projector.right.x, projector.right.y, projector.right.z)
@@ -2976,8 +3042,9 @@ class Materials(
     /** Create an animated sky-beam instance backed by the mobile-compiled `beacon.filamat` shader. */
     fun createBeaconInstance(r: Float = 0.15f, g: Float = 0.92f, b: Float = 1.0f, a: Float = 0.75f): MaterialInstance? {
         val mat = beacon ?: return null
+        val linearColor = LitMaterial.resolveBeaconColor(r, g, b, a)
         return mat.createInstance().apply {
-            setParameter("beamColor", r, g, b, a)
+            setParameter("beamColor", linearColor[0], linearColor[1], linearColor[2], linearColor[3])
             setParameter("timeSeconds", 0f)
         }
     }

@@ -246,6 +246,7 @@ sealed class ObjectChange {
         val angularVelocity: Vec3 = Vec3.ZERO,
         val collisionPlane: Vec4? = null,
         val motionTimestampNanos: Long = 0L,
+        val attachmentPoint: Int = 0,
     ) : ObjectChange()
     data class Killed(val localId: Long) : ObjectChange()
 

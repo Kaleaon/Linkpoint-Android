@@ -487,12 +487,12 @@ class BodyShapeStudioTest {
         assertTrue("BodyShapeStudio must render Failed banner with Retry", studioSrc.contains("AppearanceSyncState.Failed") && studioSrc.contains("shape_sync_retry_button"))
         assertFalse("BodyShapeStudio must not use optimistic syncedMessage", studioSrc.contains("syncedMessage"))
 
-        // 5-second Undo snackbar on Reset Neutral restoring previous state & scene preview.
-        assertTrue("BodyShapeStudio must wrap Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
+        // 5-second Undo snackbar on Revert / Reset Neutral restoring only the SHAPE slot & scene preview.
+        assertTrue("BodyShapeStudio must wrap Revert / Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
         assertTrue(
-            "BodyShapeStudio must restore previousState on Undo",
-            studioSrc.contains("host.appearanceDraft.restoreStateSnapshot(previousState)") &&
-                studioSrc.contains("applyParamsToScene(previousState.params)"),
+            "BodyShapeStudio must restore SHAPE slot snapshot on Undo",
+            studioSrc.contains("host.appearanceDraft.restoreSlotSnapshot(") &&
+                studioSrc.contains("applyParamsToScene(restored.params)"),
         )
 
         // 48dp minimum touch targets (no 40.dp / 44.dp sub-48dp chips/buttons).
@@ -528,6 +528,30 @@ class BodyShapeStudioTest {
             editedSpec = heightSpec,
         )
         assertEquals(0.25f, scene.avatarAppearance(selfId)!!.hoverHeight.z, 1e-4f)
+
+        // User drags wearable Shape Hover slider while +0.25m Grid Hover Offset is active:
+        // SceneStore.hoverHeight must remain pure Grid Hover (+0.25m) while visualParams[IDX_HOVER] carries Shape Hover.
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val hoverEditedParams = VisualParams.writeSlider(editedParams, hoverSpec, 0.75f)
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = hoverEditedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = hoverSpec,
+        )
+        val afterHoverSlider = scene.avatarAppearance(selfId)!!
+        assertEquals(
+            "Dragging Shape Hover slider must not overwrite SceneStore.hoverHeight",
+            0.25f,
+            afterHoverSlider.hoverHeight.z,
+            1e-4f,
+        )
+        assertEquals(
+            VisualParams.hoverHeightZ(hoverEditedParams),
+            VisualParams.decode(afterHoverSlider.visualParams).shapeHoverZ,
+            1e-4f,
+        )
 
         // Reset Neutral (editedSpec = null, neutral params) must preserve active +0.25m Grid Hover Offset.
         applyShapePreviewToSceneStore(
@@ -1908,6 +1932,105 @@ class BodyShapeStudioTest {
         )
         assertEquals(VisualParams.STANDARD_PARAM_COUNT, restoredFromShort.params.size)
         assertEquals("Short previousParams must not wipe concurrent Skin byte", concurrentSkinByte, restoredFromShort.params[skinSpec.paramIndex])
+    }
+
+    @Test
+    fun undoAfterRevertPreservesConcurrentNonShapeEditsSavesAndLoadStates() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555575")
+        val shapeItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111101")
+        val skinItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111102")
+        val hairItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111103")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val hairSpec = VisualParams.slidersFor(WearableType.HAIR).first { it.paramIndex >= 0 }
+        val neutralDefaults = VisualParams.defaultParams()
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        val serverParams = neutralDefaults.copyOf().also {
+            it[VisualParams.IDX_HEIGHT] = 145.toByte()
+            it[skinSpec.paramIndex] = 60.toByte()
+            it[hairSpec.paramIndex] = 80.toByte()
+        }
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L))
+
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Studio Shape").withSliderNormalized(heightSpec, 145f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Studio Skin").withSliderNormalized(skinSpec, 60f / 255f)
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        controller.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+        controller.onWearableLoading(WearableType.HAIR, hairItemId)
+
+        // Edit SHAPE, capture slot snapshot (as BodyShapeStudio.handleRevert does), then revert SHAPE.
+        val editedShapeState = controller.onSliderChanged(heightSpec, 0.88f, shapeItemId)
+        val preRevertHeightByte = editedShapeState.params[VisualParams.IDX_HEIGHT]
+        val previousWearable = editedShapeState.activeWearableFor(WearableType.SHAPE, shapeItemId)
+            ?: editedShapeState.activeWearableFor(WearableType.SHAPE)
+        val previousParams = editedShapeState.params.copyOf()
+        val wasSlotDirty = editedShapeState.hasDirtyLayerInSlot(WearableType.SHAPE)
+
+        val revertedState = controller.onRevert()
+        assertEquals(145.toByte(), revertedState.params[VisualParams.IDX_HEIGHT])
+        assertFalse(revertedState.hasDirtyLayerInSlot(WearableType.SHAPE))
+
+        // While the 5-second Undo snackbar is visible:
+        // 1. User makes a concurrent Skin edit.
+        val concurrentSkin = baseSkin.withSliderNormalized(skinSpec, 0.90f)
+        val concurrentSkinParams = VisualParams.writeSlider(controller.state.value.params, skinSpec, 0.90f)
+        controller.onWearableEdited(WearableType.SKIN, concurrentSkin, concurrentSkinParams, skinItemId)
+        val concurrentSkinByte = controller.state.value.params[skinSpec.paramIndex]
+
+        // 2. Hair finishes loading, is edited, and is saved (updating load state, savedWearables, and baselineParams).
+        val loadedHair = LLWearable.createDefault(WearableType.HAIR, "Studio Hair").withSliderNormalized(hairSpec, 80f / 255f)
+        controller.onWearableLoaded(WearableType.HAIR, loadedHair, hairItemId)
+        val savedHair = loadedHair.withSliderNormalized(hairSpec, 0.25f)
+        val savedHairParams = VisualParams.writeSlider(controller.state.value.params, hairSpec, 0.25f)
+        controller.onWearableEdited(WearableType.HAIR, savedHair, savedHairParams, hairItemId)
+        controller.onWearableSaved(WearableType.HAIR, savedHair, hairItemId)
+        val savedHairByte = controller.state.value.params[hairSpec.paramIndex]
+        val expectedBaseline = controller.state.value.baselineParams?.copyOf()
+
+        // 3. Another sync starts (syncPending becomes true).
+        controller.onSyncStarted()
+        assertTrue(controller.state.value.syncPending)
+
+        // Undo Revert via slot-scoped restoreSlotSnapshot with explicit shapeItemId.
+        val restored = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = previousWearable,
+            previousParams = previousParams,
+            wasSlotDirty = wasSlotDirty,
+            itemId = shapeItemId,
+        )
+        assertEquals("Undo must restore pre-revert Shape byte", preRevertHeightByte, restored.params[VisualParams.IDX_HEIGHT])
+        assertEquals("Undo must preserve concurrent Skin edit byte", concurrentSkinByte, restored.params[skinSpec.paramIndex])
+        assertEquals("Undo must preserve saved Hair byte", savedHairByte, restored.params[hairSpec.paramIndex])
+        assertTrue("Undo must restore Shape dirty flag", restored.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        assertTrue("Undo must preserve concurrent Skin dirty flag", restored.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertFalse("Undo must preserve clean saved Hair slot", restored.isSlotDirty(WearableType.HAIR, hairItemId))
+        assertEquals(previousWearable, restored.activeWearableFor(WearableType.SHAPE, shapeItemId))
+        assertEquals(concurrentSkin, restored.activeWearableFor(WearableType.SKIN, skinItemId))
+        assertEquals(savedHair, restored.savedWearables[WearableType.HAIR to hairItemId])
+        assertEquals(WearableLoadState.Loaded(savedHair), restored.wearableLoadStates[WearableType.HAIR to hairItemId])
+        assertTrue("Undo must preserve updated baselineParams", restored.baselineParams.contentEquals(expectedBaseline))
+        assertTrue("Undo must preserve syncPending", restored.syncPending)
+
+        // Also verify null shapeItemId resolves active SHAPE key via activeKeyFor without clobbering other slots.
+        val _ = controller.onRevert()
+        controller.onSyncStarted()
+        val restoredWithNullId = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = previousWearable,
+            previousParams = previousParams,
+            wasSlotDirty = wasSlotDirty,
+            itemId = null,
+        )
+        assertEquals(preRevertHeightByte, restoredWithNullId.params[VisualParams.IDX_HEIGHT])
+        assertEquals(concurrentSkinByte, restoredWithNullId.params[skinSpec.paramIndex])
+        assertEquals(savedHairByte, restoredWithNullId.params[hairSpec.paramIndex])
+        assertTrue(restoredWithNullId.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        assertTrue(restoredWithNullId.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertFalse(restoredWithNullId.isSlotDirty(WearableType.HAIR, hairItemId))
+        assertEquals(WearableLoadState.Loaded(savedHair), restoredWithNullId.wearableLoadStates[WearableType.HAIR to hairItemId])
+        assertTrue(restoredWithNullId.syncPending)
     }
 
     @Test
@@ -3319,6 +3442,110 @@ class BodyShapeStudioTest {
         } finally {
             setSessionStateFlow(host.session, "_state", previousState)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioShowsNoPreviewNoteOnlyOnClassicMorphSliders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val noPreviewNote = app.getString(R.string.settings_outfits_appearance_classic_morph_no_preview)
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Default Body category contains only active sliders -> no classic-morph note.
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+
+            // Searching for an unmapped classic-morph-only slider displays the note.
+            composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Eyelash Length")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Eyelash Length (Eyes)").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(1)
+
+            // Searching for an active slider keeps the note absent.
+            composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Height")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Height (Body)").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeAppearanceEditorTabShowsNoPreviewNoteOnlyOnClassicMorphSlidersAndPreservesHoverSummary() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val noPreviewNote = app.getString(R.string.settings_outfits_appearance_classic_morph_no_preview)
+        val hoverSummary = app.getString(R.string.appearance_wearable_shape_hover_summary)
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baselineWearable = LLWearable.createDefault(WearableType.SHAPE, "Test Shape")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baselineWearable)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val listNode = composeRule.onNodeWithTag("appearance_editor_list")
+
+            // Default Body category: Hover preserves its summary and no classic-morph note appears.
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_slider_${VisualParams.PARAM_ID_HOVER}"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(hoverSummary).assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+
+            // Switch to Eyes category: exactly 2 classic-morph-only sliders (Eyelash Length, Eye Pop) show the note.
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_shape_category_row")
+                .performScrollToNode(hasTestTag("appearance_shape_cat_chip_Eyes"))
+            val _ = composeRule.onNodeWithTag("appearance_shape_cat_chip_Eyes").performClick()
+            composeRule.waitForIdle()
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_slider_518"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(2)
+
+            // Switch back to Body category: note disappears on active sliders.
+            val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_shape_category_row")
+                .performScrollToNode(hasTestTag("appearance_shape_cat_chip_Body"))
+            val _ = composeRule.onNodeWithTag("appearance_shape_cat_chip_Body").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+        } finally {
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }
