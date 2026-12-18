@@ -3470,14 +3470,20 @@ class ViewerSession(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join spatial voice")
+            }
             false
         }
     }
 
     /** Switch back to the active/recent multiagent call if one exists. */
     suspend fun switchToActiveCall(): Boolean {
-        val call = _activeMultiagentCall.value ?: return false
+        val call = _activeMultiagentCall.value ?: run {
+            voice.reportFailure("No active voice call to switch to")
+            return false
+        }
         return joinMultiagentCall(call)
     }
 
@@ -3497,8 +3503,11 @@ class ViewerSession(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             _activeVoiceChannelLabel.value = null
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join voice call")
+            }
             false
         }
     }
