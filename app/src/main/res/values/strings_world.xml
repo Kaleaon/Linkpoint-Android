@@ -1603,6 +1603,7 @@
     <string name="world_shared_media_error_page_load_failed">Couldn’t load this page. Check your connection and try again.</string>
     <string name="world_shared_media_error_playback_denied">Playback controls are restricted by this object’s permissions.</string>
     <string name="world_shared_media_error_touch_rlva">Touch is blocked by RLVa beyond %1$.1f m.</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">Touch is blocked by RLVa at this distance.</string>
     <string name="world_shared_media_error_unsupported_scheme">This link uses an unsupported address type and was blocked.</string>
     <string name="world_shared_media_error_video_generic">Couldn’t play this media stream. Tap Retry to try again.</string>
     <string name="world_shared_media_error_video_http_auth">This media stream requires permission or access was denied (HTTP %1$d).</string>

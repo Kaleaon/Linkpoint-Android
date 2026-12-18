@@ -1656,6 +1656,7 @@
     <string name="world_shared_media_error_page_load_failed">Impossible de charger cette page. Vérifiez votre connexion et réessayez.</string>
     <string name="world_shared_media_error_playback_denied">Les commandes de lecture sont restreintes par les autorisations de cet objet.</string>
     <string name="world_shared_media_error_touch_rlva">Le toucher est bloqué par RLVa au-delà de %1$.1f m.</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">Le toucher est bloqué par RLVa à cette distance.</string>
     <string name="world_shared_media_error_unsupported_scheme">Ce lien utilise un type d’adresse non pris en charge et a été bloqué.</string>
     <string name="world_shared_media_error_video_generic">Impossible de lire ce flux multimédia. Appuyez sur Réessayer.</string>
     <string name="world_shared_media_error_video_http_auth">Ce flux multimédia nécessite une autorisation ou l’accès a été refusé (HTTP %1$d).</string>

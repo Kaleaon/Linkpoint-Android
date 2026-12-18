@@ -606,17 +606,17 @@ class ThemedModalChromeComposeRobolectricTest {
                     assertEquals(
                         "BOTTOM_SHEET shape mismatch for pack '${pack.key}'",
                         sheetTopShapeFor(pack),
-                        adaptiveSheetShapeFor(AdaptiveSheetPresentation.BOTTOM_SHEET, pack, tokens),
+                        adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.BOTTOM_SHEET, tokens.dialogShape),
                     )
                     assertEquals(
                         "TRAILING_SIDE_SHEET shape mismatch for pack '${pack.key}'",
-                        pack.startDockedDrawerShape(),
-                        adaptiveSheetShapeFor(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, pack, tokens),
+                        sheetLeadingEdgeShapeFor(pack),
+                        adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tokens.dialogShape),
                     )
                     assertEquals(
                         "CENTERED_MODAL shape mismatch for pack '${pack.key}'",
                         tokens.dialogShape,
-                        adaptiveSheetShapeFor(AdaptiveSheetPresentation.CENTERED_MODAL, pack, tokens),
+                        adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.CENTERED_MODAL, tokens.dialogShape),
                     )
                     checkedPacks += pack.key
                 }

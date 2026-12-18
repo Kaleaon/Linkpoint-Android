@@ -1711,6 +1711,7 @@
     <string name="world_shared_media_error_page_load_failed">Не удалось загрузить страницу. Проверьте подключение и повторите попытку.</string>
     <string name="world_shared_media_error_playback_denied">Управление воспроизведением ограничено правами этого объекта.</string>
     <string name="world_shared_media_error_touch_rlva">Касание заблокировано RLVa далее %1$.1f м.</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">Касание на этом расстоянии заблокировано RLVa.</string>
     <string name="world_shared_media_error_unsupported_scheme">Эта ссылка использует неподдерживаемый тип адреса и была заблокирована.</string>
     <string name="world_shared_media_error_video_generic">Не удалось воспроизвести этот медиапоток. Нажмите «Повторить».</string>
     <string name="world_shared_media_error_video_http_auth">Для этого медиапотока требуется разрешение или доступ запрещён (HTTP %1$d).</string>

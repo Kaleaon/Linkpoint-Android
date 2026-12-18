@@ -1821,6 +1821,7 @@
     <string name="world_shared_media_error_page_load_failed">تعذر تحميل هذه الصفحة. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="world_shared_media_error_playback_denied">عناصر التحكم في التشغيل مقيدة بواسطة أذونات هذا الكائن.</string>
     <string name="world_shared_media_error_touch_rlva">اللمس محظور بواسطة RLVa لمسافة تتجاوز %1$.1f م.</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">اللمس محظور بواسطة RLVa على هذه المسافة.</string>
     <string name="world_shared_media_error_unsupported_scheme">يستخدم هذا الرابط نوع عنوان غير مدعوم وتم حظره.</string>
     <string name="world_shared_media_error_video_generic">تعذر تشغيل بث الوسائط هذا. اضغط على إعادة المحاولة للمحاولة مجدداً.</string>
     <string name="world_shared_media_error_video_http_auth">يتطلب بث الوسائط هذا إذناً أو تم رفض الوصول (HTTP %1$d).</string>
