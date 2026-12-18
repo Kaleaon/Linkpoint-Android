@@ -1316,6 +1316,14 @@
     <string name="world_phototools_delete_look">Look löschen</string>
     <string name="world_phototools_delete_preset">Voreinstellung löschen</string>
     <string name="world_phototools_dof_bokeh_title">Tiefenschärfe (Bokeh)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">Fokus sperren</string>
+    <string name="world_phototools_dof_locked_focus">Fokus gesperrt</string>
+    <string name="world_phototools_dof_mode_auto">Auto</string>
+    <string name="world_phototools_dof_mode_locked">Gesperrt</string>
+    <string name="world_phototools_dof_mode_manual">Manuell</string>
+    <string name="world_phototools_dof_target_distance">Zieldistanz</string>
+    <string name="world_phototools_dof_unlock_focus">Entsperren</string>
     <string name="world_phototools_exposure_label">Belichtung</string>
     <string name="world_phototools_focus_distance_label">Fokusdistanz</string>
     <string name="world_phototools_fog_density">Nebeldichte</string>

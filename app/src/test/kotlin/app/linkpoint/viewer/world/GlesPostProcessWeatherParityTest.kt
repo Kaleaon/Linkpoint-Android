@@ -11,6 +11,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -111,6 +112,91 @@ class GlesPostProcessWeatherParityTest {
         assertEquals(GlesPostBloomPass.TONE_MAPPER_ACES, GlesPostBloomPass.toneMapperId(ToneMapperCurve.ACES))
         assertEquals(GlesPostBloomPass.TONE_MAPPER_FILMIC, GlesPostBloomPass.toneMapperId(ToneMapperCurve.FILMIC))
         assertEquals(GlesPostBloomPass.TONE_MAPPER_LINEAR, GlesPostBloomPass.toneMapperId(ToneMapperCurve.LINEAR))
+    }
+
+    @Test
+    fun postBloomUniformsTrackAutoFocusFreezeLockedAndRespectGuards() {
+        val aurora = sampleAuroraFrame(bloomEnabled = false)
+
+        // AUTO mode uses live camera target distance on GLES3.
+        val autoGrade = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = DofFocusMode.AUTO,
+                dofFocusDistanceMeters = 4.0f,
+            ),
+        )
+        val autoUniforms = GlesPostBloomPass.resolveUniforms(
+            frame = aurora,
+            grade = autoGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            batterySaverEnabled = false,
+            cameraTargetDistanceMeters = 3.4f,
+        )
+        assertTrue(autoUniforms.dofActive)
+        assertEquals(3.4f, autoUniforms.dofFocusDistanceMeters, 1e-4f)
+
+        // LOCKED mode keeps frozen distance regardless of camera target distance.
+        val lockedGrade = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = DofFocusMode.LOCKED,
+                dofFocusDistanceMeters = 3.4f,
+            ),
+        )
+        val lockedUniforms = GlesPostBloomPass.resolveUniforms(
+            frame = aurora,
+            grade = lockedGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            batterySaverEnabled = false,
+            cameraTargetDistanceMeters = 14.0f,
+        )
+        assertTrue(lockedUniforms.dofActive)
+        assertEquals(3.4f, lockedUniforms.dofFocusDistanceMeters, 1e-4f)
+
+        // MANUAL mode keeps explicit manual slider distance.
+        val manualGrade = CinematicLook.resolve(
+            CinematicLookSettings(
+                dofEnabled = true,
+                dofFocusMode = DofFocusMode.MANUAL,
+                dofFocusDistanceMeters = 9.0f,
+            ),
+        )
+        val manualUniforms = GlesPostBloomPass.resolveUniforms(
+            frame = aurora,
+            grade = manualGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            batterySaverEnabled = false,
+            cameraTargetDistanceMeters = 2.0f,
+        )
+        assertTrue(manualUniforms.dofActive)
+        assertEquals(9.0f, manualUniforms.dofFocusDistanceMeters, 1e-4f)
+
+        // Battery saver and GLES2 fallback remain no-ops (dofActive = false, ignores live target).
+        val batterySaverUniforms = GlesPostBloomPass.resolveUniforms(
+            frame = aurora,
+            grade = autoGrade,
+            isEs3 = true,
+            depthTexAvailable = true,
+            batterySaverEnabled = true,
+            cameraTargetDistanceMeters = 12.0f,
+        )
+        assertFalse(batterySaverUniforms.dofActive)
+        assertEquals(autoGrade.dofFocusDistanceMeters, batterySaverUniforms.dofFocusDistanceMeters, 1e-4f)
+
+        val gles2Uniforms = GlesPostBloomPass.resolveUniforms(
+            frame = aurora,
+            grade = autoGrade,
+            isEs3 = false,
+            depthTexAvailable = false,
+            batterySaverEnabled = false,
+            cameraTargetDistanceMeters = 12.0f,
+        )
+        assertFalse(gles2Uniforms.dofActive)
+        assertEquals(autoGrade.dofFocusDistanceMeters, gles2Uniforms.dofFocusDistanceMeters, 1e-4f)
     }
 
     @Test

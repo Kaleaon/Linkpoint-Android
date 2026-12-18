@@ -1317,6 +1317,14 @@
     <string name="world_phototools_delete_look">Delete Look</string>
     <string name="world_phototools_delete_preset">Delete preset</string>
     <string name="world_phototools_dof_bokeh_title">Depth of Field (Bokeh)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">Lock Focus</string>
+    <string name="world_phototools_dof_locked_focus">Locked Focus</string>
+    <string name="world_phototools_dof_mode_auto">Auto</string>
+    <string name="world_phototools_dof_mode_locked">Locked</string>
+    <string name="world_phototools_dof_mode_manual">Manual</string>
+    <string name="world_phototools_dof_target_distance">Target Distance</string>
+    <string name="world_phototools_dof_unlock_focus">Unlock</string>
     <string name="world_phototools_exposure_label">Exposure</string>
     <string name="world_phototools_focus_distance_label">Focus Distance</string>
     <string name="world_phototools_fog_density">Fog Density</string>

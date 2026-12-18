@@ -331,6 +331,10 @@ class GlesWorldRenderer(
     private val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
+    private val _liveDofFocusDistanceMeters = MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters)
+    override val liveDofFocusDistanceMeters: StateFlow<Float> =
+        _liveDofFocusDistanceMeters.asStateFlow()
+    private var appliedDofFocusDistanceMeters: Float = Float.NaN
 
     // ---- Camera & settings contract ----
     override val cameraRig = CameraRig()
@@ -3633,6 +3637,23 @@ class GlesWorldRenderer(
                 categoryBeacons = frameCategoryBeacons,
             )
             if (usePostComposite) {
+                val liveDofTargetDistance = if (wantDofDepth) {
+                    val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
+                        pose = lastCameraPose,
+                        fallbackMeters = grade.dofFocusDistanceMeters,
+                    )
+                    val resolvedDistance = CinematicLook.resolveLiveDofFocusDistanceMeters(
+                        grade = grade,
+                        cameraTargetDistanceMeters = cameraTargetDistance,
+                    )
+                    if (CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, resolvedDistance)) {
+                        appliedDofFocusDistanceMeters = resolvedDistance
+                        _liveDofFocusDistanceMeters.value = resolvedDistance
+                    }
+                    appliedDofFocusDistanceMeters
+                } else {
+                    null
+                }
                 post.finishAndComposite(
                     program = lib[GlesShaderProgramId.POST_BLOOM],
                     viewportWidth = viewportWidth,
@@ -3641,6 +3662,7 @@ class GlesWorldRenderer(
                     grade = grade,
                     cameraNear = CAMERA_NEAR,
                     cameraFar = CAMERA_FAR,
+                    cameraTargetDistanceMeters = liveDofTargetDistance,
                 )
             } else if (usingOffscreen) {
                 post.finishAndBlitToDefault(
