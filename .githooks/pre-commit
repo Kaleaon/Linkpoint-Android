@@ -153,21 +153,34 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
 fi
 
 echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp & J2K tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
+PRECOMMIT_GRADLE_TASKS=(
+    spotlessCheck
+    :core:test
+    :core:settingsTest
+    :core:compileBenchmarkTestKotlin
+    :core:compileLiveTestKotlin
+    :mockgrid:test
+    :app:verifyDesignTokensParity
+    :app:testNativeTexcomp
+    :app:testNativeJ2k
+    :app:testDebugUnitTest
+    :app:compileDebugAndroidTestKotlin
+    :app:checkDebugAarMetadata
+    :app:checkReleaseAarMetadata
+    :app:lintDebug
+    :app:lintRelease
+)
+if [ -f "wear/build.gradle.kts" ]; then
+    PRECOMMIT_GRADLE_TASKS+=(
+        :wear:testDebugUnitTest
+        :wear:checkDebugAarMetadata
+        :wear:checkReleaseAarMetadata
+        :wear:lintDebug
+        :wear:lintRelease
+    )
+fi
 if ! ./gradlew \
-    spotlessCheck \
-    :core:test \
-    :core:compileBenchmarkTestKotlin \
-    :core:compileLiveTestKotlin \
-    :mockgrid:test \
-    :app:verifyDesignTokensParity \
-    :app:testNativeTexcomp \
-    :app:testNativeJ2k \
-    :app:testDebugUnitTest \
-    :app:compileDebugAndroidTestKotlin \
-    :app:checkDebugAarMetadata \
-    :app:checkReleaseAarMetadata \
-    :app:lintDebug \
-    :app:lintRelease \
+    "${PRECOMMIT_GRADLE_TASKS[@]}" \
     --dependency-verification=strict \
     --build-cache; then
     echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2

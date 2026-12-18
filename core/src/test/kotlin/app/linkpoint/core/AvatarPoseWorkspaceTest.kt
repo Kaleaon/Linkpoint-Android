@@ -913,4 +913,96 @@ class AvatarPoseWorkspaceTest {
             minAllocatedBytes,
         )
     }
+
+    @Test
+    fun pelvisPositionWeightBlendingMatchesBetweenEvaluateAndEvaluateInto() {
+        val idLow = UUID(9L, 1L)
+        val idHigh = UUID(9L, 2L)
+        val anims = mapOf(
+            idLow to testAnim(
+                basePriority = 2,
+                duration = 2.0f,
+                loop = true,
+                easeIn = 1.0f,
+                easeOut = 1.0f,
+                joints = listOf(
+                    KeyframeAnim.JointTrack(
+                        name = "mPelvis",
+                        priority = 2,
+                        rotations = emptyList(),
+                        positions = listOf(KeyframeAnim.PosKey(0f, Vec3(0f, 0f, -0.08f))),
+                    ),
+                ),
+            ),
+            idHigh to testAnim(
+                basePriority = 4,
+                duration = 2.0f,
+                loop = true,
+                easeIn = 0.8f,
+                easeOut = 0.8f,
+                joints = listOf(
+                    KeyframeAnim.JointTrack(
+                        name = "mPelvis",
+                        priority = 4,
+                        rotations = emptyList(),
+                        positions = listOf(KeyframeAnim.PosKey(0f, Vec3(0f, 0f, -0.18f))),
+                    ),
+                ),
+            ),
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { anims[it] }
+        val legacyPlayer = AnimationPlayer()
+        val flatPlayer = AnimationPlayer()
+        val workspace = AvatarPoseWorkspace()
+
+        fun stepAndAssert(label: String, activeIds: List<UUID>, nowSec: Float, motion: AvatarMotionPose) {
+            legacyPlayer.syncActive(activeIds, nowSec)
+            flatPlayer.syncActive(activeIds, nowSec)
+
+            val procedural = AvatarRig.proceduralLocalRotations(motion, nowSec)
+            val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
+            val expected = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = motion,
+                phaseSeconds = nowSec,
+                blendedPose = blended,
+            )
+
+            AvatarRig.writeProceduralLocalRotationsInto(workspace, motion, nowSec)
+            val applied = flatPlayer.evaluateInto(nowSec, workspace, resolve)
+            assertEquals("$label: hasActiveKeyframeTracks", blended.hasActiveKeyframeTracks, applied)
+            assertEquals("$label: positionWeights count", blended.positionWeights.size, workspace.animPosCount)
+            for (k in 0 until workspace.animPosCount) {
+                val jointName = AvatarRig.JOINTS[workspace.animPosJointIndices[k]].name
+                assertEquals(
+                    "$label: positionWeight parity for $jointName",
+                    blended.positionWeights[jointName] ?: -1f,
+                    workspace.animPosWeights[k],
+                    1e-5f,
+                )
+            }
+
+            val actual = AvatarRig.computePoseInto(
+                workspace = workspace,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = motion,
+                phaseSeconds = nowSec,
+                useWorkspaceAnim = true,
+            )
+            assertPoseEquals(expected, actual, label, eps = 1e-5f)
+        }
+
+        // Partial ease-in frames on SIT posture.
+        stepAndAssert("ease-in-25", listOf(idLow), nowSec = 0.0f, motion = AvatarMotionPose.SIT)
+        stepAndAssert("ease-in-25-eval", listOf(idLow), nowSec = 0.25f, motion = AvatarMotionPose.SIT)
+        stepAndAssert("ease-in-50", listOf(idLow), nowSec = 0.50f, motion = AvatarMotionPose.SIT)
+        stepAndAssert("ease-in-full", listOf(idLow), nowSec = 1.00f, motion = AvatarMotionPose.SIT)
+        // Priority cross-fade with high-priority track easing in on CROUCH posture.
+        stepAndAssert("layered-start", listOf(idLow, idHigh), nowSec = 1.00f, motion = AvatarMotionPose.CROUCH)
+        stepAndAssert("layered-mid", listOf(idLow, idHigh), nowSec = 1.40f, motion = AvatarMotionPose.CROUCH)
+        // Ease-out all tracks on SIT_GROUND posture.
+        stepAndAssert("ease-out-start", emptyList(), nowSec = 1.80f, motion = AvatarMotionPose.SIT_GROUND)
+        stepAndAssert("ease-out-mid", emptyList(), nowSec = 2.30f, motion = AvatarMotionPose.SIT_GROUND)
+        stepAndAssert("ease-out-expired", emptyList(), nowSec = 2.90f, motion = AvatarMotionPose.SIT_GROUND)
+    }
 }
