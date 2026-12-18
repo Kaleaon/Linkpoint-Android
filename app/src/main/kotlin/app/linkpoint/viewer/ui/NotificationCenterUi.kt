@@ -104,6 +104,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -250,7 +251,9 @@ fun ScriptCautionModal(
         "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
     }
 
-    val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel)
+    val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
+    val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)
+    val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, isolatedObjectLabel, isolatedOwnerLabel)
     val look = LocalLinkpointLook.current
 
     ThemedDialog(
@@ -262,7 +265,7 @@ fun ScriptCautionModal(
         maxWidth = 440.dp,
         modifier = Modifier.testTag("script_caution_modal"),
         dismissButton = {
-            val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, objectLabel, ownerLabel)
+            val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
             ThemedButton(
                 onClick = onGrant,
                 variant = ThemedButtonVariant.OUTLINED,
@@ -278,7 +281,7 @@ fun ScriptCautionModal(
             }
         },
         confirmButton = {
-            val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, objectLabel, ownerLabel)
+            val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
             ThemedButton(
                 onClick = onDeny,
                 colors = ButtonDefaults.buttonColors(
@@ -559,7 +562,7 @@ fun SimulatorAlertModalDialog(
     val cs = MaterialTheme.colorScheme
 
     val subtitleText = if (item.subtitle.isNotBlank()) {
-        stringResource(R.string.shell_notification_center_from, item.subtitle)
+        stringResource(R.string.shell_notification_center_from, LocaleFormatters.isolateBidi(item.subtitle))
     } else {
         null
     }
@@ -641,7 +644,7 @@ fun LoadUrlCautionModal(
     var linkCopied by remember(item.id, item.url) { mutableStateOf(false) }
 
     val fromSubtitle = if (item.subtitle.isNotBlank()) {
-        stringResource(R.string.shell_notification_center_from, item.subtitle)
+        stringResource(R.string.shell_notification_center_from, LocaleFormatters.isolateBidi(item.subtitle))
     } else {
         null
     }
@@ -1528,20 +1531,22 @@ private fun NotificationCard(
                                     }
                                 }
                             }
+                            val isolatedExpTitle = LocaleFormatters.isolateBidi(liveExperiencePermission.displayTitle)
+                            val isolatedExpOwner = LocaleFormatters.isolateBidi(liveExperiencePermission.displayOwner)
                             val allowDescription = stringResource(
                                 R.string.system_dialog_experience_allow_cd,
-                                liveExperiencePermission.displayTitle,
-                                liveExperiencePermission.displayOwner,
+                                isolatedExpTitle,
+                                isolatedExpOwner,
                             )
                             val ignoreDescription = stringResource(
                                 R.string.system_dialog_experience_ignore_cd,
-                                liveExperiencePermission.displayTitle,
-                                liveExperiencePermission.displayOwner,
+                                isolatedExpTitle,
+                                isolatedExpOwner,
                             )
                             val blockDescription = stringResource(
                                 R.string.system_dialog_experience_block_cd,
-                                liveExperiencePermission.displayTitle,
-                                liveExperiencePermission.displayOwner,
+                                isolatedExpTitle,
+                                isolatedExpOwner,
                             )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

@@ -127,7 +127,7 @@ object BuyLandModalDefaults {
         ParcelPurchaseValidationResult.BalanceUnavailable -> "Live L$ balance is currently unavailable."
 
         is ParcelPurchaseValidationResult.InsufficientBalance ->
-            "Insufficient L$ balance (short by L$ ${formatWholeNumber(reason.shortfall, locale)})."
+            "Insufficient L$ balance (short by ${LocaleFormatters.formatLinden(reason.shortfall, locale = locale)})."
 
         ParcelPurchaseValidationResult.CovenantNotLoaded -> "Estate covenant has not finished loading."
 
