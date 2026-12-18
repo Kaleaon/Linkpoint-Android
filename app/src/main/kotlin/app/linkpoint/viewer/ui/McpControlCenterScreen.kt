@@ -191,87 +191,11 @@ fun McpControlCenterScreen(
 
         // ---- Emergency Kill Switch Banner / Panic Control ----
         item {
-            ThemedCard(
-                containerColor = if (killEngaged) cs.errorContainer else null,
-                contentColor = if (killEngaged) cs.onErrorContainer else null,
-                border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
-                accentBarColor = if (killEngaged) cs.error else null,
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
-                            contentDescription = stringResource(
-                                if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
-                            ),
-                            tint = if (killEngaged) cs.error else cs.primary,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(
-                                    if (killEngaged) {
-                                        R.string.shell_mcp_emergency_kill_switch_engaged
-                                    } else {
-                                        R.string.shell_mcp_agent_safety_kill_switch
-                                    },
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(
-                                    if (killEngaged) {
-                                        R.string.shell_mcp_kill_switch_halted_desc
-                                    } else {
-                                        R.string.shell_mcp_kill_switch_ready_desc
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (killEngaged) cs.onErrorContainer else cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (killEngaged) {
-                            ThemedButton(
-                                onClick = { host.resetMcpKillSwitch() },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_rearm_kill_switch_button"),
-                            ) {
-                                Text(stringResource(R.string.settings_mcp_control_center_re_arm_mcp_server))
-                            }
-                        } else {
-                            ThemedButton(
-                                onClick = { host.triggerMcpKillSwitch("Control Center") },
-                                colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = cs.error,
-                                    contentColor = cs.onError,
-                                ),
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_kill_switch_button"),
-                            ) {
-                                Icon(Icons.Filled.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.settings_mcp_control_center_emergency_kill_switch))
-                            }
-                        }
-                    }
-                }
-            }
+            McpKillSwitchCard(
+                killEngaged = killEngaged,
+                onResetKillSwitch = { host.resetMcpKillSwitch() },
+                onTriggerKillSwitch = { host.triggerMcpKillSwitch("Control Center") },
+            )
         }
 
         // ---- Live Pending Approvals (if any) ----
@@ -1397,5 +1321,95 @@ private fun McpCopyConnectionBlockButton(
                 R.string.settings_mcp_control_center_copy_connection_block,
             ),
         )
+    }
+}
+
+@Composable
+private fun McpKillSwitchCard(
+    killEngaged: Boolean,
+    onResetKillSwitch: () -> Unit,
+    onTriggerKillSwitch: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        containerColor = if (killEngaged) cs.errorContainer else null,
+        contentColor = if (killEngaged) cs.onErrorContainer else null,
+        border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
+        accentBarColor = if (killEngaged) cs.error else null,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
+                    contentDescription = stringResource(
+                        if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
+                    ),
+                    tint = if (killEngaged) cs.error else cs.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            if (killEngaged) {
+                                R.string.shell_mcp_emergency_kill_switch_engaged
+                            } else {
+                                R.string.shell_mcp_agent_safety_kill_switch
+                            },
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (killEngaged) {
+                                R.string.shell_mcp_kill_switch_halted_desc
+                            } else {
+                                R.string.shell_mcp_kill_switch_ready_desc
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (killEngaged) cs.onErrorContainer else cs.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (killEngaged) {
+                    ThemedButton(
+                        onClick = onResetKillSwitch,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_rearm_kill_switch_button"),
+                    ) {
+                        Text(stringResource(R.string.settings_mcp_control_center_re_arm_mcp_server))
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = onTriggerKillSwitch,
+                        colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = cs.error,
+                            contentColor = cs.onError,
+                        ),
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_kill_switch_button"),
+                    ) {
+                        Icon(Icons.Filled.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_mcp_control_center_emergency_kill_switch))
+                    }
+                }
+            }
+        }
     }
 }
