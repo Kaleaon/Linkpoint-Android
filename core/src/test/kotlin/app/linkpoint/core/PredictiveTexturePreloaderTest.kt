@@ -1093,4 +1093,165 @@ class PredictiveTexturePreloaderTest {
         assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[mrTex])
         assertEquals(PredictiveTextureUsage.LINEAR_DATA, usageById[occTex])
     }
+
+    @Test
+    fun resolveAndEmitAndConsiderTextureDropAllBomSentinelsWithoutAppearanceAndResolveWithAppearance() {
+        val preloader = PredictiveTexturePreloader()
+        val pose =
+            CameraPose(
+                eye = Vec3(0f, 0f, 20f),
+                center = Vec3(1f, 0f, 20f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+
+        val allSentinels = AvatarTextureSlots.BOM_UUID_TO_SLOT.keys.toList()
+        assertEquals(11, allSentinels.size)
+
+        val nonSentinelPrimTex = UUID.randomUUID()
+        val nonSentinelPbrTex = UUID.randomUUID()
+        val pbrMaterialId = UUID.randomUUID()
+        val pbrMaterial =
+            GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_UPPER,
+                    TextureSlot.NORMAL to nonSentinelPbrTex,
+                ),
+            )
+
+        // 1. Rezzed BoM prims (null ownerAppearance & null ownerTextures), an avatar without
+        // appearance holding a BoM attachment, and an avatar whose baked slot holds a malformed
+        // sentinel (exercising considerTexture's direct sentinel guard).
+        val storeWithoutAppearance = SceneStore()
+        allSentinels.forEachIndexed { idx, sentinel ->
+            storeWithoutAppearance.putForTest(
+                SimObject(
+                    localId = 100L + idx,
+                    position = Vec3(-8f, (idx - 5) * 0.5f, 20f),
+                    textures = solidTexEntry(sentinel),
+                ),
+            )
+        }
+        storeWithoutAppearance.putForTest(
+            SimObject(
+                localId = 200L,
+                position = Vec3(-8f, 0f, 20f),
+                textures = solidTexEntry(nonSentinelPrimTex),
+                materialIds = listOf(pbrMaterialId),
+            ),
+        )
+        val avatarId = UUID.randomUUID()
+        storeWithoutAppearance.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-9f, 1f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        // Malformed baked slot holding a sentinel directly exercises considerTexture.
+                        AvatarTextureSlots.HEAD_BAKED to FaceAppearance(
+                            AvatarTextureSlots.BOM_HEAD,
+                            floatArrayOf(1f, 1f, 1f, 1f),
+                            1f,
+                            1f,
+                            0f,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        storeWithoutAppearance.putForTest(
+            SimObject(
+                localId = 301L,
+                fullId = UUID.randomUUID(),
+                parentId = 300L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(AvatarTextureSlots.BOM_LOWER),
+                materialIds = listOf(pbrMaterialId),
+            ),
+        )
+
+        val (_, planWithoutAppearance) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = storeWithoutAppearance,
+                selfId = null,
+                peekMaterial = { id -> if (id == pbrMaterialId) pbrMaterial else null },
+                maxRequests = 32,
+            )
+        val emittedIdsWithoutAppearance = planWithoutAppearance.map { it.textureId }.toSet()
+        assertTrue(
+            "All 11 BOM_UUID_TO_SLOT sentinels must be dropped when appearance is missing",
+            emittedIdsWithoutAppearance.none { AvatarTextureSlots.isBomSentinel(it) },
+        )
+        assertTrue("Non-sentinel prim texture must still be emitted", nonSentinelPrimTex in emittedIdsWithoutAppearance)
+        assertTrue("Non-sentinel PBR texture must still be emitted", nonSentinelPbrTex in emittedIdsWithoutAppearance)
+
+        // 2. Once owner avatar textures arrive, BoM sentinels on attachments resolve to real baked UUIDs.
+        val bakedUpperTex = UUID.randomUUID()
+        val bakedLowerTex = UUID.randomUUID()
+        val storeWithAppearance = SceneStore()
+        storeWithAppearance.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-9f, 1f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.UPPER_BAKED to FaceAppearance(
+                            bakedUpperTex,
+                            floatArrayOf(1f, 1f, 1f, 1f),
+                            1f,
+                            1f,
+                            0f,
+                        ),
+                        AvatarTextureSlots.LOWER_BAKED to FaceAppearance(
+                            bakedLowerTex,
+                            floatArrayOf(1f, 1f, 1f, 1f),
+                            1f,
+                            1f,
+                            0f,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        storeWithAppearance.putForTest(
+            SimObject(
+                localId = 301L,
+                fullId = UUID.randomUUID(),
+                parentId = 300L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(AvatarTextureSlots.BOM_LOWER),
+                materialIds = listOf(pbrMaterialId),
+            ),
+        )
+
+        val (_, planWithAppearance) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = storeWithAppearance,
+                selfId = null,
+                peekMaterial = { id -> if (id == pbrMaterialId) pbrMaterial else null },
+                maxRequests = 16,
+            )
+        val emittedIdsWithAppearance = planWithAppearance.map { it.textureId }.toSet()
+        assertTrue("Resolved baked upper texture should be emitted", bakedUpperTex in emittedIdsWithAppearance)
+        assertTrue("Resolved baked lower texture should be emitted", bakedLowerTex in emittedIdsWithAppearance)
+        assertTrue("Non-sentinel PBR texture should be emitted", nonSentinelPbrTex in emittedIdsWithAppearance)
+        assertTrue(
+            "No raw BoM sentinel may be emitted even when appearance is present",
+            emittedIdsWithAppearance.none { AvatarTextureSlots.isBomSentinel(it) },
+        )
+    }
 }

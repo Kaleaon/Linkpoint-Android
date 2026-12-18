@@ -186,6 +186,12 @@ open class ViewerService : Service() {
     internal var lastMasterMuted: Boolean = false
 
     @Volatile
+    internal var lastSpokenReadoutActive: Boolean = false
+
+    @Volatile
+    internal var lastSpokenReadoutMuted: Boolean = false
+
+    @Volatile
     internal var lastOnlineFriendsCount: Int = 0
 
     @Volatile
@@ -478,6 +484,12 @@ open class ViewerService : Service() {
         resolveHost()?.parcelAudio?.stopFromMediaControls()
     }
 
+    internal open fun invokeSpokenReadoutSkip() {
+        resolveHost()?.spokenReadout?.skipCurrent()
+    }
+
+    internal open fun invokeSpokenReadoutToggleMute(): Boolean = resolveHost()?.spokenReadout?.toggleMuted() ?: !lastSpokenReadoutMuted
+
     internal open fun publishOfflinePresence() {
         val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
     }
@@ -524,6 +536,8 @@ open class ViewerService : Service() {
         gridName = lastGridName,
         regionName = lastRegionName,
         masterMuted = lastMasterMuted,
+        spokenReadoutActive = lastSpokenReadoutActive,
+        spokenReadoutMuted = lastSpokenReadoutMuted,
         voiceConnecting = lastVoiceConnecting,
         voiceMuted = lastVoiceMuted,
         voiceSpeakerOn = lastVoiceSpeakerOn,
@@ -814,6 +828,34 @@ open class ViewerService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_SPOKEN_READOUT_SKIP) {
+            if (!isRunning && !hasLiveHost()) {
+                stopColdOrRunningService(startId)
+                return START_NOT_STICKY
+            }
+            invokeSpokenReadoutSkip()
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_SPOKEN_READOUT_TOGGLE_MUTE) {
+            if (!isRunning && !hasLiveHost()) {
+                stopColdOrRunningService(startId)
+                return START_NOT_STICKY
+            }
+            lastSpokenReadoutMuted = invokeSpokenReadoutToggleMute()
+            if (isRunning && !incomingCallRinging) {
+                val notification = buildNotification(
+                    context = this,
+                    statusText = lastStatusText,
+                    voiceActive = lastVoiceActive,
+                    mediaActive = lastMediaActive,
+                    nowPlaying = lastNowPlaying,
+                )
+                postNotificationInPlace(notification)
+            }
+            return START_NOT_STICKY
+        }
+
         if (intent?.action == ACTION_DISCONNECT) {
             val wasIncomingCallRinging = incomingCallRinging
             incomingCallRinging = false
@@ -961,6 +1003,16 @@ open class ViewerService : Service() {
         } else {
             host?.audioSettings?.value?.masterMuted ?: lastMasterMuted
         }
+        val spokenReadoutActive = if (safeIntent.hasExtra(EXTRA_SPOKEN_READOUT_ACTIVE)) {
+            safeIntent.getBooleanExtra(EXTRA_SPOKEN_READOUT_ACTIVE, false)
+        } else {
+            host?.audioSettings?.value?.spokenReadoutEnabled ?: lastSpokenReadoutActive
+        }
+        val spokenReadoutMuted = if (safeIntent.hasExtra(EXTRA_SPOKEN_READOUT_MUTED)) {
+            safeIntent.getBooleanExtra(EXTRA_SPOKEN_READOUT_MUTED, false)
+        } else {
+            host?.spokenReadout?.state?.value?.isMuted ?: lastSpokenReadoutMuted
+        }
 
         lastConnectionState = connectionState
         lastGridName = gridName
@@ -974,6 +1026,8 @@ open class ViewerService : Service() {
         lastMediaActive = effectiveMediaActive
         lastNowPlaying = effectiveNowPlaying
         lastMasterMuted = masterMuted
+        lastSpokenReadoutActive = spokenReadoutActive
+        lastSpokenReadoutMuted = spokenReadoutMuted
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
             lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
@@ -1026,6 +1080,8 @@ open class ViewerService : Service() {
         const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
         const val ACTION_MEDIA_PLAY_PAUSE = "app.linkpoint.viewer.action.MEDIA_PLAY_PAUSE"
         const val ACTION_MEDIA_STOP = "app.linkpoint.viewer.action.MEDIA_STOP"
+        const val ACTION_SPOKEN_READOUT_SKIP = "app.linkpoint.viewer.action.SPOKEN_READOUT_SKIP"
+        const val ACTION_SPOKEN_READOUT_TOGGLE_MUTE = "app.linkpoint.viewer.action.SPOKEN_READOUT_TOGGLE_MUTE"
         const val EXTRA_ACTIVE_SESSION = "active_session"
         const val EXTRA_STATE = "connection_state"
         const val EXTRA_GRID_NAME = "grid_name"
@@ -1040,12 +1096,16 @@ open class ViewerService : Service() {
         const val EXTRA_STATUS = "status"
         const val EXTRA_FOREGROUND_ELIGIBLE = "foreground_eligible"
         const val EXTRA_MASTER_MUTED = "master_muted"
+        const val EXTRA_SPOKEN_READOUT_ACTIVE = "spoken_readout_active"
+        const val EXTRA_SPOKEN_READOUT_MUTED = "spoken_readout_muted"
         internal const val DEFAULT_STATUS = "Connected"
         internal const val DISCONNECTING_STATUS = "Disconnecting…"
         internal const val DISCONNECT_FALLBACK_TIMEOUT_MS = 5_000L
         private const val REQUEST_CODE_TOGGLE_MUTE = 1001
         private const val REQUEST_CODE_MEDIA_PLAY_PAUSE = 1002
         private const val REQUEST_CODE_MEDIA_STOP = 1003
+        private const val REQUEST_CODE_SPOKEN_READOUT_SKIP = 1004
+        private const val REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE = 1005
         private const val CHANNEL = "connection"
         private const val MEDIA_CHANNEL = "parcel_media"
         private const val TAG = "ViewerService"
@@ -1396,6 +1456,8 @@ open class ViewerService : Service() {
             gridName: String? = null,
             regionName: String? = null,
             masterMuted: Boolean = false,
+            spokenReadoutActive: Boolean = false,
+            spokenReadoutMuted: Boolean = false,
             voiceConnecting: Boolean = false,
             voiceMuted: Boolean = false,
             voiceSpeakerOn: Boolean = false,
@@ -1527,17 +1589,55 @@ open class ViewerService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
-                .addAction(
-                    android.R.drawable.ic_menu_view,
-                    localized.getString(R.string.service_action_return),
-                    openPending,
+            if (spokenReadoutActive) {
+                val skipReadoutIntent = Intent(context, ViewerService::class.java).setAction(ACTION_SPOKEN_READOUT_SKIP)
+                val skipReadoutPi = PendingIntent.getService(
+                    context,
+                    REQUEST_CODE_SPOKEN_READOUT_SKIP,
+                    skipReadoutIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                .addAction(
-                    android.R.drawable.ic_menu_close_clear_cancel,
-                    localized.getString(R.string.service_action_disconnect),
-                    disconnectPending,
+                val toggleReadoutMuteIntent = Intent(context, ViewerService::class.java).setAction(ACTION_SPOKEN_READOUT_TOGGLE_MUTE)
+                val toggleReadoutMutePi = PendingIntent.getService(
+                    context,
+                    REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE,
+                    toggleReadoutMuteIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
+                val readoutMuteIcon = if (spokenReadoutMuted) {
+                    android.R.drawable.ic_lock_silent_mode_off
+                } else {
+                    android.R.drawable.ic_lock_silent_mode
+                }
+                val readoutMuteLabel = localized.getString(
+                    if (spokenReadoutMuted) R.string.service_action_unmute_readout else R.string.service_action_mute_readout,
+                )
+                val _ = builder
+                    .addAction(
+                        android.R.drawable.ic_media_next,
+                        localized.getString(R.string.service_action_skip_readout),
+                        skipReadoutPi,
+                    )
+                    .addAction(readoutMuteIcon, readoutMuteLabel, toggleReadoutMutePi)
+                    .addAction(
+                        android.R.drawable.ic_menu_close_clear_cancel,
+                        localized.getString(R.string.service_action_disconnect),
+                        disconnectPending,
+                    )
+            } else {
+                val _ = builder
+                    .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
+                    .addAction(
+                        android.R.drawable.ic_menu_view,
+                        localized.getString(R.string.service_action_return),
+                        openPending,
+                    )
+                    .addAction(
+                        android.R.drawable.ic_menu_close_clear_cancel,
+                        localized.getString(R.string.service_action_disconnect),
+                        disconnectPending,
+                    )
+            }
             LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
             return builder.build()
         }
@@ -1644,6 +1744,48 @@ open class ViewerService : Service() {
                 voiceMuted = resolvedVoiceMuted,
                 voiceSpeakerOn = resolvedVoiceSpeakerOn,
                 voiceCallLabel = resolvedVoiceCallLabel,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes commute spoken readout notification actions (Skip / Mute Readout) with the
+         * running [ViewerService] notification in place.
+         */
+        fun syncSpokenReadout(
+            context: Context,
+            active: Boolean,
+            muted: Boolean,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            if (instance != null) {
+                if (instance.lastSpokenReadoutActive == active && instance.lastSpokenReadoutMuted == muted) {
+                    return true
+                }
+                instance.lastSpokenReadoutActive = active
+                instance.lastSpokenReadoutMuted = muted
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = createSessionNotification(
+                context = context,
+                statusText = DEFAULT_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+                spokenReadoutActive = active,
+                spokenReadoutMuted = muted,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }

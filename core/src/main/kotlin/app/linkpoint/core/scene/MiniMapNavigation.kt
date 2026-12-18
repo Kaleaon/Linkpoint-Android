@@ -149,6 +149,7 @@ object MiniMapNavigation {
     const val DEFAULT_SAY_RANGE_METERS = 20f
     const val DEFAULT_SHOUT_RANGE_METERS = 100f
     const val DEFAULT_MAX_OBJECT_DOTS = 512
+    const val DEFAULT_STEP_PAN_FRACTION = 0.25f
 
     /**
      * Resolve whisper, chat (say), and shout distances from simulator [GridServerLimits],
@@ -217,6 +218,71 @@ object MiniMapNavigation {
         }
         val rx = (-dragDeltaPxX / canvasWidthPx) * zoom.spanMeters
         val ry = (dragDeltaPxY / canvasHeightPx) * zoom.spanMeters
+        return applyPanDeltaMeters(
+            selfPos = selfPos,
+            currentPanOffsetX = currentPanOffsetX,
+            currentPanOffsetY = currentPanOffsetY,
+            rx = rx,
+            ry = ry,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+    }
+
+    /**
+     * Step the Mini-Map viewport center along screen-right ([stepRight]) and screen-up ([stepUp])
+     * unit axes by [stepFraction] of [zoom.spanMeters] (default 25%), matching [applyDragPan]'s
+     * camera-yaw rotation and `[0f, REGION_SIZE_METERS]` region bounds clamping.
+     */
+    fun applyStepPan(
+        selfPos: Vec3,
+        currentPanOffsetX: Float,
+        currentPanOffsetY: Float,
+        stepRight: Float,
+        stepUp: Float,
+        zoom: MiniMapZoom,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        stepFraction: Float = DEFAULT_STEP_PAN_FRACTION,
+    ): Pair<Float, Float> {
+        val safePanX = if (currentPanOffsetX.isFinite()) currentPanOffsetX else 0f
+        val safePanY = if (currentPanOffsetY.isFinite()) currentPanOffsetY else 0f
+        if (
+            !stepRight.isFinite() || !stepUp.isFinite() ||
+            !stepFraction.isFinite() || stepFraction <= 0f
+        ) {
+            return safePanX to safePanY
+        }
+        val stepMeters = zoom.spanMeters * stepFraction
+        return applyPanDeltaMeters(
+            selfPos = selfPos,
+            currentPanOffsetX = safePanX,
+            currentPanOffsetY = safePanY,
+            rx = stepRight * stepMeters,
+            ry = stepUp * stepMeters,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+    }
+
+    private fun applyPanDeltaMeters(
+        selfPos: Vec3,
+        currentPanOffsetX: Float,
+        currentPanOffsetY: Float,
+        rx: Float,
+        ry: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+    ): Pair<Float, Float> {
+        val safePanX = if (currentPanOffsetX.isFinite()) currentPanOffsetX else 0f
+        val safePanY = if (currentPanOffsetY.isFinite()) currentPanOffsetY else 0f
+        if (
+            !selfPos.x.isFinite() || !selfPos.y.isFinite() ||
+            !rx.isFinite() || !ry.isFinite() ||
+            (rotateWithCamera && !cameraYawRad.isFinite())
+        ) {
+            return safePanX to safePanY
+        }
         val dx: Float
         val dy: Float
         if (rotateWithCamera) {
@@ -230,8 +296,8 @@ object MiniMapNavigation {
             dx = rx
             dy = ry
         }
-        val clampedCenterX = (selfPos.x + currentPanOffsetX + dx).coerceIn(0f, REGION_SIZE_METERS)
-        val clampedCenterY = (selfPos.y + currentPanOffsetY + dy).coerceIn(0f, REGION_SIZE_METERS)
+        val clampedCenterX = (selfPos.x + safePanX + dx).coerceIn(0f, REGION_SIZE_METERS)
+        val clampedCenterY = (selfPos.y + safePanY + dy).coerceIn(0f, REGION_SIZE_METERS)
         return (clampedCenterX - selfPos.x) to (clampedCenterY - selfPos.y)
     }
 

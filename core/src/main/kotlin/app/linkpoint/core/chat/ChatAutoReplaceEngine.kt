@@ -429,9 +429,31 @@ enum class AutoReplaceImportError {
     NO_VALID_LISTS,
 }
 
+/**
+ * Pure-JVM structured failure reason for [AutoReplaceImportResult.Failure], mapped exhaustively
+ * to localized Android string resources in `:app` without interpolating raw parser prose.
+ */
+sealed interface AutoReplaceImportFailureReason {
+    data object EmptyInput : AutoReplaceImportFailureReason
+    data object MalformedXml : AutoReplaceImportFailureReason
+    data object RootElementNotMap : AutoReplaceImportFailureReason
+    data object MissingExpectedKeys : AutoReplaceImportFailureReason
+    data object NoValidLists : AutoReplaceImportFailureReason
+}
+
 sealed class AutoReplaceImportResult {
     data class Success(val lists: List<AutoReplaceList>) : AutoReplaceImportResult()
-    data class Failure(val error: AutoReplaceImportError, val detail: String? = null) : AutoReplaceImportResult()
+    data class Failure(
+        val error: AutoReplaceImportError,
+        val reason: AutoReplaceImportFailureReason = when (error) {
+            AutoReplaceImportError.EMPTY_INPUT -> AutoReplaceImportFailureReason.EmptyInput
+            AutoReplaceImportError.MALFORMED_XML -> AutoReplaceImportFailureReason.MalformedXml
+            AutoReplaceImportError.INVALID_SCHEMA -> AutoReplaceImportFailureReason.MissingExpectedKeys
+            AutoReplaceImportError.NO_VALID_LISTS -> AutoReplaceImportFailureReason.NoValidLists
+        },
+        /** Raw English diagnostic text preserved for telemetry logs and bug reports. */
+        val debugMessage: String = "",
+    ) : AutoReplaceImportResult()
 }
 
 /**
@@ -482,20 +504,26 @@ object AutoReplaceLlsdCodec {
 
     fun importFromXml(xml: String): AutoReplaceImportResult {
         if (xml.isBlank()) {
-            return AutoReplaceImportResult.Failure(AutoReplaceImportError.EMPTY_INPUT)
+            return AutoReplaceImportResult.Failure(
+                error = AutoReplaceImportError.EMPTY_INPUT,
+                reason = AutoReplaceImportFailureReason.EmptyInput,
+                debugMessage = "Selected auto-replace XML input is empty.",
+            )
         }
         val parsed = try {
             Llsd.parseXml(xml)
         } catch (e: Exception) {
             return AutoReplaceImportResult.Failure(
                 error = AutoReplaceImportError.MALFORMED_XML,
-                detail = e.message,
+                reason = AutoReplaceImportFailureReason.MalformedXml,
+                debugMessage = e.message?.takeIf { it.isNotBlank() } ?: "Malformed LLSD XML",
             )
         }
         val rootMap = parsed.asLlsdMap()
             ?: return AutoReplaceImportResult.Failure(
                 error = AutoReplaceImportError.INVALID_SCHEMA,
-                detail = "Root LLSD element must be a <map>",
+                reason = AutoReplaceImportFailureReason.RootElementNotMap,
+                debugMessage = "Root LLSD element must be a <map>",
             )
 
         // Format 1: Firestorm full autoreplace.xml (`Lists` map + optional `Order` array)
@@ -527,7 +555,11 @@ object AutoReplaceLlsdCodec {
                 }
             }
             if (ordered.isEmpty() && rawLists.isNotEmpty()) {
-                return AutoReplaceImportResult.Failure(AutoReplaceImportError.NO_VALID_LISTS)
+                return AutoReplaceImportResult.Failure(
+                    error = AutoReplaceImportError.NO_VALID_LISTS,
+                    reason = AutoReplaceImportFailureReason.NoValidLists,
+                    debugMessage = "No valid replacement lists were found in the XML document.",
+                )
             }
             return AutoReplaceImportResult.Success(ordered)
         }
@@ -548,7 +580,8 @@ object AutoReplaceLlsdCodec {
 
         return AutoReplaceImportResult.Failure(
             error = AutoReplaceImportError.INVALID_SCHEMA,
-            detail = "Expected Firestorm autoreplace.xml with 'Lists' map or single-list 'Name'/'List' keys",
+            reason = AutoReplaceImportFailureReason.MissingExpectedKeys,
+            debugMessage = "Expected Firestorm autoreplace.xml with 'Lists' map or single-list 'Name'/'List' keys",
         )
     }
 

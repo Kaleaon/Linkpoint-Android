@@ -35,6 +35,7 @@ class RenderPerformanceHintControllerTest {
         val reportedWorkDurations = mutableListOf<RecordedWorkDuration>()
         val updatedTargets = mutableListOf<Long>()
         val setThreadsCalls = mutableListOf<IntArray>()
+        var setThreadsAttempts = 0
         val preferPowerEfficiencyCalls = mutableListOf<Boolean>()
         var closeCount = 0
 
@@ -64,6 +65,7 @@ class RenderPerformanceHintControllerTest {
         }
 
         override fun setThreads(tids: IntArray) {
+            setThreadsAttempts++
             if (failSetThreads) throw IllegalStateException("setThreads failed")
             setThreadsCalls += tids.copyOf()
         }
@@ -374,6 +376,159 @@ class RenderPerformanceHintControllerTest {
             worker.shutdown()
             controller.close()
         }
+    }
+
+    @Test
+    fun `transient setThreads failure recovers on duplicate registerWorkerThread without redundant calls after sync`() {
+        val fakeSession = FakeHintSession(failSetThreads = true)
+        val controller = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> fakeSession },
+            tidProvider = { 5001 },
+        )
+        controller.updateTargetFps(60f)
+
+        controller.registerWorkerThread(5002)
+        assertEquals(1, fakeSession.setThreadsAttempts)
+        assertTrue(fakeSession.setThreadsCalls.isEmpty())
+
+        // Once platform recovers, duplicate registerWorkerThread retries and syncs.
+        fakeSession.failSetThreads = false
+        controller.registerWorkerThread(5002)
+        assertEquals(2, fakeSession.setThreadsAttempts)
+        assertEquals(1, fakeSession.setThreadsCalls.size)
+        assertArrayEquals(intArrayOf(5001, 5002), fakeSession.setThreadsCalls[0])
+
+        // Subsequent calls do not invoke setThreads redundantly.
+        controller.registerWorkerThread(5002)
+        controller.updateTargetFps(60f)
+        controller.reportActualWorkDuration(8_000_000L)
+        assertEquals(2, fakeSession.setThreadsAttempts)
+        assertEquals(1, fakeSession.setThreadsCalls.size)
+    }
+
+    @Test
+    fun `transient setThreads failure recovers on updateTargetFps without redundant calls after sync`() {
+        val fakeSession = FakeHintSession(failSetThreads = true)
+        val controller = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            sessionFactory = { _, _ -> fakeSession },
+            tidProvider = { 6001 },
+        )
+        controller.updateTargetFps(60f)
+
+        controller.registerWorkerThread(6002)
+        assertEquals(1, fakeSession.setThreadsAttempts)
+        assertTrue(fakeSession.setThreadsCalls.isEmpty())
+
+        // Even an unchanged targetFps retries pending worker TIDs.
+        fakeSession.failSetThreads = false
+        controller.updateTargetFps(60f)
+        assertEquals(2, fakeSession.setThreadsAttempts)
+        assertEquals(1, fakeSession.setThreadsCalls.size)
+        assertArrayEquals(intArrayOf(6001, 6002), fakeSession.setThreadsCalls[0])
+
+        // Subsequent calls do not invoke setThreads redundantly.
+        controller.updateTargetFps(30f)
+        controller.reportActualWorkDuration(9_000_000L)
+        assertEquals(2, fakeSession.setThreadsAttempts)
+        assertEquals(1, fakeSession.setThreadsCalls.size)
+    }
+
+    @Test
+    fun `transient setThreads failure recovers on both reportActualWorkDuration overloads`() {
+        // 1. Long overload recovery.
+        val longSession = FakeHintSession(failSetThreads = true)
+        val longController = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            sessionFactory = { _, _ -> longSession },
+            tidProvider = { 7001 },
+        )
+        longController.updateTargetFps(60f)
+        longController.registerWorkerThread(7002)
+        assertEquals(1, longSession.setThreadsAttempts)
+        assertTrue(longSession.setThreadsCalls.isEmpty())
+
+        longSession.failSetThreads = false
+        longController.reportActualWorkDuration(7_000_000L)
+        assertEquals(2, longSession.setThreadsAttempts)
+        assertEquals(1, longSession.setThreadsCalls.size)
+        assertArrayEquals(intArrayOf(7001, 7002), longSession.setThreadsCalls[0])
+        assertEquals(listOf(7_000_000L), longSession.reportedDurations)
+
+        // Steady-state frame reports do not re-invoke setThreads.
+        longController.reportActualWorkDuration(7_500_000L)
+        assertEquals(2, longSession.setThreadsAttempts)
+        assertEquals(1, longSession.setThreadsCalls.size)
+
+        // 2. Structured WorkDuration overload recovery.
+        val structuredSession = FakeHintSession(failSetThreads = true)
+        val structuredController = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> structuredSession },
+            tidProvider = { 7101 },
+        )
+        structuredController.updateTargetFps(60f)
+        structuredController.registerWorkerThread(7102)
+        assertEquals(1, structuredSession.setThreadsAttempts)
+        assertTrue(structuredSession.setThreadsCalls.isEmpty())
+
+        structuredSession.failSetThreads = false
+        structuredController.reportActualWorkDuration(
+            totalDurationNanos = 8_000_000L,
+            cpuDurationNanos = 8_000_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 1_000_000L,
+        )
+        assertEquals(2, structuredSession.setThreadsAttempts)
+        assertEquals(1, structuredSession.setThreadsCalls.size)
+        assertArrayEquals(intArrayOf(7101, 7102), structuredSession.setThreadsCalls[0])
+        assertEquals(1, structuredSession.reportedWorkDurations.size)
+
+        // Steady-state structured reports do not re-invoke setThreads.
+        structuredController.reportActualWorkDuration(
+            totalDurationNanos = 8_500_000L,
+            cpuDurationNanos = 8_500_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 2_000_000L,
+        )
+        assertEquals(2, structuredSession.setThreadsAttempts)
+        assertEquals(1, structuredSession.setThreadsCalls.size)
+    }
+
+    @Test
+    fun `persistent setThreads failure caps per-frame retries during reportActualWorkDuration`() {
+        val brokenSession = FakeHintSession(failSetThreads = true)
+        val controller = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> brokenSession },
+            tidProvider = { 8001 },
+        )
+        controller.updateTargetFps(60f)
+        controller.registerWorkerThread(8002)
+        assertEquals(1, brokenSession.setThreadsAttempts)
+
+        // Simulate 120 frames of persistent setThreads failure: retries must be capped.
+        repeat(120) { frame ->
+            controller.reportActualWorkDuration(
+                totalDurationNanos = 6_000_000L,
+                cpuDurationNanos = 6_000_000L,
+                gpuDurationNanos = 0L,
+                workPeriodStartTimestampNanos = (frame + 1) * 16_666_667L,
+            )
+        }
+        assertEquals(
+            1 + RenderPerformanceHintController.MAX_FRAME_SET_THREADS_RETRIES,
+            brokenSession.setThreadsAttempts,
+        )
+        assertTrue(brokenSession.setThreadsCalls.isEmpty())
+        assertEquals(120, brokenSession.reportedWorkDurations.size)
+
+        // Explicit updateTargetFps can still recover if the OEM session becomes healthy later.
+        brokenSession.failSetThreads = false
+        controller.updateTargetFps(30f)
+        assertEquals(1, brokenSession.setThreadsCalls.size)
+        assertArrayEquals(intArrayOf(8001, 8002), brokenSession.setThreadsCalls[0])
     }
 
     @Test
