@@ -66,6 +66,7 @@ class MainActivity :
     private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
+    private var fullyDrawnReported = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleController.wrapContext(newBase))
@@ -119,7 +120,13 @@ class MainActivity :
         observeExternalPresentationState()
         syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
         observeAndroidHandoffState()
-        setContent { Root(host) }
+        setContent { Root(host, onInitialContentReady = ::reportFullyDrawnOnce) }
+    }
+
+    internal fun reportFullyDrawnOnce() {
+        if (fullyDrawnReported) return
+        fullyDrawnReported = true
+        val _ = runCatching { reportFullyDrawn() }
     }
 
     private fun observeAndroidHandoffState() {

@@ -767,10 +767,10 @@ class TerrainRenderer(
                 updateDetailUse = { applied ->
                     instance.setParameter(
                         "uDetailUse",
-                        if (applied[0]) 1f else 0f,
-                        if (applied[1]) 1f else 0f,
-                        if (applied[2]) 1f else 0f,
-                        if (applied[3]) 1f else 0f,
+                        resolveTerrainSrgbUseFlag(applied[0], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[1], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[2], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[3], textures.supportsSrgb8A8),
                     )
                 },
                 updateNormalUse = { applied ->
@@ -794,10 +794,10 @@ class TerrainRenderer(
                 updateEmissiveUse = { applied ->
                     instance.setParameter(
                         "uEmissiveUse",
-                        if (applied[0]) 1f else 0f,
-                        if (applied[1]) 1f else 0f,
-                        if (applied[2]) 1f else 0f,
-                        if (applied[3]) 1f else 0f,
+                        resolveTerrainSrgbUseFlag(applied[0], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[1], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[2], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[3], textures.supportsSrgb8A8),
                     )
                 },
                 updateFallbackColor = { slot, r, g, b -> instance.setParameter("uFallback$slot", r, g, b) },
@@ -1136,6 +1136,21 @@ internal fun resolveTerrainSrgbArrayMipmappable(
     supportsSrgb8A8Mipmaps: Boolean,
     supportsRgba8Mipmaps: Boolean,
 ): Boolean = if (supportsSrgb8A8) supportsSrgb8A8Mipmaps else supportsRgba8Mipmaps
+
+/**
+ * Resolve the per-layer `uDetailUse` / `uEmissiveUse` uniform value for `terrain.mat`:
+ * - `0f` when no texture is bound to the layer
+ * - `1f` when the GPU supports hardware `SRGB8_A8` decoding
+ * - `2f` when the array fell back to linear `RGBA8` and `terrain.mat` must run `srgbToLinear`.
+ */
+internal fun resolveTerrainSrgbUseFlag(
+    applied: Boolean,
+    supportsSrgb8A8: Boolean,
+): Float = when {
+    !applied -> 0f
+    supportsSrgb8A8 -> 1f
+    else -> 2f
+}
 
 internal data class DetachedTerrainArrays<T : Any>(
     val detail: T?,

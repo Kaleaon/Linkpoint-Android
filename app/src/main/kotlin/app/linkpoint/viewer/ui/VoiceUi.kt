@@ -1167,9 +1167,7 @@ fun VoiceControlsSheet(
                     captionFeedback = copiedNotice
                 }
             },
-            onSaveTranscript = {
-                saveTranscriptLauncher.launch("linkpoint-voice-transcript.txt")
-            },
+            onSaveTranscript = { val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") { captionFeedback = ctx.getString(R.string.picker_file_unavailable) } },
             onClearTranscript = {
                 captionFeedback = null
                 host.voiceLiveCaptions.clearTranscript()
@@ -2229,6 +2227,7 @@ fun VoiceLiveCaptionOverlay(
     val copiedNotice = stringResource(R.string.social_voice_captions_copied)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
+    val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
 
     val saveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
@@ -2265,7 +2264,9 @@ fun VoiceLiveCaptionOverlay(
         },
         onSaveTranscript = {
             if (captionState.hasTranscript) {
-                saveLauncher.launch("linkpoint-voice-transcript.txt")
+                val _ = saveLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
+                    feedbackMessage = pickerUnavailableNotice
+                }
             }
         },
         onHideCaptions = {

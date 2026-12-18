@@ -65,6 +65,8 @@
         tools:ignore="CredManMissingDal"
         tools:targetApi="33">
 
+        <profileable android:shell="true" />
+
         <!-- Credential Manager is password-only here (GetPasswordOption /
              CreatePasswordRequest in LoginCredentialGateway): no passkeys
              and no app-to-website credential sharing, so there is no
