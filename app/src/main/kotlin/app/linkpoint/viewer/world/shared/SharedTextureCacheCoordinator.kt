@@ -73,6 +73,11 @@ interface TextureCacheBackend<T : Any> {
         colorSpace: TextureColorSpace,
     ): T = createMediaTexture(width, height, backgroundColorArgb)
 
+    fun resolveMediaTextureView(
+        texture: T,
+        colorSpace: TextureColorSpace,
+    ): T = texture
+
     fun estimateMediaBytes(texture: T, requestedWidth: Int, requestedHeight: Int): Long = requestedWidth.toLong() * requestedHeight.toLong() * 4L
     fun mediaTextureExceedsCap(texture: T): Boolean = false
     fun uploadMediaSubRect(texture: T, frame: MediaFrame)
@@ -178,12 +183,16 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun normalizeColorSpace(colorSpace: TextureColorSpace): TextureColorSpace = if (forceLinearColorSpace) TextureColorSpace.LINEAR else colorSpace
 
-    private fun normalizeMediaColorSpace(colorSpace: TextureColorSpace): TextureColorSpace = if (forceLinearColorSpace || !backend.supportsSrgbMedia()) TextureColorSpace.LINEAR else colorSpace
+    private fun normalizeMediaColorSpace(colorSpace: TextureColorSpace): TextureColorSpace = when {
+        forceLinearColorSpace -> TextureColorSpace.LINEAR
+        backend.supportsSrgbMedia() -> colorSpace
+        else -> TextureColorSpace.SRGB
+    }
 
-    private fun activeMediaColorSpaces(): List<TextureColorSpace> = if (!forceLinearColorSpace && backend.supportsSrgbMedia()) {
-        MEDIA_COLOR_SPACES_SRGB_AND_LINEAR
-    } else {
-        MEDIA_COLOR_SPACES_LINEAR_ONLY
+    private fun activeMediaColorSpaces(): List<TextureColorSpace> = when {
+        forceLinearColorSpace -> MEDIA_COLOR_SPACES_LINEAR_ONLY
+        backend.supportsSrgbMedia() -> MEDIA_COLOR_SPACES_SRGB_AND_LINEAR
+        else -> MEDIA_COLOR_SPACES_SRGB_ONLY
     }
 
     private fun hasAnyMediaResident(id: UUID): Boolean = mediaTextures.containsKey(MediaTextureKey(id, TextureColorSpace.SRGB)) ||
@@ -479,7 +488,9 @@ class SharedTextureCacheCoordinator<T : Any>(
         usage: TextureUsage = defaultTextureUsage(colorSpace),
         allowCompactRgb565: Boolean = true,
     ): T? {
-        mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let { return it }
+        mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
+            return backend.resolveMediaTextureView(it, colorSpace)
+        }
         val resolvedCs = normalizeColorSpace(colorSpace)
         val nonCompact = textures[TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = false)]
         if (nonCompact != null || !allowCompactRgb565) return nonCompact
@@ -621,7 +632,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
             mediaLastUsed[id] = clockMs()
             lru.recordTouch(LruEntryKey.Media(id))
-            return it
+            return backend.resolveMediaTextureView(it, colorSpace)
         }
         val resolvedColorSpace = normalizeColorSpace(colorSpace)
         val nonCompactKey = TextureCacheKey(id, resolvedColorSpace, usage, allowCompactRgb565 = false)
@@ -839,9 +850,10 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun getResidentMedia(
         id: UUID,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    ): T? = mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.also {
+    ): T? = mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
         mediaLastUsed[id] = clockMs()
         lru.recordTouch(LruEntryKey.Media(id))
+        backend.resolveMediaTextureView(it, colorSpace)
     }
 
     /**
@@ -1246,6 +1258,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             frame.rgba.size.toLong() >= frame.dirtyWidth.toLong() * frame.dirtyHeight.toLong() * 4L
 
         private val MEDIA_COLOR_SPACES_SRGB_AND_LINEAR = listOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR)
+        private val MEDIA_COLOR_SPACES_SRGB_ONLY = listOf(TextureColorSpace.SRGB)
         private val MEDIA_COLOR_SPACES_LINEAR_ONLY = listOf(TextureColorSpace.LINEAR)
 
         private data class AssetKeyVariant(
