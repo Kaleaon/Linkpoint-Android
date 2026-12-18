@@ -40,12 +40,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
+@LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class RuntimeTierPropagationAppTest {
 
     @Before
