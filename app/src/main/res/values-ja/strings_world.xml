@@ -201,6 +201,53 @@
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
     <string name="teleport_progress_cd">テレポートの進行状況</string>
+    <plurals name="unpack_accepted_unconfirmed_from">
+        <item quantity="other">%1$sから受け入れました（%2$d件）。配達は未確認のためインベントリを確認してください。</item>
+    </plurals>
+    <string name="unpack_banner_done_title">%1$sを開封しました</string>
+    <string name="unpack_banner_error_title">%1$sを開封できませんでした</string>
+    <string name="unpack_banner_unconfirmed_title">コピー未確認 — ボックスはワールドに残っています</string>
+    <string name="unpack_banner_working_label">ボックスを開封中…</string>
+    <string name="unpack_banner_working_title">%1$sを開封中</string>
+    <string name="unpack_box_did_not_rez">ここでボックスをレズできませんでした。この区画で建築・レズが許可されているか確認するか、サンドボックスへ移動してください。</string>
+    <plurals name="unpack_copied_and_returned">
+        <item quantity="other">「%2$s」に%1$d件のアイテムをコピーし、ボックスをインベントリへ戻しました。</item>
+    </plurals>
+    <string name="unpack_copied_and_wearing">「%2$s」に%1$sをコピーし、%3$sを装着しています。</string>
+    <plurals name="unpack_copied_into_folder">
+        <item quantity="other">「%2$s」に%1$d件のアイテムをコピーしました。</item>
+    </plurals>
+    <plurals name="unpack_copying_to_inventory">
+        <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
+    </plurals>
+    <plurals name="unpack_creating_folder_and_copying">
+        <item quantity="other">フォルダーを作成して%1$d件のアイテムをコピーしています…</item>
+    </plurals>
+    <plurals name="unpack_delivered_from">
+        <item quantity="other">%1$sから配達されました（%2$d件）。</item>
+    </plurals>
+    <string name="unpack_failed_returned">%1$s ボックスをインベントリへ戻しました。</string>
+    <plurals name="unpack_item_count">
+        <item quantity="other">%1$d件のアイテム</item>
+    </plurals>
+    <string name="unpack_no_copyable">「%1$s」内にコピー可能なアイテムが見つかりませんでした（タッチ開封スクリプトの可能性があります。ワールド内でタッチしてみてください）。</string>
+    <string name="unpack_no_copyable_returned">「%1$s」内にコピー可能なアイテムが見つかりませんでした（タッチ開封スクリプトの可能性があります。装着するかワールド内でタッチしてみてください）。ボックスをインベントリへ戻しました。</string>
+    <string name="unpack_no_items_arrived">「%1$s」にアイテムが届きませんでした（%2$d件中0件確認）。インベントリを確認するか再度開封してください。</string>
+    <string name="unpack_not_connected">リージョンに接続されていません。</string>
+    <plurals name="unpack_partial_timeout">
+        <item quantity="other">タイムアウト前に「%3$s」内で%2$d件中%1$d件のみ確認しました。オブジェクトはワールド内に残りました。</item>
+    </plurals>
+    <string name="unpack_reading_box_contents">ボックスの内容物を読み込んでいます…</string>
+    <string name="unpack_reading_named_box_contents">「%1$s」の内容物を読み込んでいます…</string>
+    <string name="unpack_returning_box">ボックスをインベントリへ戻しています…</string>
+    <string name="unpack_rezzing_box">アバターの前にボックスをレズしています…</string>
+    <string name="unpack_timeout_reading">「%1$s」の内容読み込みがタイムアウトしました。</string>
+    <string name="unpack_timeout_reading_returned">「%1$s」の内容読み込みがタイムアウトしました。ボックスをインベントリへ戻しました。</string>
+    <plurals name="unpack_unconfirmed_timeout">
+        <item quantity="other">タイムアウト前に「%3$s」内で%2$d件中%1$d件を確認したため、ボックスはワールド内に残りました。</item>
+    </plurals>
+    <string name="unpack_verifying_inventory">インベントリ内のコピー済みアイテムを確認中…</string>
+    <string name="unpack_verifying_progress">コピーしたアイテムを確認中（%1$d/%2$d）…</string>
     <string name="visual_lens_action_copy">コピー</string>
     <string name="visual_lens_action_copy_qr">QRをコピー: %1$s</string>
     <string name="visual_lens_action_open_agent">住人プロフィール</string>
@@ -255,6 +302,7 @@
     <string name="world_action_buy_linden_price">L$%1$d で購入</string>
     <string name="world_action_derender_perm">ダーレンダー(パーマ)</string>
     <string name="world_action_derender_temp">入札者(テンプ)</string>
+    <string name="world_action_error_request_failed">リクエストに失敗しました</string>
     <string name="world_action_scan_sign">看板をスキャン</string>
     <string name="world_action_section_build_inventory">ビルドとインベントリ</string>
     <string name="world_action_section_danger_moderation">危険操作とモデレーション</string>
@@ -271,6 +319,18 @@
     <string name="world_action_sit_blocked_rlva">着席はRLVaによりブロックされています</string>
     <string name="world_action_sit_blocked_rlva_max">着席はRLVaによりブロックされています（最大 %1$.1f m）</string>
     <string name="world_action_stand_blocked_rlva">立ち上がりはRLVaによりブロックされています</string>
+    <string name="world_action_status_beacon_set">3Dビーコンを設定しました</string>
+    <string name="world_action_status_detach_blocked_rlva">RLVaにより取り外しが制限されています</string>
+    <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
+    <string name="world_action_status_move_to_trash_sent">ゴミ箱への移動をリクエストしました</string>
+    <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
+    <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
+    <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
+    <string name="world_action_status_touch_blocked_rlva">RLVaによりタッチが制限されています（最大 %1$.1f m）</string>
+    <string name="world_action_status_touched_face">面%1$dをタッチしました</string>
+    <string name="world_action_status_touched_object">%1$sをタッチしました</string>
+    <string name="world_action_status_tp_offer_sent">テレポート招待を送信しました</string>
+    <string name="world_action_status_updated_name_desc">名前と説明を更新しました</string>
     <string name="world_action_take_chip">取得</string>
     <string name="world_action_take_copy_chip">コピーを取得</string>
     <string name="world_action_unpack_chip">展開</string>
@@ -553,6 +613,9 @@
     <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
     <string name="world_build_studio_add_item_title">オブジェクトに在庫項目を追加する</string>
     <string name="world_build_studio_all_faces">すべての顔</string>
+    <plurals name="world_build_studio_all_faces_count">
+        <item quantity="other">すべての面（%1$d面）</item>
+    </plurals>
     <string name="world_build_studio_all_faces_count">全顔(%1$d)</string>
     <string name="world_build_studio_apply_shape_parameters">形状パラメータを適用します。</string>
     <string name="world_build_studio_apply_texture_color">テクスチャと色を適用する</string>
@@ -599,6 +662,12 @@
     <string name="world_build_studio_copy_position_cd">位置をコピー</string>
     <string name="world_build_studio_copy_rotation_cd">回転をコピー</string>
     <string name="world_build_studio_copy_size_cd">サイズをコピー</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
+    </plurals>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="other">%1$d件のアイテムをコピーして装着しています…</item>
+    </plurals>
     <string name="world_build_studio_create_rez_subtitle">プリミティブの作成とRez</string>
     <string name="world_build_studio_custom_uuid">注文 UUID</string>
     <string name="world_build_studio_delink">デリンク</string>
@@ -608,6 +677,7 @@
     <string name="world_build_studio_edit_permissions">権限の編集</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">面の外観パラメータをコピーしました</string>
+    <string name="world_build_studio_face_indexed">面 F%1$d</string>
     <string name="world_build_studio_face_pasted_status">面のパラメータを貼り付けました — 適用をタップして送信</string>
     <string name="world_build_studio_face_selected">表面F%1$d</string>
     <string name="world_build_studio_features_flexible_apply">フレキシブルパスを適用</string>
@@ -665,6 +735,9 @@
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_link">リンク集</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="other">%1$d個のプリムをリンクしました（ルート #%2$d）</item>
+    </plurals>
     <string name="world_build_studio_loading_object_contents_from_simulator">シミュレータからオブジェクトコンテンツをロードする…</string>
     <string name="world_build_studio_local_offset_section">ローカルオフセット (m)</string>
     <string name="world_build_studio_local_offset_subtitle">ローカルオフセット %1$s, %2$s, %3$s</string>
@@ -685,6 +758,7 @@
     <string name="world_build_studio_next_part">次のパーツ</string>
     <string name="world_build_studio_no_asset_selected">選択なし</string>
     <string name="world_build_studio_no_copy_badge">コピー不可（インベントリから移動）</string>
+    <string name="world_build_studio_notecard_object_id_unavailable">オブジェクトIDが利用できません。</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
     <string name="world_build_studio_object_contents_count">オブジェクトの中身 (%1$s)</string>
     <string name="world_build_studio_open_full_perms">完全なパームタブを開く</string>
@@ -844,6 +918,37 @@
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
+    <string name="world_build_studio_status_added_item">%1$sを追加しました</string>
+    <string name="world_build_studio_status_applied_base_material">%1$sにベースマテリアルを適用しました</string>
+    <string name="world_build_studio_status_applied_transform">変形と回転を適用しました</string>
+    <string name="world_build_studio_status_changed_shape">形状を%1$sに変更しました</string>
+    <string name="world_build_studio_status_cleared_multi_select">複数選択を解除しました</string>
+    <string name="world_build_studio_status_cleared_pbr_override">%1$sのPBRオーバーライドをクリアしました</string>
+    <string name="world_build_studio_status_commit_pbr_failed">%1$sの反映に失敗しました。最後に保存した値に戻しました。</string>
+    <string name="world_build_studio_status_committed_pbr_override">%1$sにPBRオーバーライドを反映しました</string>
+    <string name="world_build_studio_status_copied_to_inventory">%1$sをインベントリへコピーしました</string>
+    <string name="world_build_studio_status_created_new_script">プリムに新しいスクリプトを作成しました</string>
+    <string name="world_build_studio_status_delink_requested">リンク解除をリクエストしました</string>
+    <string name="world_build_studio_status_duplicated_object">オブジェクトを複製しました</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">有効なベースマテリアルUUIDを入力してください</string>
+    <string name="world_build_studio_status_failed_base_material">%1$sへのベースマテリアル適用に失敗しました</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">%1$sのPBRオーバーライドのクリアに失敗しました</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">無効なベースカラーテクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">無効な発光テクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">無効なメタリック・ラフネステクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">無効なノーマルテクスチャUUIDです</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">無効なテクスチャUUIDです。%1$s</string>
+    <string name="world_build_studio_status_moved_item">%1$sを移動しました</string>
+    <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
+    <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
+    <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
+    <string name="world_build_studio_status_saved_object_info">オブジェクト情報を保存しました</string>
+    <string name="world_build_studio_status_sent_shape_update">形状の更新を送信しました</string>
+    <string name="world_build_studio_status_updated_everyone_perms">全員の権限を更新しました</string>
+    <string name="world_build_studio_status_updated_group_perms">グループ権限を更新しました</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">次の所有者の権限を更新しました</string>
+    <string name="world_build_studio_status_updated_sale_settings">販売設定を更新しました</string>
+    <string name="world_build_studio_status_updated_texture">テクスチャと外観を更新しました</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
     <string name="world_build_studio_tab_create">作成する</string>
@@ -917,10 +1022,23 @@
     <string name="world_eep_section_sunlight_horizon">太陽光と地平線の色</string>
     <string name="world_eep_section_surface_reflections">水面反射と波</string>
     <string name="world_eep_section_water_absorption_fog">水の吸収と霧</string>
+    <string name="world_eep_status_loaded">インベントリから「%1$s」を読み込みました</string>
+    <string name="world_eep_status_reverted">リージョン/区画の空に戻しました</string>
+    <string name="world_eep_status_saved">設定アセットをインベントリに保存しました（%1$s）</string>
     <string name="world_estate_section_admin">エステートとリージョンの管理</string>
     <string name="world_estate_section_manager_actions">エステート管理アクション</string>
     <string name="world_estate_section_parcel_ownership">区画の所有権と譲渡</string>
     <string name="world_estate_section_region_covenant">リージョンエステートと規約</string>
+    <string name="world_estate_status_applied_debug_switches">リージョンデバッグ設定を適用しました。</string>
+    <string name="world_estate_status_applied_estate_settings">エステート設定を適用しました。</string>
+    <string name="world_estate_status_applied_region_settings">リージョン設定を適用しました。</string>
+    <string name="world_estate_status_banned">%1$sをエステートからBANしました。</string>
+    <string name="world_estate_status_kicked">%1$sをエステートからキックしました。</string>
+    <string name="world_estate_status_removed_from_list">エステートリストから%1$sを削除しました。</string>
+    <string name="world_estate_status_requested_info">リージョンとエステートの情報を取得要求しました。</string>
+    <string name="world_estate_status_sent_home">%1$sをホームへ送還しました。</string>
+    <string name="world_estate_status_teleported_all_home">すべての住人をホームへテレポートしました。</string>
+    <string name="world_estate_status_updated_list">%1$sのエステートリストを更新しました。</string>
     <string name="world_fire_button_state_firing">フィリング</string>
     <string name="world_fire_button_state_ready">レディー</string>
     <string name="world_gesture_editor_action_create">作成</string>
@@ -1076,6 +1194,10 @@
     <string name="world_hud_show_all">すべて表示</string>
     <string name="world_hud_shown_badge">ショーン</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
+    <string name="world_inventory_links_delete_failed">リンクの削除に失敗しました</string>
+    <string name="world_inventory_links_folder_fallback">フォルダー</string>
+    <string name="world_inventory_links_replace_failed">リンクの置換に失敗しました</string>
+    <string name="world_inventory_links_root_fallback">マイインベントリ</string>
     <string name="world_inventory_rez_in_world">世界のレズ</string>
     <string name="world_inventory_rez_in_world_desc">アバターの前にオブジェクトを配置する</string>
     <string name="world_joystick_mode_strafe">シュトラフ</string>
@@ -1229,6 +1351,9 @@
     <string name="world_map_recenter_cd">マップを再中央配置</string>
     <string name="world_map_refresh">マップを更新</string>
     <string name="world_map_region_128_128_30_or">地域/128/128/30 または secondlife://…</string>
+    <plurals name="world_map_resident_count">
+        <item quantity="other">住人%1$d人</item>
+    </plurals>
     <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl の QR コードをスキャンしてマップの目的地を入力します。</string>
     <string name="world_map_scanned_slurl">スキャン済み SLurl: %1$s</string>
@@ -1261,11 +1386,22 @@
     <string name="world_minimap_altitude_level">同じ高さ</string>
     <string name="world_minimap_auto_center">自動中央揃え</string>
     <string name="world_minimap_autopilot_waypoint_cd">オートパイロット経由地</string>
+    <string name="world_minimap_blocked_count">ブロック中%1$d人</string>
     <string name="world_minimap_callout_dismiss_cd">住人カードを閉じる</string>
     <string name="world_minimap_callout_walk">歩く</string>
+    <string name="world_minimap_cd_restricted">ミニマップ、ズーム%1$s、%2$s</string>
+    <string name="world_minimap_cd_restricted_roles">ミニマップ、ズーム%1$s、%2$s、%3$s</string>
+    <string name="world_minimap_cd_with_location">ミニマップ（%1$d, %2$d）、ズーム%3$s、%4$s</string>
+    <string name="world_minimap_cd_with_location_roles">ミニマップ（%1$d, %2$d）、ズーム%3$s、%4$s、%5$s</string>
     <string name="world_minimap_chat_rings">チャット距離リング</string>
     <string name="world_minimap_close_cd">ミニマップを閉じる</string>
+    <plurals name="world_minimap_friend_count">
+        <item quantity="other">フレンド%1$d人</item>
+    </plurals>
     <string name="world_minimap_menu_cd">ミニマップオプション</string>
+    <plurals name="world_minimap_nearby_avatars">
+        <item quantity="other">近くのアバター%1$d人</item>
+    </plurals>
     <string name="world_minimap_north_up">北を上に固定</string>
     <string name="world_minimap_north_up_short">北↑</string>
     <string name="world_minimap_recenter">中央に戻す</string>
@@ -1284,6 +1420,14 @@
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
     <string name="world_notecard_tp_chip">テレポート: %1$s</string>
+    <plurals name="world_object_buy_contents_header">
+        <item quantity="other">内容物（%1$d件）</item>
+    </plurals>
+    <string name="world_object_buy_contents_loading">内容物（読み込み中…）</string>
+    <string name="world_object_buy_contents_unavailable">内容物（利用不可）</string>
+    <string name="world_object_buy_error_balance_timeout">L$残高を確認できませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
+    <string name="world_object_buy_error_contents_timeout">オブジェクトの内容を読み込めませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
+    <string name="world_object_buy_error_missing_id">オブジェクトの内容を読み込めませんでした。識別子が見つかりません。</string>
     <string name="world_object_weights_download">ダウンロード</string>
     <string name="world_object_weights_error">オブジェクトウェイトを読み込めませんでした (%1$s)。</string>
     <string name="world_object_weights_land_impact">ランドインパクト</string>
@@ -1314,6 +1458,8 @@
     <string name="world_outfit_lookbook_wear">着用</string>
     <string name="world_outfit_replace_chip">置換</string>
     <string name="world_outfits_refresh_cd">アウトフィットを更新</string>
+    <string name="world_parcel_admin_error_invalid_uuid">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
+    <string name="world_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
@@ -1486,6 +1632,10 @@
     <string name="world_poser_confirm_delete_preset_title">ポーズプリセットを削除する?</string>
     <string name="world_poser_delete_preset_cd">プリセット %1$s を削除</string>
     <string name="world_poser_enable_local_title">ローカルポーザーを有効化</string>
+    <string name="world_poser_error_compile_anim">.animデータのコンパイルに失敗しました。</string>
+    <string name="world_poser_error_open_document">書き込み用の出力先ドキュメントを開けませんでした。</string>
+    <string name="world_poser_error_quote_failed">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
+    <string name="world_poser_error_upload_failed">アニメーションのアップロードに失敗しました。</string>
     <string name="world_poser_export_anim_action">.anim を書き出し</string>
     <string name="world_poser_export_failed">.anim ファイルを書き出せませんでした: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -1596,6 +1746,18 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_screen_banner_focused_on">%1$sにフォーカスしました</string>
+    <string name="world_screen_banner_sitting_on">%1$s に座っています</string>
+    <string name="world_screen_banner_touch_blocked_rlva">タッチするには遠すぎます（RLVa制限: %1$.1f m）</string>
+    <string name="world_screen_banner_touch_blocked_rlva_simple">RLVaによりタッチがブロックされました</string>
+    <string name="world_screen_banner_touched_face">%1$s にタッチ · 面 %2$d</string>
+    <string name="world_screen_banner_unable_to_buy">%1$sを購入できません</string>
+    <string name="world_screen_banner_unable_to_pay">%1$sへの支払いができません</string>
+    <string name="world_screen_banner_unable_to_sit_on">%1$s に座れません</string>
+    <string name="world_screen_capture_360_capturing">360°パノラマを撮影中…</string>
+    <string name="world_screen_capture_360_interrupted">360°撮影が中断されました</string>
+    <string name="world_screen_capture_360_stitch_failed">360°の結合に失敗しました</string>
+    <string name="world_screen_capture_360_stitching">360°正距円筒図法JPEGを結合中…</string>
     <string name="world_script_debug_action_clear_all_cd">すべてのスクリプトデバッグログを消去</string>
     <string name="world_script_debug_action_clear_tab">タブを消去</string>
     <string name="world_script_debug_action_copy">コピー</string>

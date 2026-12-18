@@ -9,6 +9,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.worldActionUnpackStatusMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
@@ -251,7 +252,10 @@ class BoxUnpackCoordinatorTest {
 
         val finalState = coordinator.unpackProgress.value
         assertTrue("Expected Done state, got $finalState", finalState is UnpackProgressState.Done)
-        assertTrue((finalState as UnpackProgressState.Done).summary.contains("3 items"))
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_copied_and_returned, 3, 3, "Cyberpunk Outfit Box"),
+            (finalState as UnpackProgressState.Done).summary,
+        )
     }
 
     @Test
@@ -298,7 +302,16 @@ class BoxUnpackCoordinatorTest {
         val unconfirmed = state as UnpackProgressState.Unconfirmed
         assertEquals(501L, unconfirmed.boxLocalId)
         assertTrue(unconfirmed.hasNoCopyContents)
-        assertTrue("Reason should report verified vs expected counts", unconfirmed.reason.contains("1 of 3"))
+        assertEquals(
+            UiText.PluralResource(
+                R.plurals.unpack_unconfirmed_timeout,
+                3,
+                1,
+                3,
+                "Rare Outfit Box",
+            ),
+            unconfirmed.reason,
+        )
     }
 
     @Test
@@ -389,7 +402,10 @@ class BoxUnpackCoordinatorTest {
         assertTrue("Must never take already-rezzed world object", gateway.takeCalls.isEmpty())
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state instead of Done, got $state", state is UnpackProgressState.Error)
-        assertTrue((state as UnpackProgressState.Error).reason.contains("0 of 2"))
+        assertEquals(
+            UiText.StringResource(R.string.unpack_no_items_arrived, "Empty Delivery Box", 2),
+            (state as UnpackProgressState.Error).reason,
+        )
     }
 
     @Test
@@ -434,7 +450,15 @@ class BoxUnpackCoordinatorTest {
         assertEquals(listOf(destFolderId), gateway.wearCalls)
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
-        assertTrue((state as UnpackProgressState.Done).summary.contains("wearing 2 items"))
+        assertEquals(
+            UiText.StringResource(
+                R.string.unpack_copied_and_wearing,
+                UiText.PluralResource(R.plurals.unpack_item_count, 3, 3),
+                "Outfit Vendor Box",
+                UiText.PluralResource(R.plurals.unpack_item_count, 2, 2),
+            ),
+            (state as UnpackProgressState.Done).summary,
+        )
     }
 
     @Test
@@ -461,7 +485,10 @@ class BoxUnpackCoordinatorTest {
         assertEquals("Polling must terminate at verifyMaxTimeoutMs (10 polls of 100ms)", 10, gateway.fetchCalls)
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state on partial timeout, got $state", state is UnpackProgressState.Error)
-        assertTrue((state as UnpackProgressState.Error).reason.contains("10 of 50"))
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_partial_timeout, 50, 10, 50, "Huge Box"),
+            (state as UnpackProgressState.Error).reason,
+        )
     }
 
     @Test
@@ -517,27 +544,31 @@ class BoxUnpackCoordinatorTest {
     @Test
     fun worldActionUnpackStatusMessageMapsAllStates() {
         assertNull(worldActionUnpackStatusMessage(UnpackProgressState.Idle))
+        val workingMsg = UiText.DynamicString("Verifying copied items (2/3)…")
         assertEquals(
-            "Verifying copied items (2/3)…",
-            worldActionUnpackStatusMessage(UnpackProgressState.Working("Box", "Verifying copied items (2/3)…")),
+            workingMsg,
+            worldActionUnpackStatusMessage(UnpackProgressState.Working("Box", workingMsg)),
         )
+        val doneMsg = UiText.DynamicString("Copied 3 items into \"Box\".")
         assertEquals(
-            "Copied 3 items into \"Box\".",
-            worldActionUnpackStatusMessage(UnpackProgressState.Done("Box", "Copied 3 items into \"Box\".")),
+            doneMsg,
+            worldActionUnpackStatusMessage(UnpackProgressState.Done("Box", doneMsg)),
         )
+        val unconfirmedMsg = UiText.DynamicString("Verified 1 of 3 items in \"Box\" before timeout, so the box stayed in-world.")
         assertEquals(
-            "Verified 1 of 3 items in \"Box\" before timeout, so the box stayed in-world.",
+            unconfirmedMsg,
             worldActionUnpackStatusMessage(
                 UnpackProgressState.Unconfirmed(
                     itemName = "Box",
-                    reason = "Verified 1 of 3 items in \"Box\" before timeout, so the box stayed in-world.",
+                    reason = unconfirmedMsg,
                     boxLocalId = 42L,
                 ),
             ),
         )
+        val errorMsg = UiText.DynamicString("No items arrived in \"Box\".")
         assertEquals(
-            "No items arrived in \"Box\".",
-            worldActionUnpackStatusMessage(UnpackProgressState.Error("Box", "No items arrived in \"Box\".")),
+            errorMsg,
+            worldActionUnpackStatusMessage(UnpackProgressState.Error("Box", errorMsg)),
         )
     }
 
@@ -561,7 +592,10 @@ class BoxUnpackCoordinatorTest {
         )
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
-        assertTrue((state as UnpackProgressState.Error).reason.contains("Box did not rez here"))
+        assertEquals(
+            UiText.StringResource(R.string.unpack_box_did_not_rez),
+            (state as UnpackProgressState.Error).reason,
+        )
     }
 
     @Test
@@ -600,7 +634,10 @@ class BoxUnpackCoordinatorTest {
         assertEquals(listOf(parentFolderId to true), gateway.fetchHistory)
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
-        assertTrue((state as UnpackProgressState.Error).reason.contains("Box did not rez here"))
+        assertEquals(
+            UiText.StringResource(R.string.unpack_box_did_not_rez),
+            (state as UnpackProgressState.Error).reason,
+        )
     }
 
     @Test
@@ -1015,7 +1052,10 @@ class BoxUnpackCoordinatorTest {
         )
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Done state without timeout, got $state", state is UnpackProgressState.Done)
-        assertTrue((state as UnpackProgressState.Done).summary.contains("1 item"))
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_copied_into_folder, 1, 1, "Partially Emptied Box"),
+            (state as UnpackProgressState.Done).summary,
+        )
     }
 
     @Test
