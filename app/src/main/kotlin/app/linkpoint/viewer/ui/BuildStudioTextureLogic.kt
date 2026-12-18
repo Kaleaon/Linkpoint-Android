@@ -299,15 +299,14 @@ internal object BuildStudioTextureLogic {
         MaterialFaceState.OVERRIDE -> R.string.world_build_studio_pbr_state_override
     }
 
-    fun formatTargetFaceLabel(faceIdx: Int, faceCount: Int? = null): String = if (faceIdx < 0) {
+    fun formatTargetFaceLabel(faceIdx: Int, faceCount: Int? = null): UiText = if (faceIdx < 0) {
         if (faceCount != null && faceCount > 0) {
-            val noun = if (faceCount == 1) "face" else "faces"
-            "All Faces ($faceCount $noun)"
+            UiText.PluralResource(R.plurals.world_build_studio_all_faces_count, faceCount, faceCount)
         } else {
-            "All Faces"
+            UiText.StringResource(R.string.world_build_studio_all_faces)
         }
     } else {
-        "Face F$faceIdx"
+        UiText.StringResource(R.string.world_build_studio_face_indexed, faceIdx)
     }
 
     fun channelTo255(value: Float): Int = (value.coerceIn(0f, 1f) * 255f).roundToInt()

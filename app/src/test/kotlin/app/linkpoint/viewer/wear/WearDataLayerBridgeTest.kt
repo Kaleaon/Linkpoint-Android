@@ -187,6 +187,7 @@ class WearDataLayerBridgeTest {
         val published = mutableListOf<SessionPresenceSnapshot>()
         WearPresencePublisher.clockMs = { now }
         WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
         WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
             assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
             published += SessionPresenceDataMapCodec.fromDataMap(map)
@@ -234,6 +235,7 @@ class WearDataLayerBridgeTest {
 
         WearPresencePublisher.clockMs = { now }
         WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
         WearPresencePublisher.trailingFlushScheduler = { delayMs, task ->
             scheduledTasks += delayMs to task
             { cancelledCount++ }
@@ -279,6 +281,7 @@ class WearDataLayerBridgeTest {
 
         WearPresencePublisher.clockMs = { now }
         WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
         WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
         WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
             assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
@@ -472,5 +475,300 @@ class WearDataLayerBridgeTest {
         assertEquals(SessionPresenceSnapshot.OFFLINE, result.publishedSnapshot)
         assertEquals(listOf(SessionPresenceSnapshot.OFFLINE), forcedSyncs)
         assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.read(context))
+    }
+
+    @Test
+    fun `publisher suppresses DataClient IPCs and trailing flushes when no watch is connected and reuses negative cache`() {
+        var now = 100_000L
+        var probeCount = 0
+        var scheduledFlushCount = 0
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCount++
+            onResult(false)
+        }
+        WearPresencePublisher.trailingFlushScheduler = { _, _ ->
+            scheduledFlushCount++
+            {}
+        }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, map, urgent ->
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        val initial = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 3)
+        assertFalse(WearPresencePublisher.publish(context, initial))
+        assertEquals(1, probeCount)
+        assertTrue(published.isEmpty())
+        assertEquals(0, scheduledFlushCount)
+
+        // Repeated publishes (including priority and forced updates) reuse the negative cache without re-probing.
+        now += 60_000L
+        assertFalse(WearPresencePublisher.publish(context, initial.copy(regionName = "Morris")))
+        now += WearPresencePublisher.NEGATIVE_NODE_PROBE_TTL_MS - 61_000L
+        assertFalse(WearPresencePublisher.publish(context, initial.copy(voiceMuted = true), forceImmediate = true))
+        assertEquals(1, probeCount)
+        assertTrue(published.isEmpty())
+        assertEquals(0, scheduledFlushCount)
+
+        // Once the negative-cache TTL elapses, a fresh probe is issued.
+        now += 1_000L
+        assertFalse(WearPresencePublisher.publish(context, initial.copy(onlineFriendsCount = 4)))
+        assertEquals(2, probeCount)
+        assertTrue(published.isEmpty())
+        assertEquals(0, scheduledFlushCount)
+    }
+
+    @Test
+    fun `publisher async node probe discovering connected watch immediately publishes latest effective snapshot`() {
+        var now = 200_000L
+        val probeCallbacks = mutableListOf<(Boolean) -> Unit>()
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+
+        val activeSnapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+        )
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, activeSnapshot, forceImmediate = true)
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCallbacks += onResult
+        }
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        // First publish triggers an async probe and does not emit yet.
+        assertFalse(WearPresencePublisher.publish(context, activeSnapshot))
+        assertEquals(1, probeCallbacks.size)
+        assertTrue(published.isEmpty())
+
+        // Concurrent publish while probe is in flight does not fire a duplicate probe.
+        now += 200L
+        assertFalse(WearPresencePublisher.publish(context, activeSnapshot.copy(onlineFriendsCount = 5)))
+        assertEquals(1, probeCallbacks.size)
+        assertTrue(published.isEmpty())
+
+        // Async probe discovers a watch -> immediately publishes latest effective snapshot.
+        probeCallbacks.single().invoke(true)
+        assertEquals(1, published.size)
+        assertEquals(activeSnapshot, published.single().first)
+        assertTrue(published.single().second)
+
+        // Subsequent priority update publishes directly without re-probing.
+        now += 300L
+        val regionChanged = activeSnapshot.copy(regionName = "Morris")
+        assertTrue(WearPresencePublisher.publish(context, regionChanged))
+        assertEquals(1, probeCallbacks.size)
+        assertEquals(2, published.size)
+        assertEquals(regionChanged, published.last().first)
+    }
+
+    @Test
+    fun `watch connect and disconnect capability transitions sync immediately and cancel trailing flushes`() {
+        var now = 300_000L
+        var probeCount = 0
+        var cancelledCount = 0
+        val scheduledTasks = mutableListOf<Pair<Long, () -> Unit>>()
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+
+        val activeSnapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Help Island",
+            onlineFriendsCount = 2,
+        )
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, activeSnapshot, forceImmediate = true)
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCount++
+            onResult(false)
+        }
+        WearPresencePublisher.trailingFlushScheduler = { delayMs, task ->
+            scheduledTasks += delayMs to task
+            { cancelledCount++ }
+        }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, map, urgent ->
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        // Unrelated capability name is ignored.
+        WearCommandCoordinator.onCompanionCapabilityChanged(
+            context = context,
+            capabilityName = "unrelated_capability",
+            hasConnectedWatch = true,
+        )
+        assertTrue(published.isEmpty())
+
+        // Companion capability connect triggers an immediate forced urgent sync.
+        WearCommandCoordinator.onCompanionCapabilityChanged(
+            context = context,
+            capabilityName = WearPresencePublisher.WEAR_COMPANION_CAPABILITY,
+            hasConnectedWatch = true,
+        )
+        assertEquals(1, published.size)
+        assertEquals(activeSnapshot, published.last().first)
+        assertTrue(published.last().second)
+
+        // Schedule a trailing flush for a non-priority friend-count update.
+        now += 300L
+        assertFalse(WearPresencePublisher.publish(context, activeSnapshot.copy(onlineFriendsCount = 3)))
+        assertEquals(1, scheduledTasks.size)
+        assertEquals(0, cancelledCount)
+
+        // Companion capability disconnect cancels pending flush, resets throttler, and suppresses further publishes.
+        now += 100L
+        WearCommandCoordinator.onCompanionCapabilityChanged(
+            context = context,
+            capabilityName = WearPresencePublisher.WEAR_COMPANION_CAPABILITY,
+            hasConnectedWatch = false,
+        )
+        assertEquals(1, cancelledCount)
+
+        // Running the stale trailing flush callback or publishing while disconnected is a no-op with zero probes.
+        now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+        scheduledTasks.single().second.invoke()
+        assertFalse(WearPresencePublisher.publish(context, activeSnapshot.copy(regionName = "Morris")))
+        assertEquals(1, published.size)
+        assertEquals(0, probeCount)
+
+        // Reconnecting immediately syncs again (throttler was reset on disconnect).
+        WearCommandCoordinator.onCompanionCapabilityChanged(
+            context = context,
+            capabilityName = WearPresencePublisher.WEAR_COMPANION_CAPABILITY,
+            hasConnectedWatch = true,
+        )
+        assertEquals(2, published.size)
+        assertEquals(activeSnapshot, published.last().first)
+        assertTrue(published.last().second)
+    }
+
+    @Test
+    fun `WearCommand RequestSync wakes closed negative-cached publisher and dispatches urgent reply`() {
+        var now = 400_000L
+        var probeCount = 0
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+
+        val activeSnapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Sandboxes",
+            onlineFriendsCount = 7,
+            unreadImCount = 2,
+        )
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, activeSnapshot, forceImmediate = true)
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCount++
+            onResult(false)
+        }
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, map, urgent ->
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        // Populate the negative probe cache.
+        assertFalse(WearPresencePublisher.publish(context, activeSnapshot))
+        assertEquals(1, probeCount)
+        assertTrue(published.isEmpty())
+
+        // Incoming RequestSync from an older watch build wakes the publisher and replies immediately as urgent.
+        now += 5_000L
+        val result = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.RequestSync,
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { false },
+        )
+        assertTrue(result.executed)
+        assertEquals(activeSnapshot, result.publishedSnapshot)
+        assertEquals(1, published.size)
+        assertEquals(activeSnapshot, published.single().first)
+        assertTrue(published.single().second)
+    }
+
+    @Test
+    fun `publisher suppresses urgent flag and widens throttle to 5s when constrained or in Battery Saver`() {
+        var now = 500_000L
+        val published = mutableListOf<Pair<SessionPresenceSnapshot, Boolean>>()
+        val scheduledTasks = mutableListOf<Pair<Long, () -> Unit>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.powerPolicy = WearablePowerPolicy { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { delayMs, task ->
+            scheduledTasks += delayMs to task
+            {}
+        }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, map, urgent ->
+            published += SessionPresenceDataMapCodec.fromDataMap(map) to urgent
+        }
+
+        // Initial non-forced publish succeeds but suppresses setUrgent().
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+        )
+        assertTrue(WearPresencePublisher.publish(context, initial, forceImmediate = false))
+        assertEquals(1, published.size)
+        assertFalse(published.last().second)
+
+        // Priority change (region change) still emits immediately, but without setUrgent().
+        now += 500L
+        val regionChanged = initial.copy(regionName = "Morris")
+        assertTrue(WearPresencePublisher.publish(context, regionChanged, forceImmediate = false))
+        assertEquals(2, published.size)
+        assertEquals(regionChanged, published.last().first)
+        assertFalse(published.last().second)
+
+        // Non-priority update after 1.5s (normal window) is still throttled under the 5s constrained window.
+        now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+        val friendUpdate = regionChanged.copy(onlineFriendsCount = 4)
+        assertFalse(WearPresencePublisher.publish(context, friendUpdate, forceImmediate = false))
+        assertEquals(2, published.size)
+        assertEquals(1, scheduledTasks.size)
+        assertEquals(
+            WearPresencePublisher.CONSTRAINED_WEAR_MIN_INTERVAL_MS - WearPresencePublisher.WEAR_MIN_INTERVAL_MS,
+            scheduledTasks.single().first,
+        )
+
+        // Still not due just before 5s elapses.
+        now += scheduledTasks.single().first - 1L
+        assertFalse(WearPresencePublisher.flushPending(context))
+        assertEquals(2, published.size)
+
+        // Flushes at 5s with urgent = false.
+        now += 1L
+        assertTrue(WearPresencePublisher.flushPending(context))
+        assertEquals(3, published.size)
+        assertEquals(friendUpdate, published.last().first)
+        assertFalse(published.last().second)
+
+        // Explicit forceImmediate = true stays urgent even while constrained / in Battery Saver.
+        now += 100L
+        assertTrue(WearPresencePublisher.publish(context, friendUpdate, forceImmediate = true))
+        assertEquals(4, published.size)
+        assertEquals(friendUpdate, published.last().first)
+        assertTrue(published.last().second)
     }
 }

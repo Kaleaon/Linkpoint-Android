@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 /**
  * Tier-resolved configuration for the local interactive 2D water ripple/wake simulation.
  *
- * When [enabled] is `false` (on [DeviceTier.CONSTRAINED], Low graphics preset, Battery Saver,
+ * When [enabled] is `false` (on [DeviceTier.CONSTRAINED], Low/Low-Mid graphics presets, Battery Saver,
  * thermal throttling, or adaptive frame-governor `CONSERVE` mode), no CPU simulation or GPU
  * texture allocation/upload occurs.
  */
@@ -54,8 +54,9 @@ data class WaterRippleTierConfig(
 }
 
 /**
- * Pure-JVM policy mapping [DeviceTier], graphics preset level (`0` = Low, `1` = Mid, `2` = High,
- * `3` = Ultra), and runtime power/thermal/governor constraints to a [WaterRippleTierConfig].
+ * Pure-JVM policy mapping [DeviceTier], 7-step graphics preset level (`0` = Low, `1` = Low-Mid,
+ * `2` = Mid, `3` = Mid-High, `4` = High, `5` = High-Ultra, `6` = Ultra), and runtime
+ * power/thermal/governor constraints to a [WaterRippleTierConfig].
  */
 object WaterRipplePolicy {
     fun resolve(
@@ -67,14 +68,14 @@ object WaterRipplePolicy {
     ): WaterRippleTierConfig {
         if (
             deviceTier == DeviceTier.CONSTRAINED ||
-            presetLevel <= 0 ||
+            presetLevel <= 1 ||
             batterySaverEnabled ||
             thermalThrottling ||
             conserveMode
         ) {
             return WaterRippleTierConfig.DISABLED
         }
-        return if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 2) {
+        return if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4) {
             WaterRippleTierConfig.HIGH
         } else {
             WaterRippleTierConfig.STANDARD

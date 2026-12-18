@@ -205,6 +205,71 @@
     <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
     <string name="teleport_maturity_settings">Impostazioni classificazione</string>
     <string name="teleport_progress_cd">Avanzamento teletrasporto</string>
+    <plurals name="unpack_accepted_unconfirmed_from">
+        <item quantity="one">Accettato da %1$s (%2$d elemento); consegna non ancora confermata — controlla l\'inventario.</item>
+        <item quantity="many">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
+        <item quantity="other">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
+    </plurals>
+    <string name="unpack_banner_done_title">%1$s scompattato</string>
+    <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
+    <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>
+    <string name="unpack_banner_working_label">Scompattamento scatola…</string>
+    <string name="unpack_banner_working_title">Scompattamento di %1$s</string>
+    <string name="unpack_box_did_not_rez">La scatola non si è materializzata qui. Controlla che questa parcella consenta la costruzione o spostati in una sandbox.</string>
+    <plurals name="unpack_copied_and_returned">
+        <item quantity="one">Copiato %1$d elemento in \"%2$s\" e scatola restituita all\'inventario.</item>
+        <item quantity="many">Copiati %1$d elementi in \"%2$s\" e scatola restituita all\'inventario.</item>
+        <item quantity="other">Copiati %1$d elementi in \"%2$s\" e scatola restituita all\'inventario.</item>
+    </plurals>
+    <string name="unpack_copied_and_wearing">Copiato %1$s in \"%2$s\" e indossato %3$s.</string>
+    <plurals name="unpack_copied_into_folder">
+        <item quantity="one">Copiato %1$d elemento in \"%2$s\".</item>
+        <item quantity="many">Copiati %1$d elementi in \"%2$s\".</item>
+        <item quantity="other">Copiati %1$d elementi in \"%2$s\".</item>
+    </plurals>
+    <plurals name="unpack_copying_to_inventory">
+        <item quantity="one">Copia di %1$d elemento nell\'inventario…</item>
+        <item quantity="many">Copia di %1$d elementi nell\'inventario…</item>
+        <item quantity="other">Copia di %1$d elementi nell\'inventario…</item>
+    </plurals>
+    <plurals name="unpack_creating_folder_and_copying">
+        <item quantity="one">Creazione cartella e copia di %1$d elemento…</item>
+        <item quantity="many">Creazione cartella e copia di %1$d elementi…</item>
+        <item quantity="other">Creazione cartella e copia di %1$d elementi…</item>
+    </plurals>
+    <plurals name="unpack_delivered_from">
+        <item quantity="one">Consegnato da %1$s (%2$d elemento).</item>
+        <item quantity="many">Consegnato da %1$s (%2$d elementi).</item>
+        <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
+    </plurals>
+    <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
+    <plurals name="unpack_item_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementi</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
+    <string name="unpack_no_copyable">Nessun elemento copiabile trovato in \"%1$s\" (potrebbe usare uno script al tocco — prova a toccarlo nel mondo).</string>
+    <string name="unpack_no_copyable_returned">Nessun elemento copiabile trovato in \"%1$s\" (potrebbe usare uno script al tocco — prova a indossarlo o toccarlo nel mondo). Scatola restituita all\'inventario.</string>
+    <string name="unpack_no_items_arrived">Nessun elemento arrivato in \"%1$s\" (0 di %2$d verificati). Controlla l\'inventario o riprova a scompattare.</string>
+    <string name="unpack_not_connected">Non connesso a una regione.</string>
+    <plurals name="unpack_partial_timeout">
+        <item quantity="one">Verificato solo %1$d di %2$d elemento in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
+        <item quantity="many">Verificati solo %1$d di %2$d elementi in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
+        <item quantity="other">Verificati solo %1$d di %2$d elementi in \"%3$s\" prima del timeout. L\'oggetto è rimasto nel mondo.</item>
+    </plurals>
+    <string name="unpack_reading_box_contents">Lettura del contenuto della scatola…</string>
+    <string name="unpack_reading_named_box_contents">Lettura del contenuto di \"%1$s\"…</string>
+    <string name="unpack_returning_box">Restituzione della scatola all\'inventario…</string>
+    <string name="unpack_rezzing_box">Materializzazione della scatola davanti all\'avatar…</string>
+    <string name="unpack_timeout_reading">Timeout durante la lettura di \"%1$s\".</string>
+    <string name="unpack_timeout_reading_returned">Timeout durante la lettura di \"%1$s\". Scatola restituita all\'inventario.</string>
+    <plurals name="unpack_unconfirmed_timeout">
+        <item quantity="one">Verificato %1$d di %2$d elemento in \"%3$s\" prima del timeout, quindi la scatola è rimasta nel mondo.</item>
+        <item quantity="many">Verificati %1$d di %2$d elementi in \"%3$s\" prima del timeout, quindi la scatola è rimasta nel mondo.</item>
+        <item quantity="other">Verificati %1$d di %2$d elementi in \"%3$s\" prima del timeout, quindi la scatola è rimasta nel mondo.</item>
+    </plurals>
+    <string name="unpack_verifying_inventory">Verifica degli elementi copiati nell\'inventario…</string>
+    <string name="unpack_verifying_progress">Verifica elementi copiati (%1$d/%2$d)…</string>
     <string name="visual_lens_action_copy">Copia</string>
     <string name="visual_lens_action_copy_qr">Copia QR: %1$s</string>
     <string name="visual_lens_action_open_agent">Profilo residente</string>
@@ -266,6 +331,7 @@
     <string name="world_action_buy_linden_price">Acquista L$%1$d</string>
     <string name="world_action_derender_perm">Nascondi (Perm.)</string>
     <string name="world_action_derender_temp">Nascondi (Temp.)</string>
+    <string name="world_action_error_request_failed">Richiesta non riuscita</string>
     <string name="world_action_scan_sign">Scansiona cartello</string>
     <string name="world_action_section_build_inventory">Costruzione e inventario</string>
     <string name="world_action_section_danger_moderation">Pericolo e moderazione</string>
@@ -286,6 +352,17 @@
     <string name="world_action_sit_blocked_rlva">Sedersi bloccato da RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">Sedersi bloccato da RLVa (max %1$.1f m)</string>
     <string name="world_action_stand_blocked_rlva">Alzarsi bloccato da RLVa</string>
+    <string name="world_action_status_beacon_set">Segnale 3D impostato</string>
+    <string name="world_action_status_detach_blocked_rlva">Rimozione bloccata da RLVa</string>
+    <string name="world_action_status_friend_request_sent">Richiesta di amicizia inviata</string>
+    <string name="world_action_status_move_to_trash_sent">Richiesta di spostamento nel cestino inviata</string>
+    <string name="world_action_status_return_sent">Richiesta di restituzione inviata</string>
+    <string name="world_action_status_take_copy_sent">Richiesta di copia inviata</string>
+    <string name="world_action_status_take_sent">Richiesta di prelievo inviata</string>
+    <string name="world_action_status_touched_face">Faccia %1$d toccata</string>
+    <string name="world_action_status_touched_object">Toccato %1$s</string>
+    <string name="world_action_status_tp_offer_sent">Offerta di teletrasporto inviata</string>
+    <string name="world_action_status_updated_name_desc">Nome e descrizione aggiornati</string>
     <string name="world_action_take_chip">Prendi</string>
     <string name="world_action_take_copy_chip">Prendi copia</string>
     <string name="world_action_unpack_chip">Estrai</string>
@@ -628,6 +705,11 @@
     <string name="world_build_studio_add_item_search">Filtra elementi dell\'inventario caricati</string>
     <string name="world_build_studio_add_item_title">Aggiungi elemento dell\'inventario all\'oggetto</string>
     <string name="world_build_studio_all_faces">Tutte le facce</string>
+    <plurals name="world_build_studio_all_faces_count">
+        <item quantity="one">Tutte le facce (%1$d faccia)</item>
+        <item quantity="many">Tutte le facce (%1$d facce)</item>
+        <item quantity="other">Tutte le facce (%1$d facce)</item>
+    </plurals>
     <string name="world_build_studio_all_faces_count">Tutte le facce (%1$d)</string>
     <string name="world_build_studio_apply_shape_parameters">Applica parametri forma</string>
     <string name="world_build_studio_apply_texture_color">Applica texture e colore</string>
@@ -674,6 +756,16 @@
     <string name="world_build_studio_copy_position_cd">Copia posizione</string>
     <string name="world_build_studio_copy_rotation_cd">Copia rotazione</string>
     <string name="world_build_studio_copy_size_cd">Copia dimensione</string>
+    <plurals name="world_build_studio_copying_items">
+        <item quantity="one">Copia di %1$d elemento nell\'inventario…</item>
+        <item quantity="many">Copia di %1$d elementi nell\'inventario…</item>
+        <item quantity="other">Copia di %1$d elementi nell\'inventario…</item>
+    </plurals>
+    <plurals name="world_build_studio_copying_wearing_items">
+        <item quantity="one">Copia e indosso di %1$d elemento…</item>
+        <item quantity="many">Copia e indosso di %1$d elementi…</item>
+        <item quantity="other">Copia e indosso di %1$d elementi…</item>
+    </plurals>
     <string name="world_build_studio_create_rez_subtitle">Crea e materializza primitive</string>
     <string name="world_build_studio_custom_uuid">UUID personalizzato</string>
     <string name="world_build_studio_delink">Scollega</string>
@@ -683,6 +775,7 @@
     <string name="world_build_studio_edit_permissions">Modifica permessi</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Parametri aspetto della faccia copiati</string>
+    <string name="world_build_studio_face_indexed">Faccia F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Parametri della faccia incollati — tocca Applica per inviare</string>
     <string name="world_build_studio_face_selected">Faccia F%1$d</string>
     <string name="world_build_studio_features_flexible_apply">Applica percorso flessibile</string>
@@ -740,6 +833,11 @@
     <string name="world_build_studio_invalid_number_error">Numero non valido</string>
     <string name="world_build_studio_invalid_uuid_error">Inserisci un UUID valido di 36 caratteri o scegli dall\'Inventario.</string>
     <string name="world_build_studio_link">Collega</string>
+    <plurals name="world_build_studio_linked_prims">
+        <item quantity="one">%1$d prim collegato (radice #%2$d)</item>
+        <item quantity="many">%1$d prim collegati (radice #%2$d)</item>
+        <item quantity="other">%1$d prim collegati (radice #%2$d)</item>
+    </plurals>
     <string name="world_build_studio_loading_object_contents_from_simulator">Caricamento contenuti oggetto dal simulatore…</string>
     <string name="world_build_studio_local_offset_section">Scostamento locale (m)</string>
     <string name="world_build_studio_local_offset_subtitle">Scostamento locale %1$s, %2$s, %3$s</string>
@@ -760,6 +858,7 @@
     <string name="world_build_studio_next_part">Parte successiva</string>
     <string name="world_build_studio_no_asset_selected">Nessuno selezionato</string>
     <string name="world_build_studio_no_copy_badge">Non copiabile (sposta fuori dall\'Inventario)</string>
+    <string name="world_build_studio_notecard_object_id_unavailable">ID oggetto non disponibile.</string>
     <string name="world_build_studio_object_contains_no_items">L\'oggetto non contiene elementi.</string>
     <string name="world_build_studio_object_contents_count">Contenuto oggetto (%1$s)</string>
     <string name="world_build_studio_open_full_perms">Apri scheda permessi completi</string>
@@ -931,6 +1030,37 @@
     <string name="world_build_studio_size_x">Dim. X</string>
     <string name="world_build_studio_size_y">Dim. Y</string>
     <string name="world_build_studio_size_z">Dim. Z</string>
+    <string name="world_build_studio_status_added_item">Aggiunto %1$s</string>
+    <string name="world_build_studio_status_applied_base_material">Materiale di base applicato a %1$s</string>
+    <string name="world_build_studio_status_applied_transform">Trasformazione e rotazione applicate</string>
+    <string name="world_build_studio_status_changed_shape">Forma cambiata in %1$s</string>
+    <string name="world_build_studio_status_cleared_multi_select">Selezione multipla azzerata</string>
+    <string name="world_build_studio_status_cleared_pbr_override">Sostituzione PBR rimossa da %1$s</string>
+    <string name="world_build_studio_status_commit_pbr_failed">Salvataggio non riuscito per %1$s. Ripristinati gli ultimi valori salvati.</string>
+    <string name="world_build_studio_status_committed_pbr_override">Sostituzione PBR applicata a %1$s</string>
+    <string name="world_build_studio_status_copied_to_inventory">Copiato %1$s nell\'inventario</string>
+    <string name="world_build_studio_status_created_new_script">Nuovo script creato nel prim</string>
+    <string name="world_build_studio_status_delink_requested">Scollegamento richiesto</string>
+    <string name="world_build_studio_status_duplicated_object">Oggetto duplicato</string>
+    <string name="world_build_studio_status_enter_valid_base_material_uuid">Inserisci un UUID materiale di base valido</string>
+    <string name="world_build_studio_status_failed_base_material">Impossibile applicare il materiale di base a %1$s</string>
+    <string name="world_build_studio_status_failed_clear_pbr_override">Impossibile rimuovere la sostituzione PBR da %1$s</string>
+    <string name="world_build_studio_status_invalid_base_color_uuid">UUID texture colore di base non valido</string>
+    <string name="world_build_studio_status_invalid_emissive_uuid">UUID texture emissiva non valido</string>
+    <string name="world_build_studio_status_invalid_mr_uuid">UUID texture metallico-ruvidità non valido</string>
+    <string name="world_build_studio_status_invalid_normal_uuid">UUID texture normale non valido</string>
+    <string name="world_build_studio_status_invalid_texture_uuid">UUID texture non valido. %1$s</string>
+    <string name="world_build_studio_status_moved_item">Spostato %1$s</string>
+    <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
+    <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
+    <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
+    <string name="world_build_studio_status_saved_object_info">Informazioni oggetto salvate</string>
+    <string name="world_build_studio_status_sent_shape_update">Aggiornamento forma inviato</string>
+    <string name="world_build_studio_status_updated_everyone_perms">Permessi per tutti aggiornati</string>
+    <string name="world_build_studio_status_updated_group_perms">Permessi del gruppo aggiornati</string>
+    <string name="world_build_studio_status_updated_next_owner_perms">Permessi del prossimo proprietario aggiornati</string>
+    <string name="world_build_studio_status_updated_sale_settings">Impostazioni di vendita aggiornate</string>
+    <string name="world_build_studio_status_updated_texture">Texture e aspetto aggiornati</string>
     <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_contents">Contenuti</string>
     <string name="world_build_studio_tab_create">Crea</string>
@@ -1006,10 +1136,23 @@
     <string name="world_eep_section_sunlight_horizon">Colori luce solare e orizzonte</string>
     <string name="world_eep_section_surface_reflections">Riflessi superficiali e onde</string>
     <string name="world_eep_section_water_absorption_fog">Assorbimento acqua e nebbia</string>
+    <string name="world_eep_status_loaded">Caricato \"%1$s\" dall\'inventario</string>
+    <string name="world_eep_status_reverted">Ripristinato cielo di regione/parcella</string>
+    <string name="world_eep_status_saved">Risorsa impostazioni salvata nell\'inventario (%1$s)</string>
     <string name="world_estate_section_admin">Amministrazione tenuta e regione</string>
     <string name="world_estate_section_manager_actions">Azioni gestore tenuta</string>
     <string name="world_estate_section_parcel_ownership">Proprietà particella e cessione</string>
     <string name="world_estate_section_region_covenant">Tenuta regionale e regolamento</string>
+    <string name="world_estate_status_applied_debug_switches">Opzioni di debug della regione applicate.</string>
+    <string name="world_estate_status_applied_estate_settings">Impostazioni tenuta applicate.</string>
+    <string name="world_estate_status_applied_region_settings">Impostazioni regione applicate.</string>
+    <string name="world_estate_status_banned">%1$s bandito dalla tenuta.</string>
+    <string name="world_estate_status_kicked">%1$s espulso dalla tenuta.</string>
+    <string name="world_estate_status_removed_from_list">Rimosso %1$s dall\'elenco della tenuta.</string>
+    <string name="world_estate_status_requested_info">Informazioni di regione e tenuta richieste.</string>
+    <string name="world_estate_status_sent_home">%1$s rimandato a casa.</string>
+    <string name="world_estate_status_teleported_all_home">Tutti i residenti sono stati teletrasportati a casa.</string>
+    <string name="world_estate_status_updated_list">Elenco tenuta aggiornato per %1$s.</string>
     <string name="world_fire_button_state_firing">Fuoco attivo</string>
     <string name="world_fire_button_state_ready">Pronto</string>
     <string name="world_gesture_editor_action_create">Crea</string>
@@ -1146,12 +1289,15 @@
     <string name="world_highlight_transparent_title">Evidenzia trasparenti</string>
     <string name="world_hud_action_adjust">Regola</string>
     <string name="world_hud_action_detach">Stacca</string>
+    <string name="world_hud_action_front">In primo piano</string>
+    <string name="world_hud_action_front_cd">Porta %1$s in primo piano</string>
     <string name="world_hud_action_reattach">Ricollega</string>
     <string name="world_hud_attached_section">Collegati</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Scollegati</string>
     <string name="world_hud_empty_attached">Nessun HUD collegato al momento</string>
     <string name="world_hud_exit_stereo_chip">Esci da stereo</string>
+    <string name="world_hud_front_badge">In primo piano</string>
     <string name="world_hud_hidden_badge">Nascosto</string>
     <string name="world_hud_hide_all">Nascondi tutto</string>
     <string name="world_hud_label">HUD</string>
@@ -1174,6 +1320,10 @@
     <string name="world_hud_show_all">Mostra tutto</string>
     <string name="world_hud_shown_badge">Visibile</string>
     <string name="world_hud_toggle_cd">Attiva o disattiva la visibilità di %1$s</string>
+    <string name="world_inventory_links_delete_failed">Eliminazione del collegamento non riuscita</string>
+    <string name="world_inventory_links_folder_fallback">Cartella</string>
+    <string name="world_inventory_links_replace_failed">Sostituzione del collegamento non riuscita</string>
+    <string name="world_inventory_links_root_fallback">Il mio inventario</string>
     <string name="world_inventory_rez_in_world">Posiziona nel mondo</string>
     <string name="world_inventory_rez_in_world_desc">Posiziona l\'oggetto davanti al tuo avatar</string>
     <string name="world_joystick_mode_strafe">Sposta lateralmente</string>
@@ -1331,6 +1481,11 @@
     <string name="world_map_recenter_cd">Ricentra mappa</string>
     <string name="world_map_refresh">Aggiorna mappa</string>
     <string name="world_map_region_128_128_30_or">Regione/128/128/30 o secondlife://…</string>
+    <plurals name="world_map_resident_count">
+        <item quantity="one">%1$d residente</item>
+        <item quantity="many">%1$d residenti</item>
+        <item quantity="other">%1$d residenti</item>
+    </plurals>
     <string name="world_map_same_region_altitude_hint">Altitudine attuale (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Scansiona un codice QR SLurl per compilare una destinazione sulla mappa.</string>
     <string name="world_map_scanned_slurl">SLurl scansionata: %1$s</string>
@@ -1363,11 +1518,26 @@
     <string name="world_minimap_altitude_level">Stesso livello</string>
     <string name="world_minimap_auto_center">Centratura automatica</string>
     <string name="world_minimap_autopilot_waypoint_cd">Waypoint autopilota</string>
+    <string name="world_minimap_blocked_count">%1$d bloccati</string>
     <string name="world_minimap_callout_dismiss_cd">Chiudi scheda residente</string>
     <string name="world_minimap_callout_walk">Cammina</string>
+    <string name="world_minimap_cd_restricted">Minimappa, zoom %1$s, %2$s</string>
+    <string name="world_minimap_cd_restricted_roles">Minimappa, zoom %1$s, %2$s, %3$s</string>
+    <string name="world_minimap_cd_with_location">Minimappa a %1$d, %2$d, zoom %3$s, %4$s</string>
+    <string name="world_minimap_cd_with_location_roles">Minimappa a %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Anelli distanza chat</string>
     <string name="world_minimap_close_cd">Chiudi minimappa</string>
+    <plurals name="world_minimap_friend_count">
+        <item quantity="one">%1$d amico</item>
+        <item quantity="many">%1$d amici</item>
+        <item quantity="other">%1$d amici</item>
+    </plurals>
     <string name="world_minimap_menu_cd">Opzioni minimappa</string>
+    <plurals name="world_minimap_nearby_avatars">
+        <item quantity="one">%1$d avatar vicino</item>
+        <item quantity="many">%1$d avatar vicini</item>
+        <item quantity="other">%1$d avatar vicini</item>
+    </plurals>
     <string name="world_minimap_north_up">Nord in alto</string>
     <string name="world_minimap_north_up_short">N↑</string>
     <string name="world_minimap_recenter">Ricentra</string>
@@ -1386,6 +1556,16 @@
     <string name="world_movement_hide_cd">Nascondi pad di movimento</string>
     <string name="world_movement_reveal_cd">Mostra pad di movimento</string>
     <string name="world_notecard_tp_chip">Teletrasporto: %1$s</string>
+    <plurals name="world_object_buy_contents_header">
+        <item quantity="one">Contenuto (%1$d elemento)</item>
+        <item quantity="many">Contenuto (%1$d elementi)</item>
+        <item quantity="other">Contenuto (%1$d elementi)</item>
+    </plurals>
+    <string name="world_object_buy_contents_loading">Contenuto (caricamento…)</string>
+    <string name="world_object_buy_contents_unavailable">Contenuto (non disponibile)</string>
+    <string name="world_object_buy_error_balance_timeout">Impossibile verificare il saldo L$. Il simulatore non ha risposto entro 10 secondi.</string>
+    <string name="world_object_buy_error_contents_timeout">Impossibile caricare il contenuto dell\'oggetto. Il simulatore non ha risposto entro 10 secondi.</string>
+    <string name="world_object_buy_error_missing_id">Impossibile caricare il contenuto dell\'oggetto. Identificatore mancante.</string>
     <string name="world_object_weights_download">Scaricamento</string>
     <string name="world_object_weights_error">Impossibile caricare i pesi dell\'oggetto (%1$s).</string>
     <string name="world_object_weights_land_impact">Impatto sul terreno</string>
@@ -1418,6 +1598,8 @@
     <string name="world_outfit_lookbook_wear">Indossa</string>
     <string name="world_outfit_replace_chip">Sostituisci</string>
     <string name="world_outfits_refresh_cd">Aggiorna outfit</string>
+    <string name="world_parcel_admin_error_invalid_uuid">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="world_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="world_parcel_section_allowed_banned">Residenti consentiti e bannati</string>
     <string name="world_parcel_section_rights_flags">Diritti e flag particella</string>
     <string name="world_parcel_section_terraform_brush">Pennello terraformazione (intorno all\'avatar)</string>
@@ -1602,6 +1784,10 @@
     <string name="world_poser_confirm_delete_preset_title">Eliminare il preset posa?</string>
     <string name="world_poser_delete_preset_cd">Elimina preset %1$s</string>
     <string name="world_poser_enable_local_title">Attiva poser locale</string>
+    <string name="world_poser_error_compile_anim">Compilazione del payload .anim non riuscita.</string>
+    <string name="world_poser_error_open_document">Impossibile aprire il documento di destinazione in scrittura.</string>
+    <string name="world_poser_error_quote_failed">Impossibile ottenere il preventivo della tariffa di caricamento dalla griglia.</string>
+    <string name="world_poser_error_upload_failed">Caricamento animazione non riuscito.</string>
     <string name="world_poser_export_anim_action">Esporta .anim</string>
     <string name="world_poser_export_failed">Impossibile esportare il file .anim: %1$s</string>
     <plurals name="world_poser_export_success">
@@ -1701,7 +1887,6 @@
     <string name="world_quick_prefs_sky_lighting">Cielo e illuminazione</string>
     <string name="world_quick_prefs_subtitle">Routine · Presenza · Illuminazione · Grafica</string>
     <string name="world_quick_prefs_thumbstick_section">Posizione levetta</string>
-    <string name="world_quick_touch_rlva_too_far">Troppo lontano per toccare (limite RLVa: %1$s)</string>
     <string name="world_radial_pie_cancel">ANNULLA</string>
     <string name="world_radial_pie_cancel_cd">Annulla azioni per %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Chiudi menu radiale</string>
@@ -1719,6 +1904,18 @@
     <string name="world_radial_pie_state_rlva_blocked">Bloccato da RLVa</string>
     <string name="world_radial_pie_state_unavailable">Non disponibile</string>
     <string name="world_rlva_locked_state">Bloccato da RLVa</string>
+    <string name="world_screen_banner_focused_on">Inquadrato su %1$s</string>
+    <string name="world_screen_banner_sitting_on">Seduto su %1$s</string>
+    <string name="world_screen_banner_touch_blocked_rlva">Troppo lontano per toccare (limite RLVa: %1$.1f m)</string>
+    <string name="world_screen_banner_touch_blocked_rlva_simple">Tocco bloccato da RLVa</string>
+    <string name="world_screen_banner_touched_face">Toccato %1$s · Faccia %2$d</string>
+    <string name="world_screen_banner_unable_to_buy">Impossibile acquistare %1$s</string>
+    <string name="world_screen_banner_unable_to_pay">Impossibile pagare %1$s</string>
+    <string name="world_screen_banner_unable_to_sit_on">Impossibile sedersi su %1$s</string>
+    <string name="world_screen_capture_360_capturing">Acquisizione panorama 360°…</string>
+    <string name="world_screen_capture_360_interrupted">Acquisizione 360° interrotta</string>
+    <string name="world_screen_capture_360_stitch_failed">Unione 360° non riuscita</string>
+    <string name="world_screen_capture_360_stitching">Unione JPEG equirettangolare 360°…</string>
     <string name="world_script_debug_action_clear_all_cd">Cancella tutti i log di debug degli script</string>
     <string name="world_script_debug_action_clear_tab">Svuota scheda</string>
     <string name="world_script_debug_action_copy">Copia</string>

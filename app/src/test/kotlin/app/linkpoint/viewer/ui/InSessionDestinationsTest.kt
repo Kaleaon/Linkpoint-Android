@@ -154,7 +154,7 @@ class InSessionDestinationsTest {
         assertTrue(splashSrc.contains("settings.allowContentAccess = false"))
         assertTrue(splashSrc.contains("settings.setGeolocationEnabled(false)"))
         assertTrue(splashSrc.contains("shouldBlockSplashNavigation(target)"))
-        assertTrue(splashSrc.contains("DisposableEffect(reloadKey, url, retryCount, gridCacheKey)"))
+        assertTrue(splashSrc.contains("DisposableEffect(reloadKey, url, retryCount, gridCacheKey, appLanguageTag)"))
 
         assertTrue(hostSrc.contains("val activeGrid: StateFlow<Grid>"))
         val confirmFn = hostSrc.substringAfter("fun confirmPendingTeleport()").substringBefore("fun toggleMasterMute()")

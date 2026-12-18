@@ -197,6 +197,7 @@
     <string name="settings_auto_replace_replacement_label">Reemplazo</string>
     <string name="settings_auto_replace_save">Guardar</string>
     <string name="settings_auto_replace_screen_title">Ajustes de autorreemplazo</string>
+    <string name="settings_auto_replace_xml_error">Error de XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Desactivado — el texto dictado permanece en la barra de chat para revisarlo antes de enviar</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Activado — el dictado por voz en la barra de chat 3D se envía inmediatamente al terminar el reconocimiento</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>
@@ -435,6 +436,8 @@
     <string name="settings_dev_activate_perf_overlay">Activar superposición de monitor de rendimiento</string>
     <string name="settings_dev_auto_crash_capture">Captura automática de fallos y errores</string>
     <string name="settings_dev_export_bug_reports_cd">Exportar todos los informes de error capturados a Descargas</string>
+    <string name="settings_dev_export_failed">Error al exportar: %1$s</string>
+    <string name="settings_dev_export_saved">Guardado en %1$s</string>
     <string name="settings_dev_export_session_log_cd">Exportar registro de sesión actual y telemetría a Descargas</string>
     <string name="settings_dev_open_bug_reports_cd">Abrir vista completa de informes de error y diagnóstico de shaders</string>
     <string name="settings_dev_open_mcp_cd">Abrir centro de control del servidor MCP</string>
@@ -753,6 +756,9 @@
     <string name="settings_large_type_title">Texto grande</string>
     <string name="settings_local_region_access_device_only">Solo este dispositivo</string>
     <string name="settings_local_region_access_share_lan">Compartir en Wi-Fi/LAN</string>
+    <string name="settings_local_region_copied_invite_code">Código de invitación de región local copiado al portapapeles</string>
+    <string name="settings_local_region_copied_login_url">URL de acceso de región local copiada al portapapeles</string>
+    <string name="settings_local_region_copied_pairing_uri">URI de emparejamiento de región local copiado al portapapeles</string>
     <string name="settings_local_region_device_summary">Solo esta app en este dispositivo puede conectarse</string>
     <string name="settings_local_region_disabled_summary">Inicia o detén el simulador en este dispositivo</string>
     <string name="settings_local_region_enabled_summary">Una notificación en primer plano mantiene la región disponible mientras Linkpoint está abierto</string>
@@ -773,6 +779,8 @@
     <string name="settings_lovense_disable_action">Desactivación Lovense</string>
     <string name="settings_lovense_discover_toys">Descubre juguetes</string>
     <string name="settings_lovense_discovered_toys_header">Juguetes descubiertos (%1$d)</string>
+    <string name="settings_lovense_discovering">Buscando dispositivos…</string>
+    <string name="settings_lovense_discovery_error">Error de búsqueda: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Desactivado por defecto — no hay tráfico de red local y no se requieren permisos Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Reenvía comandos hápticos OwnerSay autorizados a Lovense Remote / Connect en tu teléfono o LAN</string>
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
@@ -792,9 +800,11 @@
     <string name="settings_lovense_panel_title">Hápticos Lovense (API estándar)</string>
     <string name="settings_lovense_panic_stop_action">1-Tap PANIC STOP Todos los juguetes</string>
     <string name="settings_lovense_panic_stop_engaged">PARADA DE EMERGENCIA ACTIVA (Toca para detener de nuevo)</string>
+    <string name="settings_lovense_pulse_error">Error de pulso de prueba: %1$s</string>
     <string name="settings_lovense_resume_action">Reanúcese la producción de haptico</string>
     <string name="settings_lovense_revoke">Revocación</string>
     <string name="settings_lovense_save_endpoint">Guardar Endpoint</string>
+    <string name="settings_lovense_sending_pulse">Enviando pulso de prueba…</string>
     <string name="settings_lovense_sheet_disabled_body">Lovense La integración estándar de API está deshabilitada por defecto. Hágalo en Ajustes → Lovense Haptics para retransmitir comandos scripted a Lovense Remote o Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">%1$d sesión activa · Cap %2$d/20</item>

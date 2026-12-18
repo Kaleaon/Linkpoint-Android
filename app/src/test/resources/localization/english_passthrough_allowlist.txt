@@ -70,9 +70,11 @@ string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
 string:social_chat_im_chip_pending_tp
+string:social_info_group_notice_suffix
 string:social_profile_classified_meta_base
 string:social_profile_group_stats
 string:social_profile_portrait_second_life
+string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
@@ -159,6 +161,7 @@ string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
 
 [values-pt-rBR]
+plurals:social_inventory_bulk_succeeded[one]
 string:chat_link_clipboard_link_label
 string:commerce_inventory_shopping_too_bytes_utf_8
 string:dest_grid_console_info_count
@@ -187,6 +190,7 @@ string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:tab_inventory_rail
+string:world_build_studio_face_indexed
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
 string:world_build_studio_rot_y
@@ -268,6 +272,7 @@ string:upload_kind_image_short
 string:world_action_sheet_hit_face_uv_st
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
+string:world_build_studio_face_indexed
 string:world_build_studio_pbr_alpha_opaque
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rotation
@@ -295,6 +300,8 @@ string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
 
 [values-de]
+plurals:social_radar_meters[one]
+plurals:social_radar_meters[other]
 plurals:world_world_ao_animation_count[one]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
