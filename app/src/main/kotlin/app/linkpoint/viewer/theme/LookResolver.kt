@@ -787,25 +787,27 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
-        NavChrome.SWISS_GRID -> SliderTrackStyle.HAIRLINE
+        NavChrome.SWISS_GRID,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> SliderTrackStyle.HAIRLINE
 
         NavChrome.BRUTALIST,
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.PSP_XMB,
+        NavChrome.LEFT_RAIL,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
 
-        NavChrome.CYBERPUNK -> SliderTrackStyle.CHAMFERED
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> SliderTrackStyle.CHAMFERED
 
         NavChrome.BOTTOM_DOCK,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
-        NavChrome.LEFT_RAIL,
-        NavChrome.BOTTOM_EDITORIAL,
-        NavChrome.STARGATE_COMMAND,
         NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.LIQUID_GLASS,

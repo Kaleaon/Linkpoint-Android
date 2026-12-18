@@ -38,8 +38,10 @@
 /app/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
+/wear/build.gradle.kts @Kaleaon
 /.github/CODEOWNERS @Kaleaon
 /.github/sensitive-paths.json @Kaleaon
+/.github/main-push-guardrail-baseline.json @Kaleaon
 **/AndroidManifest.xml @Kaleaon
 /app/src/main/res/xml/network_security_config.xml @Kaleaon
 /app/src/debug/res/xml/network_security_config.xml @Kaleaon

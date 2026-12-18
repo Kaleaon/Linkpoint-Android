@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -41,6 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,9 +65,17 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
+import app.linkpoint.viewer.ui.resolveShellChromeElevation
+import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import java.net.URI
 import kotlin.math.roundToInt
 
@@ -234,13 +247,25 @@ fun ParcelAudioBarContent(
     onVolumeChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     initialExpanded: Boolean = !compact,
+    packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key),
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
+    val densityTokens = look.densityTokens
+    val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val barElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val minTouchTarget = densityTokens.minTouchTarget
+    val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
+    val horizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp)
+    val verticalPadding = (densityTokens.rowVerticalPadding * 0.5f).coerceIn(3.dp, 8.dp)
+    val itemSpacing = (densityTokens.listSpacing * 0.75f).coerceIn(4.dp, 10.dp)
 
     var expanded by rememberSaveable(compact) { mutableStateOf(initialExpanded) }
 
@@ -312,20 +337,87 @@ fun ParcelAudioBarContent(
         hapticTracker.sync(audioSettings.musicVolume, 0f..1f, 0)
     }
 
+    val baseContainerColor = cs.surfaceContainerLow
+    val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+    val useShaderBackdrop = glassEnabled &&
+        (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
+    val surfaceTreatmentModifier = when {
+        look.surfaceTreatment == SurfaceTreatment.BEVEL -> Modifier.bevel3DFrame(
+            sunken = false,
+            doubleBevel = false,
+        )
+
+        look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
+            base = baseContainerColor,
+            accent = cs.primary,
+            highlight = highlightColor,
+            cornerRadius = 0.dp,
+            glassEnabled = true,
+        )
+
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier.drawBehind {
+            val sheenHeight = size.height * 0.48f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to highlightColor.copy(alpha = if (lp.isLight) 0.18f else 0.10f),
+                        1.0f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = sheenHeight,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, sheenHeight),
+            )
+            val edgePx = ruleWidth.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = if (lp.isLight) 0.36f else 0.20f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled -> Modifier.liquidGlassSurface(
+            tint = baseContainerColor.copy(alpha = 0.86f),
+            accent = cs.primary,
+            highlight = highlightColor,
+            cornerRadius = 0.dp,
+            isLight = lp.isLight,
+            refractionStrength = 0.65f,
+            glassEnabled = true,
+            borderColor = cs.outlineVariant,
+        )
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
+            val edgePx = ruleWidth.toPx()
+            drawRect(
+                color = highlightColor.copy(alpha = 0.16f),
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+
+        else -> Modifier
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .then(surfaceTreatmentModifier)
             .testTag("parcel_audio_bar"),
         shape = RectangleShape,
-        color = cs.surfaceContainerLow,
+        color = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        tonalElevation = barElevation,
+        shadowElevation = barElevation,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .heightIn(min = minRowHeight)
+                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             ) {
                 if (!compact) {
                     Icon(
@@ -359,6 +451,8 @@ fun ParcelAudioBarContent(
                         primaryAction == ParcelAudioPrimaryAction.ALLOW_METERED ||
                         badge == ParcelAudioBadge.LIVE,
                     isError = primaryAction == ParcelAudioPrimaryAction.RETRY,
+                    borderWidth = ruleWidth,
+                    minTouchTarget = minTouchTarget,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         performUiAudio(UiInteractionSound.BUTTON_TAP)
@@ -371,6 +465,8 @@ fun ParcelAudioBarContent(
                         muted = musicMuted,
                         contentDescriptionText = muteContentDescription,
                         stateDescriptionText = muteStateDescription,
+                        borderWidth = ruleWidth,
+                        minTouchTarget = minTouchTarget,
                         onToggle = {
                             LinkpointHaptics.performToggle(view, musicMuted, hapticsEnabled)
                             onToggleMusicMute()
@@ -386,6 +482,8 @@ fun ParcelAudioBarContent(
                     enabled = true,
                     emphasized = false,
                     isError = false,
+                    borderWidth = ruleWidth,
+                    minTouchTarget = minTouchTarget,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         performUiAudio(UiInteractionSound.BUTTON_TAP)
@@ -399,15 +497,17 @@ fun ParcelAudioBarContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 12.dp, bottom = 4.dp),
+                        .padding(start = horizontalPadding, end = horizontalPadding + 4.dp, bottom = verticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 ) {
                     if (compact) {
                         ParcelAudioMuteToggleButton(
                             muted = musicMuted,
                             contentDescriptionText = muteContentDescription,
                             stateDescriptionText = muteStateDescription,
+                            borderWidth = ruleWidth,
+                            minTouchTarget = minTouchTarget,
                             onToggle = {
                                 LinkpointHaptics.performToggle(view, musicMuted, hapticsEnabled)
                                 onToggleMusicMute()
@@ -428,7 +528,7 @@ fun ParcelAudioBarContent(
                         valueRange = 0f..1f,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                            .defaultMinSize(minHeight = minTouchTarget)
                             .semantics {
                                 contentDescription = volumeLabel
                                 stateDescription = "$volumePercent%"
@@ -452,7 +552,7 @@ fun ParcelAudioBarContent(
                     shape = look.badgeShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                        .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)
                         .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("parcel_audio_bar_alert"),
                 ) {
@@ -462,12 +562,12 @@ fun ParcelAudioBarContent(
                         color = alertContentColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = horizontalPadding + 2.dp, vertical = verticalPadding + 2.dp),
                     )
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant)
+            HorizontalDivider(thickness = ruleWidth, color = cs.outlineVariant)
         }
     }
 }
@@ -480,6 +580,8 @@ private fun ParcelAudioBarActionButton(
     enabled: Boolean,
     emphasized: Boolean,
     isError: Boolean,
+    borderWidth: Dp,
+    minTouchTarget: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -508,14 +610,14 @@ private fun ParcelAudioBarActionButton(
         Box(
             modifier = modifier
                 .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minWidth = minTouchTarget,
+                    minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
                 .alpha(if (enabled) 1f else 0.5f)
                 .clip(shape)
                 .background(containerColor, shape)
-                .border(BorderStroke(1.dp, borderColor), shape)
+                .border(BorderStroke(borderWidth, borderColor), shape)
                 .clickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -542,6 +644,8 @@ private fun ParcelAudioMuteToggleButton(
     muted: Boolean,
     contentDescriptionText: String,
     stateDescriptionText: String,
+    borderWidth: Dp,
+    minTouchTarget: Dp,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -564,13 +668,13 @@ private fun ParcelAudioMuteToggleButton(
         Box(
             modifier = modifier
                 .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minWidth = minTouchTarget,
+                    minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .border(BorderStroke(1.dp, colors.borderColor), shape)
+                .border(BorderStroke(borderWidth, colors.borderColor), shape)
                 .toggleable(
                     value = muted,
                     role = Role.Switch,

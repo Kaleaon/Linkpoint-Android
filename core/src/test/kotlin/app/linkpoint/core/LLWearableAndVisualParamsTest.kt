@@ -517,4 +517,35 @@ class LLWearableAndVisualParamsTest {
         assertEquals("Locked Jacket", keptName.name)
         assertTrue(keptName.permissions.isModifiable)
     }
+
+    @Test
+    fun editableSlidersDeriveHasLocalVisualEffectForClassicMorphOnlyParams() {
+        val sliders = VisualParams.EDITABLE_SLIDERS
+        assertEquals(83, sliders.size)
+
+        val expectedUnmappedIds = setOf(518, 664, 15, 22, 5, 12, 13)
+        val unmappedSliders = sliders.filter { !it.hasLocalVisualEffect }
+        assertEquals(expectedUnmappedIds, unmappedSliders.map { it.id }.toSet())
+        assertEquals(7, unmappedSliders.size)
+
+        val hoverSpec = sliders.first { it.id == VisualParams.PARAM_ID_HOVER }
+        assertTrue("Hover slider must retain hasLocalVisualEffect = true", hoverSpec.hasLocalVisualEffect)
+
+        val activeMappedSliders = sliders.filter { it.id != VisualParams.PARAM_ID_HOVER && it.id !in expectedUnmappedIds }
+        assertEquals(75, activeMappedSliders.size)
+        assertTrue(
+            "All 75 mapped shape sliders must have hasLocalVisualEffect = true",
+            activeMappedSliders.all { it.hasLocalVisualEffect },
+        )
+
+        val nonShapeSliders =
+            VisualParams.SKIN_SLIDERS +
+                VisualParams.HAIR_SLIDERS +
+                VisualParams.EYES_SLIDERS +
+                VisualParams.CLOTHING_SLIDERS
+        assertTrue(
+            "Non-shape wearable sliders must default to hasLocalVisualEffect = true",
+            nonShapeSliders.all { it.hasLocalVisualEffect },
+        )
+    }
 }
