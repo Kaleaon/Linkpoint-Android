@@ -1059,6 +1059,16 @@
     <string name="settings_outfits_status_deleted_outfit">Outfit „%1$s“ gelöscht</string>
     <string name="settings_outfits_status_removed_outfit">%1$s entfernt</string>
     <string name="settings_outfits_status_renamed_outfit">Outfit in „%1$s“ umbenannt</string>
+    <string name="settings_panel_category_appearance">Erscheinungsbild</string>
+    <string name="settings_panel_category_connectivity">Konnektivität</string>
+    <string name="settings_panel_category_controls">Steuerung</string>
+    <string name="settings_panel_category_diagnostics">Diagnose</string>
+    <string name="settings_panel_category_graphics">Grafik</string>
+    <string name="settings_panel_category_integrations">Integrationen</string>
+    <string name="settings_panel_category_notifications">Benachrichtigungen</string>
+    <string name="settings_panel_category_overview">Übersicht</string>
+    <string name="settings_panel_category_security">Sicherheit</string>
+    <string name="settings_panel_category_storage">Speicher</string>
     <string name="settings_panel_collapse_cd">%1$s einklappen</string>
     <string name="settings_panel_expand_cd">%1$s ausklappen</string>
     <string name="settings_panel_state_collapsed">Eingeklappt</string>

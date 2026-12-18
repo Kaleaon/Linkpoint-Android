@@ -1179,6 +1179,16 @@
     <string name="settings_outfits_status_deleted_outfit">تم حذف الزي "%1$s"</string>
     <string name="settings_outfits_status_removed_outfit">تمت إزالة %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">تمت إعادة تسمية الزي إلى "%1$s"</string>
+    <string name="settings_panel_category_appearance">المظهر</string>
+    <string name="settings_panel_category_connectivity">الاتصال</string>
+    <string name="settings_panel_category_controls">عناصر التحكم</string>
+    <string name="settings_panel_category_diagnostics">التشخيصات</string>
+    <string name="settings_panel_category_graphics">الرسوميات</string>
+    <string name="settings_panel_category_integrations">التكاملات</string>
+    <string name="settings_panel_category_notifications">الإشعارات</string>
+    <string name="settings_panel_category_overview">نظرة عامة</string>
+    <string name="settings_panel_category_security">الأمان</string>
+    <string name="settings_panel_category_storage">التخزين</string>
     <string name="settings_panel_collapse_cd">طي %1$s</string>
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>

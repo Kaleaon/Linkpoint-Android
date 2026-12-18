@@ -1089,6 +1089,16 @@
     <string name="settings_outfits_status_deleted_outfit">Tenue « %1$s » supprimée</string>
     <string name="settings_outfits_status_removed_outfit">%1$s retiré</string>
     <string name="settings_outfits_status_renamed_outfit">Tenue renommée en « %1$s »</string>
+    <string name="settings_panel_category_appearance">Apparence</string>
+    <string name="settings_panel_category_connectivity">Connectivité</string>
+    <string name="settings_panel_category_controls">Contrôles</string>
+    <string name="settings_panel_category_diagnostics">Diagnostics</string>
+    <string name="settings_panel_category_graphics">Graphismes</string>
+    <string name="settings_panel_category_integrations">Intégrations</string>
+    <string name="settings_panel_category_notifications">Notifications</string>
+    <string name="settings_panel_category_overview">Aperçu</string>
+    <string name="settings_panel_category_security">Sécurité</string>
+    <string name="settings_panel_category_storage">Stockage</string>
     <string name="settings_panel_collapse_cd">Réduire %1$s</string>
     <string name="settings_panel_expand_cd">Développer %1$s</string>
     <string name="settings_panel_state_collapsed">Réduit</string>
