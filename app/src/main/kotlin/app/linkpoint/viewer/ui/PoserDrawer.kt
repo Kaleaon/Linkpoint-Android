@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -426,11 +427,12 @@ private fun PoserPublishAndCaptureSection(
         if (uri == null || compiled == null) return@rememberLauncherForActivityResult
         scope.launch {
             val writeResult = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(compiled.animBytes)
-                    } ?: error("Could not open destination document for writing.")
-                }
+                SafDocumentWriter.writeBytes(
+                    context = ctx,
+                    uri = uri,
+                    bytes = compiled.animBytes,
+                    openErrorMessage = "Could not open destination document for writing.",
+                )
             }
             if (snack != null) {
                 val msg = writeResult.fold(

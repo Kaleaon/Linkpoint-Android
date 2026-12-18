@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.handoff
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ class LocalHandoffSourceServer(
     private val clientSlots = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val consumed = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
+    private val closedSignal = CompletableDeferred<Unit>()
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -82,6 +84,10 @@ class LocalHandoffSourceServer(
 
     val isClosed: Boolean
         get() = closed.get()
+
+    suspend fun awaitClosed() {
+        closedSignal.await()
+    }
 
     val isConsumed: Boolean
         get() = consumed.get()
@@ -218,6 +224,7 @@ class LocalHandoffSourceServer(
         val _ = runCatching { serverSocket?.close() }
         serverSocket = null
         scope.cancel()
+        val _ = closedSignal.complete(Unit)
     }
 
     private fun readBoundedLine(socket: Socket): String? {
