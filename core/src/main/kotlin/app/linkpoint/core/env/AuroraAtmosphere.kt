@@ -87,6 +87,9 @@ class AuroraAtmosphereFrame(
     val bloomStrength: Float,
     val bloomThreshold: Float,
     val exposure: Float,
+    val skyFogDensity: Float = fogDensity,
+    val skyFogHeightFalloff: Float = fogHeightFalloff,
+    val skyFogHorizonColor: FloatArray = fogHorizonColor,
 )
 
 /**
@@ -202,13 +205,23 @@ object AuroraAtmosphere {
             sky.hazeDensity.toFloat().coerceIn(0.05f, 2.5f) * 0.0042f +
                 sky.hazeHorizon.toFloat().coerceIn(0f, 1.5f) * 0.0018f
             )
+        val skyFogDensity = (hazeBase * cfg.fogDensityMultiplier).coerceIn(0f, 0.035f)
+        val skyFogHeightFalloff = (0.012f + 0.006f * cfg.fogDensityMultiplier).coerceIn(0.004f, 0.03f)
+        val bh = sky.blueHorizon
+        val amb = sample.ambientColor
+        val dayMix = if (st.sunUp) 0.76f else 0.42f
+        val skyFogHorizonColor = floatArrayOf(
+            (bh[0].toFloat() * dayMix + amb[0].toFloat() * (1f - dayMix)).coerceIn(0.02f, 1f),
+            (bh[1].toFloat() * dayMix + amb[1].toFloat() * (1f - dayMix)).coerceIn(0.03f, 1f),
+            (bh[2].toFloat() * dayMix + amb[2].toFloat() * (1f - dayMix)).coerceIn(0.05f, 1f),
+        )
         val fogDensity = if (underwater) {
             val w = sample.water
             WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, true).toFloat().coerceIn(0.02f, 4.0f)
         } else {
-            (hazeBase * cfg.fogDensityMultiplier).coerceIn(0f, 0.035f)
+            skyFogDensity
         }
-        val fogHeightFalloff = if (underwater) 0.0f else (0.012f + 0.006f * cfg.fogDensityMultiplier).coerceIn(0.004f, 0.03f)
+        val fogHeightFalloff = if (underwater) 0.0f else skyFogHeightFalloff
 
         val fogHorizonColor = if (underwater) {
             floatArrayOf(
@@ -217,14 +230,7 @@ object AuroraAtmosphere {
                 sample.water.fogColor[2].toFloat().coerceIn(0f, 1f),
             )
         } else {
-            val bh = sky.blueHorizon
-            val amb = sample.ambientColor
-            val dayMix = if (st.sunUp) 0.76f else 0.42f
-            floatArrayOf(
-                (bh[0].toFloat() * dayMix + amb[0].toFloat() * (1f - dayMix)).coerceIn(0.02f, 1f),
-                (bh[1].toFloat() * dayMix + amb[1].toFloat() * (1f - dayMix)).coerceIn(0.03f, 1f),
-                (bh[2].toFloat() * dayMix + amb[2].toFloat() * (1f - dayMix)).coerceIn(0.05f, 1f),
-            )
+            skyFogHorizonColor
         }
 
         val fogInscatterColor = floatArrayOf(
@@ -260,6 +266,9 @@ object AuroraAtmosphere {
             bloomStrength = effectiveBloomStrength,
             bloomThreshold = bloomThreshold,
             exposure = exposure,
+            skyFogDensity = skyFogDensity,
+            skyFogHeightFalloff = skyFogHeightFalloff,
+            skyFogHorizonColor = skyFogHorizonColor,
         )
     }
 }

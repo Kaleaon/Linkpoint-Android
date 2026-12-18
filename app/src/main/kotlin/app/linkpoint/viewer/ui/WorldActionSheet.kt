@@ -300,6 +300,8 @@ internal fun resolveObjectOwnerName(
 }
 
 internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+    obj.isTree -> "Tree"
+    obj.isGrass -> "Grass"
     obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
     obj.sculpt != null -> "Sculpt"
     obj.pcode == PCode.PRIM -> "Prim"

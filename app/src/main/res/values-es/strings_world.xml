@@ -1710,8 +1710,8 @@
     <string name="world_places_favorites_bar_order">Orden de la barra de favoritos</string>
     <string name="world_places_favorites_bar_toggle">Mostrar Favoritos bar</string>
     <string name="world_places_favorites_done">Listo</string>
-    <string name="world_places_favorites_move_down_cd">Mover %1$s hacia abajo</string>
-    <string name="world_places_favorites_move_up_cd">Mover %1$s hacia arriba</string>
+    <string name="world_places_favorites_move_down_cd">Bajar %1$s</string>
+    <string name="world_places_favorites_move_up_cd">Subir %1$s</string>
     <string name="world_places_favorites_reorder">Reordenar</string>
     <string name="world_places_filter_landmarks">Filtrar hitos…</string>
     <string name="world_places_folder_collapse_cd">Contraer %1$s</string>

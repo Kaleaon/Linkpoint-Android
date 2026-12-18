@@ -1762,7 +1762,7 @@
     <string name="world_places_delete_landmark_message">Переместить «%1$s» в корзину?</string>
     <string name="world_places_delete_landmark_permanent_message">Удалить \"%1$s\" навсегда?</string>
     <string name="world_places_delete_landmark_title">Удалить закладку?</string>
-    <string name="world_places_destination_folder_label">Целевая папка</string>
+    <string name="world_places_destination_folder_label">Папка назначения</string>
     <string name="world_places_destinations_collapse">Свернуть</string>
     <string name="world_places_destinations_expand">Развернуть</string>
     <string name="world_places_destinations_hint">Нажмите на ссылку SLurl для телепортации</string>
@@ -1780,12 +1780,12 @@
     <string name="world_places_favorites_reorder">Изменить порядок</string>
     <string name="world_places_filter_landmarks">Фильтр закладок…</string>
     <string name="world_places_folder_collapse_cd">Свернуть %1$s</string>
-    <string name="world_places_folder_created">Папка \"%1$s\" создана</string>
+    <string name="world_places_folder_created">Папка «%1$s» создана</string>
     <string name="world_places_folder_expand_cd">Развернуть %1$s</string>
     <string name="world_places_folder_other">Другие папки</string>
     <string name="world_places_hide_favorites_bar_cd">Скрыть панель избранного</string>
     <string name="world_places_history_copy_slurl_cd">Копировать SLurl для %1$s</string>
-    <string name="world_places_history_empty_filter">Нет подходящих записей в истории телепортаций.</string>
+    <string name="world_places_history_empty_filter">Нет совпадающих записей в истории телепортаций.</string>
     <string name="world_places_history_save_landmark">Сохранить как закладку</string>
     <string name="world_places_history_save_landmark_cd">Сохранить %1$s как закладку</string>
     <string name="world_places_history_section_earlier">Ранее</string>
@@ -1800,7 +1800,7 @@
     <string name="world_places_landmark_deleted">Закладка перемещена в корзину</string>
     <string name="world_places_landmark_deleted_permanently">Закладка удалена</string>
     <string name="world_places_landmark_description_label">Описание (необязательно)</string>
-    <string name="world_places_landmark_moved">\"%1$s\" перемещено в %2$s</string>
+    <string name="world_places_landmark_moved">«%1$s» перемещено в %2$s</string>
     <string name="world_places_landmark_pending">Координаты закладки еще загружаются. Повторите попытку через мгновение.</string>
     <string name="world_places_landmark_readonly">Закладки библиотеки доступны только для чтения.</string>
     <string name="world_places_landmark_unresolved">Координаты закладки пока недоступны.</string>

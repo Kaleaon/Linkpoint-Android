@@ -1691,7 +1691,7 @@
     <string name="world_places_close_cd">Fechar Lugares</string>
     <string name="world_places_create_folder_button">Nova pasta</string>
     <string name="world_places_create_folder_name_label">Nome da pasta</string>
-    <string name="world_places_create_folder_parent_label">Pasta pai</string>
+    <string name="world_places_create_folder_parent_label">Pasta principal</string>
     <string name="world_places_create_folder_title">Nova pasta de marcos</string>
     <string name="world_places_create_landmark_cd">Criar marco aqui</string>
     <string name="world_places_delete_landmark_message">Mover \"%1$s\" para a Lixeira?</string>
@@ -1720,7 +1720,7 @@
     <string name="world_places_folder_other">Outras pastas</string>
     <string name="world_places_hide_favorites_bar_cd">Ocultar barra de favoritos</string>
     <string name="world_places_history_copy_slurl_cd">Copiar SLurl de %1$s</string>
-    <string name="world_places_history_empty_filter">Nenhuma entrada correspondente no histórico de teleporte.</string>
+    <string name="world_places_history_empty_filter">Nenhuma entrada correspondente no histórico de teletransporte.</string>
     <string name="world_places_history_save_landmark">Salvar como marco</string>
     <string name="world_places_history_save_landmark_cd">Salvar %1$s como marco</string>
     <string name="world_places_history_section_earlier">Anteriores</string>

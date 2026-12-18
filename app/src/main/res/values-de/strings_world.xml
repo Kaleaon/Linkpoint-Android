@@ -1642,7 +1642,7 @@
     <string name="world_places_empty_favorites">Noch keine Favoriten angeheftet. Anheften eines Landmarks auf der Registerkarte Landmarks oder Lesezeichen Ihres aktuellen Standorts.</string>
     <string name="world_places_empty_history">Es wurden noch keine Teleports registriert.</string>
     <string name="world_places_empty_landmarks">Noch keine Landmarken geladen. Lesezeichen Sie Ihren aktuellen Platz auf der Weltkarte, um einen zu erstellen.</string>
-    <string name="world_places_favorites_bar_order">Favoritenleisten-Reihenfolge</string>
+    <string name="world_places_favorites_bar_order">Reihenfolge der Favoritenleiste</string>
     <string name="world_places_favorites_bar_toggle">Lieblingsbar anzeigen</string>
     <string name="world_places_favorites_done">Fertig</string>
     <string name="world_places_favorites_move_down_cd">%1$s nach unten verschieben</string>
@@ -1652,10 +1652,10 @@
     <string name="world_places_folder_collapse_cd">%1$s einklappen</string>
     <string name="world_places_folder_created">Ordner \"%1$s\" erstellt</string>
     <string name="world_places_folder_expand_cd">%1$s ausklappen</string>
-    <string name="world_places_folder_other">Weitere Ordner</string>
+    <string name="world_places_folder_other">Andere Ordner</string>
     <string name="world_places_hide_favorites_bar_cd">Favoritenleiste ausblenden</string>
     <string name="world_places_history_copy_slurl_cd">SLurl für %1$s kopieren</string>
-    <string name="world_places_history_empty_filter">Keine passenden Teleport-Verlaufseinträge.</string>
+    <string name="world_places_history_empty_filter">Keine passenden Einträge im Teleport-Verlauf.</string>
     <string name="world_places_history_save_landmark">Als Landmarke speichern</string>
     <string name="world_places_history_save_landmark_cd">%1$s als Landmarke speichern</string>
     <string name="world_places_history_section_earlier">Früher</string>

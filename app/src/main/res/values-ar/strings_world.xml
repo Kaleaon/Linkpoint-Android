@@ -1892,7 +1892,7 @@
     <string name="world_places_delete_landmark_message">نقل \"%1$s\" إلى سلة المهملات؟</string>
     <string name="world_places_delete_landmark_permanent_message">هل تريد حذف \"%1$s\" نهائيًا؟</string>
     <string name="world_places_delete_landmark_title">حذف المعلم؟</string>
-    <string name="world_places_destination_folder_label">مجلد الوجهة</string>
+    <string name="world_places_destination_folder_label">المجلد الوجهة</string>
     <string name="world_places_destinations_collapse">طي</string>
     <string name="world_places_destinations_expand">توسيع</string>
     <string name="world_places_destinations_hint">اضغط على أي رابط SLurl للانتقال داخل العالم</string>
@@ -1915,10 +1915,10 @@
     <string name="world_places_folder_other">مجلدات أخرى</string>
     <string name="world_places_hide_favorites_bar_cd">إخفاء شريط المفضلة</string>
     <string name="world_places_history_copy_slurl_cd">نسخ SLurl لـ %1$s</string>
-    <string name="world_places_history_empty_filter">لا توجد إدخالات مطابقة في سجل الانتقال.</string>
+    <string name="world_places_history_empty_filter">لا توجد إدخالات مطابقة في سجل الانتقال الفوري.</string>
     <string name="world_places_history_save_landmark">حفظ كمعلم</string>
     <string name="world_places_history_save_landmark_cd">حفظ %1$s كمعلم</string>
-    <string name="world_places_history_section_earlier">سابقاً</string>
+    <string name="world_places_history_section_earlier">سابقًا</string>
     <string name="world_places_history_section_today">اليوم</string>
     <string name="world_places_history_section_yesterday">أمس</string>
     <string name="world_places_invalid_slurl">أدخل اسم منطقة أو Region/x/y/z أو رابط SLurl صالحًا (مثل secondlife://Ahern/128/128/30).</string>

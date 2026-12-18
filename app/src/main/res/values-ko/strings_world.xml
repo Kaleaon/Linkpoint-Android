@@ -1577,7 +1577,7 @@
     <string name="world_places_empty_favorites">아직 좋아하지 않습니다. 랜드마크 탭이나 책갈피의 랜드마크를 핀으로 꼿습니다.</string>
     <string name="world_places_empty_history">아직 기록되지 않은 최근의 텔레포트</string>
     <string name="world_places_empty_landmarks">아직 로드되지 않은 랜드 마크가 없습니다. 세계지도의 현재 명소를 즐겨찾기로 설정하여 하나를 만듭니다.</string>
-    <string name="world_places_favorites_bar_order">즐겨찾기 모음 순서</string>
+    <string name="world_places_favorites_bar_order">즐겨찾기 바 순서</string>
     <string name="world_places_favorites_bar_toggle">즐겨찾기 표시</string>
     <string name="world_places_favorites_done">완료</string>
     <string name="world_places_favorites_move_down_cd">%1$s 아래로 이동</string>
@@ -1585,7 +1585,7 @@
     <string name="world_places_favorites_reorder">순서 변경</string>
     <string name="world_places_filter_landmarks">필터 랜드…</string>
     <string name="world_places_folder_collapse_cd">%1$s 접기</string>
-    <string name="world_places_folder_created">폴더 \"%1$s\" 생성됨</string>
+    <string name="world_places_folder_created">\"%1$s\" 폴더가 생성되었습니다</string>
     <string name="world_places_folder_expand_cd">%1$s 펼치기</string>
     <string name="world_places_folder_other">기타 폴더</string>
     <string name="world_places_hide_favorites_bar_cd">즐겨찾기 막대 숨기기</string>
@@ -1605,7 +1605,7 @@
     <string name="world_places_landmark_deleted">랜드마크가 휴지통으로 이동되었습니다</string>
     <string name="world_places_landmark_deleted_permanently">랜드마크가 삭제되었습니다</string>
     <string name="world_places_landmark_description_label">설명 (선택 사항)</string>
-    <string name="world_places_landmark_moved">\"%1$s\"을(를) %2$s(으)로 이동함</string>
+    <string name="world_places_landmark_moved">\"%1$s\"을(를) %2$s(으)로 이동했습니다</string>
     <string name="world_places_landmark_pending">랜드마크 좌표를 불러오는 중입니다. 잠시 후 다시 시도하세요.</string>
     <string name="world_places_landmark_readonly">라이브러리 랜드마크는 읽기 전용입니다.</string>
     <string name="world_places_landmark_unresolved">랜드마크 좌표를 아직 사용할 수 없습니다.</string>
