@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="one">%1$d amigo online</item>
+        <item quantity="many">%1$d amigos online</item>
+        <item quantity="other">%1$d amigos online</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="one">%1$d amigo online</item>
+        <item quantity="many">%1$d amigos online</item>
+        <item quantity="other">%1$d amigos online</item>
+    </plurals>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="one">%1$d MI não lida</item>
+        <item quantity="many">%1$d MIs não lidas</item>
+        <item quantity="other">%1$d MIs não lidas</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="one">%1$d MI não lida</item>
+        <item quantity="many">%1$d MIs não lidas</item>
+        <item quantity="other">%1$d MIs não lidas</item>
+    </plurals>
+    <plurals name="wear_friends_count">
+        <item quantity="one">%1$d amigo</item>
+        <item quantity="many">%1$d amigos</item>
+        <item quantity="other">%1$d amigos</item>
+    </plurals>
+    <string name="wear_action_away">Ausente</string>
+    <string name="wear_action_busy">Ocupado</string>
+    <string name="wear_action_cancel">Cancelar</string>
+    <string name="wear_action_confirm_tp">Teleportar</string>
+    <string name="wear_action_mute">Silenciar mic.</string>
+    <string name="wear_action_online">Conectado</string>
+    <string name="wear_action_sync">Sincronizar</string>
+    <string name="wear_action_teleport_home">Teleportar para casa</string>
+    <string name="wear_action_unmute">Ativar mic.</string>
+    <string name="wear_complication_friends_title">Amigos</string>
+    <string name="wear_complication_im_short">%1$d MI</string>
+    <string name="wear_complication_im_title">MIs</string>
+    <string name="wear_complication_label">Status do Linkpoint</string>
+    <string name="wear_complication_offline_cd">Linkpoint desconectado</string>
+    <string name="wear_complication_offline_long">Linkpoint desconectado</string>
+    <string name="wear_complication_offline_short">Off</string>
+    <string name="wear_presence_away">Ausente</string>
+    <string name="wear_presence_busy">Ocupado</string>
+    <string name="wear_presence_offline">Desconectado</string>
+    <string name="wear_presence_online">Conectado</string>
+    <string name="wear_status_disconnected_hint">Conecte-se no telefone para controlar a sessão</string>
+    <string name="wear_teleport_confirm_body">Sair da região atual e teleportar para casa?</string>
+    <string name="wear_teleport_confirm_title">Teleportar para casa?</string>
+    <string name="wear_tile_description">Acompanhe o status do Second Life e alterne o silenciamento da voz ou o modo Ausente.</string>
+    <string name="wear_tile_label">Presença do Linkpoint</string>
+    <string name="wear_unread_im_count">%1$d MI</string>
+    <string name="wear_voice_live">Mic. ativo</string>
+    <string name="wear_voice_muted">Silenciado</string>
+    <string name="wear_voice_off">Voz desativada</string>
+</resources>
