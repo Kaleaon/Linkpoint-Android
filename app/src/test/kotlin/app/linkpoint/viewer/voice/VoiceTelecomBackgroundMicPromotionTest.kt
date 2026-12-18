@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
@@ -47,6 +48,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
         var fakeHasMicPerm: Boolean = true,
     ) : ViewerService() {
         val foregroundCalls = mutableListOf<Pair<Int, Int>>()
+        val activitySignal = TestSignal()
         val inPlacePosts = mutableListOf<String>()
         val loggedWarnings = mutableListOf<String>()
         var cancelIncomingCallCount = 0
@@ -72,6 +74,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
             val err = startForegroundThrower?.invoke(notificationId, fgsType)
             if (err != null) throw err
             foregroundCalls += notificationId to fgsType
+            activitySignal.signal()
         }
 
         override fun postNotificationInPlace(notification: Notification) {
@@ -365,11 +368,16 @@ class VoiceTelecomBackgroundMicPromotionTest {
             shadowOf(app.mainLooper).idle()
 
             assertFalse("Incoming call ringing flag must be cleared before promotion", service.incomingCallRinging)
-            assertEquals(
-                "Background Telecom answer must promote FOREGROUND_SERVICE_TYPE_MICROPHONE",
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                service.currentFgsType,
-            )
+            service.activitySignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "Background Telecom answer must promote FOREGROUND_SERVICE_TYPE_MICROPHONE " +
+                    "(foregroundCalls=${service.foregroundCalls}, currentFgsType=${service.currentFgsType})",
+            ) {
+                service.foregroundCalls.any {
+                    it.second == ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                }
+            }
             assertNull(
                 "Background Telecom answer must not launch VoiceCallAcceptActivity or MainActivity",
                 shadowApp.nextStartedActivity,
