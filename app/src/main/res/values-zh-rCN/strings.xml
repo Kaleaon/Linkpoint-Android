@@ -168,8 +168,10 @@
     <string name="group_action_unban">解除封禁</string>
     <string name="group_active_role_label">积极角色</string>
     <string name="group_assign_roles_empty">正在加载群组角色…</string>
+    <string name="group_assign_roles_failed">无法更新成员角色。</string>
     <string name="group_assign_roles_locked_everyone">所有成员的默认角色</string>
     <string name="group_assign_roles_locked_owner">无法在此处移除所有者角色</string>
+    <string name="group_assign_roles_rejected">无法应用角色更改。</string>
     <string name="group_assign_roles_save">保存角色</string>
     <string name="group_assign_roles_subtitle">切换分配给此成员的角色。</string>
     <string name="group_assign_roles_title">分配角色 · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">检查并创建</string>
     <string name="group_create_title">创建群组</string>
     <string name="group_edit_info_save">保存信息</string>
+    <string name="group_edit_info_save_failed">无法保存群组信息。</string>
     <string name="group_edit_info_title">编辑 %1$s</string>
     <string name="group_eject_confirm_action">弹出成员</string>
     <string name="group_eject_confirm_body">这将立即将%1$s从%2$s中移除.</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">按角色过滤成员</string>
     <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
     <string name="group_invite_candidates_empty">选择一个朋友, 附近的阿凡达, 或按名称搜索 。</string>
+    <string name="group_invite_failed">无法发送群组邀请。</string>
     <string name="group_invite_role_everyone">每个人</string>
     <string name="group_invite_role_label">指定角色</string>
     <string name="group_invite_search_action">搜索</string>
@@ -301,6 +305,8 @@
     <string name="group_mute_status_until_relog">至重新登录</string>
     <string name="group_notice_attachment_picker_close_cd">关闭附件选择器</string>
     <string name="group_notice_attachment_picker_title">附加库存物品</string>
+    <string name="group_notice_load_failed">无法加载通知正文。</string>
+    <string name="group_notice_load_timeout">加载通知超时。</string>
     <string name="group_post_notice_attachment_label">清单附件(备选)</string>
     <string name="group_post_notice_attachment_none">无</string>
     <string name="group_post_notice_body">消息</string>
@@ -324,6 +330,7 @@
     <string name="group_pref_receive_notices_desc">发送本组收到的通知和附件</string>
     <string name="group_pref_show_in_profile">在配置文件中显示</string>
     <string name="group_pref_show_in_profile_desc">在您的居民资料中公开列出这个组</string>
+    <string name="group_preference_update_failed">无法更新群组偏好设置。</string>
     <string name="group_preferences_subtitle">该组的控制通知和概况列表</string>
     <string name="group_preferences_title">首选项</string>
     <string name="group_role_abilities_heading">权限</string>
@@ -335,6 +342,8 @@
     <string name="group_role_delete_confirm_action">删除角色</string>
     <string name="group_role_delete_confirm_body">这将从 %2$s 永久移除 %1$s 角色。</string>
     <string name="group_role_delete_confirm_title">删除 %1$s？</string>
+    <string name="group_role_delete_failed">无法删除群组角色。</string>
+    <string name="group_role_delete_rejected">无法删除此角色。</string>
     <string name="group_role_description_label">描述</string>
     <string name="group_role_editor_create_title">新建角色</string>
     <string name="group_role_editor_edit_title">编辑角色</string>
@@ -345,12 +354,17 @@
     <string name="group_role_name_required">保存前请输入角色名称。</string>
     <string name="group_role_owners_locked_hint">所有者角色权限由 Second Life 管理，无法移除。</string>
     <string name="group_role_save">保存角色</string>
+    <string name="group_role_save_failed">无法保存群组角色。</string>
     <string name="group_role_title_label">角色头衔</string>
+    <string name="group_role_title_load_failed">无法加载角色头衔。</string>
+    <string name="group_role_title_load_timeout">加载角色头衔超时。</string>
     <string name="group_role_title_loading">正在装入可用的角色标题…</string>
     <string name="group_role_title_prefix">头衔：%1$s</string>
     <string name="group_role_title_section">活动角色标题</string>
     <string name="group_roles_empty">此群组尚未加载任何角色。</string>
     <string name="group_roles_empty_hint">加入群组以查看活动群组角色和头衔。</string>
+    <string name="group_roles_load_failed">无法加载群组角色。</string>
+    <string name="group_roles_load_timeout">加载群组角色超时。</string>
     <string name="group_roles_loading_hint">尚未加载 %1$s 的角色。</string>
     <string name="group_roles_panel_subtitle">管理角色头衔、描述和成员权限</string>
     <string name="group_roles_panel_title">群组角色</string>
@@ -372,6 +386,7 @@
     <string name="group_tab_notices">通知</string>
     <string name="group_tab_overview">概览</string>
     <string name="group_tab_roles">角色</string>
+    <string name="group_title_update_failed">无法更新群组头衔。</string>
     <string name="group_unban_failed">无法从群组封禁列表中移除该居民。</string>
     <string name="hover_height_decrease_cd">下游悬浮高度为0.01米</string>
     <string name="hover_height_increase_cd">将徘徊高度提高0.01米</string>

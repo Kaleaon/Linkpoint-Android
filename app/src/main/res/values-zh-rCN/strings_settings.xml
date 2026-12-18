@@ -433,6 +433,13 @@
     <string name="settings_graphics_aa_summary_gles">反变异模式需要 Filament PBR引擎</string>
     <string name="settings_graphics_aa_title">反联络</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">加载完成后自下而上平滑显现的发光 3D 边缘轮廓</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">菲涅耳显现</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">在化身部件和附件到达时直接显示</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">关闭</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">不含菲涅耳或显现扫描的轻量级平面半透明轮廓</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">简易轮廓</string>
+    <string name="settings_graphics_avatar_silhouette_title">化身加载轮廓</string>
     <string name="settings_graphics_badge_battery_saver">省电模式</string>
     <string name="settings_graphics_badge_constrained_tier">受限档位</string>
     <string name="settings_graphics_badge_filament_only">仅限 Filament</string>
@@ -786,6 +793,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">鼻音</string>
     <string name="settings_outfits_appearance_shape_cat_torso">托尔索</string>
     <string name="settings_outfits_appearance_shape_disconnected">从网格上断开, 重新连接以保存并同步您的形状 。</string>
+    <string name="settings_outfits_appearance_shape_save_failed">无法保存体型。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">清除搜索</string>
     <string name="settings_outfits_appearance_shape_search_empty">没有与\"%1$s\"相匹配的形状滑轮.</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

@@ -466,6 +466,13 @@
     <string name="settings_graphics_aa_summary_gles">Режимы сглаживания требуют движок Filament PBR</string>
     <string name="settings_graphics_aa_title">Сглаживание</string>
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Светящийся 3D-контур с плавным проявлением снизу вверх после загрузки</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Проявление Френеля</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Показывать части аватара и вложения сразу по мере загрузки</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Выкл.</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Лёгкий плоский полупрозрачный силуэт без эффекта Френеля и проявления</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Простой силуэт</string>
+    <string name="settings_graphics_avatar_silhouette_title">Силуэт загрузки аватара</string>
     <string name="settings_graphics_badge_battery_saver">Экономия заряда</string>
     <string name="settings_graphics_badge_constrained_tier">Ограниченный уровень</string>
     <string name="settings_graphics_badge_filament_only">Только Filament</string>
@@ -837,6 +844,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">Нос</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Торс</string>
     <string name="settings_outfits_appearance_shape_disconnected">Нет подключения к сети. Переподключитесь для сохранения и синхронизации формы.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">Не удалось сохранить форму тела.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Очистить поиск</string>
     <string name="settings_outfits_appearance_shape_search_empty">Нет ползунков формы для \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

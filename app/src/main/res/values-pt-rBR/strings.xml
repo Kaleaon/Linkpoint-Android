@@ -168,8 +168,10 @@
     <string name="group_action_unban">Desbanir</string>
     <string name="group_active_role_label">Papel Activo</string>
     <string name="group_assign_roles_empty">Carregando funções do grupo…</string>
+    <string name="group_assign_roles_failed">Falha ao atualizar os cargos do membro.</string>
     <string name="group_assign_roles_locked_everyone">Função padrão para todos os membros</string>
     <string name="group_assign_roles_locked_owner">A função Proprietários não pode ser removida aqui</string>
+    <string name="group_assign_roles_rejected">Não foi possível aplicar as alterações de cargo.</string>
     <string name="group_assign_roles_save">Salvar funções</string>
     <string name="group_assign_roles_subtitle">Ative ou desative as funções atribuídas a este membro.</string>
     <string name="group_assign_roles_title">Atribuir funções · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">Revisar e criar</string>
     <string name="group_create_title">Criar grupo</string>
     <string name="group_edit_info_save">Salvar informações</string>
+    <string name="group_edit_info_save_failed">Falha ao salvar as informações do grupo.</string>
     <string name="group_edit_info_title">Editar %1$s</string>
     <string name="group_eject_confirm_action">Ejetar o Membro</string>
     <string name="group_eject_confirm_body">Isso removerá o %1$s do %2$s imediatamente.</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">Filtrar membros por papel.</string>
     <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
     <string name="group_invite_candidates_empty">Escolha um amigo, avatar próximo, ou procure pelo nome.</string>
+    <string name="group_invite_failed">Falha ao enviar o convite do grupo.</string>
     <string name="group_invite_role_everyone">Todo mundo.</string>
     <string name="group_invite_role_label">Atribuir Papel</string>
     <string name="group_invite_search_action">Procure.</string>
@@ -305,6 +309,8 @@
     <string name="group_mute_status_until_relog">Até reconectar</string>
     <string name="group_notice_attachment_picker_close_cd">Fechar seletor de anexos</string>
     <string name="group_notice_attachment_picker_title">Anexar item do inventário</string>
+    <string name="group_notice_load_failed">Não foi possível carregar o conteúdo do aviso.</string>
+    <string name="group_notice_load_timeout">Tempo esgotado ao carregar o aviso.</string>
     <string name="group_post_notice_attachment_label">Inventário Anexo (Opcional)</string>
     <string name="group_post_notice_attachment_none">Nenhum.</string>
     <string name="group_post_notice_body">Mensagem</string>
@@ -330,6 +336,7 @@
     <string name="group_pref_receive_notices_desc">Entregue avisos e anexos deste grupo.</string>
     <string name="group_pref_show_in_profile">Mostrar no perfil</string>
     <string name="group_pref_show_in_profile_desc">Liste este grupo publicamente em seu perfil residente.</string>
+    <string name="group_preference_update_failed">Falha ao atualizar a preferência do grupo.</string>
     <string name="group_preferences_subtitle">Controle as notificações e listagem de perfil para este grupo.</string>
     <string name="group_preferences_title">Preferências</string>
     <string name="group_role_abilities_heading">Permissões</string>
@@ -343,6 +350,8 @@
     <string name="group_role_delete_confirm_action">Excluir função</string>
     <string name="group_role_delete_confirm_body">Isso removerá permanentemente a função %1$s de %2$s.</string>
     <string name="group_role_delete_confirm_title">Excluir %1$s?</string>
+    <string name="group_role_delete_failed">Falha ao excluir o cargo do grupo.</string>
+    <string name="group_role_delete_rejected">Este cargo não pode ser excluído.</string>
     <string name="group_role_description_label">Descrição</string>
     <string name="group_role_editor_create_title">Nova função</string>
     <string name="group_role_editor_edit_title">Editar função</string>
@@ -355,12 +364,17 @@
     <string name="group_role_name_required">Insira um nome de função antes de salvar.</string>
     <string name="group_role_owners_locked_hint">As permissões da função Proprietários são gerenciadas pelo Second Life e não podem ser removidas.</string>
     <string name="group_role_save">Salvar função</string>
+    <string name="group_role_save_failed">Falha ao salvar o cargo do grupo.</string>
     <string name="group_role_title_label">Título da função</string>
+    <string name="group_role_title_load_failed">Não foi possível carregar os títulos de cargo.</string>
+    <string name="group_role_title_load_timeout">Tempo esgotado ao carregar os títulos de cargo.</string>
     <string name="group_role_title_loading">Carregando títulos de papéis disponíveis…</string>
     <string name="group_role_title_prefix">Título: %1$s</string>
     <string name="group_role_title_section">Título de Papel Ativo</string>
     <string name="group_roles_empty">Nenhuma função carregada para este grupo ainda.</string>
     <string name="group_roles_empty_hint">Entre em um grupo para inspecionar os cargos e títulos ativos.</string>
+    <string name="group_roles_load_failed">Não foi possível carregar os cargos do grupo.</string>
+    <string name="group_roles_load_timeout">Tempo esgotado ao carregar os cargos do grupo.</string>
     <string name="group_roles_loading_hint">Nenhum cargo carregado ainda para %1$s.</string>
     <string name="group_roles_panel_subtitle">Gerencie títulos de função, descrições e permissões de membros</string>
     <string name="group_roles_panel_title">Funções do grupo</string>
@@ -384,6 +398,7 @@
     <string name="group_tab_notices">Avisos</string>
     <string name="group_tab_overview">Visão geral</string>
     <string name="group_tab_roles">Funções</string>
+    <string name="group_title_update_failed">Falha ao atualizar o título do grupo.</string>
     <string name="group_unban_failed">Não foi possível remover o residente da lista de banimentos do grupo.</string>
     <string name="hover_height_decrease_cd">Mais baixo a altura do hover por 0,01 metros.</string>
     <string name="hover_height_increase_cd">Aumente a altura do hover em 0,01 metros.</string>

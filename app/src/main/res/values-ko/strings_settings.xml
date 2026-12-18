@@ -433,6 +433,13 @@
     <string name="settings_graphics_aa_summary_gles">반대로 별칭 형태는 Filament PBR 엔진을 요구합니다</string>
     <string name="settings_graphics_aa_title">안티 - 알로이징</string>
     <string name="settings_graphics_atmospheric_sky">대기 / 동적 하늘 조명</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">로드 완료 후 발끝부터 부드럽게 드러나는 발광 3D 림 윤곽선</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">프레넬 리빌</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">아바타 부위와 부착물을 수신되는 즉시 표시</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">끄기</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">프레넬이나 리빌 효과 없는 가벼운 평면 반투명 실루엣</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">단순 실루엣</string>
+    <string name="settings_graphics_avatar_silhouette_title">아바타 로딩 실루엣</string>
     <string name="settings_graphics_badge_battery_saver">배터리 절약</string>
     <string name="settings_graphics_badge_constrained_tier">제한 등급</string>
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
@@ -786,6 +793,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">팟캐스트</string>
     <string name="settings_outfits_appearance_shape_cat_torso">토르소(Torso)</string>
     <string name="settings_outfits_appearance_shape_disconnected">그리드에서 분리. 저장 및 동기화하기 위해 다시 연결.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">체형을 저장할 수 없습니다.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">검색하기</string>
     <string name="settings_outfits_appearance_shape_search_empty">모양 슬라이더 일치 \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

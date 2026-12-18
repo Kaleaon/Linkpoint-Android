@@ -168,8 +168,10 @@
     <string name="group_action_unban">Débannir</string>
     <string name="group_active_role_label">Rôle actif</string>
     <string name="group_assign_roles_empty">Chargement des rôles du groupe…</string>
+    <string name="group_assign_roles_failed">Impossible de mettre à jour les rôles du membre.</string>
     <string name="group_assign_roles_locked_everyone">Rôle par défaut pour tous les membres</string>
     <string name="group_assign_roles_locked_owner">Le rôle Propriétaires ne peut pas être retiré ici</string>
+    <string name="group_assign_roles_rejected">Les modifications de rôle n\'ont pas pu être appliquées.</string>
     <string name="group_assign_roles_save">Enregistrer les rôles</string>
     <string name="group_assign_roles_subtitle">Activez ou désactivez les rôles attribués à ce membre.</string>
     <string name="group_assign_roles_title">Attribuer des rôles · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">Vérifier et créer</string>
     <string name="group_create_title">Créer un groupe</string>
     <string name="group_edit_info_save">Enregistrer les infos</string>
+    <string name="group_edit_info_save_failed">Impossible d\'enregistrer les informations du groupe.</string>
     <string name="group_edit_info_title">Modifier %1$s</string>
     <string name="group_eject_confirm_action">Membre du projet</string>
     <string name="group_eject_confirm_body">Cela supprimera immédiatement %1$s de %2$s.</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">Filtrer les membres par rôle</string>
     <string name="group_filter_roles_state_active">Filtré par %1$s</string>
     <string name="group_invite_candidates_empty">Sélectionnez un ami, un avatar à proximité, ou recherchez par nom.</string>
+    <string name="group_invite_failed">Impossible d\'envoyer l\'invitation au groupe.</string>
     <string name="group_invite_role_everyone">Tout le monde</string>
     <string name="group_invite_role_label">Attribuer le rôle</string>
     <string name="group_invite_search_action">Rechercher</string>
@@ -305,6 +309,8 @@
     <string name="group_mute_status_until_relog">Jusqu\'à la reconnexion</string>
     <string name="group_notice_attachment_picker_close_cd">Fermer le sélecteur de pièce jointe</string>
     <string name="group_notice_attachment_picker_title">Joindre un objet d’inventaire</string>
+    <string name="group_notice_load_failed">Impossible de charger le contenu de l\'avis.</string>
+    <string name="group_notice_load_timeout">Délai dépassé lors du chargement de l\'avis.</string>
     <string name="group_post_notice_attachment_label">Pièce jointe à l\'inventaire (facultative)</string>
     <string name="group_post_notice_attachment_none">Aucune</string>
     <string name="group_post_notice_body">Message</string>
@@ -330,6 +336,7 @@
     <string name="group_pref_receive_notices_desc">Fournir les avis et pièces jointes reçus de ce groupe</string>
     <string name="group_pref_show_in_profile">Afficher dans le profil</string>
     <string name="group_pref_show_in_profile_desc">Inscrire ce groupe publiquement sur votre profil de résident</string>
+    <string name="group_preference_update_failed">Impossible de mettre à jour la préférence du groupe.</string>
     <string name="group_preferences_subtitle">Notifications de contrôle et listage de profils pour ce groupe</string>
     <string name="group_preferences_title">Préférences</string>
     <string name="group_role_abilities_heading">Autorisations</string>
@@ -343,6 +350,8 @@
     <string name="group_role_delete_confirm_action">Supprimer le rôle</string>
     <string name="group_role_delete_confirm_body">Cela supprimera définitivement le rôle %1$s de %2$s.</string>
     <string name="group_role_delete_confirm_title">Supprimer %1$s ?</string>
+    <string name="group_role_delete_failed">Impossible de supprimer le rôle du groupe.</string>
+    <string name="group_role_delete_rejected">Ce rôle ne peut pas être supprimé.</string>
     <string name="group_role_description_label">Description</string>
     <string name="group_role_editor_create_title">Nouveau rôle</string>
     <string name="group_role_editor_edit_title">Modifier le rôle</string>
@@ -355,12 +364,17 @@
     <string name="group_role_name_required">Saisissez un nom de rôle avant d\'enregistrer.</string>
     <string name="group_role_owners_locked_hint">Les autorisations du rôle Propriétaires sont gérées par Second Life et ne peuvent pas être retirées.</string>
     <string name="group_role_save">Enregistrer le rôle</string>
+    <string name="group_role_save_failed">Impossible d\'enregistrer le rôle du groupe.</string>
     <string name="group_role_title_label">Titre du rôle</string>
+    <string name="group_role_title_load_failed">Impossible de charger les titres de rôle.</string>
+    <string name="group_role_title_load_timeout">Délai dépassé lors du chargement des titres de rôle.</string>
     <string name="group_role_title_loading">Chargement des titres de rôle disponibles…</string>
     <string name="group_role_title_prefix">Titre : %1$s</string>
     <string name="group_role_title_section">Titre du rôle actif</string>
     <string name="group_roles_empty">Aucun rôle chargé pour ce groupe pour le moment.</string>
     <string name="group_roles_empty_hint">Rejoignez un groupe pour inspecter les rôles et titres actifs.</string>
+    <string name="group_roles_load_failed">Impossible de charger les rôles du groupe.</string>
+    <string name="group_roles_load_timeout">Délai dépassé lors du chargement des rôles du groupe.</string>
     <string name="group_roles_loading_hint">Aucun rôle encore chargé pour %1$s.</string>
     <string name="group_roles_panel_subtitle">Gérer les titres de rôle, descriptions et autorisations des membres</string>
     <string name="group_roles_panel_title">Rôles du groupe</string>
@@ -384,6 +398,7 @@
     <string name="group_tab_notices">Avis</string>
     <string name="group_tab_overview">Aperçu général</string>
     <string name="group_tab_roles">Rôles</string>
+    <string name="group_title_update_failed">Impossible de mettre à jour le titre du groupe.</string>
     <string name="group_unban_failed">Impossible de retirer le résident de la liste des bannis.</string>
     <string name="hover_height_decrease_cd">Hauteur de vol stationnaire inférieure de 0,01 mètre</string>
     <string name="hover_height_increase_cd">Relever la hauteur du vol stationnaire de 0,01 mètre</string>

@@ -444,6 +444,13 @@
     <string name="settings_graphics_aa_summary_gles">Anti-Aliasing-Modi erfordern die Filament PBR-Engine</string>
     <string name="settings_graphics_aa_title">Kantenglättung</string>
     <string name="settings_graphics_atmospheric_sky">Atmosphärische / dynamische Himmelsbeleuchtung</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Leuchtender 3D-Rand mit sanftem Aufdeck-Effekt von unten nach oben nach dem Laden</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Fresnel-Enthüllung</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Avatarteile und Anhänge direkt beim Eintreffen anzeigen</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Aus</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Leichte flache halbtransparente Silhouette ohne Fresnel oder Aufdeck-Effekt</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Einfache Silhouette</string>
+    <string name="settings_graphics_avatar_silhouette_title">Avatar-Ladesilhouette</string>
     <string name="settings_graphics_badge_battery_saver">Energiesparmodus</string>
     <string name="settings_graphics_badge_constrained_tier">Eingeschränkt</string>
     <string name="settings_graphics_badge_filament_only">Nur Filament</string>
@@ -803,6 +810,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">Nase</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Rumpf</string>
     <string name="settings_outfits_appearance_shape_disconnected">Vom Raster getrennt. Wieder verbinden, um die Form zu speichern und zu synchronisieren.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">Körperform konnte nicht gespeichert werden.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Klare Suche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Keine Formschieber passen zu \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

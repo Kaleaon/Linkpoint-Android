@@ -352,7 +352,7 @@
     <string name="qr_nfc_error_failed">Could not write NFC tag: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">This pairing payload cannot be written to an NFC tag.</string>
     <string name="qr_nfc_error_not_writable">This NFC tag is read-only or not NDEF-compatible.</string>
-    <string name="qr_nfc_error_too_small">NFC tag is too small (%1$d bytes needed, %2$d bytes available).</string>
+    <string name="qr_nfc_error_too_small" tools:ignore="PluralsCandidate">NFC tag is too small (%1$d bytes needed, %2$d bytes available).</string>
     <string name="qr_nfc_waiting_body">Hold a writable NFC tag near the back of your device.</string>
     <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
     <string name="qr_nfc_write_success">Written to NFC tag.</string>

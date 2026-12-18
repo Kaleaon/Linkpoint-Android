@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="bom_layer_action_layer">Layer</string>
     <string name="bom_layer_action_swap">Swap</string>
     <string name="bom_layer_active_stacks">Active Wearable Stacks (%1$d)</string>
@@ -648,13 +648,13 @@
     <string name="settings_maturity_synced">Account maturity synced to %1$s.</string>
     <string name="settings_maturity_syncing">Syncing account maturity with grid…</string>
     <string name="settings_maturity_title">Account maturity</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Disabled · 0 of %1$d safe tools exposed to Android 17 agents.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d of %2$d safe tools synced to on-device agents (no foreground HTTP server needed).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Paused by Emergency Kill Switch · 0 of %1$d tools enabled.</string>
+    <string name="settings_mcp_appfunctions_disabled_summary" tools:ignore="PluralsCandidate">Disabled · 0 of %1$d safe tools exposed to Android 17 agents.</string>
+    <string name="settings_mcp_appfunctions_enabled_summary" tools:ignore="PluralsCandidate">%1$d of %2$d safe tools synced to on-device agents (no foreground HTTP server needed).</string>
+    <string name="settings_mcp_appfunctions_kill_switch_summary" tools:ignore="PluralsCandidate">Paused by Emergency Kill Switch · 0 of %1$d tools enabled.</string>
     <string name="settings_mcp_appfunctions_master_switch_summary">Expose non-destructive MCP tools and Quick Routines to Gemini and Android 17 system agents using the per-tool permissions below.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Enable On-Device AppFunctions</string>
     <string name="settings_mcp_appfunctions_requires_api36">Android 16+ (API 36+) is required for system agent discovery; permissions stay synced and ready.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d tools synced</string>
+    <string name="settings_mcp_appfunctions_synced_badge" tools:ignore="PluralsCandidate">%1$d / %2$d tools synced</string>
     <string name="settings_mcp_appfunctions_title">On-Device AI Agents (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">App Control &amp; Navigation</string>
     <string name="settings_mcp_category_creative">Weather &amp; Photography</string>

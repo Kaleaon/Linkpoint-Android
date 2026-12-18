@@ -455,6 +455,13 @@
     <string name="settings_graphics_aa_summary_gles">Modos anti-aliasing requerem o motor Filament PBR</string>
     <string name="settings_graphics_aa_title">Anti-Aliasing</string>
     <string name="settings_graphics_atmospheric_sky">Iluminação atmosférica / dinâmica do céu</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D luminoso com revelação suave de baixo para cima ao carregar</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Revelação Fresnel</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Exibir partes e anexos do avatar diretamente conforme chegam</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Desativado</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Silhueta plana translúcida leve sem efeito Fresnel ou revelação</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Silhueta simples</string>
+    <string name="settings_graphics_avatar_silhouette_title">Silhueta de carregamento do avatar</string>
     <string name="settings_graphics_badge_battery_saver">Economia de bateria</string>
     <string name="settings_graphics_badge_constrained_tier">Nível limitado</string>
     <string name="settings_graphics_badge_filament_only">Somente Filament</string>
@@ -820,6 +827,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">Nariz</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Torso</string>
     <string name="settings_outfits_appearance_shape_disconnected">Reconectar para salvar e sincronizar sua forma.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">Não foi possível salvar o formato do corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Limpar a busca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nenhuma barra de formato combina com \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

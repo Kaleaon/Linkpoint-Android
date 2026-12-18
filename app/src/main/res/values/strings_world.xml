@@ -1388,14 +1388,14 @@
     <string name="world_poser_capture_pick_photo">Pick Photo</string>
     <string name="world_poser_capture_pose_action">Capture Pose</string>
     <string name="world_poser_capture_processing">Detecting 3D pose landmarks…</string>
-    <string name="world_poser_capture_success">Applied %1$d joints from pose capture (tap Undo to revert).</string>
+    <string name="world_poser_capture_success" tools:ignore="PluralsCandidate">Applied %1$d joints from pose capture (tap Undo to revert).</string>
     <string name="world_poser_confirm_delete_preset_message">Permanently removes the saved custom pose preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Delete Pose Preset?</string>
     <string name="world_poser_delete_preset_cd">Delete preset %1$s</string>
     <string name="world_poser_enable_local_title">Enable Local Poser</string>
     <string name="world_poser_export_anim_action">Export .anim</string>
     <string name="world_poser_export_failed">Could not export .anim file: %1$s</string>
-    <string name="world_poser_export_success">Exported validated .anim v1.0 (%1$d joints).</string>
+    <string name="world_poser_export_success" tools:ignore="PluralsCandidate">Exported validated .anim v1.0 (%1$d joints).</string>
     <string name="world_poser_mirror_lr_summary">Applies symmetric yaw/roll to paired limbs.</string>
     <string name="world_poser_mirror_lr_title">Mirror Left ↔ Right</string>
     <string name="world_poser_publish_anim_action">Publish Animation</string>

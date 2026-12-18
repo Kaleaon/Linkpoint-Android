@@ -168,8 +168,10 @@
     <string name="group_action_unban">追放を解除</string>
     <string name="group_active_role_label">アクティブ・ロール</string>
     <string name="group_assign_roles_empty">グループ役職を読み込み中…</string>
+    <string name="group_assign_roles_failed">メンバーの役割を更新できませんでした。</string>
     <string name="group_assign_roles_locked_everyone">すべてのメンバーの既定役職</string>
     <string name="group_assign_roles_locked_owner">オーナー役職はここでは外せません</string>
+    <string name="group_assign_roles_rejected">役割の変更を適用できませんでした。</string>
     <string name="group_assign_roles_save">役職を保存</string>
     <string name="group_assign_roles_subtitle">このメンバーに割り当てる役職を切り替えます。</string>
     <string name="group_assign_roles_title">役職を割り当て · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">確認して作成</string>
     <string name="group_create_title">グループを作成</string>
     <string name="group_edit_info_save">情報を保存</string>
+    <string name="group_edit_info_save_failed">グループ情報を保存できませんでした。</string>
     <string name="group_edit_info_title">%1$s を編集</string>
     <string name="group_eject_confirm_action">Eject メンバー</string>
     <string name="group_eject_confirm_body">%2$sから%1$sをすぐに削除します。</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">役割によるフィルタメンバー</string>
     <string name="group_filter_roles_state_active">%1$s で絞り込み中</string>
     <string name="group_invite_candidates_empty">友人、近くのアバター、または名前で検索します。</string>
+    <string name="group_invite_failed">グループ招待を送信できませんでした。</string>
     <string name="group_invite_role_everyone">スタッフ</string>
     <string name="group_invite_role_label">役割を割り当てる</string>
     <string name="group_invite_search_action">おすすめ商品</string>
@@ -301,6 +305,8 @@
     <string name="group_mute_status_until_relog">再ログインまで</string>
     <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
     <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
+    <string name="group_notice_load_failed">通知本文を読み込めませんでした。</string>
+    <string name="group_notice_load_timeout">通知の読み込みがタイムアウトしました。</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>
@@ -324,6 +330,7 @@
     <string name="group_pref_receive_notices_desc">このグループから着信通知や添付ファイルを提供</string>
     <string name="group_pref_show_in_profile">プロフィールを表示</string>
     <string name="group_pref_show_in_profile_desc">住民票に公開されているグループを一覧表示</string>
+    <string name="group_preference_update_failed">グループ設定を更新できませんでした。</string>
     <string name="group_preferences_subtitle">このグループに対する通知とプロファイルのリストの制御</string>
     <string name="group_preferences_title">リファレンス</string>
     <string name="group_role_abilities_heading">権限</string>
@@ -335,6 +342,8 @@
     <string name="group_role_delete_confirm_action">役職を削除</string>
     <string name="group_role_delete_confirm_body">これにより %2$s から役職 %1$s が完全に削除されます。</string>
     <string name="group_role_delete_confirm_title">%1$s を削除しますか？</string>
+    <string name="group_role_delete_failed">グループ役割を削除できませんでした。</string>
+    <string name="group_role_delete_rejected">この役割は削除できません。</string>
     <string name="group_role_description_label">説明</string>
     <string name="group_role_editor_create_title">新しい役職</string>
     <string name="group_role_editor_edit_title">役職を編集</string>
@@ -345,12 +354,17 @@
     <string name="group_role_name_required">保存する前に役職名を入力してください。</string>
     <string name="group_role_owners_locked_hint">オーナー役職の権限は Second Life によって管理されており、削除できません。</string>
     <string name="group_role_save">役職を保存</string>
+    <string name="group_role_save_failed">グループ役割を保存できませんでした。</string>
     <string name="group_role_title_label">役職の肩書き</string>
+    <string name="group_role_title_load_failed">役割タイトルを読み込めませんでした。</string>
+    <string name="group_role_title_load_timeout">役割タイトルの読み込みがタイムアウトしました。</string>
     <string name="group_role_title_loading">利用可能なロールタイトルを読み込む…</string>
     <string name="group_role_title_prefix">タイトル: %1$s</string>
     <string name="group_role_title_section">アクティブ・ロール・タイトル</string>
     <string name="group_roles_empty">このグループの役職はまだ読み込まれていません。</string>
     <string name="group_roles_empty_hint">グループに参加すると有効な役割とタイトルを確認できます。</string>
+    <string name="group_roles_load_failed">グループ役割を読み込めませんでした。</string>
+    <string name="group_roles_load_timeout">グループ役割の読み込みがタイムアウトしました。</string>
     <string name="group_roles_loading_hint">%1$sの役割はまだ読み込まれていません。</string>
     <string name="group_roles_panel_subtitle">役職の肩書き、説明、メンバー権限を管理</string>
     <string name="group_roles_panel_title">グループ役職</string>
@@ -372,6 +386,7 @@
     <string name="group_tab_notices">インフォメーション</string>
     <string name="group_tab_overview">プロフィール</string>
     <string name="group_tab_roles">役職</string>
+    <string name="group_title_update_failed">グループタイトルを更新できませんでした。</string>
     <string name="group_unban_failed">住人をグループの追放リストから削除できませんでした。</string>
     <string name="hover_height_decrease_cd">0.01メートルのホバー高さを下げる</string>
     <string name="hover_height_increase_cd">上昇のホバーの高さ 0.01メートル</string>

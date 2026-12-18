@@ -455,6 +455,13 @@
     <string name="settings_graphics_aa_summary_gles">Le modalità anti-aliasing richiedono il motore Filament PBR</string>
     <string name="settings_graphics_aa_title">Anti-aliasing</string>
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D luminoso con comparsa graduale dal basso verso l\'alto al caricamento</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Comparsa Fresnel</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Mostra parti e allegati dell\'avatar direttamente man mano che arrivano</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Disattivato</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Sagoma piatta traslucida leggera senza effetto Fresnel o comparsa graduale</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Sagoma semplice</string>
+    <string name="settings_graphics_avatar_silhouette_title">Sagoma di caricamento avatar</string>
     <string name="settings_graphics_badge_battery_saver">Risparmio energetico</string>
     <string name="settings_graphics_badge_constrained_tier">Livello limitato</string>
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
@@ -820,6 +827,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">Naso</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Busto</string>
     <string name="settings_outfits_appearance_shape_disconnected">Disconnesso dalla grid. Riconnettiti per salvare e sincronizzare la forma.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">Impossibile salvare la forma del corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nessun cursore forma corrisponde a \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

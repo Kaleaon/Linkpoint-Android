@@ -26,8 +26,8 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogoSpec
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.logo.linkpointLogoSemantics
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File

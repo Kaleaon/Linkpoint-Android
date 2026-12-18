@@ -168,8 +168,10 @@
     <string name="group_action_unban">Sperre aufheben</string>
     <string name="group_active_role_label">Aktive Rolle</string>
     <string name="group_assign_roles_empty">Gruppenrollen werden geladen…</string>
+    <string name="group_assign_roles_failed">Mitgliederrollen konnten nicht aktualisiert werden.</string>
     <string name="group_assign_roles_locked_everyone">Standardrolle für alle Mitglieder</string>
     <string name="group_assign_roles_locked_owner">Die Rolle Eigentümer kann hier nicht entfernt werden</string>
+    <string name="group_assign_roles_rejected">Rollenänderungen konnten nicht angewendet werden.</string>
     <string name="group_assign_roles_save">Rollen speichern</string>
     <string name="group_assign_roles_subtitle">Aktiviere oder deaktiviere die diesem Mitglied zugewiesenen Rollen.</string>
     <string name="group_assign_roles_title">Rollen zuweisen · %1$s</string>
@@ -215,6 +217,7 @@
     <string name="group_create_submit">Prüfen &amp; Erstellen</string>
     <string name="group_create_title">Gruppe erstellen</string>
     <string name="group_edit_info_save">Infos speichern</string>
+    <string name="group_edit_info_save_failed">Gruppeninformationen konnten nicht gespeichert werden.</string>
     <string name="group_edit_info_title">%1$s bearbeiten</string>
     <string name="group_eject_confirm_action">Auswurfmitglied</string>
     <string name="group_eject_confirm_body">Dadurch wird %1$s sofort aus %2$s entfernt.</string>
@@ -227,6 +230,7 @@
     <string name="group_filter_roles_cd">Filtern Sie Mitglieder nach Rolle</string>
     <string name="group_filter_roles_state_active">Gefiltert nach %1$s</string>
     <string name="group_invite_candidates_empty">Wählen sie einen freund, einen nahe gelegenen avatar, oder suchen sie nach namen.</string>
+    <string name="group_invite_failed">Gruppeneinladung konnte nicht gesendet werden.</string>
     <string name="group_invite_role_everyone">Jedermann</string>
     <string name="group_invite_role_label">Rolle zuweisen</string>
     <string name="group_invite_search_action">Suchen</string>
@@ -303,6 +307,8 @@
     <string name="group_mute_status_until_relog">Bis zum Relog</string>
     <string name="group_notice_attachment_picker_close_cd">Anhangsauswahl schließen</string>
     <string name="group_notice_attachment_picker_title">Inventarobjekt anhängen</string>
+    <string name="group_notice_load_failed">Mitteilungstext konnte nicht geladen werden.</string>
+    <string name="group_notice_load_timeout">Zeitüberschreitung beim Laden der Mitteilung.</string>
     <string name="group_post_notice_attachment_label">Bestandsanlage (fakultativ)</string>
     <string name="group_post_notice_attachment_none">Keine</string>
     <string name="group_post_notice_body">Nachricht</string>
@@ -327,6 +333,7 @@
     <string name="group_pref_receive_notices_desc">Übermitteln Sie eingehende Mitteilungen und Anhänge von dieser Gruppe</string>
     <string name="group_pref_show_in_profile">Zeigen im Profil</string>
     <string name="group_pref_show_in_profile_desc">Listen Sie diese Gruppe öffentlich in Ihrem Resident-Profil auf</string>
+    <string name="group_preference_update_failed">Gruppeneinstellung konnte nicht aktualisiert werden.</string>
     <string name="group_preferences_subtitle">Kontrollbenachrichtigungen und Profilliste für diese Gruppe</string>
     <string name="group_preferences_title">Präferenzen</string>
     <string name="group_role_abilities_heading">Berechtigungen</string>
@@ -339,6 +346,8 @@
     <string name="group_role_delete_confirm_action">Rolle löschen</string>
     <string name="group_role_delete_confirm_body">Dadurch wird die Rolle %1$s dauerhaft aus %2$s entfernt.</string>
     <string name="group_role_delete_confirm_title">%1$s löschen?</string>
+    <string name="group_role_delete_failed">Gruppenrolle konnte nicht gelöscht werden.</string>
+    <string name="group_role_delete_rejected">Diese Rolle kann nicht gelöscht werden.</string>
     <string name="group_role_description_label">Beschreibung</string>
     <string name="group_role_editor_create_title">Neue Rolle</string>
     <string name="group_role_editor_edit_title">Rolle bearbeiten</string>
@@ -350,12 +359,17 @@
     <string name="group_role_name_required">Gib vor dem Speichern einen Rollennamen ein.</string>
     <string name="group_role_owners_locked_hint">Berechtigungen der Rolle Eigentümer werden von Second Life verwaltet und können nicht entfernt werden.</string>
     <string name="group_role_save">Rolle speichern</string>
+    <string name="group_role_save_failed">Gruppenrolle konnte nicht gespeichert werden.</string>
     <string name="group_role_title_label">Rollentitel</string>
+    <string name="group_role_title_load_failed">Rollentitel konnten nicht geladen werden.</string>
+    <string name="group_role_title_load_timeout">Zeitüberschreitung beim Laden der Rollentitel.</string>
     <string name="group_role_title_loading">Verfügbare Rollentitel laden…</string>
     <string name="group_role_title_prefix">Titel: %1$s</string>
     <string name="group_role_title_section">Titel der aktiven Rolle</string>
     <string name="group_roles_empty">Für diese Gruppe wurden noch keine Rollen geladen.</string>
     <string name="group_roles_empty_hint">Tritt einer Gruppe bei, um aktive Gruppenrollen und Titel anzusehen.</string>
+    <string name="group_roles_load_failed">Gruppenrollen konnten nicht geladen werden.</string>
+    <string name="group_roles_load_timeout">Zeitüberschreitung beim Laden der Gruppenrollen.</string>
     <string name="group_roles_loading_hint">Noch keine Rollen für %1$s geladen.</string>
     <string name="group_roles_panel_subtitle">Rollentitel, Beschreibungen und Mitgliederrechte verwalten</string>
     <string name="group_roles_panel_title">Gruppenrollen</string>
@@ -378,6 +392,7 @@
     <string name="group_tab_notices">Bekanntmachungen</string>
     <string name="group_tab_overview">Übersicht</string>
     <string name="group_tab_roles">Rollen</string>
+    <string name="group_title_update_failed">Gruppentitel konnte nicht aktualisiert werden.</string>
     <string name="group_unban_failed">Einwohner konnte nicht von der Gruppen-Sperrliste entfernt werden.</string>
     <string name="hover_height_decrease_cd">Niedrigere Schwebeflughöhe um 0,01 Meter</string>
     <string name="hover_height_increase_cd">Höhe des Schwebekörpers um 0,01 Meter erhöhen</string>

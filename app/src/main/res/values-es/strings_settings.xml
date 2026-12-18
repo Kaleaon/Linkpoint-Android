@@ -455,6 +455,13 @@
     <string name="settings_graphics_aa_summary_gles">Los modos anti-aliasing requieren el motor Filament PBR</string>
     <string name="settings_graphics_aa_title">Antialiasing</string>
     <string name="settings_graphics_atmospheric_sky">Iluminación atmosférica / dinámica del cielo</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D luminoso con revelado suave de abajo hacia arriba al terminar de cargar</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Revelado Fresnel</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Mostrar las partes y accesorios del avatar directamente al recibirse</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Desactivado</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Silueta plana semitransparente ligera sin efecto Fresnel ni barrido de revelado</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Silueta simple</string>
+    <string name="settings_graphics_avatar_silhouette_title">Silueta de carga del avatar</string>
     <string name="settings_graphics_badge_battery_saver">Ahorro de batería</string>
     <string name="settings_graphics_badge_constrained_tier">Nivel limitado</string>
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
@@ -820,6 +827,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">nariz</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Torso</string>
     <string name="settings_outfits_appearance_shape_disconnected">Desconectado de la red. Reconecte para guardar y sincronizar su forma.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">No se pudo guardar la forma del cuerpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Búsqueda clara</string>
     <string name="settings_outfits_appearance_shape_search_empty">No hay forma de deslizadores que coincidan con \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">

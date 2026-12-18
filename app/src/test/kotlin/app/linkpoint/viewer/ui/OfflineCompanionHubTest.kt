@@ -446,8 +446,9 @@ class OfflineCompanionHubTest {
             )
         }
 
+        val palette = Palettes.byKey(host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 OfflineCompanionHubScreen(
                     host = host,
                     currentGridKey = Grid.AGNI.key,
@@ -522,8 +523,9 @@ class OfflineCompanionHubTest {
         val _ = sharedBlocker.createNewFile()
 
         try {
+            val palette = Palettes.byKey(host.palette.value)
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                LinkpointTheme(palette = palette) {
                     OfflineCompanionHubScreen(
                         host = host,
                         currentGridKey = Grid.AGNI.key,
@@ -602,8 +604,9 @@ class OfflineCompanionHubTest {
             listOf(CachedOutfitMetadata(bobOutfitId, "Bob Space Suit", 4)),
         )
 
+        val palette = Palettes.byKey(host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 OfflineCompanionHubScreen(
                     host = host,
                     currentGridKey = Grid.AGNI.key,

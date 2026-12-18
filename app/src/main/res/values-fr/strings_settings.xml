@@ -455,6 +455,13 @@
     <string name="settings_graphics_aa_summary_gles">Les modes anti-aliasing nécessitent le moteur Filament PBR</string>
     <string name="settings_graphics_aa_title">Lutte contre l\'aliasing</string>
     <string name="settings_graphics_atmospheric_sky">Éclairage atmosphérique / dynamique du ciel</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contour 3D lumineux avec dévoilement fluide du bas vers le haut après chargement</string>
+    <string name="settings_graphics_avatar_silhouette_fresnel_title">Dévoilement Fresnel</string>
+    <string name="settings_graphics_avatar_silhouette_off_summary">Afficher les parties et attachements de l\'avatar dès leur réception</string>
+    <string name="settings_graphics_avatar_silhouette_off_title">Désactivé</string>
+    <string name="settings_graphics_avatar_silhouette_simple_summary">Silhouette plate translucide légère sans effet Fresnel ni balayage de dévoilement</string>
+    <string name="settings_graphics_avatar_silhouette_simple_title">Silhouette simple</string>
+    <string name="settings_graphics_avatar_silhouette_title">Silhouette de chargement d\'avatar</string>
     <string name="settings_graphics_badge_battery_saver">Économie d’énergie</string>
     <string name="settings_graphics_badge_constrained_tier">Palier limité</string>
     <string name="settings_graphics_badge_filament_only">Filament uniquement</string>
@@ -820,6 +827,7 @@
     <string name="settings_outfits_appearance_shape_cat_nose">Nez</string>
     <string name="settings_outfits_appearance_shape_cat_torso">Torse</string>
     <string name="settings_outfits_appearance_shape_disconnected">Déconnecté de la grille. Reconnectez-vous pour enregistrer et synchroniser votre forme.</string>
+    <string name="settings_outfits_appearance_shape_save_failed">Impossible d\'enregistrer la morphologie.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Effacer la recherche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Aucun curseur de forme ne correspond à \"%1$s\".</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
