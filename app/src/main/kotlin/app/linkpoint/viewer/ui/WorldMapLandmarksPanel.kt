@@ -43,9 +43,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -139,6 +142,8 @@ internal fun WorldMapLandmarksPanel(
     onEditLandmark: ((ResolvedLandmark) -> Unit)? = null,
     onDeleteLandmark: ((ResolvedLandmark) -> Unit)? = null,
     canMutateLandmark: (ResolvedLandmark) -> Boolean = { true },
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo> = emptyMap(),
+    mapBlocksFetchedAtMs: Long = 0L,
 ) {
     val cs = MaterialTheme.colorScheme
     var filterQuery by rememberSaveable { mutableStateOf("") }
@@ -288,6 +293,23 @@ internal fun WorldMapLandmarksPanel(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
+                                    val regionHealth = if (
+                                        lm.status == ResolvedLandmark.Status.RESOLVED &&
+                                        lm.gridX != null &&
+                                        lm.gridY != null
+                                    ) {
+                                        MapTiles.regionHealth(
+                                            mapBlocks[lm.gridX to lm.gridY],
+                                            mapBlocksFetchedAtMs,
+                                            System.currentTimeMillis(),
+                                        )
+                                    } else {
+                                        MapTiles.RegionHealth.UNKNOWN
+                                    }
+                                    RegionHealthBadge(
+                                        health = regionHealth,
+                                        testTag = "world_map_landmark_health_${lm.itemId}",
+                                    )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
