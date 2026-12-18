@@ -796,13 +796,13 @@ internal fun UploadReceiptsCard(
                                 stringResource(
                                     R.string.commerce_upload_receipt_converted_label,
                                     r.name,
-                                    r.kind.shortLabel,
+                                    r.kind.shortLabelLocalized(),
                                 )
                             } else {
                                 stringResource(
                                     R.string.commerce_upload_receipt_label,
                                     r.name,
-                                    r.kind.shortLabel,
+                                    r.kind.shortLabelLocalized(),
                                 )
                             },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),

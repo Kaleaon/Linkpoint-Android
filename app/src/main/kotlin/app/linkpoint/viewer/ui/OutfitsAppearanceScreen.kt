@@ -104,6 +104,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableTextureSlotSpec
+import app.linkpoint.viewer.PendingWearableEditRequest
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -137,6 +138,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -969,6 +971,36 @@ internal fun executeRebakeAction(
     }
 }
 
+internal data class WearableEditTargetResolution(
+    val selectedSlot: WearableType,
+    val selectedLayerIds: Map<WearableType, UUID>,
+)
+
+internal fun resolvePendingWearableEditTarget(
+    request: PendingWearableEditRequest,
+    availableSlots: List<WearableType>,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    currentSelectedLayerIds: Map<WearableType, UUID>,
+): WearableEditTargetResolution {
+    val targetSlot = if (request.wearableType in availableSlots) {
+        request.wearableType
+    } else {
+        WearableType.SHAPE
+    }
+    val requestedItemId = request.itemId
+    val matchingLayer = requestedItemId != null &&
+        wornWearables[targetSlot].orEmpty().any { it.itemId == requestedItemId }
+    val nextLayerIds = if (matchingLayer) {
+        currentSelectedLayerIds + (targetSlot to requestedItemId)
+    } else {
+        currentSelectedLayerIds
+    }
+    return WearableEditTargetResolution(
+        selectedSlot = targetSlot,
+        selectedLayerIds = nextLayerIds,
+    )
+}
+
 /**
  * **Outfits & Appearance Editor**:
  * - Tab 0: **Outfits & Worn** (`My Outfits` 1-tap Wear/Add + `Current Outfit` live Detach)
@@ -982,7 +1014,14 @@ fun OutfitsAppearanceScreen(
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
+    val pendingWearableEdit by host.pendingWearableEdit.collectAsState()
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(pendingWearableEdit) {
+        if (pendingWearableEdit != null) {
+            showLayerManager = false
+        }
+    }
 
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
@@ -1621,6 +1660,9 @@ private fun OutfitsAndWornTab(
                         val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                         host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
                     },
+                    onEditWearableItem = { worn ->
+                        host.requestWearableEdit(worn.wearableType, worn.itemId)
+                    },
                     compactMode = compactMode,
                     modifier = cardModifier,
                 )
@@ -1703,73 +1745,24 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornWearables, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
             val label = worn.name.ifBlank { worn.wearableType.label }
-            val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
-            val isRequiredBodyPart = worn.isMandatoryBodyPart
-            val slotLayers = wornWearables[worn.wearableType].orEmpty()
-            val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
-            val slotSubtitle =
-                when {
-                    isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
-                    slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
-                    else -> worn.wearableType.label
-                }
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = slotSubtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.MyLocation,
-                        actionLabel = findOriginalActionLabel,
-                        entityName = label,
-                        iconSize = 18.dp,
-                        onClick = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.social_info_take_off),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
-                        onClick = {
-                            val res = host.session.takeOffWearableItemResult(worn.itemId)
-                            status = OutfitStatusMessage(
-                                text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                    ctx.getString(R.string.outfits_item_took_off, label)
-                                },
-                                isError = !res.isSuccess,
-                            )
+            CurrentlyWornWearableRow(
+                worn = worn,
+                label = label,
+                slotLayers = wornWearables[worn.wearableType].orEmpty(),
+                isConnected = isConnected,
+                isOutfitMutationBusy = isOutfitMutationBusy,
+                onEdit = { host.requestWearableEdit(worn.wearableType, worn.itemId) },
+                onFindOriginal = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
+                onTakeOff = {
+                    val res = host.session.takeOffWearableItemResult(worn.itemId)
+                    status = OutfitStatusMessage(
+                        text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                            ctx.getString(R.string.outfits_item_took_off, label)
                         },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(
-                                minHeight = 48.dp,
-                            ).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                        isError = !res.isSuccess,
                     )
-                }
-            }
+                },
+            )
         }
         items(filteredWornAttachments, key = { it.key }) { entry ->
             val fallbackLabel = attachmentFallbackLabel
@@ -2395,6 +2388,90 @@ internal fun WornAttachmentActionSheet(
     }
 }
 
+@Composable
+private fun CurrentlyWornWearableRow(
+    worn: WornWearable,
+    label: String,
+    slotLayers: List<WornWearable>,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    onEdit: () -> Unit,
+    onFindOriginal: () -> Unit,
+    onTakeOff: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val editActionLabel = stringResource(R.string.social_info_edit)
+    val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
+    val isRequiredBodyPart = worn.isMandatoryBodyPart
+    val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
+    val slotSubtitle =
+        when {
+            isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
+            slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
+            else -> worn.wearableType.label
+        }
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = slotSubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.Edit,
+                actionLabel = editActionLabel,
+                entityName = label,
+                tint = cs.primary,
+                iconSize = 18.dp,
+                onClick = onEdit,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("worn_edit_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MyLocation,
+                actionLabel = findOriginalActionLabel,
+                entityName = label,
+                iconSize = 18.dp,
+                onClick = onFindOriginal,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.social_info_take_off),
+                icon = Icons.Filled.RemoveCircleOutline,
+                enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
+                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
+                onClick = onTakeOff,
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minHeight = 48.dp,
+                    ).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedOutfitLookbookCard(
@@ -2424,6 +2501,7 @@ internal fun SavedOutfitLookbookCard(
     onTakeOffOrDetachItem: (InventoryItem) -> Unit = {},
     onRemoveItemFromOutfit: (InventoryItem) -> Unit = {},
     onFindOriginalItem: (InventoryItem) -> Unit = {},
+    onEditWearableItem: ((WornWearable) -> Unit)? = null,
     compactMode: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2503,6 +2581,7 @@ internal fun SavedOutfitLookbookCard(
                         onRemoveItemFromOutfit = onRemoveItemFromOutfit,
                         testTagPrefix = "outfit",
                         onFindOriginalItem = onFindOriginalItem,
+                        onEditWearableItem = onEditWearableItem,
                     )
                 }
                 val refreshThumbLabel = stringResource(R.string.outfits_action_refresh_thumbnail)
@@ -2568,6 +2647,40 @@ internal fun SavedOutfitLookbookCard(
 }
 
 @Composable
+private fun AppearanceWearableFetchEffect(
+    host: ViewerHost,
+    selectedSlot: WearableType,
+    wornItemId: UUID?,
+    wornAssetId: UUID?,
+    loadRetryNonce: Int,
+    onClearError: () -> Unit,
+) {
+    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
+        val currentDraft = host.appearanceDraft.state.value
+        if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
+            return@LaunchedEffect
+        }
+        host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
+        onClearError()
+        var failureReason: String? = null
+        val loaded =
+            try {
+                host.session.fetchWornWearable(selectedSlot, wornItemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failureReason = e.message?.takeIf { it.isNotBlank() }
+                null
+            }
+        if (loaded != null) {
+            host.appearanceDraft.onWearableLoaded(selectedSlot, loaded, wornItemId)
+        } else {
+            host.appearanceDraft.onWearableLoadFailed(selectedSlot, failureReason, wornItemId)
+        }
+    }
+}
+
+@Composable
 internal fun AppearanceEditorTab(
     host: ViewerHost,
     focusShapeSlotNonce: Int = 0,
@@ -2615,6 +2728,7 @@ internal fun AppearanceEditorTab(
     val connState by host.session.state.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
+    val pendingWearableEdit by host.pendingWearableEdit.collectAsState()
     val inv by host.session.inventory.collectAsState()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
@@ -2690,35 +2804,27 @@ internal fun AppearanceEditorTab(
         }
 
     var selectedLayerIds by remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
+    LaunchedEffect(pendingWearableEdit) {
+        val request = pendingWearableEdit ?: return@LaunchedEffect
+        val resolved = resolvePendingWearableEditTarget(request, availableSlots, wornWearables, selectedLayerIds)
+        selectedSlot = resolved.selectedSlot
+        selectedLayerIds = resolved.selectedLayerIds
+        host.consumeWearableEdit(request.requestId)
+    }
     val slotLayers = wornWearables[selectedSlot].orEmpty()
     val selectedLayerId = selectedLayerIds[selectedSlot]
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
 
-    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
-        val currentDraft = host.appearanceDraft.state.value
-        if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
-            return@LaunchedEffect
-        }
-        host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
-        errorMessage = null
-        var failureReason: String? = null
-        val loaded =
-            try {
-                host.session.fetchWornWearable(selectedSlot, wornItemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failureReason = e.message?.takeIf { it.isNotBlank() }
-                null
-            }
-        if (loaded != null) {
-            host.appearanceDraft.onWearableLoaded(selectedSlot, loaded, wornItemId)
-        } else {
-            host.appearanceDraft.onWearableLoadFailed(selectedSlot, failureReason, wornItemId)
-        }
-    }
+    AppearanceWearableFetchEffect(
+        host = host,
+        selectedSlot = selectedSlot,
+        wornItemId = wornItemId,
+        wornAssetId = wornAssetId,
+        loadRetryNonce = loadRetryNonce,
+        onClearError = { errorMessage = null },
+    )
 
     val slotLoadState = editorState.loadStateFor(selectedSlot, wornItemId)
     val loadingWearable = slotLoadState is WearableLoadState.Loading
@@ -2867,7 +2973,7 @@ internal fun AppearanceEditorTab(
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.isSlotDirty(slot, itemId)
         val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
-        statusMessage = "Discarded unsaved changes"
+        statusMessage = ctx.getString(R.string.social_outfits_status_discarded)
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
         val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
@@ -3227,9 +3333,9 @@ internal fun AppearanceEditorTab(
                                             if (outcome.errorMessage != null) {
                                                 errorMessage = outcome.errorMessage
                                             } else if (outcome.saved) {
-                                                statusMessage = "Saved $displayNameToSave"
+                                                statusMessage = ctx.getString(R.string.social_outfits_status_saved, displayNameToSave)
                                             } else {
-                                                errorMessage = "Could not save wearable"
+                                                errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
                                             }
                                         } finally {
                                             savingWearable = false
@@ -3544,7 +3650,7 @@ internal fun AppearanceEditorTab(
                                 val previousParams = current.params.copyOf()
                                 val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
                                 val nextState = host.appearanceDraft.onResetNeutral(itemId)
-                                statusMessage = "Reset local shape sliders"
+                                statusMessage = ctx.getString(R.string.social_outfits_status_reset_sliders)
                                 errorMessage = null
                                 applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
                                 val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
@@ -3559,7 +3665,7 @@ internal fun AppearanceEditorTab(
                                                 wasSlotDirty = wasSlotDirty,
                                                 itemId = itemId,
                                             )
-                                        statusMessage = "Restored previous shape sliders"
+                                        statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
                                         errorMessage = null
                                         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
                                     }
@@ -3901,9 +4007,9 @@ internal fun AppearanceEditorTab(
                                 if (outcome.errorMessage != null) {
                                     errorMessage = outcome.errorMessage
                                 } else if (newWorn != null) {
-                                    statusMessage = "Saved and wearing \"${newWorn.name}\""
+                                    statusMessage = ctx.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name)
                                 } else {
-                                    errorMessage = "Could not save wearable copy"
+                                    errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
                                 }
                             } finally {
                                 savingWearable = false
@@ -4012,7 +4118,7 @@ internal fun AppearanceEditorTab(
                                     )
                                 },
                                 modifier =
-                                Modifier.clickable(enabled = canEditTextures, role = Role.Button) {
+                                Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
                                     val chosenUuid = texItem.assetId ?: return@clickable
                                     val wearable = activeWearable ?: return@clickable
                                     applyPreview(

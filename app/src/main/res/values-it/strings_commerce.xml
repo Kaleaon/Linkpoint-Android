@@ -283,6 +283,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Pipeline Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Copiato</string>
     <string name="commerce_upload_copy_uuid">Copia UUID</string>
+    <string name="commerce_upload_error_empty_payload">Il payload codificato è vuoto; seleziona di nuovo il file risorsa.</string>
+    <string name="commerce_upload_error_open_output_stream">Impossibile aprire il flusso di output</string>
+    <string name="commerce_upload_error_save_glb">Impossibile salvare .glb: %1$s</string>
+    <string name="commerce_upload_error_write_failed">scrittura non riuscita</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Pipeline mesh glTF 2.0</string>
     <string name="commerce_upload_hide_gltf_json">Nascondi JSON glTF 2.0 convertito</string>
     <string name="commerce_upload_inspect_gltf_json">Ispeziona JSON glTF 2.0 convertito</string>
@@ -290,6 +294,15 @@
     <string name="commerce_upload_lsl_preflight_title">Verifica preliminare script LSL</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD E INVOLUCRO FISICO</string>
     <string name="commerce_upload_notecard_preflight_title">Verifica preliminare nota</string>
+    <string name="commerce_upload_notice_cancelled">Caricamento annullato — nessun L$ addebitato.</string>
+    <string name="commerce_upload_notice_conversion_options_updated">Opzioni di conversione aggiornate — tocca Converti .dae → glTF 2.0 prima di richiedere un preventivo.</string>
+    <string name="commerce_upload_notice_copied_uuid">UUID %1$s copiato negli appunti.</string>
+    <string name="commerce_upload_notice_encoded_bvh">BVH codificato → SL .anim v1.0 (%1$s, priorità %2$d).</string>
+    <string name="commerce_upload_notice_encoded_j2c">Codificato in JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_packaged_mesh">LLMesh Multi-LOD impacchettato (%1$d triangoli alti, %2$d vertici involucro).</string>
+    <string name="commerce_upload_notice_quoted">Il server ha preventivato %1$s per \"%2$s\".</string>
+    <string name="commerce_upload_notice_saved_glb">Binario glTF 2.0 convertito salvato (%1$s).</string>
+    <string name="commerce_upload_notice_uploaded">\"%1$s\" caricato in %2$s (inventario e saldo L$ aggiornati).</string>
     <string name="commerce_upload_preflight_healthy">Controllo 3D preliminare: normali, orientamento e coordinate UV sono corretti.</string>
     <string name="commerce_upload_preflight_warning">Avviso 3D preliminare: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Tariffa stimata: %1$s  →  Residuo: %2$s</string>

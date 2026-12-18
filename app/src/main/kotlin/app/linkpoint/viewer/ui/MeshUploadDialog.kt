@@ -109,6 +109,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -629,7 +630,7 @@ fun AssetUploadScreen(
             inspection = info
             transcodingBusy = false
             if (info.encodedAnimBytes != null && info.isBvhSource) {
-                statusNotice = "Encoded BVH ${LocaleFormatters.directionalArrow()} SL .anim v1.0 (${AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size)}, priority ${info.priority})."
+                statusNotice = ctx.getString(R.string.commerce_upload_notice_encoded_bvh, AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size), info.priority)
             }
         }
     }
@@ -771,7 +772,7 @@ fun AssetUploadScreen(
                     inspection = ingestionResult.inspection
                     imagePreviewBitmap = ingestionResult.previewBitmap
                     val j2cSize = ingestionResult.inspection.encodedJ2cBytes?.size ?: 0
-                    statusNotice = "Encoded to JPEG2000 .j2c (${ingestionResult.inspection.encodedWidthPx}×${ingestionResult.inspection.encodedHeightPx}, ${AssetUploadLogic.formatByteSize(j2cSize)})."
+                    statusNotice = ctx.getString(R.string.commerce_upload_notice_encoded_j2c, ingestionResult.inspection.encodedWidthPx, ingestionResult.inspection.encodedHeightPx, AssetUploadLogic.formatByteSize(j2cSize))
                 }
 
                 is PickedUriIngestion.RawAssetReady -> {
@@ -798,7 +799,7 @@ fun AssetUploadScreen(
                                 result.onSuccess { mesh ->
                                     inspection = mesh
                                     meshStage = MeshConversionStage.DIRECT_GLTF_READY
-                                    statusNotice = "Packaged Multi-LOD LLMesh (${mesh.lodPackage.highTriangles} high tris, ${mesh.lodPackage.physicsHullVertices} hull verts)."
+                                    statusNotice = ctx.getString(R.string.commerce_upload_notice_packaged_mesh, mesh.lodPackage.highTriangles, mesh.lodPackage.physicsHullVertices)
                                 }.onFailure { err ->
                                     inspection = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
@@ -1047,9 +1048,9 @@ fun AssetUploadScreen(
                 )
             }
             saved.onSuccess {
-                statusNotice = "Saved converted glTF 2.0 binary (${AssetUploadLogic.formatByteSize(glb.size)})."
+                statusNotice = ctx.getString(R.string.commerce_upload_notice_saved_glb, AssetUploadLogic.formatByteSize(glb.size))
             }.onFailure { err ->
-                uploadError = "Could not save .glb: ${err.message ?: "write failed"}"
+                uploadError = ctx.getString(R.string.commerce_upload_error_save_glb, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.commerce_upload_error_write_failed))
             }
         }
     }
@@ -1164,7 +1165,7 @@ fun AssetUploadScreen(
                         }
                     }
                     quoteState = UploadQuoteState.Quoted(quote)
-                    statusNotice = "Server quoted ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)} for \"$cleanName\"."
+                    statusNotice = ctx.getString(R.string.commerce_upload_notice_quoted, AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice), cleanName)
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
@@ -1200,7 +1201,7 @@ fun AssetUploadScreen(
                 ) + receipts.take(9)
                 quoteState = UploadQuoteState.Idle
                 val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
-                statusNotice = "Uploaded \"${quote.name}\" to $resolvedFolderLabel (inventory & L$ balance refreshed)."
+                statusNotice = ctx.getString(R.string.commerce_upload_notice_uploaded, quote.name, resolvedFolderLabel)
                 if (imageQueue.isNotEmpty() && activeQueueIndex in imageQueue.indices &&
                     imageQueue[activeQueueIndex].status == QueuedUploadStatus.PENDING
                 ) {
@@ -1253,7 +1254,7 @@ fun AssetUploadScreen(
                 }
             }
             if (payloadBytes == null || payloadBytes.isEmpty()) {
-                uploadError = "Encoded payload is empty; re-select the asset file."
+                uploadError = ctx.getString(R.string.commerce_upload_error_empty_payload)
             } else {
                 quoteState = UploadQuoteState.Confirming(currentQuote)
                 host.openPaymentModal(
@@ -1271,7 +1272,7 @@ fun AssetUploadScreen(
                         },
                         onCancelUpload = {
                             quoteState = AssetUploadLogic.transitionAfterCancel(quoteState)
-                            statusNotice = "Upload cancelled — no L$ was charged."
+                            statusNotice = ctx.getString(R.string.commerce_upload_notice_cancelled)
                         },
                     ),
                 )
@@ -1406,7 +1407,7 @@ fun AssetUploadScreen(
                         invalidateQuote()
                         if (rawBytes != null && AssetUploadLogic.isColladaSource(fileName, rawBytes!!)) {
                             meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
-                            statusNotice = "Conversion options updated — tap Convert .dae ${LocaleFormatters.directionalArrow()} glTF 2.0 before requesting a quote."
+                            statusNotice = ctx.getString(R.string.commerce_upload_notice_conversion_options_updated)
                         }
                     },
                     onRunConversion = {
@@ -1617,7 +1618,7 @@ fun AssetUploadScreen(
                 onCopyUuid = { uuid ->
                     val cm = ctx.getSystemService(ClipboardManager::class.java)
                     cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
-                    statusNotice = "Copied UUID $uuid to clipboard."
+                    statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                 },
             )
         }
@@ -1917,14 +1918,16 @@ internal fun SharedImageBatchQueueStrip(
                         item.status == QueuedUploadStatus.SKIPPED -> cs.surfaceContainerHighest.copy(alpha = 0.5f)
                         else -> cs.surfaceContainer
                     }
+                    val canSelectItem = !busy && item.status == QueuedUploadStatus.PENDING
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .themedEnabledState(canSelectItem)
                             .clip(MaterialTheme.shapes.small)
                             .background(bgColor)
                             .border(if (isSelected) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.small)
                             .clickable(
-                                enabled = !busy && item.status == QueuedUploadStatus.PENDING,
+                                enabled = canSelectItem,
                                 role = Role.Button,
                             ) { onSelectIndex(idx) }
                             .padding(horizontal = 8.dp, vertical = 6.dp)
