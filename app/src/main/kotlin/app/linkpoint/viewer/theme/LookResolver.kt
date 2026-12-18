@@ -206,6 +206,9 @@ data class ResolvedDensityTokens(
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
     val listSpacing: Dp,
+    val screenPadding: Dp,
+    val cardPadding: Dp,
+    val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
     val buttonContentPadding: PaddingValues
@@ -225,6 +228,12 @@ data class ResolvedDensityTokens(
             horizontal = controlHorizontalPadding,
             vertical = rowVerticalPadding,
         )
+
+    val screenContentPadding: PaddingValues
+        get() = PaddingValues(screenPadding)
+
+    val cardContentPadding: PaddingValues
+        get() = PaddingValues(cardPadding)
 
     companion object {
         val MIN_TOUCH_TARGET: Dp = 48.dp
@@ -431,6 +440,9 @@ object LookResolver {
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
             listSpacing = 6.dp,
+            screenPadding = 8.dp,
+            cardPadding = 8.dp,
+            sectionSpacing = 12.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
 
@@ -442,6 +454,9 @@ object LookResolver {
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
             listSpacing = 10.dp,
+            screenPadding = 12.dp,
+            cardPadding = 12.dp,
+            sectionSpacing = 16.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
 
@@ -453,6 +468,9 @@ object LookResolver {
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
             listSpacing = 14.dp,
+            screenPadding = 16.dp,
+            cardPadding = 16.dp,
+            sectionSpacing = 20.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
     }

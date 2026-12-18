@@ -70,7 +70,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -375,6 +374,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
         modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("blocked_list_screen_content"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
             Column(

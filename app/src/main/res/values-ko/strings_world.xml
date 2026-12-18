@@ -295,6 +295,13 @@
     <string name="visual_lens_translation_same_language">이미 대상 언어입니다.</string>
     <string name="visual_lens_translation_unavailable">번역 가능한 언어를 식별할 수 없습니다.</string>
     <string name="visual_lens_try_viewport_crop">뷰포트 자르기 시도</string>
+    <string name="world_a11y_distance_meters">%1$s미터</string>
+    <string name="world_a11y_object_fallback">오브젝트 #%1$d</string>
+    <string name="world_a11y_resident_fallback">주민 #%1$d</string>
+    <string name="world_a11y_role_interactive_object">상호작용 오브젝트</string>
+    <string name="world_a11y_role_object">오브젝트</string>
+    <string name="world_a11y_role_resident">주민</string>
+    <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">접힘</string>
     <string name="world_action_accordion_expanded">펼쳐짐</string>
     <string name="world_action_build_chip">빌드</string>
@@ -313,9 +320,13 @@
     <string name="world_action_section_name_description">오브젝트 이름 및 설명</string>
     <string name="world_action_section_render_override">아바타 렌더링 재정의</string>
     <string name="world_action_sheet_blocked_by_rlva">RLVa로 차단됨</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">면 %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">소유자: %1$s · %2$s m · 면 %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">소유자: %1$s · %2$s m · 면 %3$d · 판매가 L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">거주자 · %1$s m</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">RLVa에 의해 앉기가 차단됨(최대 %1$s)</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">RLVa에 의해 터치가 차단됨(최대 %1$s)</string>
     <string name="world_action_sit_blocked_rlva">앉기가 RLVa에 의해 차단되었습니다</string>
     <string name="world_action_sit_blocked_rlva_max">앉기가 RLVa에 의해 차단되었습니다(최대 %1$.1f m)</string>
     <string name="world_action_stand_blocked_rlva">RLVa에 의해 일어서기가 차단됨</string>
@@ -326,7 +337,6 @@
     <string name="world_action_status_return_sent">반환 요청 전송됨</string>
     <string name="world_action_status_take_copy_sent">복사본 가져오기 요청 전송됨</string>
     <string name="world_action_status_take_sent">가져오기 요청 전송됨</string>
-    <string name="world_action_status_touch_blocked_rlva">RLVa에 의해 터치가 차단됨(최대 %1$.1f m)</string>
     <string name="world_action_status_touched_face">면 %1$d 터치함</string>
     <string name="world_action_status_touched_object">%1$s 터치함</string>
     <string name="world_action_status_tp_offer_sent">텔레포트 제안 전송됨</string>
@@ -500,6 +510,14 @@
         <item quantity="other">제어 중인 입력</item>
     </plurals>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_complexity_detach">분리</string>
+    <string name="world_avatar_health_complexity_empty">착용 중인 신체 부착물이 감지되지 않았습니다.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · 삼각형 %2$s</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · 삼각형 %3$s</string>
+    <string name="world_avatar_health_complexity_show_all">모두 보기 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">상위 5개 보기</string>
+    <string name="world_avatar_health_complexity_title">아바타 복잡도</string>
+    <string name="world_avatar_health_complexity_unavailable">지역 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>
     <string name="world_avatar_health_experiences_subtitle">아바타를 애니메이션하거나 텔레포트하는 허용된 익스피리언스를 확인하거나 취소합니다</string>
     <string name="world_avatar_health_experiences_title">익스피리언스 관리</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>
@@ -1542,6 +1560,10 @@
     <string name="world_phototools_three_way_color_grading">3-Way 컬러 그레이딩</string>
     <string name="world_phototools_tint">색조</string>
     <string name="world_phototools_tone">톤: %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_vignette_feather">페더</string>
     <string name="world_phototools_vignette_midpoint">중간점</string>
     <string name="world_phototools_vignette_roundness">둥글기</string>
@@ -1634,6 +1656,7 @@
     <string name="world_poser_capture_camera_hint">전신 또는 상반신을 화면에 맞춘 뒤 프레임 캡처를 누르세요.</string>
     <string name="world_poser_capture_camera_live">실시간 카메라</string>
     <string name="world_poser_capture_camera_unavailable">이 기기에서는 카메라 하드웨어를 사용할 수 없습니다. 대신 사진을 선택하세요.</string>
+    <string name="world_poser_capture_detection_failed">포즈 감지에 실패했습니다. 조명을 밝게 하거나 카메라 위치를 조정하세요.</string>
     <string name="world_poser_capture_dialog_subtitle">모든 포즈 감지는 기기 내에서만 실행됩니다. 카메라 프레임과 랜드마크는 네트워크로 전송되지 않습니다.</string>
     <string name="world_poser_capture_dialog_title">포즈 캡처</string>
     <string name="world_poser_capture_face_hint">밝은 조명에서 얼굴을 중앙에 맞추고 표정을 유지한 뒤 프레임 캡처를 누르세요.</string>
@@ -1684,12 +1707,22 @@
     <string name="world_poser_publish_confirm_action">확인 및 업로드 (%1$s)</string>
     <string name="world_poser_publish_confirm_body">\"%1$s\"을(를) %2$s에 애니메이션 인벤토리 폴더로 업로드할까요?</string>
     <string name="world_poser_publish_confirm_title">애니메이션 업로드 수수료 확인</string>
+    <string name="world_poser_publish_default_name">사용자 지정 포즈</string>
     <string name="world_poser_publish_dialog_title">포즈 애니메이션 게시</string>
     <string name="world_poser_publish_ease_in_label">이즈 인 (초)</string>
     <string name="world_poser_publish_ease_out_label">이즈 아웃 (초)</string>
     <string name="world_poser_publish_emote_label">클래식 이모트 대체 (선택 사항)</string>
     <string name="world_poser_publish_emote_none">없음</string>
+    <string name="world_poser_publish_error_compile">.anim 페이로드를 컴파일하지 못했습니다.</string>
+    <string name="world_poser_publish_error_quote">그리드에서 업로드 수수료 견적을 가져올 수 없습니다.</string>
+    <string name="world_poser_publish_error_upload">애니메이션 업로드에 실패했습니다.</string>
+    <string name="world_poser_publish_hand_pose_fist">주먹</string>
     <string name="world_poser_publish_hand_pose_label">손 포즈</string>
+    <string name="world_poser_publish_hand_pose_open_palm">편 손바닥</string>
+    <string name="world_poser_publish_hand_pose_peace">브이</string>
+    <string name="world_poser_publish_hand_pose_point">가리키기</string>
+    <string name="world_poser_publish_hand_pose_relaxed">편안함</string>
+    <string name="world_poser_publish_hand_pose_spread">펼침</string>
     <string name="world_poser_publish_loop_summary">인월드에서 정지 포즈를 계속 활성 상태로 유지합니다.</string>
     <string name="world_poser_publish_loop_title">정지 포즈 반복</string>
     <string name="world_poser_publish_looping">반복</string>
@@ -2026,6 +2059,7 @@
     <string name="world_tp_history_clear_search_cd">텔레포트 검색 지우기</string>
     <string name="world_tp_history_close_recent_cd">최근 텔레포트 기록 닫기</string>
     <string name="world_tp_history_teleport_to_cd">%1$s(으)로 텔레포트</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">Collada Z-Up 좌표를 glTF 2.0 오른손 Y-Up 공간으로 회전합니다</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up 변환</string>
     <string name="world_upload_loop_animation_summary">처음부터 끝까지 재생을 계속 반복합니다</string>
@@ -2115,7 +2149,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">탭: 도보 · 파악: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 개체%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">아바타: %1$s · Att: %2$s · GPU 스킨: %3$s · 젤리: %4$s</string>
+    <string name="world_world_performance_draw_calls_ktris">드로우: %1$s 호출 · %2$s KTris</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">성능 [%1$s] · %2$s/%3$s FPS · %4$s</string>
+    <string name="world_world_performance_phases_sync_skin_ui_swap">단계: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">큐: %1$sm/%2$st (%3$s 실패) · Ptcl: %4$s · 선하: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">장면: %1$s/%2$s 그려 (%3$s culled) · %4$s 빛 · %5$s 물</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · 동기화: %3$s · CSM=%4$s · IBL=%5$s</string>
