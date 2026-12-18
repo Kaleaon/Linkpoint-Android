@@ -3497,8 +3497,10 @@ class WorldRenderer(
                     }
                     val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                     val powerPolicy = currentPowerLoadPolicy()
-                    val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
-                        !powerPolicy.allowWaterRefraction
+                    val lowBudgetOrOverloaded =
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                            !currentBudget.allowWaterRefraction ||
+                            !powerPolicy.allowWaterRefraction
                     val effectiveWaterDrawDist = effectiveDrawDistanceMeters()
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
@@ -3631,8 +3633,10 @@ class WorldRenderer(
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                     val powerPolicy = currentPowerLoadPolicy()
-                    val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
-                        !powerPolicy.allowWaterRefraction
+                    val lowBudgetOrOverloaded =
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                            !currentBudget.allowWaterRefraction ||
+                            !powerPolicy.allowWaterRefraction
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
                     val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
