@@ -1546,6 +1546,7 @@
     <string name="world_shared_media_error_page_load_failed">このページを読み込めませんでした。接続を確認して再試行してください。</string>
     <string name="world_shared_media_error_playback_denied">このオブジェクトの権限により再生コントロールが制限されています。</string>
     <string name="world_shared_media_error_touch_rlva">%1$.1f m を超えるタッチは RLVa によりブロックされています。</string>
+    <string name="world_shared_media_error_touch_rlva_unknown_distance">この距離では、タッチは RLVa によりブロックされています。</string>
     <string name="world_shared_media_error_unsupported_scheme">このリンクは非対応のアドレス形式を使用しているためブロックされました。</string>
     <string name="world_shared_media_error_video_generic">このメディアストリームを再生できませんでした。再試行をタップしてください。</string>
     <string name="world_shared_media_error_video_http_auth">このメディアストリームには権限が必要か、アクセスが拒否されました（HTTP %1$d）。</string>
