@@ -1451,8 +1451,18 @@ class WorldRenderer(
     private val lightVisibilityByIdScratch = HashMap<Long, Float>()
     private val keepLightsScratch = HashSet<Long>()
     private val staleLightsScratch = ArrayList<Long>()
-    private data class PrimCacheKey(val params: PrimParams, val mirrorMask: Int, val detail: Int = 24)
+    private data class PrimCacheKey(
+        val params: PrimParams,
+        val mirrorMask: Int,
+        val detail: Int = 24,
+        val planarKey: PlanarUvCacheKey? = null,
+    )
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
+    private val legacyBumpCache by lazy(LazyThreadSafetyMode.NONE) {
+        FilamentLegacyBumpCache(engine, sharedPool) { oldTex ->
+            materials.onBeforeDestroyTexture(oldTex, null, false)
+        }
+    }
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
@@ -5495,9 +5505,14 @@ class WorldRenderer(
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
                     val detail = MeshLod.primDetailForLodName(meshLod)
-                    val primKey = SharedGeometryKey.Prim(o.params, mask, detail)
+                    val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+                    val primKey = SharedGeometryKey.Prim(o.params, mask, detail, planarKey)
                     val baseFaces = sharedPool.getOrPutFaces(primKey) {
-                        mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask)
+                        PlanarUvProjector.applyIfNeeded(
+                            mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask),
+                            o.scale,
+                            o.textures,
+                        )
                     } ?: emptyList()
                     val uploaded = baseFaces.map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
                     if (baseFaces.isNotEmpty()) {
@@ -7509,11 +7524,16 @@ class WorldRenderer(
         }
         val detailTier = MeshLod.detailFromName(lodOverride) ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor)
         val detail = MeshLod.primDetailForTier(detailTier)
-        val cacheKey = PrimCacheKey(o.params, mask, detail)
+        val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+        val cacheKey = PrimCacheKey(o.params, mask, detail, planarKey)
         primCache[cacheKey]?.let { return it }
-        val sharedKey = SharedGeometryKey.Prim(o.params, mask, detail)
+        val sharedKey = SharedGeometryKey.Prim(o.params, mask, detail, planarKey)
         val up = uploadFromSharedOrBuild(sharedKey) {
-            mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask)
+            PlanarUvProjector.applyIfNeeded(
+                mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask),
+                o.scale,
+                o.textures,
+            )
         } ?: return null
         primCache[cacheKey] = up
         return up
@@ -7810,19 +7830,33 @@ class WorldRenderer(
             allowLitBlend = allowLitBlend,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
-        // or fall back to matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR — never glTF sDefault (metallic = 1.0).
+        // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
+        // — never glTF sDefault (metallic = 1.0).
         val effectivePbr = resolveEffectiveFacePbr(
             pbr = resolved,
             legacyMaterial = legacyMat,
             isBom = isBom,
             isGpuSkinned = f.isGpuSkinned,
             hud = hud,
+            shininess = app.shininess,
         )
         val emissiveMask = resolveDiffuseAlphaEmissiveMask(
             pbr = resolved,
             legacyMaterial = legacyMat,
             hud = hud,
         )
+        val legacyBumpiness = resolveEffectiveLegacyBumpiness(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            bumpiness = app.bumpiness,
+            hud = hud,
+        )
+        val fallbackLegacyBumpTex = if (normalTex == null && legacyBumpiness != 0) {
+            legacyBumpCache.getOrCreate(legacyBumpiness, effectiveRawTexId)
+        } else {
+            null
+        }
+        val effectiveNormalTexture = normalTex?.texture ?: fallbackLegacyBumpTex
         val legacyNormalUv = normalTex != null && resolveLegacyNormalUv(
             pbr = resolved,
             legacyMaterial = legacyMat,
@@ -7852,7 +7886,7 @@ class WorldRenderer(
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
                 materials.faceLitMasked(
                     app, tex?.texture, effectivePbr, khr,
-                    normalTex?.texture, normalKhr,
+                    effectiveNormalTexture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     cutoff = resolvedAlpha.alphaCutoff,
@@ -7869,7 +7903,7 @@ class WorldRenderer(
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
                 materials.faceLit(
                     app, tex?.texture, effectivePbr, khr,
-                    normalTex?.texture, normalKhr,
+                    effectiveNormalTexture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
@@ -7886,7 +7920,7 @@ class WorldRenderer(
                 val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
                 materials.faceLitBlend(
                     app, tex?.texture, effectivePbr, khr,
-                    normalTex?.texture, normalKhr,
+                    effectiveNormalTexture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
@@ -8267,7 +8301,12 @@ class WorldRenderer(
                 SharedGeometryKey.Sculpt(s.assetId, s.type, mask, MeshLod.sculptGridForLodName(meshLod))
             }
         } else {
-            SharedGeometryKey.Prim(o.params, mask, MeshLod.primDetailForLodName(meshLod))
+            SharedGeometryKey.Prim(
+                o.params,
+                mask,
+                MeshLod.primDetailForLodName(meshLod),
+                PlanarUvProjector.cacheKey(o.textures, o.scale),
+            )
         }
     }
 
@@ -11939,6 +11978,7 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
+            legacyBumpCache.clearLuminanceCache()
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, textureFetcherRef.maxDimension)
         }
@@ -12478,6 +12518,7 @@ class WorldRenderer(
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
+        legacyBumpCache.destroy()
         planarMirrorPass.destroy()
         projectorShadowPass.destroy()
         gpuTextures.destroy()
@@ -12596,7 +12637,8 @@ internal fun avatarReskinMaxDistanceSq(
  * Strict precedence:
  * 1. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]).
  * 2. Legacy Blinn-Phong `RenderMaterials` ([legacyMaterial]) converted to dielectric PBR (`metallic = 0.0f`).
- * 3. Matte dielectric fallback: [WorldRenderer.AVATAR_SKIN_PBR] for BoM / GPU-skinned faces,
+ * 3. Legacy `FaceAppearance.shininess` (`1..3`) mapped to bounded dielectric roughness (`metallic = 0.0f`).
+ * 4. Matte dielectric fallback: [WorldRenderer.AVATAR_SKIN_PBR] for BoM / GPU-skinned faces,
  *    or [WorldRenderer.LEGACY_PRIM_PBR] for static non-PBR prims/meshes.
  */
 internal fun resolveEffectiveFacePbr(
@@ -12605,10 +12647,30 @@ internal fun resolveEffectiveFacePbr(
     isBom: Boolean = false,
     isGpuSkinned: Boolean = false,
     hud: Boolean = false,
+    shininess: Int = 0,
 ): ResolvedPbr {
     if (pbr != null) return pbr
     if (!hud && legacyMaterial != null) return legacyMaterial.toDielectricPbr()
+    if (!hud) {
+        LegacySurfaceMaterial.toDielectricPbr(shininess)?.let { return it }
+    }
     return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
+}
+
+/**
+ * Resolve the effective legacy `FaceAppearance.bumpiness` preset (`1..17`), enforcing strict
+ * precedence so HUD faces, glTF 2.0 PBR materials, and legacy `RenderMaterials` always override
+ * procedural/luminance bumpiness fallback (`0`).
+ */
+internal fun resolveEffectiveLegacyBumpiness(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    bumpiness: Int,
+    hud: Boolean = false,
+): Int {
+    if (hud || pbr != null || legacyMaterial != null) return LegacySurfaceMaterial.BUMP_NONE
+    val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
+    return if (LegacySurfaceMaterial.isSupportedBump(masked)) masked else LegacySurfaceMaterial.BUMP_NONE
 }
 
 /**
@@ -13199,6 +13261,7 @@ internal fun computeWorldObjectSignature(
     h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
     h = h * 31 + (o.sculpt?.type ?: 0)
     h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    h = h * 31 + (PlanarUvProjector.cacheKey(o.textures, o.scale)?.hashCode() ?: 0)
     h = h * 31 + (meshLod?.hashCode() ?: 0)
     val te = o.textures
     if (te != null) {
