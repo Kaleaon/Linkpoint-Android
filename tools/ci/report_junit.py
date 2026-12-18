@@ -173,16 +173,16 @@ def parse_latency_reports(latency_paths):
         if not isinstance(data, dict):
             continue
         test_name = str(data.get("testName") or os.path.splitext(os.path.basename(path))[0])
-        suite = str(data.get("suite") or "")
+        suite = str(data.get("suite") or data.get("testClass") or "")
         operations = data.get("operations") if isinstance(data.get("operations"), list) else []
         violations = data.get("budgetViolations") if isinstance(data.get("budgetViolations"), list) else []
         assets = data.get("assets") if isinstance(data.get("assets"), dict) else None
         reports.append({
             "suite": suite,
             "testName": test_name,
-            "status": str(data.get("status") or "PASS"),
-            "enforcementMode": str(data.get("enforcementMode") or "warn"),
-            "totalElapsedMs": data.get("totalElapsedMs"),
+            "status": str(data.get("status") or data.get("budgetStatus") or "PASS"),
+            "enforcementMode": str(data.get("enforcementMode") or data.get("budgetMode") or "warn"),
+            "totalElapsedMs": data.get("totalElapsedMs") if data.get("totalElapsedMs") is not None else data.get("elapsedMs"),
             "lastPingRttMs": data.get("lastPingRttMs"),
             "packetLossRatio": data.get("packetLossRatio"),
             "operations": operations,
@@ -224,8 +224,6 @@ def _format_assets_cell(assets):
 
 def _escape_md_cell(text):
     return str(text).replace("|", "\\|").replace("\n", " ")
-
-
 def read_log_tail(log_path, max_lines=MAX_LOG_LINES, max_chars=MAX_LOG_CHARS):
     if not log_path or not os.path.isfile(log_path):
         return None
@@ -399,6 +397,7 @@ def build_arg_parser():
     )
     ap.add_argument(
         "--latency-dir",
+        "--latency-metrics",
         dest="latency_dirs",
         action="append",
         default=[],

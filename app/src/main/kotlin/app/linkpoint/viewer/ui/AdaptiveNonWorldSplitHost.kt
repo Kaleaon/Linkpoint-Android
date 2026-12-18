@@ -283,7 +283,7 @@ internal fun NonWorldDetailSidePane(
 
         NavDestination.TRANSACTIONS -> Triple(
             stringResource(R.string.dest_transactions_title),
-            balance?.let { LocaleFormatters.formatLinden(it) } ?: "L$ —",
+            balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback(),
             region?.name ?: "—",
         )
 
