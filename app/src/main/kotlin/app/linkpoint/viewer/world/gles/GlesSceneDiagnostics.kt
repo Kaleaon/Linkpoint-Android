@@ -222,6 +222,8 @@ internal object GlesSceneDiagnostics {
         nearPlane: Float = 0.1f,
         farPlane: Float = 1000f,
         maxDistanceMeters: Float = SharedSceneDiagnostics.DEFAULT_MAX_A11Y_SCENE_DISTANCE,
+        strings: app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings =
+            app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings.DEFAULT,
     ): List<VirtualWorldNode> = SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
         session = session,
         pose = pose,
@@ -235,5 +237,6 @@ internal object GlesSceneDiagnostics {
         viewportOffsetX = viewportOffsetX,
         viewportWidth = viewportWidth,
         maxDistanceMeters = maxDistanceMeters,
+        strings = strings,
     )
 }

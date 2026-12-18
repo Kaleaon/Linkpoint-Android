@@ -1006,6 +1006,10 @@
     <string name="social_rlva_audit_panel_title">RLVa-Status &amp; Prüfung</string>
     <string name="social_rlva_disable">RLVa deaktivieren</string>
     <string name="social_rlva_emergency_clear_all">Notfall: Alle Beschränkungen aufheben</string>
+    <string name="social_rlva_guard_cam_max">Kamera ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">Kamera ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">Sitzen ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">Berühren ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa-Einschränkung aktiv</string>
     <string name="social_script_perm_deny_cd">%1$s für %2$s verweigern (Besitzer: %3$s)</string>
     <string name="social_script_perm_grant_cd">%1$s für %2$s gewähren (Besitzer: %3$s)</string>

@@ -1088,6 +1088,10 @@
     <string name="social_rlva_audit_panel_title">Статус и аудит RLVa</string>
     <string name="social_rlva_disable">Отключить RLVa</string>
     <string name="social_rlva_emergency_clear_all">Экстренно снять все ограничения</string>
+    <string name="social_rlva_guard_cam_max">Камера ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">Камера ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">Посадка ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">Ограничение RLVa активно</string>
     <string name="social_script_perm_deny_cd">Запретить %1$s для %2$s (владелец: %3$s)</string>
     <string name="social_script_perm_grant_cd">Разрешить %1$s для %2$s (владелец: %3$s)</string>

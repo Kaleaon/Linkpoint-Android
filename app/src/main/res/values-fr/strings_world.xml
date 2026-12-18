@@ -317,6 +317,13 @@
     <string name="visual_lens_translation_same_language">Déjà dans votre langue cible.</string>
     <string name="visual_lens_translation_unavailable">Impossible d\'identifier une langue traduisible.</string>
     <string name="visual_lens_try_viewport_crop">Essayer le recadrage</string>
+    <string name="world_a11y_distance_meters">%1$s mètres</string>
+    <string name="world_a11y_object_fallback">Objet #%1$d</string>
+    <string name="world_a11y_resident_fallback">Résident #%1$d</string>
+    <string name="world_a11y_role_interactive_object">Objet interactif</string>
+    <string name="world_a11y_role_object">Objet</string>
+    <string name="world_a11y_role_resident">Résident</string>
+    <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Replié</string>
     <string name="world_action_accordion_expanded">Déplié</string>
     <string name="world_action_build_chip">Construire</string>
@@ -335,9 +342,13 @@
     <string name="world_action_section_name_description">Nom et description de l\'objet</string>
     <string name="world_action_section_render_override">Remplacement du rendu d\'avatar</string>
     <string name="world_action_sheet_blocked_by_rlva">Bloqué par RLVa</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">Face %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">Propriétaire : %1$s · %2$s m · Face %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">Propriétaire : %1$s · %2$s m · Face %3$d · À vendre L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">Résident · %1$s m</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">Position assise bloquée par RLVa (max. %1$s)</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">Toucher bloqué par RLVa (max. %1$s)</string>
     <string name="world_action_sit_blocked_rlva">S’asseoir bloqué par RLVa</string>
     <string name="world_action_sit_blocked_rlva_max">S’asseoir bloqué par RLVa (max %1$.1f m)</string>
     <string name="world_action_stand_blocked_rlva">Se lever bloqué par RLVa</string>
@@ -348,7 +359,6 @@
     <string name="world_action_status_return_sent">Demande de renvoi envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
-    <string name="world_action_status_touch_blocked_rlva">Interaction bloquée par RLVa (max %1$.1f m)</string>
     <string name="world_action_status_touched_face">Face %1$d touchée</string>
     <string name="world_action_status_touched_object">%1$s touché</string>
     <string name="world_action_status_tp_offer_sent">Offre de téléportation envoyée</string>
@@ -1672,6 +1682,10 @@
     <string name="world_phototools_three_way_color_grading">Étalonnage couleur 3 voies</string>
     <string name="world_phototools_tint">Teinte</string>
     <string name="world_phototools_tone">Tonalité : %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_vignette_feather">Adoucissement</string>
     <string name="world_phototools_vignette_midpoint">Point médian</string>
     <string name="world_phototools_vignette_roundness">Arrondi</string>
@@ -2178,6 +2192,7 @@
     <string name="world_tp_history_clear_search_cd">Effacer la recherche de téléportation</string>
     <string name="world_tp_history_close_recent_cd">Fermer l\'historique récent des téléportations</string>
     <string name="world_tp_history_teleport_to_cd">Se téléporter vers %1$s</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">Fait pivoter les coordonnées Collada Z-Up vers l\'espace droitier glTF 2.0 Y-Up</string>
     <string name="world_upload_convert_z_up_title">Convertir Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Répète la lecture en continu du début à la fin</string>
