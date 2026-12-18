@@ -762,7 +762,7 @@ internal fun SettingsScreen(
         graphicsBaseLabel
     }
 
-    val listGap = SettingsThemeStyle.listSpacing(activeLayout)
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
@@ -896,6 +896,7 @@ internal fun SettingsScreen(
             .background(cs.background)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
+        contentPadding = PaddingValues(0.dp),
         contentModifier = Modifier.testTag("settings_screen_content"),
     ) {
         Column(
@@ -906,9 +907,9 @@ internal fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = activeLayout.spacingUnit + 4.dp,
-                            end = activeLayout.spacingUnit + 4.dp,
-                            top = activeLayout.spacingUnit + 4.dp,
+                            start = densityTokens.screenPadding,
+                            end = densityTokens.screenPadding,
+                            top = densityTokens.screenPadding,
                             bottom = 4.dp,
                         ),
                 ) {
@@ -967,8 +968,8 @@ internal fun SettingsScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section"),
-                contentPadding = PaddingValues(activeLayout.spacingUnit + 4.dp),
-                verticalArrangement = Arrangement.spacedBy(listGap),
+                contentPadding = densityTokens.screenContentPadding,
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (activeSubView == "cache") {
                     storageAndCacheSettingsItems(host)
@@ -1333,7 +1334,6 @@ internal fun SettingsScreen(
                                             text = stringResource(R.string.shell_more_controller_l_stick_move_r, jumpPad, flyPad),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                         )
                                     }
                                     ThemedButton(
@@ -2119,9 +2119,7 @@ private fun SecurityBiometricSettingsPanel(
                     text = stringResource(R.string.settings_security_unavailable_notice),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("settings_security_unavailable_notice"),
+                    modifier = Modifier.testTag("settings_security_unavailable_notice"),
                 )
             }
         }

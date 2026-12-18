@@ -335,7 +335,7 @@ fun GridSearchScreen(host: ViewerHost) {
     }
     val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(

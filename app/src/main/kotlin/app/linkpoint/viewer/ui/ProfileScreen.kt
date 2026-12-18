@@ -285,6 +285,7 @@ internal fun ProfileScreen(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("profile_screen"),
         maxWidth = 760.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -801,6 +802,7 @@ private fun ProfilePickRowCard(
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

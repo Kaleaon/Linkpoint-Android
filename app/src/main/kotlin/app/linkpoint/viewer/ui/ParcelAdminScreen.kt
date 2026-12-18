@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -553,7 +554,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
 
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
@@ -655,6 +656,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parcel_draft_switch_banner"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Column(
                         modifier = Modifier
@@ -715,6 +717,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parcel_draft_conflict_banner"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Column(
                         modifier = Modifier
