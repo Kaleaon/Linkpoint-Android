@@ -1859,53 +1859,14 @@ fun ProfileExtrasDialog(
                         Text(stringResource(R.string.social_profile_friend_controls))
                     }
                 }
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = {
-                        val res = runCatching {
-                            if (isBlocked) {
-                                host.session.unmuteEntity(id, resolvedTitle)
-                            } else {
-                                host.session.muteEntity(id, resolvedTitle, isObject = false)
-                            }
-                        }
-                        if (res.isSuccess) {
-                            setStatus(if (isBlocked) "Unblocked $resolvedTitle." else "Blocked $resolvedTitle.")
-                        } else {
-                            setStatus(res.exceptionOrNull()?.message ?: "Could not update block status.", isError = true)
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(
-                            if (isBlocked) {
-                                R.string.chat_action_unblock
-                            } else {
-                                R.string.shell_more_block
-                            },
-                        ),
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        host.openAbuseReport(
-                            ViewerHost.AbuseReportTarget(
-                                abuserId = id,
-                                abuserName = resolvedTitle,
-                            ),
-                        )
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_report_abuse_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.report_abuse_title))
-                }
+                ProfileBlockAndReportButtons(
+                    host = host,
+                    id = id,
+                    resolvedTitle = resolvedTitle,
+                    isConnected = isConnected,
+                    isBlocked = isBlocked,
+                    onStatus = { message, isError -> setStatus(message, isError = isError) },
+                )
             }
             ThemedButton(
                 onClick = onDismiss,
@@ -1951,6 +1912,64 @@ fun ProfileExtrasDialog(
         },
         onStatus = { message, isError -> setStatus(message, isError = isError) },
     )
+}
+
+@Composable
+private fun ProfileBlockAndReportButtons(
+    host: ViewerHost,
+    id: UUID,
+    resolvedTitle: String,
+    isConnected: Boolean,
+    isBlocked: Boolean,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    ThemedButton(
+        enabled = isConnected,
+        onClick = {
+            val res = runCatching {
+                if (isBlocked) {
+                    host.session.unmuteEntity(id, resolvedTitle)
+                } else {
+                    host.session.muteEntity(id, resolvedTitle, isObject = false)
+                }
+            }
+            if (res.isSuccess) {
+                onStatus(if (isBlocked) "Unblocked $resolvedTitle." else "Blocked $resolvedTitle.", false)
+            } else {
+                onStatus(res.exceptionOrNull()?.message ?: "Could not update block status.", true)
+            }
+        },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
+        variant = ThemedButtonVariant.OUTLINED,
+    ) {
+        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            stringResource(
+                if (isBlocked) {
+                    R.string.chat_action_unblock
+                } else {
+                    R.string.shell_more_block
+                },
+            ),
+        )
+    }
+    ThemedButton(
+        onClick = {
+            host.openAbuseReport(
+                ViewerHost.AbuseReportTarget(
+                    abuserId = id,
+                    abuserName = resolvedTitle,
+                ),
+            )
+        },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_report_abuse_btn"),
+        variant = ThemedButtonVariant.OUTLINED,
+    ) {
+        Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(stringResource(R.string.report_abuse_title))
+    }
 }
 
 @Composable
