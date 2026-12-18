@@ -235,6 +235,51 @@ class LitMaterialTest {
     }
 
     @Test
+    fun resolveMirrorColorLinearizesSrgbTintsClampsBoundsAndFixesOpaqueAlpha() {
+        // Mid-grey 0.5 sRGB decodes to ~0.2140 linear; alpha is always 1f for opaque prim_mirror.
+        val midGrey = LitMaterial.resolveMirrorColor(
+            app(color = floatArrayOf(0.5f, 0.5f, 0.5f, 0.25f)),
+        )
+        assertEquals(0.21404114f, midGrey[0], 1e-6f)
+        assertEquals(0.21404114f, midGrey[1], 1e-6f)
+        assertEquals(0.21404114f, midGrey[2], 1e-6f)
+        assertEquals(1f, midGrey[3], 1e-6f)
+
+        // Dark tints and low-end linear segment boundary decode accurately; zero face alpha still yields 1f.
+        val darkTint = LitMaterial.resolveMirrorColor(
+            app(color = floatArrayOf(0.2f, 0.04045f, 0.0f, 0.0f)),
+        )
+        assertEquals(DynamicSH.srgbToLinear(0.2).toFloat(), darkTint[0], 1e-6f)
+        assertEquals((0.04045 / 12.92).toFloat(), darkTint[1], 1e-6f)
+        assertEquals(0.0f, darkTint[2], 1e-6f)
+        assertEquals(1.0f, darkTint[3], 1e-6f)
+
+        // Pure white and black remain exact.
+        val white = LitMaterial.resolveMirrorColor(app(color = floatArrayOf(1f, 1f, 1f, 1f)))
+        assertEquals(1f, white[0], 1e-6f)
+        assertEquals(1f, white[1], 1e-6f)
+        assertEquals(1f, white[2], 1e-6f)
+        assertEquals(1f, white[3], 1e-6f)
+
+        val black = LitMaterial.resolveMirrorColor(app(color = floatArrayOf(0f, 0f, 0f, 0f)))
+        assertEquals(0f, black[0], 1e-6f)
+        assertEquals(0f, black[1], 1e-6f)
+        assertEquals(0f, black[2], 1e-6f)
+        assertEquals(1f, black[3], 1e-6f)
+
+        // Out-of-range RGB values clamp to 0..1 without NaN or overshoot.
+        val clamped = LitMaterial.resolveMirrorColor(
+            app(color = floatArrayOf(-0.25f, 1.5f, -1.0f, 0.5f)),
+        )
+        assertEquals(0f, clamped[0], 1e-6f)
+        assertFalse(clamped[0].isNaN())
+        assertEquals(1f, clamped[1], 1e-6f)
+        assertEquals(0f, clamped[2], 1e-6f)
+        assertFalse(clamped[2].isNaN())
+        assertEquals(1f, clamped[3], 1e-6f)
+    }
+
+    @Test
     fun resolveLitColorLinearizesSrgbFaceTintsAndPreservesLinearBaseColor() {
         val defaultResolved = ResolvedPbr.resolve(null, null)
 
