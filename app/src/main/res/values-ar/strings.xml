@@ -87,11 +87,13 @@
     <string name="core_notice_cannot_create_in_cof">لا يمكن إنشاء عناصر داخل مجلد الزي الحالي.</string>
     <string name="core_notice_cannot_create_in_library_folder">لا يمكن إنشاء مجلدات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_gesture">لا يمكن إنشاء إيماءات في المكتبة.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">لا يمكن حفظ المعالم في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_notecard">لا يمكن إنشاء بطاقات ملاحظات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_script">لا يمكن إنشاء نصوص برمجية في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_upload">لا يمكن رفع عناصر إلى المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_wearable">لا يمكن إنشاء ملابس في المكتبة.</string>
     <string name="core_notice_cannot_create_in_trash_generic">لا يمكن إنشاء عناصر داخل سلة المهملات.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">لا يمكن حفظ المعالم داخل سلة المهملات.</string>
     <string name="core_notice_cannot_create_in_trash_script">لا يمكن إنشاء نصوص برمجية داخل سلة المهملات.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">لا يمكن إنشاء ملابس داخل سلة المهملات.</string>
     <string name="core_notice_cannot_move_folder_into_self">لا يمكن نقل مجلد إلى داخله أو إلى أحد مجلداته الفرعية.</string>
@@ -1206,6 +1208,8 @@
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات L$ في هذه الدورة بعد.</string>
     <string name="phototools_action_2d_photo">2D فوتو</string>
     <string name="phototools_action_360_pano">360 درجة Pano</string>
+    <string name="phototools_action_freeze_frame">تجميد الإطار</string>
+    <string name="phototools_action_freeze_frame_on">تجميد الإطار (مفعّل)</string>
     <string name="phototools_action_full_eep_studio">استوديو كامل EEP</string>
     <string name="phototools_action_hide_hud">إخفاء واجهة العرض</string>
     <string name="phototools_action_locked_rlva">مقفلة (RLVa)</string>
@@ -1457,6 +1461,8 @@
     <string name="snapshot_preview_fee_paid">مدفوع: مدفع من طراز L$%1$d</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
     <string name="snapshot_preview_fee_quoted">الرسوم: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
+    <string name="snapshot_preview_freeze_frame_summary">إيقاف الشخصيات المحلية والجسيمات والمياه والطقس مؤقتًا أثناء التأطير</string>
     <string name="snapshot_preview_hide_hud_label">اختبئ قبل القبض</string>
     <string name="snapshot_preview_hide_hud_summary">تخفي بشكل مؤقت الإفراط عندما تُعيد إطلاق النار</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
@@ -1688,6 +1694,9 @@
     <string name="world_eep_editor_load_from_inventory">تحميل من المخزون</string>
     <string name="world_fire_button">أطلق النار</string>
     <string name="world_fire_button_cd">إحملْ النارَ</string>
+    <string name="world_frozen_banner_label">العالم مجمد</string>
+    <string name="world_frozen_banner_resume">استئناف</string>
+    <string name="world_frozen_banner_resume_cd">استئناف حركة العالم</string>
     <string name="world_quick_prefs_audio_spoken_readout">القراءة الصوتية أثناء التنقل</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">قراءة الدردشة والرسائل والتنبيهات الواردة بصوت عالٍ</string>
     <string name="world_release_keys_cd">الضوابط المجهزة بالكتاب</string>

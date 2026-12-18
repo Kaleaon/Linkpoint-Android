@@ -84,11 +84,13 @@
     <string name="core_notice_cannot_create_in_cof">Não é possível criar itens dentro de Traje Atual.</string>
     <string name="core_notice_cannot_create_in_library_folder">Não é possível criar pastas na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Não é possível criar gestos na Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Não é possível salvar marcos na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Não é possível criar notecards na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">Não é possível criar scripts na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">Não é possível enviar itens para a Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Não é possível criar vestíveis na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Não é possível criar itens dentro da Lixeira.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">Não é possível salvar marcos dentro da Lixeira.</string>
     <string name="core_notice_cannot_create_in_trash_script">Não é possível criar scripts dentro da Lixeira.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Não é possível criar vestíveis dentro da Lixeira.</string>
     <string name="core_notice_cannot_move_folder_into_self">Não é possível mover uma pasta para dentro dela mesma ou de uma subpasta.</string>
@@ -1107,6 +1109,8 @@
     <string name="payment_notices_empty">Nenhum aviso de pagamento da L$ nesta sessão ainda.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Panorama 360°</string>
+    <string name="phototools_action_freeze_frame">Congelar quadro</string>
+    <string name="phototools_action_freeze_frame_on">Congelar quadro (Ativo)</string>
     <string name="phototools_action_full_eep_studio">Estúdio EEP completo</string>
     <string name="phototools_action_hide_hud">Esconda o HUD.</string>
     <string name="phototools_action_locked_rlva">Bloqueado (RLVa)</string>
@@ -1346,6 +1350,8 @@
     <string name="snapshot_preview_fee_paid">Pago: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Taxa: cotação no upload</string>
     <string name="snapshot_preview_fee_quoted">L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Congelar quadro</string>
+    <string name="snapshot_preview_freeze_frame_summary">Pausar avatares locais, partículas, água e clima durante o enquadramento</string>
     <string name="snapshot_preview_hide_hud_label">Esconda o HUD antes de ser capturado.</string>
     <string name="snapshot_preview_hide_hud_summary">Temporariamente esconde sobreposições quando recomeçando um tiro.</string>
     <string name="snapshot_preview_image_cd">Visualização de 3D congelada.</string>
@@ -1577,6 +1583,9 @@
     <string name="world_eep_editor_load_from_inventory">Carregar do inventário</string>
     <string name="world_fire_button">Fogo!</string>
     <string name="world_fire_button_cd">Segurem o fogo.</string>
+    <string name="world_frozen_banner_label">Mundo congelado</string>
+    <string name="world_frozen_banner_resume">Retomar</string>
+    <string name="world_frozen_banner_resume_cd">Retomar movimento do mundo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Leitura falada em deslocamento</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Ler em voz alta chats, IMs e avisos recebidos</string>
     <string name="world_release_keys_cd">Libere os controles capturados pelo script.</string>

@@ -84,11 +84,13 @@
     <string name="core_notice_cannot_create_in_cof">Impossible de créer des éléments dans la tenue actuelle.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossible de créer des dossiers dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossible de créer des gestes dans la bibliothèque.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Impossible d\'enregistrer des repères dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossible de créer des notes dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossible de créer des scripts dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossible d\'importer des éléments dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Impossible de créer des vêtements dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Impossible de créer des éléments dans la corbeille.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">Impossible d\'enregistrer des repères dans la corbeille.</string>
     <string name="core_notice_cannot_create_in_trash_script">Impossible de créer des scripts dans la corbeille.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Impossible de créer des vêtements dans la corbeille.</string>
     <string name="core_notice_cannot_move_folder_into_self">Impossible de déplacer un dossier dans lui-même ou dans l\'un de ses sous-dossiers.</string>
@@ -1107,6 +1109,8 @@
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Arrêt sur image</string>
+    <string name="phototools_action_freeze_frame_on">Arrêt sur image (Act.)</string>
     <string name="phototools_action_full_eep_studio">Studio complet EEP</string>
     <string name="phototools_action_hide_hud">Cacher HUD</string>
     <string name="phototools_action_locked_rlva">Verrouillé (RLVa)</string>
@@ -1346,6 +1350,8 @@
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Frais : Citation lors du téléchargement</string>
     <string name="snapshot_preview_fee_quoted">Frais: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
+    <string name="snapshot_preview_freeze_frame_summary">Mettre en pause les avatars locaux, particules, eau et météo pendant le cadrage</string>
     <string name="snapshot_preview_hide_hud_label">Cacher HUD avant la capture</string>
     <string name="snapshot_preview_hide_hud_summary">Cache temporairement les superpositions lors de la reprise d\'un tir</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
@@ -1577,6 +1583,9 @@
     <string name="world_eep_editor_load_from_inventory">Charger depuis l\'inventaire</string>
     <string name="world_fire_button">Feu</string>
     <string name="world_fire_button_cd">Accrochez-vous au feu</string>
+    <string name="world_frozen_banner_label">Monde figé</string>
+    <string name="world_frozen_banner_resume">Reprendre</string>
+    <string name="world_frozen_banner_resume_cd">Reprendre le mouvement du monde</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lecture vocale en trajet</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Lire à voix haute les chats, IM et invitations</string>
     <string name="world_release_keys_cd">Release script-captured contrôles</string>

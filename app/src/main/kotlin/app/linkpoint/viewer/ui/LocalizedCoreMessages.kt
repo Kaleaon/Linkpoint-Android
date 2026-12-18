@@ -523,6 +523,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.CannotCreateInLibrary -> LocalizedStringSpec(
         when (kind) {
             InventoryCreationKind.FOLDER -> R.string.core_notice_cannot_create_in_library_folder
+            InventoryCreationKind.LANDMARK -> R.string.core_notice_cannot_create_in_library_landmark
             InventoryCreationKind.NOTECARD -> R.string.core_notice_cannot_create_in_library_notecard
             InventoryCreationKind.SCRIPT -> R.string.core_notice_cannot_create_in_library_script
             InventoryCreationKind.WEARABLE -> R.string.core_notice_cannot_create_in_library_wearable
@@ -536,6 +537,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
 
     is SessionNoticeReason.CannotCreateInTrash -> LocalizedStringSpec(
         when (kind) {
+            InventoryCreationKind.LANDMARK -> R.string.core_notice_cannot_create_in_trash_landmark
             InventoryCreationKind.SCRIPT -> R.string.core_notice_cannot_create_in_trash_script
             InventoryCreationKind.WEARABLE -> R.string.core_notice_cannot_create_in_trash_wearable
             else -> R.string.core_notice_cannot_create_in_trash_generic

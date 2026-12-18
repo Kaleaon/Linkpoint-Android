@@ -82,6 +82,8 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1706,6 +1708,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .semantics { selected = favoritesReorderMode }
                     .testTag("places_favorites_reorder_toggle"),
             ) {
                 Icon(

@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,7 +95,7 @@ internal fun formatResidentHandle(displayName: String): String {
     val trimmed = displayName.trim()
     if (trimmed.isEmpty()) return "—"
     val normalized = trimmed
-        .lowercase(Locale.US)
+        .lowercase(Locale.ROOT)
         .replace(Regex("\\s+"), ".")
         .replace(Regex("[^a-z0-9._-]"), "")
         .trim('.')
@@ -807,7 +808,7 @@ private fun ProfilePickRowCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(onClick = onToggleSelect)
+                    .clickable(role = Role.Button, onClick = onToggleSelect)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("profile_pick_item_${pick.pickId}"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

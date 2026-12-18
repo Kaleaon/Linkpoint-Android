@@ -83,11 +83,13 @@
     <string name="core_notice_cannot_create_in_cof">Im Ordner Aktuelles Outfit können keine Elemente erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_folder">In der Bibliothek können keine Ordner erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_gesture">In der Bibliothek können keine Gesten erstellt werden.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">In der Bibliothek können keine Landmarken gespeichert werden.</string>
     <string name="core_notice_cannot_create_in_library_notecard">In der Bibliothek können keine Notizkarten erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_script">In der Bibliothek können keine Skripte erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_upload">In die Bibliothek können keine Elemente hochgeladen werden.</string>
     <string name="core_notice_cannot_create_in_library_wearable">In der Bibliothek können keine Kleidungsstücke erstellt werden.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Im Papierkorb können keine Elemente erstellt werden.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">Im Papierkorb können keine Landmarken gespeichert werden.</string>
     <string name="core_notice_cannot_create_in_trash_script">Im Papierkorb können keine Skripte erstellt werden.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Im Papierkorb können keine Kleidungsstücke erstellt werden.</string>
     <string name="core_notice_cannot_move_folder_into_self">Ein Ordner kann nicht in sich selbst oder einen Unterordner verschoben werden.</string>
@@ -1074,6 +1076,8 @@
     <string name="payment_notices_empty">Keine L$ Zahlungsbenachrichtigungen in dieser Sitzung noch.</string>
     <string name="phototools_action_2d_photo">2D-Foto</string>
     <string name="phototools_action_360_pano">360°-Panorama</string>
+    <string name="phototools_action_freeze_frame">Standbild</string>
+    <string name="phototools_action_freeze_frame_on">Standbild (Ein)</string>
     <string name="phototools_action_full_eep_studio">Vollständiges EEP Studio</string>
     <string name="phototools_action_hide_hud">Verstecken HUD</string>
     <string name="phototools_action_locked_rlva">Verriegelt (RLVa)</string>
@@ -1309,6 +1313,8 @@
     <string name="snapshot_preview_fee_paid">Bezahlt: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Zitat zum Upload</string>
     <string name="snapshot_preview_fee_quoted">Gebühr: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Standbild</string>
+    <string name="snapshot_preview_freeze_frame_summary">Lokale Avatare, Partikel, Wasser und Wetter beim Ausrichten anhalten</string>
     <string name="snapshot_preview_hide_hud_label">HUD vor dem Einfangen ausblenden</string>
     <string name="snapshot_preview_hide_hud_summary">Versteckt vorübergehend Overlays beim Wiederholen eines Schusses</string>
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
@@ -1540,6 +1546,9 @@
     <string name="world_eep_editor_load_from_inventory">Aus Inventar laden</string>
     <string name="world_fire_button">Feuer</string>
     <string name="world_fire_button_cd">Feuer halten</string>
+    <string name="world_frozen_banner_label">Welt angehalten</string>
+    <string name="world_frozen_banner_resume">Fortsetzen</string>
+    <string name="world_frozen_banner_resume_cd">Weltbewegung fortsetzen</string>
     <string name="world_quick_prefs_audio_spoken_readout">Pendler-Vorlesen</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Eingehenden Chat, IMs und Hinweise vorlesen</string>
     <string name="world_release_keys_cd">Script-Captured Controls veröffentlichen</string>

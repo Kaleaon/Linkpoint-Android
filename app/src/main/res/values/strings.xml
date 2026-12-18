@@ -86,11 +86,13 @@
     <string name="core_notice_cannot_create_in_cof">Cannot create items inside Current Outfit.</string>
     <string name="core_notice_cannot_create_in_library_folder">Cannot create folders in Library.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Cannot create gestures in Library.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Cannot save landmarks inside the Library.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Cannot create notecards in Library.</string>
     <string name="core_notice_cannot_create_in_library_script">Cannot create scripts in Library.</string>
     <string name="core_notice_cannot_create_in_library_upload">Cannot upload items into Library.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Cannot create wearables in Library.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Cannot create items inside Trash.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">Cannot save landmarks inside Trash.</string>
     <string name="core_notice_cannot_create_in_trash_script">Cannot create scripts inside Trash.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Cannot create wearables inside Trash.</string>
     <string name="core_notice_cannot_move_folder_into_self">Cannot move a folder into itself or one of its subfolders.</string>

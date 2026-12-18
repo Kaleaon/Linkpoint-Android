@@ -85,11 +85,13 @@
     <string name="core_notice_cannot_create_in_cof">Нельзя создавать элементы в папке текущего наряда.</string>
     <string name="core_notice_cannot_create_in_library_folder">Нельзя создавать папки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Нельзя создавать жесты в Библиотеке.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Нельзя сохранять закладки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Нельзя создавать заметки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_script">Нельзя создавать скрипты в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_upload">Нельзя загружать предметы в Библиотеку.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Нельзя создавать предметы одежды в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Нельзя создавать элементы в Корзине.</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">Нельзя сохранять закладки в Корзине.</string>
     <string name="core_notice_cannot_create_in_trash_script">Нельзя создавать скрипты в Корзине.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Нельзя создавать предметы одежды в Корзине.</string>
     <string name="core_notice_cannot_move_folder_into_self">Нельзя переместить папку в саму себя или в её подпапку.</string>
@@ -1140,6 +1142,8 @@
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>
     <string name="phototools_action_2d_photo">2D-фото</string>
     <string name="phototools_action_360_pano">Панорама 360°</string>
+    <string name="phototools_action_freeze_frame">Стоп-кадр</string>
+    <string name="phototools_action_freeze_frame_on">Стоп-кадр (вкл.)</string>
     <string name="phototools_action_full_eep_studio">Полная студия EEP</string>
     <string name="phototools_action_hide_hud">Скрыть HUD</string>
     <string name="phototools_action_locked_rlva">Заблокировано (RLVa)</string>
@@ -1383,6 +1387,8 @@
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Стоимость: расчёт при загрузке</string>
     <string name="snapshot_preview_fee_quoted">Стоимость: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
+    <string name="snapshot_preview_freeze_frame_summary">Приостановить локальных аватаров, частицы, воду и погоду на время кадрирования</string>
     <string name="snapshot_preview_hide_hud_label">Скрыть HUD перед съёмкой</string>
     <string name="snapshot_preview_hide_hud_summary">Временно скрывает наложения при повторной съёмке</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
@@ -1614,6 +1620,9 @@
     <string name="world_eep_editor_load_from_inventory">Загрузить из инвентаря</string>
     <string name="world_fire_button">Огонь</string>
     <string name="world_fire_button_cd">Удерживайте для стрельбы</string>
+    <string name="world_frozen_banner_label">Мир заморожен</string>
+    <string name="world_frozen_banner_resume">Продолжить</string>
+    <string name="world_frozen_banner_resume_cd">Возобновить движение мира</string>
     <string name="world_quick_prefs_audio_spoken_readout">Голосовое чтение в пути</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Озвучивать входящий чат, IM и запросы</string>
     <string name="world_release_keys_cd">Освободить управление, перехваченное скриптом</string>

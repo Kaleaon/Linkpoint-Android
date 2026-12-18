@@ -444,6 +444,7 @@ enum class WorldObjectAction {
 /** Pure-JVM inventory creation target kind for library/trash/COF restrictions. */
 enum class InventoryCreationKind {
     FOLDER,
+    LANDMARK,
     NOTECARD,
     SCRIPT,
     WEARABLE,

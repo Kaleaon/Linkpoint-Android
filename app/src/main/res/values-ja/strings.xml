@@ -82,11 +82,13 @@
     <string name="core_notice_cannot_create_in_cof">現在のアウトフィット内にアイテムを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_folder">ライブラリ内にフォルダを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_gesture">ライブラリ内にジェスチャーを作成できません。</string>
+    <string name="core_notice_cannot_create_in_library_landmark">ライブラリ内にランドマークを保存できません。</string>
     <string name="core_notice_cannot_create_in_library_notecard">ライブラリ内にノートカードを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_script">ライブラリ内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_upload">ライブラリ内にアイテムをアップロードできません。</string>
     <string name="core_notice_cannot_create_in_library_wearable">ライブラリ内に着用アイテムを作成できません。</string>
     <string name="core_notice_cannot_create_in_trash_generic">ゴミ箱内にアイテムを作成できません。</string>
+    <string name="core_notice_cannot_create_in_trash_landmark">ゴミ箱内にランドマークを保存できません。</string>
     <string name="core_notice_cannot_create_in_trash_script">ゴミ箱内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_trash_wearable">ゴミ箱内に着用アイテムを作成できません。</string>
     <string name="core_notice_cannot_move_folder_into_self">フォルダをそれ自身またはサブフォルダ内に移動できません。</string>
@@ -1041,6 +1043,8 @@
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
     <string name="phototools_action_2d_photo">2Dフォト</string>
     <string name="phototools_action_360_pano">360°パノ</string>
+    <string name="phototools_action_freeze_frame">フレーム固定</string>
+    <string name="phototools_action_freeze_frame_on">フレーム固定（オン）</string>
     <string name="phototools_action_full_eep_studio">フルEEPスタジオ</string>
     <string name="phototools_action_hide_hud">HUD を隠す</string>
     <string name="phototools_action_locked_rlva">ロック(RLVa)</string>
@@ -1272,6 +1276,8 @@
     <string name="snapshot_preview_fee_paid">有料: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">参加費: アップロードの見積もり</string>
     <string name="snapshot_preview_fee_quoted">料金:L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">フレーム固定</string>
+    <string name="snapshot_preview_freeze_frame_summary">構図調整中にアバター、パーティクル、水面、天候を一時停止</string>
     <string name="snapshot_preview_hide_hud_label">キャプチャの前にHUDを隠す</string>
     <string name="snapshot_preview_hide_hud_summary">ショットを取り戻すときに、オーバーレイを一時的に隠します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
@@ -1503,6 +1509,9 @@
     <string name="world_eep_editor_load_from_inventory">インベントリから読み込み</string>
     <string name="world_fire_button">ファイアー</string>
     <string name="world_fire_button_cd">火をつけて下さい</string>
+    <string name="world_frozen_banner_label">ワールド一時停止中</string>
+    <string name="world_frozen_banner_resume">再開</string>
+    <string name="world_frozen_banner_resume_cd">ワールドの動きを再開</string>
     <string name="world_quick_prefs_audio_spoken_readout">移動中読み上げ</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>
