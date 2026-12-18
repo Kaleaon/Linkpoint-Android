@@ -80,4 +80,4 @@ updates:
       - dependency-name: "io.coil-kt.coil3:*"
         versions: [">3.2.0"]
       - dependency-name: "com.google.android.filament:*"
-        versions: [">1.81.1"]
+        versions: [">1.82.0"]

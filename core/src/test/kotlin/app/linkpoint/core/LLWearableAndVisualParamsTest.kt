@@ -348,24 +348,53 @@ class LLWearableAndVisualParamsTest {
         val raisedParams = VisualParams.writeSlider(VisualParams.defaultParams(), hoverSpec, 0.75f)
         val raisedHover = VisualParams.hoverHeightZ(raisedParams)
         assertTrue("Expected positive hover Z for 0.75 normalized, got $raisedHover", raisedHover > 0.5f)
+        val loweredParams = VisualParams.writeSlider(VisualParams.defaultParams(), hoverSpec, 0.25f)
+        val loweredHover = VisualParams.hoverHeightZ(loweredParams)
+        assertTrue("Expected negative hover Z for 0.25 normalized, got $loweredHover", loweredHover < -0.5f)
 
-        // Dragging an unrelated slider preserves existing hover height.
+        // VisualParams.decode exposes decoded Shape Hover (IDX_HOVER) on AvatarShapeMorph.shapeHoverZ.
+        assertEquals(0f, VisualParams.decode(ByteArray(0)).shapeHoverZ, 1e-6f)
+        assertEquals(0f, VisualParams.decode(ByteArray(VisualParams.IDX_HOVER)).shapeHoverZ, 1e-6f)
+        assertEquals(0f, VisualParams.decode(VisualParams.defaultParams()).shapeHoverZ, 1e-6f)
+        assertEquals(raisedHover, VisualParams.decode(raisedParams).shapeHoverZ, 1e-6f)
+        assertEquals(loweredHover, VisualParams.decode(loweredParams).shapeHoverZ, 1e-6f)
+
+        // VisualParams.effectiveHoverHeightZ combines Grid Hover + Shape Hover additively, clamps to [-2, +2], and guards non-finite values.
+        assertEquals(0.25f + raisedHover, VisualParams.effectiveHoverHeightZ(0.25f, raisedHover), 1e-5f)
+        assertEquals(2.0f, VisualParams.effectiveHoverHeightZ(1.5f, 1.0f), 1e-6f)
+        assertEquals(-2.0f, VisualParams.effectiveHoverHeightZ(-1.5f, -1.0f), 1e-6f)
+        assertEquals(0.45f, VisualParams.effectiveHoverHeightZ(Float.NaN, 0.45f), 1e-6f)
+        assertEquals(-0.35f, VisualParams.effectiveHoverHeightZ(-0.35f, Float.POSITIVE_INFINITY), 1e-6f)
+        assertEquals(0f, VisualParams.effectiveHoverHeightZ(Float.NEGATIVE_INFINITY, Float.NaN), 1e-6f)
+        assertEquals(0f, VisualParams.effectiveHoverHeightZ(null), 1e-6f)
+        val appearanceWithBoth = app.linkpoint.core.scene.AvatarAppearanceState(
+            avatarId = java.util.UUID.randomUUID(),
+            visualParams = raisedParams,
+            hoverHeight = app.linkpoint.core.scene.Vec3(0f, 0f, 0.25f),
+        )
+        assertEquals(0.25f + raisedHover, VisualParams.effectiveHoverHeightZ(appearanceWithBoth), 1e-5f)
+        val shortParamsAppearance = app.linkpoint.core.scene.AvatarAppearanceState(
+            avatarId = java.util.UUID.randomUUID(),
+            visualParams = ByteArray(VisualParams.IDX_HOVER),
+            hoverHeight = app.linkpoint.core.scene.Vec3(0f, 0f, 0.30f),
+        )
+        assertEquals(0.30f, VisualParams.effectiveHoverHeightZ(shortParamsAppearance), 1e-5f)
+
+        // Dragging an unrelated slider preserves existing Grid Hover.
         val previousHover = app.linkpoint.core.scene.Vec3(0f, 0f, 0.35f)
         assertEquals(
             previousHover,
             VisualParams.resolvePreviewHoverHeight(heightSpec, raisedParams, previousHover),
         )
-        // Dragging the Hover slider updates hover height Z.
+        // Dragging the Hover slider must preserve Grid Hover (never overwrite SceneStore.hoverHeight with Shape Hover).
         assertEquals(
-            raisedHover,
-            VisualParams.resolvePreviewHoverHeight(hoverSpec, raisedParams, previousHover).z,
-            0.001f,
+            previousHover,
+            VisualParams.resolvePreviewHoverHeight(hoverSpec, raisedParams, previousHover),
         )
-        // Reset/revert (editedSpec == null) refreshes hover height Z from params when no Grid Hover Offset is active.
+        // Reset/revert (editedSpec == null) preserves Grid Hover even when visualParams has non-zero Shape Hover.
         assertEquals(
-            raisedHover,
-            VisualParams.resolvePreviewHoverHeight(null, raisedParams, previousHover).z,
-            0.001f,
+            previousHover,
+            VisualParams.resolvePreviewHoverHeight(null, raisedParams, previousHover),
         )
         // Reset/discard/undo (editedSpec == null) preserves active non-zero Grid Hover Offset instead of zeroing.
         val neutralParams = VisualParams.defaultParams()
@@ -379,9 +408,9 @@ class LLWearableAndVisualParamsTest {
             ).z,
             0.001f,
         )
-        // Explicit Wearable Shape Hover slider edit still previews shape hover bytes even while Grid Hover Offset is non-zero.
+        // Explicit Wearable Shape Hover slider edit preserves active Grid Hover Offset (Shape Hover renders from visualParams[IDX_HOVER]).
         assertEquals(
-            raisedHover,
+            0.25f,
             VisualParams.resolvePreviewHoverHeight(
                 hoverSpec,
                 raisedParams,
@@ -389,6 +418,11 @@ class LLWearableAndVisualParamsTest {
                 activeGridHoverZ = 0.25f,
             ).z,
             0.001f,
+        )
+        // When Grid Hover is zero, previewing Shape Hover keeps SceneStore.hoverHeight at zero.
+        assertEquals(
+            app.linkpoint.core.scene.Vec3.ZERO,
+            VisualParams.resolvePreviewHoverHeight(hoverSpec, raisedParams, app.linkpoint.core.scene.Vec3.ZERO, activeGridHoverZ = 0f),
         )
     }
 
@@ -516,5 +550,36 @@ class LLWearableAndVisualParamsTest {
         val keptName = readOnly.asOwnedEditableCopy(newName = "   ", ownerId = newOwner)
         assertEquals("Locked Jacket", keptName.name)
         assertTrue(keptName.permissions.isModifiable)
+    }
+
+    @Test
+    fun editableSlidersDeriveHasLocalVisualEffectForClassicMorphOnlyParams() {
+        val sliders = VisualParams.EDITABLE_SLIDERS
+        assertEquals(83, sliders.size)
+
+        val expectedUnmappedIds = setOf(518, 664, 15, 22, 5, 12, 13)
+        val unmappedSliders = sliders.filter { !it.hasLocalVisualEffect }
+        assertEquals(expectedUnmappedIds, unmappedSliders.map { it.id }.toSet())
+        assertEquals(7, unmappedSliders.size)
+
+        val hoverSpec = sliders.first { it.id == VisualParams.PARAM_ID_HOVER }
+        assertTrue("Hover slider must retain hasLocalVisualEffect = true", hoverSpec.hasLocalVisualEffect)
+
+        val activeMappedSliders = sliders.filter { it.id != VisualParams.PARAM_ID_HOVER && it.id !in expectedUnmappedIds }
+        assertEquals(75, activeMappedSliders.size)
+        assertTrue(
+            "All 75 mapped shape sliders must have hasLocalVisualEffect = true",
+            activeMappedSliders.all { it.hasLocalVisualEffect },
+        )
+
+        val nonShapeSliders =
+            VisualParams.SKIN_SLIDERS +
+                VisualParams.HAIR_SLIDERS +
+                VisualParams.EYES_SLIDERS +
+                VisualParams.CLOTHING_SLIDERS
+        assertTrue(
+            "Non-shape wearable sliders must default to hasLocalVisualEffect = true",
+            nonShapeSliders.all { it.hasLocalVisualEffect },
+        )
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.ExpandLess
@@ -111,6 +112,59 @@ import java.util.UUID
 
 /** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
 internal const val MAX_PRIMARY_ACTIONS = 6
+
+@Composable
+private fun WorldActionSharedMediaBanner(
+    mediaFace: SharedMediaLogic.ResolvedMediaFace,
+    mediaImpl: ObjectMediaPlayback.MediaImplState?,
+    onOpen: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
+    val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
+    ThemedClickableSurface(
+        onClick = onOpen,
+        color = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_action_media_url_badge"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Public,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_shared_media_badge_status,
+                    mediaFace.faceIndex,
+                    stateLabel,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun WorldActionAccordionSection(
@@ -309,6 +363,7 @@ fun WorldActionSheet(
     modifier: Modifier = Modifier,
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
+    onScanSign: (PickHit) -> Unit = {},
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
@@ -754,53 +809,11 @@ fun WorldActionSheet(
                 val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 
                 if (mediaFace != null) {
-                    val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
-                    val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
-                    ThemedClickableSurface(
-                        onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
-                        color = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_action_media_url_badge"),
-                    ) {
-                        Row(
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Public,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text =
-                                stringResource(
-                                    R.string.world_shared_media_badge_status,
-                                    mediaFace.faceIndex,
-                                    stateLabel,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
-                            )
-                        }
-                    }
+                    WorldActionSharedMediaBanner(
+                        mediaFace = mediaFace,
+                        mediaImpl = mediaImpl,
+                        onOpen = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
+                    )
                 }
 
                 val objectPrimaryActions = buildList<@Composable () -> Unit> {
@@ -837,6 +850,14 @@ fun WorldActionSheet(
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
+                        )
+                    }
+                    add {
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_action_scan_sign),
+                            icon = Icons.Filled.DocumentScanner,
+                            onClick = { onScanSign(hit) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_scan_sign"),
                         )
                     }
                     if (isSeated) {
