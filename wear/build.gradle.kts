@@ -190,6 +190,18 @@ android {
     }
 }
 
+abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
+
+val lintAnalysisLimiter =
+    gradle.sharedServices.registrations.findByName("appLintAnalysisLimiter")?.service
+        ?: gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
+            maxParallelUsages.set(1)
+        }
+
+tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
+    usesService(lintAnalysisLimiter)
+}
+
 dependencies {
     // Lightweight shared presence contract and PresenceStatus only (no Filament, WebRTC, or native libs).
     implementation(project(":core"))
