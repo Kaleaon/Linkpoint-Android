@@ -3337,6 +3337,8 @@ class WorldRenderer(
                         frameTimeNanos = frameTimeNanos,
                     )
                 }
+            } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
+                activeRecorder.cleanupPendingFaultOnFilamentThread()
             }
             textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
@@ -3901,6 +3903,8 @@ class WorldRenderer(
         val currentVideoState = recorder?.state?.value?.state
         if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
             recorder.stop(VideoStopReason.BACKGROUNDED)
+        } else if (recorder != null && currentVideoState == VideoRecordingState.ERROR) {
+            recorder.cleanupPendingFaultOnFilamentThread()
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
@@ -4348,6 +4352,8 @@ class WorldRenderer(
                         frameTimeNanos = frameTimeNanos,
                     )
                 }
+            } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
+                activeRecorder.cleanupPendingFaultOnFilamentThread()
             }
             textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
