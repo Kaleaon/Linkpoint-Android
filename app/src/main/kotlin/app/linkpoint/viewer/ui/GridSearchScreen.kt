@@ -454,7 +454,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             ) {
                                 for (lt in GridSearchLandType.entries) {
                                     ThemedHudChip(
-                                        label = lt.label,
+                                        label = stringResource(lt.labelRes()),
                                         selected = landType == lt,
                                         role = Role.RadioButton,
                                         onClick = { landType = lt },
@@ -512,7 +512,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 )
                                 for (order in landSorts) {
                                     ThemedHudChip(
-                                        label = order.label,
+                                        label = stringResource(order.labelRes()),
                                         selected = sortOrder == order,
                                         role = Role.RadioButton,
                                         onClick = { sortOrder = order },
@@ -639,7 +639,7 @@ fun GridSearchScreen(host: ViewerHost) {
 
                     if (tab == GridSearchTab.PLACES || tab == GridSearchTab.EVENTS || tab == GridSearchTab.CLASSIFIEDS) {
                         val selectedCategoryLabel = when (tab) {
-                            GridSearchTab.PLACES -> GridSearchPlaceCategory.fromId(placeCategory).label
+                            GridSearchTab.PLACES -> stringResource(GridSearchPlaceCategory.fromId(placeCategory).labelRes())
 
                             GridSearchTab.EVENTS -> {
                                 if (eventCategory == GridSearchFilter.EVENT_CATEGORY_ALL) {
@@ -656,7 +656,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 if (classifiedCategory.toLong() == GridSearchDirectory.CLASSIFIED_CATEGORY_ANY) {
                                     anyLabel
                                 } else {
-                                    ClassifiedCategory.fromId(classifiedCategory).label
+                                    stringResource(ClassifiedCategory.fromId(classifiedCategory).labelRes)
                                 }
                             }
                         }
@@ -690,7 +690,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     GridSearchTab.PLACES -> {
                                         for (cat in GridSearchPlaceCategory.entries) {
                                             ThemedDropdownMenuItem(
-                                                text = { Text(cat.label) },
+                                                text = { Text(stringResource(cat.labelRes())) },
                                                 onClick = {
                                                     categoryMenuOpen = false
                                                     placeCategory = cat.id
@@ -738,7 +738,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                         )
                                         for (cat in ClassifiedCategory.entries) {
                                             ThemedDropdownMenuItem(
-                                                text = { Text(cat.label) },
+                                                text = { Text(stringResource(cat.labelRes)) },
                                                 onClick = {
                                                     categoryMenuOpen = false
                                                     classifiedCategory = cat.id

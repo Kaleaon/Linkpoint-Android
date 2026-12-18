@@ -453,7 +453,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                     .background(bucketAccentColor(stat.bucket, cs)),
                             )
                             Text(
-                                text = "${stat.bucket.label}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
+                                text = "${stringResource(stat.bucket.labelRes())}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurface,
                             )
@@ -953,8 +953,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ThemedSwitchRow(
-                                title = bucket.label,
-                                summary = bucket.description,
+                                title = stringResource(bucket.labelRes()),
+                                summary = stringResource(bucket.descriptionRes()),
                                 checked = bucketStat.enabled,
                                 onCheckedChange = { host.setCacheBucketEnabled(bucket, it) },
                                 leadingContent = {
@@ -988,7 +988,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             progress = bucketRatio,
                             fillColor = bucketColor,
                             height = 6.dp,
-                            contentDescription = stringResource(R.string.settings_cache_bucket_usage_cd, bucket.label),
+                            contentDescription = stringResource(R.string.settings_cache_bucket_usage_cd, stringResource(bucket.labelRes())),
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
@@ -1113,9 +1113,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         }
 
         pendingClearBucket?.let { bucket ->
+            val bucketLabel = stringResource(bucket.labelRes())
             ConfirmDestructiveDialog(
-                title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
-                message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+                title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucketLabel),
+                message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucketLabel),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear),
                 onConfirm = {
                     pendingClearBucket = null

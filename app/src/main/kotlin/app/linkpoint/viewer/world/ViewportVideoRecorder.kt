@@ -18,6 +18,7 @@ import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.util.Log
 import android.view.Surface
+import androidx.annotation.StringRes
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.audio.BinauralHrtfMixer
@@ -27,6 +28,7 @@ import app.linkpoint.core.scene.VideoPolicyStopTrigger
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.VideoRecordingResolutionCap
 import app.linkpoint.core.scene.VideoThermalLevel
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
@@ -63,6 +65,7 @@ enum class VideoResolution(
     val height: Int,
     val bitrateBps: Int,
     val maxFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
+    @param:StringRes val labelRes: Int,
 ) {
     SD_480P(
         key = "480p",
@@ -71,6 +74,7 @@ enum class VideoResolution(
         height = 480,
         bitrateBps = 2_500_000,
         maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+        labelRes = R.string.enum_video_resolution_sd_480p,
     ),
     HD_720P(
         key = "720p",
@@ -79,6 +83,7 @@ enum class VideoResolution(
         height = 720,
         bitrateBps = 6_000_000,
         maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        labelRes = R.string.enum_video_resolution_hd_720p,
     ),
     FHD_1080P(
         key = "1080p",
@@ -87,6 +92,7 @@ enum class VideoResolution(
         height = 1080,
         bitrateBps = 12_000_000,
         maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
+        labelRes = R.string.enum_video_resolution_fhd_1080p,
     ),
     ;
 

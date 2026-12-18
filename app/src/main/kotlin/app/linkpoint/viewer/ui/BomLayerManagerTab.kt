@@ -551,12 +551,12 @@ fun BomLayerManagerTab(
                             val result = runCatching { host.session.takeOffWearableResult(stack.wearableType) }
                                 .getOrElse {
                                     OutfitActionResult.Failed(
-                                        it.message ?: context.getString(R.string.bom_layer_error_clear_slot, stack.wearableType.label),
+                                        it.message ?: context.getString(R.string.bom_layer_error_clear_slot, context.getString(stack.wearableType.labelRes())),
                                     )
                                 }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(context, result) {
-                                context.getString(R.string.bom_layer_status_cleared_slot, stack.wearableType.label)
+                                context.getString(R.string.bom_layer_status_cleared_slot, context.getString(stack.wearableType.labelRes()))
                             }
                         },
                         onMoveLayer = { itemId, delta ->
@@ -568,19 +568,19 @@ fun BomLayerManagerTab(
                                 }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(context, result) {
-                                context.getString(R.string.bom_layer_status_reordered, stack.wearableType.label)
+                                context.getString(R.string.bom_layer_status_reordered, context.getString(stack.wearableType.labelRes()))
                             }
                         },
                         onRemoveLayer = { layer ->
                             val result = runCatching { host.session.takeOffWearableItemResult(layer.itemId) }
                                 .getOrElse {
                                     OutfitActionResult.Failed(
-                                        it.message ?: context.getString(R.string.bom_layer_error_remove, stack.wearableType.label),
+                                        it.message ?: context.getString(R.string.bom_layer_error_remove, context.getString(stack.wearableType.labelRes())),
                                     )
                                 }
                             statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(context, result) {
-                                context.getString(R.string.bom_layer_status_took_off, layer.name.ifBlank { stack.wearableType.label })
+                                context.getString(R.string.bom_layer_status_took_off, layer.name.ifBlank { context.getString(stack.wearableType.labelRes()) })
                             }
                         },
                     )
@@ -597,7 +597,7 @@ fun BomLayerManagerTab(
                         ) {
                             for (slot in quickEmptySlots) {
                                 ThemedHudChip(
-                                    label = slot.label,
+                                    label = stringResource(slot.labelRes()),
                                     icon = Icons.Filled.Add,
                                     enabled = canMutateOutfit,
                                     onClick = { openPicker(slot = slot) },

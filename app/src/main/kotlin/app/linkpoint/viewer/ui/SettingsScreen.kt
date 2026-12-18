@@ -829,7 +829,7 @@ internal fun SettingsScreen(
         )
     }
     val panelSubtitles = mapOf(
-        SETTINGS_BRAND_HEADER_KEY to "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
+        SETTINGS_BRAND_HEADER_KEY to "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
         SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
         SETTINGS_LOVENSE_PANEL_KEY to lovenseSubtitle,
         SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
@@ -1162,7 +1162,9 @@ internal fun SettingsScreen(
                             SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
                                 val inputCfg by host.worldInput.config.collectAsState()
                                 val connectedPads by host.worldInput.connectedGamepads.collectAsState()
-                                val presetName = remember(inputCfg) { inputCfg.matchingGamepadPreset()?.label ?: "Custom" }
+                                val matchingPreset = remember(inputCfg) { inputCfg.matchingGamepadPreset() }
+                                val presetName = matchingPreset?.let { stringResource(it.labelRes) }
+                                    ?: stringResource(R.string.settings_graphics_game_mode_custom)
                                 val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
                                 val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
 

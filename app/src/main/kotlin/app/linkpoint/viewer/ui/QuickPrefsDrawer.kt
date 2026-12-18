@@ -309,7 +309,7 @@ fun QuickPrefsDrawer(
                     ThemedChip(
                         selected = thumbstickPlacement == placement,
                         onClick = { host.setThumbstickPlacement(placement) },
-                        label = { Text(placement.label) },
+                        label = { Text(stringResource(placement.labelRes)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
@@ -355,7 +355,7 @@ fun QuickPrefsDrawer(
                     ThemedChip(
                         selected = doubleTapLandAction == action,
                         onClick = { host.setDoubleTapLandAction(action) },
-                        label = { Text(action.label) },
+                        label = { Text(stringResource(action.labelRes)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_double_tap_land_${action.name.lowercase()}"),

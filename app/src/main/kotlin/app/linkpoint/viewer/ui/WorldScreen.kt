@@ -986,7 +986,7 @@ fun WorldScreen(
     val pendingBuildStudioEdit by host.pendingBuildStudioEdit.collectAsState()
     val camMode by renderer.cameraRig.modeFlow.collectAsState()
     val camFocusTarget by renderer.cameraRig.focusTargetFlow.collectAsState()
-    val camModeLabel = camMode.label
+    val camModeLabel = stringResource(camMode.labelRes())
     val isCameraDecoupled = camMode.isDecoupled
     val sitCamera by host.session.sitCamera.collectAsState()
     LaunchedEffect(renderer, sitCamera) {
@@ -1058,7 +1058,7 @@ fun WorldScreen(
             currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
                 captureStatus = ctx.getString(
                     R.string.phototools_video_status_recording,
-                    videoRecordingState.resolution.label,
+                    ctx.getString(videoRecordingState.resolution.labelRes),
                     ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
                 )
             }
@@ -4615,7 +4615,7 @@ fun WorldScreen(
                                     WorldToolsMenuSheetContent(
                                         avatarPoseEnabled = avatarPoseState.enabled,
                                         aoEnabled = aoRuntime.enabled,
-                                        aoSlotShortLabel = aoRuntime.detectedSlot.shortLabel,
+                                        aoSlotShortLabel = stringResource(aoRuntime.detectedSlot.shortLabelRes()),
                                         activeTool = activeTool,
                                         miniMapVisible = miniMapState.visible,
                                         quickTouch = quickTouch,
@@ -6134,7 +6134,7 @@ private fun WorldCameraControlsSheetContent(
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
                 },
-                label = { Text(preset.label) },
+                label = { Text(stringResource(preset.labelRes())) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_cam_snap_${preset.name.lowercase()}"),

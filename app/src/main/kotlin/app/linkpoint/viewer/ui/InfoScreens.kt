@@ -1925,7 +1925,7 @@ private fun InventorySearchAndStatusSection(
                             clearActiveSelection()
                             recentWindow = window
                         },
-                        label = { Text(window.label, maxLines = 1) },
+                        label = { Text(stringResource(window.labelRes), maxLines = 1) },
                         shape = LocalLinkpointLook.current.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -3972,10 +3972,12 @@ private fun ItemRow(
     onEnterMultiSelect: () -> Unit = {},
 ) {
     val isWorn = wornWearable != null || isAttached
-    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached) {
+    val wornLayerLabel = wornWearable?.let { stringResource(it.wearableType.labelRes()) }
+    val resolvedWearableLabel = inv.resolveWearableType(item)?.let { stringResource(it.labelRes()) }
+    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel) {
         if (wornWearable != null) {
             buildString {
-                append("Worn · ${wornWearable.wearableType.label} layer")
+                append("Worn · ${wornLayerLabel.orEmpty()} layer")
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
@@ -4005,9 +4007,9 @@ private fun ItemRow(
         } else {
             buildString {
                 append(InventoryActionLogic.assetTypeLabel(inv, item))
-                inv.resolveWearableType(item)?.let { wt ->
+                resolvedWearableLabel?.let { wtLabel ->
                     append(" · ")
-                    append(wt.label)
+                    append(wtLabel)
                 }
                 if (!item.isLink) {
                     append(" · ")
@@ -4329,7 +4331,7 @@ private fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.CLOTHES -> {
                         clothingTypes.forEach { wearableType ->
                             SafeListItem(
-                                headlineContent = { Text(wearableType.label) },
+                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
                                 leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -4342,7 +4344,7 @@ private fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.BODY_PARTS -> {
                         bodyPartTypes.forEach { wearableType ->
                             SafeListItem(
-                                headlineContent = { Text(wearableType.label) },
+                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
                                 leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -4808,7 +4810,7 @@ internal fun InventoryActionBottomSheet(
                             val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
                             val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
                             if (wt != null) {
-                                "$typeLabel · ${wt.label} · $permLabel"
+                                "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
                             } else {
                                 "$typeLabel · $permLabel"
                             }
@@ -4842,7 +4844,7 @@ internal fun InventoryActionBottomSheet(
                                         .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
                                 )
                                 Text(
-                                    text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
+                                    text = stringResource(R.string.social_info_currently_worn_on_layer, stringResource(wornHeaderEntry.wearableType.labelRes())),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -5292,14 +5294,14 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = {
                                         Text(
                                             if (wt != null) {
-                                                stringResource(R.string.social_info_wear_replace_slot, wt.label)
+                                                stringResource(R.string.social_info_wear_replace_slot, stringResource(wt.labelRes()))
                                             } else {
                                                 stringResource(R.string.social_info_wear)
                                             },
                                         )
                                     },
                                     supportingContent = wt?.let { slot ->
-                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
+                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, stringResource(slot.labelRes()))) }
                                     },
                                     leadingContent = {
                                         Icon(
@@ -5330,7 +5332,7 @@ internal fun InventoryActionBottomSheet(
                                     SafeListItem(
                                         headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
                                         supportingContent = wt?.let { slot ->
-                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, slot.label)) }
+                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, stringResource(slot.labelRes()))) }
                                         },
                                         leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                         modifier = Modifier
@@ -5357,7 +5359,7 @@ internal fun InventoryActionBottomSheet(
                                     supportingContent = if (isMandatory) {
                                         { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
                                     } else {
-                                        { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+                                        { Text(stringResource(R.string.social_info_remove_from_layer, stringResource(wornEntry.wearableType.labelRes()))) }
                                     },
                                     leadingContent = {
                                         Icon(

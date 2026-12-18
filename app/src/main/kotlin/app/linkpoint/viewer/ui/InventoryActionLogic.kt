@@ -95,19 +95,20 @@ enum class InventoryPrimaryTapDecision {
     OPEN_ACTION_SHEET,
 }
 
-enum class InventoryViewMode(val label: String) {
-    ALL("All"),
-    RECENT("Recent"),
+enum class InventoryViewMode(val label: String, @param:StringRes val labelRes: Int) {
+    ALL("All", labelRes = R.string.enum_inventory_view_mode_all),
+    RECENT("Recent", labelRes = R.string.enum_inventory_view_mode_recent),
 }
 
 enum class RecentTimeWindow(
     val label: String,
     val durationSeconds: Long?,
+    @param:StringRes val labelRes: Int,
 ) {
-    SINCE_LOGIN("Since login", null),
-    LAST_24H("24h", 86_400L),
-    LAST_7D("7d", 7L * 86_400L),
-    LAST_30D("30d", 30L * 86_400L),
+    SINCE_LOGIN("Since login", null, labelRes = R.string.enum_recent_time_window_since_login),
+    LAST_24H("24h", 86_400L, labelRes = R.string.enum_recent_time_window_last_24h),
+    LAST_7D("7d", 7L * 86_400L, labelRes = R.string.enum_recent_time_window_last_7d),
+    LAST_30D("30d", 30L * 86_400L, labelRes = R.string.enum_recent_time_window_last_30d),
     ;
 
     fun cutoffEpochSec(nowEpochSec: Long, loginEpochSec: Long?): Int {
@@ -134,15 +135,16 @@ enum class InventoryTab {
 enum class InventoryAssetFilter(
     val label: String,
     val assetTypes: Set<Int>,
+    @param:StringRes val labelRes: Int,
 ) {
-    ALL("All", emptySet()),
-    CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART)),
-    OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH)),
-    LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK)),
-    NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD)),
-    TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE)),
-    ANIMATIONS("Animations", setOf(InventoryActionLogic.ASSET_ANIMATION, InventoryActionLogic.ASSET_GESTURE)),
-    SETTINGS("Settings", setOf(InventoryActionLogic.ASSET_SETTINGS)),
+    ALL("All", emptySet(), labelRes = R.string.enum_inventory_asset_filter_all),
+    CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART), labelRes = R.string.enum_inventory_asset_filter_clothing),
+    OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH), labelRes = R.string.enum_inventory_asset_filter_objects),
+    LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK), labelRes = R.string.enum_inventory_asset_filter_landmarks),
+    NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD), labelRes = R.string.enum_inventory_asset_filter_notecards),
+    TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE), labelRes = R.string.enum_inventory_asset_filter_textures),
+    ANIMATIONS("Animations", setOf(InventoryActionLogic.ASSET_ANIMATION, InventoryActionLogic.ASSET_GESTURE), labelRes = R.string.enum_inventory_asset_filter_animations),
+    SETTINGS("Settings", setOf(InventoryActionLogic.ASSET_SETTINGS), labelRes = R.string.enum_inventory_asset_filter_settings),
 }
 
 enum class InventoryPermissionFilter {

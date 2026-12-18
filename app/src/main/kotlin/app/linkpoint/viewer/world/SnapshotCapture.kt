@@ -29,6 +29,7 @@ import android.util.Base64
 import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -40,6 +41,7 @@ import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.BoundedBitmapDecoder
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -59,22 +61,22 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-enum class SnapshotFormat(val label: String, val mime: String, val ext: String) {
-    JPEG("JPEG", "image/jpeg", "jpg"),
-    ULTRA_HDR("Ultra HDR", "image/jpeg", "jpg"),
-    PNG("PNG", "image/png", "png"),
+enum class SnapshotFormat(val label: String, val mime: String, val ext: String, @param:StringRes val labelRes: Int) {
+    JPEG("JPEG", "image/jpeg", "jpg", labelRes = R.string.enum_snapshot_format_jpeg),
+    ULTRA_HDR("Ultra HDR", "image/jpeg", "jpg", labelRes = R.string.enum_snapshot_format_ultra_hdr),
+    PNG("PNG", "image/png", "png", labelRes = R.string.enum_snapshot_format_png),
 }
 
-enum class SnapshotResolution(val label: String, val width: Int, val height: Int) {
-    NATIVE("Screen", 0, 0),
-    HD_1080P("1080p", 1920, 1080),
-    SQUARE_1080("1:1 Square", 1080, 1080),
-    HI_RES_2K("Hi-Res 2K", 2048, 2048),
+enum class SnapshotResolution(val label: String, val width: Int, val height: Int, @param:StringRes val labelRes: Int) {
+    NATIVE("Screen", 0, 0, labelRes = R.string.enum_snapshot_resolution_native),
+    HD_1080P("1080p", 1920, 1080, labelRes = R.string.enum_snapshot_resolution_hd_1080p),
+    SQUARE_1080("1:1 Square", 1080, 1080, labelRes = R.string.enum_snapshot_resolution_square_1080),
+    HI_RES_2K("Hi-Res 2K", 2048, 2048, labelRes = R.string.enum_snapshot_resolution_hi_res_2k),
 }
 
-enum class SnapshotFramingMode(val label: String) {
-    CROP("Crop"),
-    FIT("Fit"),
+enum class SnapshotFramingMode(val label: String, @param:StringRes val labelRes: Int) {
+    CROP("Crop", labelRes = R.string.enum_snapshot_framing_mode_crop),
+    FIT("Fit", labelRes = R.string.enum_snapshot_framing_mode_fit),
 }
 
 data class CropRect(
