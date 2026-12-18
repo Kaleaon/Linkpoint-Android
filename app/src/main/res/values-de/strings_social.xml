@@ -430,12 +430,6 @@
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>
     <string name="social_contacts_send_im_cd">IM an %1$s senden</string>
-    <string name="social_dialog_block_object">Objekt blockieren</string>
-    <string name="social_dialog_block_owner">Besitzer blockieren</string>
-    <string name="social_dialog_enrollment_fee_free">Beitrittsgebühr: L$0 (Kostenlos)</string>
-    <string name="social_dialog_enrollment_fee_paid">Beitrittsgebühr: L$%1$d (fällig beim Beitritt)</string>
-    <string name="social_dialog_unblock_object">Objekt entsperren</string>
-    <string name="social_dialog_unblock_owner">Besitzer entsperren</string>
     <string name="social_display_name_format_display_and_username">Anzeigename (Benutzername)</string>
     <string name="social_display_name_format_display_only">Nur Anzeigename</string>
     <string name="social_display_name_format_legacy_only">Nur Legacy-Benutzername</string>
@@ -824,7 +818,10 @@
     <string name="social_profile_your_resident_profile">Ihr Resident Profil</string>
     <string name="social_radar_freeze_order">Einfrieren-Order</string>
     <string name="social_radar_legend_cd">Radarlegende: Raute ist Freund, Kreis ist Bewohner, durchgestrichenes Quadrat ist blockiert, Fadenkreuz sind Sie</string>
-    <string name="social_rlva_audit_panel_subtitle_active">%1$d aktive Einschränkungen</string>
+    <plurals name="social_rlva_audit_panel_subtitle_active">
+        <item quantity="one">%1$d aktive Einschränkung</item>
+        <item quantity="other">%1$d aktive Einschränkungen</item>
+    </plurals>
     <string name="social_rlva_audit_panel_subtitle_off">RLVa ist AUS (in Einstellungen aktivierbar)</string>
     <string name="social_rlva_audit_panel_title">RLVa-Status &amp; Prüfung</string>
     <string name="social_rlva_disable">RLVa deaktivieren</string>

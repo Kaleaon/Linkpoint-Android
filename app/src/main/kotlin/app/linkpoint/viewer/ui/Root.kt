@@ -1597,8 +1597,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
             }
             ThemedDialog(
                 title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
-                subtitle = stringResource(
-                    R.string.shell_root_group_inspector_subtitle,
+                subtitle = pluralStringResource(
+                    R.plurals.shell_root_group_inspector_subtitle,
+                    profile.memberCount,
                     profile.memberCount,
                     profile.roleCount,
                     enrollmentText,

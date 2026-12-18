@@ -218,7 +218,12 @@
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
     <string name="settings_brand_header_title">Настройки Linkpoint</string>
-    <string name="settings_cache_bg_panel_subtitle_active">Автоочистка по порогу диска активна · прогрето %1$d ресурсов аватаров</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="one">Автоочистка по порогу диска активна · прогрето %1$d ресурс аватаров</item>
+        <item quantity="few">Автоочистка по порогу диска активна · прогрето %1$d ресурса аватаров</item>
+        <item quantity="many">Автоочистка по порогу диска активна · прогрето %1$d ресурсов аватаров</item>
+        <item quantity="other">Автоочистка по порогу диска активна · прогрето %1$d ресурсов аватаров</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Автоочистка на паузе · асинхронное кэширование glTF и ресурсов активно</string>
     <string name="settings_cache_bg_panel_title">Фоновое кэширование и автоочистка</string>
     <string name="settings_cache_breakdown_chart_cd">Диаграмма кэша: использовано %1$s из %2$s</string>
@@ -247,7 +252,12 @@
     <string name="settings_cache_confirm_switch_root_title">Сменить каталог кэша и удалить старый?</string>
     <string name="settings_cache_disk_pressure_healthy">Свободного места на диске достаточно (%1$s свободно).</string>
     <string name="settings_cache_disk_pressure_low">Мало свободного места (%1$s свободно) — запись в кэш приостановлена до освобождения.</string>
-    <string name="settings_cache_encrypted_passwords_stored">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="one">В хранилище ключей Android сохранён зашифрованный пароль: %1$d.</item>
+        <item quantity="few">В хранилище ключей Android сохранено зашифрованных пароля: %1$d.</item>
+        <item quantity="many">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</item>
+        <item quantity="other">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">Внешний кэш приложения (разрешение на хранилище не требуется)</string>
     <string name="settings_cache_external_unavailable">Недоступно на этом устройстве — используется внутренний кэш</string>
     <string name="settings_cache_grid_share_cd">Доля кэша %1$s</string>
@@ -290,7 +300,12 @@
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · занято %2$s из %3$s</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="one">%1$s · занято %2$s из %3$s (%4$s в %5$d сети)</item>
+        <item quantity="few">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
+        <item quantity="many">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
+        <item quantity="other">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">Хранилище, кэши (до 100 ГБ) и учётные данные</string>
     <string name="settings_cellular_data_saver_badge_active">Активно</string>
     <string name="settings_cellular_data_saver_badge_standby">Ожидание</string>
@@ -620,7 +635,12 @@
     <string name="settings_graphics_openxr_stereo">Режим OpenXR / стерео (два глаза)</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Среда: %1$s · Выкл.</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="one">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
+        <item quantity="few">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
+        <item quantity="many">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
+        <item quantity="other">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">Графика и качество</string>
     <string name="settings_graphics_pbr_materials_summary_off">Выкл — использует стандартные классические диффузные материалы и рельеф</string>
     <string name="settings_graphics_pbr_materials_summary_on">Вкл — отображает PBR-материалы glTF 2.0 и PBR-слои рельефа</string>
@@ -632,7 +652,12 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
     <string name="settings_graphics_predictive_preload">Упреждающая предзагрузка текстур</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · предзагружено %1$d мипов, улучшено %2$d"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="one">" · предзагружено %1$d мип, улучшено %2$d"</item>
+        <item quantity="few">" · предзагружено %1$d мипа, улучшено %2$d"</item>
+        <item quantity="many">" · предзагружено %1$d мипов, улучшено %2$d"</item>
+        <item quantity="other">" · предзагружено %1$d мипов, улучшено %2$d"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Вкл. — заранее загружает мипмапы (32–128 пикс.) в расширенной области обзора до появления объектов%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_preset_high">Высокое</string>
@@ -1201,7 +1226,12 @@
     <string name="settings_reduce_motion_disabled_summary">Следует системной настройке Android; включите, чтобы отключить лишнюю анимацию в Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Вкл. — декоративные анимации и экраны восстановления сразу показывают статичный кадр</string>
     <string name="settings_rlva_disabled_summary">Выключено по умолчанию — все скриптовые ограничения клиента игнорируются</string>
-    <string name="settings_rlva_enabled_summary">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="one">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
+        <item quantity="few">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
+        <item quantity="many">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
+        <item quantity="other">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">Скрыть активные ограничения</string>
     <string name="settings_rlva_inspect_active_restrictions">Просмотреть активные ограничения (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">Разрешить всем</string>

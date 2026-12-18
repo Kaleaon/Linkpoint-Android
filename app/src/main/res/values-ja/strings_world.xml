@@ -288,7 +288,6 @@
     <string name="world_area_search_action_touch">タッチ</string>
     <string name="world_area_search_avatars">アバター</string>
     <string name="world_area_search_back_to_nearby">近くに戻る</string>
-    <string name="world_area_search_beacon_suffix">" · ビーコン: %1$s"</string>
     <string name="world_area_search_browse_nearby">近くを一覧表示</string>
     <string name="world_area_search_build_studio_title">ビルドスタジオ</string>
     <string name="world_area_search_bulk_action_blacklist">ブラックリスト</string>
@@ -362,16 +361,12 @@
     <string name="world_area_search_object_inspector_title">オブジェクトインスペクター</string>
     <string name="world_area_search_objects">オブジェクト</string>
     <string name="world_area_search_order_frozen">並び順を固定中</string>
-    <string name="world_area_search_order_frozen_suffix">" · 並び順固定"</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">リージョン</string>
     <string name="world_area_search_scripted">スクリプト</string>
     <string name="world_area_search_search_name_hover_text_owner">名前、ホバーテキスト、所有者、UUIDを検索します…</string>
     <string name="world_area_search_search_nearby_objects_avatars">近くのオブジェクトとアバターを検索</string>
-    <string name="world_area_search_select_done">完了</string>
-    <string name="world_area_search_select_mode">選択</string>
-    <string name="world_area_search_select_object_to_inspect">周辺のオブジェクトを選択して詳細を確認</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">%1$d 件を選択中</item>
     </plurals>
@@ -382,7 +377,6 @@
     <string name="world_area_search_teleport_blocked_rlva">RLVa によりテレポートが制限されています</string>
     <string name="world_area_search_teleport_disconnected">テレポートする前にリージョンに接続してください</string>
     <string name="world_area_search_teleport_failed">この場所へテレポートできません</string>
-    <string name="world_area_search_title">エリア検索</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">実行中のアニメーション</item>
     </plurals>
@@ -1384,7 +1378,9 @@
     <string name="world_planet_leave">退出</string>
     <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
     <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
-    <string name="world_poser_bones_posed_locally">%1$d本のボーンをローカル調整中</string>
+    <plurals name="world_poser_bones_posed_locally">
+        <item quantity="other">%1$d本のボーンをローカル調整中</item>
+    </plurals>
     <string name="world_poser_capture_camera_denied">カメラ権限が拒否されました。写真からポーズを取り込むことは引き続き可能です。</string>
     <string name="world_poser_capture_camera_hint">全身または上半身をフレームに収め、フレームを取得をタップしてください。</string>
     <string name="world_poser_capture_camera_live">ライブカメラ</string>
@@ -1392,7 +1388,9 @@
     <string name="world_poser_capture_dialog_subtitle">ポーズ検出はすべてデバイス上で完結します。カメラ映像やランドマークがネットワークに送信されることはありません。</string>
     <string name="world_poser_capture_dialog_title">ポーズを取得</string>
     <string name="world_poser_capture_frame_action">フレームを取得</string>
-    <string name="world_poser_capture_landmarks_detected">%1$d 個のランドマークを検出 · %2$s</string>
+    <plurals name="world_poser_capture_landmarks_detected">
+        <item quantity="other">%1$d 個のランドマークを検出 · %2$s</item>
+    </plurals>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
     <string name="world_poser_capture_pick_photo">写真を選択</string>
     <string name="world_poser_capture_pose_action">ポーズを取得</string>
@@ -1416,11 +1414,15 @@
     <string name="world_poser_mirror_lr_summary">対になる手足へ対称なヨー/ロールを適用します。</string>
     <string name="world_poser_mirror_lr_title">左右をミラー反転 ↔</string>
     <string name="world_poser_override_joints_summary">撮影用にアバター関節を上書きします</string>
-    <string name="world_poser_panel_subtitle_active">%1$dボーン有効 · ローカルプレビュー</string>
+    <plurals name="world_poser_panel_subtitle_active">
+        <item quantity="other">%1$dボーン有効 · ローカルプレビュー</item>
+    </plurals>
     <string name="world_poser_panel_subtitle_idle">ライブ関節調整とプリセット</string>
     <string name="world_poser_panel_title">アバターポーザースタジオ</string>
     <string name="world_poser_publish_anim_action">アニメーションを公開</string>
-    <string name="world_poser_publish_anim_summary">%1$d 関節 · 優先度 %2$d · %3$s · %4$d バイト</string>
+    <plurals name="world_poser_publish_anim_summary">
+        <item quantity="other">%1$d 関節 · 優先度 %2$d · %3$s · %4$d バイト</item>
+    </plurals>
     <string name="world_poser_publish_confirm_action">確認してアップロード (%1$s)</string>
     <string name="world_poser_publish_confirm_body">「%1$s」を %2$s でインベントリのアニメーションフォルダにアップロードしますか？</string>
     <string name="world_poser_publish_confirm_title">アニメーションアップロード料金の確認</string>
@@ -1616,7 +1618,9 @@
     </plurals>
     <string name="world_sound_explorer_title">サウンドエクスプローラー</string>
     <string name="world_sound_head_tracked_spatial_audio">ヘッドトラッキング空間オーディオ</string>
-    <string name="world_sound_local_3d_panel_subtitle_active">有効チャンネル %1$d · 短音と30秒ループ</string>
+    <plurals name="world_sound_local_3d_panel_subtitle_active">
+        <item quantity="other">有効チャンネル %1$d · 短音と30秒ループ</item>
+    </plurals>
     <string name="world_sound_local_3d_panel_title">ワールド内3Dローカル音声</string>
     <string name="world_sound_local_sounds">ローカルサウンド: %1$s / %2$s</string>
     <string name="world_sound_media_kind_audio">オーディオ</string>
@@ -1662,7 +1666,9 @@
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">テレポート失敗 · %1$s</string>
     <string name="world_teleport_history_empty">訪問履歴はまだありません</string>
-    <string name="world_teleport_history_recent_summary">最近 %1$d件 · %2$s</string>
+    <plurals name="world_teleport_history_recent_summary">
+        <item quantity="other">最近 %1$d件 · %2$s</item>
+    </plurals>
     <string name="world_teleporting_to_destination">%1$s へテレポート中</string>
     <string name="world_theater_mode_cd">シアターモードで3Dワールドを外部ディスプレイに投影</string>
     <string name="world_theater_mode_chip">シアター</string>

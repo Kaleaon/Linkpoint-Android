@@ -455,7 +455,11 @@
     <string name="shell_bug_report_attach_snapshot_title">Joindre une capture de la vue / photo</string>
     <string name="shell_bug_report_auto_capture_summary">Capture automatiquement les exceptions non gérées, les arrêts natifs/ANR sur Android 11+, les échecs de coroutines et les erreurs de shaders.</string>
     <string name="shell_bug_report_auto_capture_title">Capture automatique des plantages, ANR et erreurs</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">%1$d capturés · %2$d en attente · %3$d envoyés · %4$d échecs</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="one">%1$d capturé · %2$d en attente · %3$d envoyés · %4$d échecs</item>
+        <item quantity="many">%1$d capturés · %2$d en attente · %3$d envoyés · %4$d échecs</item>
+        <item quantity="other">%1$d capturés · %2$d en attente · %3$d envoyés · %4$d échecs</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">Signalement automatique des bugs</string>
     <string name="shell_bug_report_auto_save_summary">Enregistre automatiquement des copies Markdown nettoyées dans Downloads/Linkpoint lors de la capture de plantages ou d’erreurs (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Enregistrer automatiquement les rapports dans Téléchargements</string>
@@ -464,7 +468,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Point de terminaison HTTPS du collecteur de bugs</string>
     <string name="shell_bug_report_capabilities">Capacités (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Rapports capturés (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Capture et envoi...</string>
+    <string name="shell_bug_report_capturing_and_sending">Capture et envoi…</string>
     <string name="shell_bug_report_circuit">Circuit : %1$s</string>
     <string name="shell_bug_report_clear">Effacer</string>
     <string name="shell_bug_report_clear_all">Tout effacer</string>
@@ -522,7 +526,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
 • Échelle négative / déterminant Bind-Shape : %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID de ressource : %1$s
 Échelle : (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="one">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="many">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="other">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
@@ -567,8 +575,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_send_pending_now">Envoyer les rapports en attente (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Envoyer maintenant les rapports en attente vers le serveur configuré</string>
     <string name="shell_bug_report_send_to_endpoint">Envoyer au serveur de rapports</string>
-    <string name="shell_bug_report_sending_reports">Envoi des rapports...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Envoi au serveur...</string>
+    <string name="shell_bug_report_sending_reports">Envoi des rapports…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Envoi au serveur…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostics de session · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnostics de session</string>
     <string name="shell_bug_report_shader_error_state">Erreur de shader</string>
@@ -611,7 +619,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dev_auto_export_on">Export auto OUI</string>
     <string name="shell_dev_file_log_disabled_summary">Désactivé — les journaux restent dans le stockage privé sauf export manuel ci-dessous.</string>
     <string name="shell_dev_file_log_enabled_summary">Activé — enregistre automatiquement les journaux Markdown nettoyés et rapports dans Downloads/%1$s (sans autorisation de stockage).</string>
-    <string name="shell_dev_file_log_export_subtitle">%1$d rapport(s) stocké(s) · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="one">%1$d rapport stocké · %2$s</item>
+        <item quantity="many">%1$d rapports stockés · %2$s</item>
+        <item quantity="other">%1$d rapports stockés · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">Export des journaux en fichier</string>
     <string name="shell_dev_manual_export">Export manuel</string>
     <string name="shell_dev_overlays_logging_subtitle">Activez les diagnostics de scène 3D, l\'export de journaux et la télémétrie en direct</string>
@@ -622,14 +634,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Activé — affiche les FPS en temps réel, le temps d\'image (ms), les objets rendus/éliminés, l\'usage VRAM, le skinning GPU et les mipmaps.</string>
     <string name="shell_dev_perf_overlay_title">Superposition du moniteur de performances</string>
     <string name="shell_error_recovery_connection_recovery">Récupération de connexion</string>
-    <string name="shell_error_recovery_hide_technical_details">Masquer les détails techniques</string>
     <string name="shell_error_recovery_issue">Numéro: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Réessayer</string>
     <string name="shell_error_recovery_return_to_login">Retour à Connexion</string>
     <string name="shell_error_recovery_safe_home">Maison en sécurité</string>
     <string name="shell_error_recovery_send_report_cd">Envoyer le rapport d’erreur de récupération au serveur de rapports</string>
     <string name="shell_error_recovery_share_bug_report">Partager le rapport de bug</string>
-    <string name="shell_error_recovery_show_technical_details">Afficher les détails techniques</string>
     <string name="shell_error_recovery_view_chat">Affichage du dialogue</string>
     <string name="shell_grid_destinations_webview_cd">Guide des destinations de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aide</string>
@@ -798,7 +808,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_mcp_enable_server_summary">Tourne dans un service au premier plan afin que les agents puissent contrôler et tester toute l\'app (même avant connexion).</string>
     <string name="shell_mcp_endpoint_url">URL du point de terminaison MCP</string>
     <string name="shell_mcp_hide_token">Masquer le jeton</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$ds · +%2$d en file</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="one">%1$ds · +%2$d en file</item>
+        <item quantity="many">%1$ds · +%2$d en file</item>
+        <item quantity="other">%1$ds · +%2$d en file</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">Arrêt d\'urgence enclenché</string>
     <string name="shell_mcp_kill_switch_halted_desc">Tous les appels MCP et le pilote automatique d\'avatar sont arrêtés. Réarmez lorsque vous êtes prêt.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Interrompt instantanément les appels MCP actifs, efface les demandes en attente, arrête le mouvement et réinitialise les outils.</string>
@@ -900,7 +914,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_grid_host">Hôte de grille : %1$s</string>
     <string name="shell_root_group_fee_amount">Frais : L$%1$d</string>
     <string name="shell_root_group_fee_free">Gratuit</string>
-    <string name="shell_root_group_inspector_subtitle">%1$d membres · %2$d rôles · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="one">%1$d membre · %2$d rôles · %3$s · %4$s</item>
+        <item quantity="many">%1$d membres · %2$d rôles · %3$s · %4$s</item>
+        <item quantity="other">%1$d membres · %2$d rôles · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">Sur invitation uniquement</string>
     <string name="shell_root_group_open_enrollment">Inscription ouverte</string>
     <string name="shell_root_ignore">Ignorer</string>

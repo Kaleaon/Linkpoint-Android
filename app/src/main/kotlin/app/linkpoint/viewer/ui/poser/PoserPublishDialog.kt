@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AssetUploadQuote
@@ -376,8 +377,9 @@ fun PoserPublishDialog(
                             },
                         )
                         Text(
-                            text = stringResource(
-                                R.string.world_poser_publish_anim_summary,
+                            text = pluralStringResource(
+                                R.plurals.world_poser_publish_anim_summary,
+                                currentStep.compiled.jointCount,
                                 currentStep.compiled.jointCount,
                                 currentStep.compiled.priority,
                                 loopModeLabel,

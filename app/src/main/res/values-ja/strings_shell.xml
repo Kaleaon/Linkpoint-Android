@@ -431,7 +431,9 @@
     <string name="shell_bug_report_attach_snapshot_title">ビューポート / 写真スナップショットを添付</string>
     <string name="shell_bug_report_auto_capture_summary">未処理の例外、Android 11 以降のネイティブ/ANR 終了、コルーチン障害、シェーダーエラーを自動で記録します。</string>
     <string name="shell_bug_report_auto_capture_title">クラッシュ・ANR・エラーの自動記録</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">記録%1$d件 · 保留%2$d件 · 送信済%3$d件 · 失敗%4$d件</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="other">記録%1$d件 · 保留%2$d件 · 送信済%3$d件 · 失敗%4$d件</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">自動バグ報告</string>
     <string name="shell_bug_report_auto_save_summary">クラッシュやエラーの記録時に、個人情報除去済みの Markdown コピーを Downloads/Linkpoint に自動保存します (Android 10 以降)。</string>
     <string name="shell_bug_report_auto_save_title">レポートをダウンロードに自動保存</string>
@@ -440,7 +442,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">バグコレクターHTTPSエンドポイント</string>
     <string name="shell_bug_report_capabilities">能力(%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">記録済みレポート (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">記録して送信中...</string>
+    <string name="shell_bug_report_capturing_and_sending">記録して送信中…</string>
     <string name="shell_bug_report_circuit">回路: %1$s</string>
     <string name="shell_bug_report_clear">クリア</string>
     <string name="shell_bug_report_clear_all">全てクリア</string>
@@ -494,7 +496,9 @@
 • 負のスケール / Bind-Shape 行列式: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">アセット ID: %1$s
 スケール: (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$s面%2$d: 頂点%3$d/面%4$d (縮退=%5$d) · 法線反転=%6$s (不一致=%7$d, 内向き=%8$d) · UV反転=%9$s (%10$d三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="other">%1$s面%2$d: 頂点%3$d/面%4$d (縮退=%5$d) · 法線反転=%6$s (不一致=%7$d, 内向き=%8$d) · UV反転=%9$s (%10$d三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3Dアセットメタデータ・メッシュ整合性スキャナー</string>
     <string name="shell_bug_report_meshes_only">メッシュのみ</string>
     <string name="shell_bug_report_metadata">メタデータ</string>
@@ -539,8 +543,8 @@
     <string name="shell_bug_report_send_pending_now">保留中のレポートを今すぐ送信 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">未送信のバグレポートを設定済みログエンドポイントへ今すぐ送信</string>
     <string name="shell_bug_report_send_to_endpoint">報告エンドポイントへ送信</string>
-    <string name="shell_bug_report_sending_reports">レポートを送信中...</string>
-    <string name="shell_bug_report_sending_to_endpoint">エンドポイントへ送信中...</string>
+    <string name="shell_bug_report_sending_reports">レポートを送信中…</string>
+    <string name="shell_bug_report_sending_to_endpoint">エンドポイントへ送信中…</string>
     <string name="shell_bug_report_session_diag_profile_title">セッション診断 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">セッション診断</string>
     <string name="shell_bug_report_shader_error_state">シェーダーエラー</string>
@@ -583,7 +587,9 @@
     <string name="shell_dev_auto_export_on">自動書き出し オン</string>
     <string name="shell_dev_file_log_disabled_summary">無効 — 下から手動エクスポートしない限りログはアプリ内部に保存されます。</string>
     <string name="shell_dev_file_log_enabled_summary">有効 — サニタイズ済みMarkdownログとクラッシュ報告を自動で ダウンロード/%1$s へ書き出します (権限不要)。</string>
-    <string name="shell_dev_file_log_export_subtitle">保存済みレポート%1$d件 · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="other">保存済みレポート%1$d件 · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">ファイルログ書き出し</string>
     <string name="shell_dev_manual_export">手動書き出し</string>
     <string name="shell_dev_overlays_logging_subtitle">3Dシーン診断、ファイルログ出力、リアルタイム性能テレメトリを有効化</string>
@@ -594,14 +600,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">有効 — リアルタイムFPS、フレーム時間(ms)、描画/カリング数、VRAM使用量、GPUスキニング、ミップ先読みを表示します。</string>
     <string name="shell_dev_perf_overlay_title">パフォーマンスモニターオーバーレイ</string>
     <string name="shell_error_recovery_connection_recovery">接続の回復</string>
-    <string name="shell_error_recovery_hide_technical_details">技術詳細を隠す</string>
     <string name="shell_error_recovery_issue">発行: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">再試行</string>
     <string name="shell_error_recovery_return_to_login">ログインに戻る</string>
     <string name="shell_error_recovery_safe_home">安全な家</string>
     <string name="shell_error_recovery_send_report_cd">リカバリエラーレポートを報告エンドポイントに送信</string>
     <string name="shell_error_recovery_share_bug_report">バグレポートの共有</string>
-    <string name="shell_error_recovery_show_technical_details">技術詳細を表示</string>
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
@@ -768,7 +772,9 @@
     <string name="shell_mcp_enable_server_summary">フォアグラウンドサービスとして動作し、ログイン前を含めエージェントからアプリ全体を操作・テストできます。</string>
     <string name="shell_mcp_endpoint_url">MCPエンドポイントURL</string>
     <string name="shell_mcp_hide_token">トークンを隠す</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$d秒 · +%2$d件待機</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="other">%1$d秒 · +%2$d件待機</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">緊急停止作動中</string>
     <string name="shell_mcp_kill_switch_halted_desc">すべてのMCPツール呼び出しとアバター自動操縦を停止しました。準備ができたら再有効化してください。</string>
     <string name="shell_mcp_kill_switch_ready_desc">実行中のMCP呼び出しを即座に停止し、待機中プロンプトを消去して移動と変更系ツールをリセットします。</string>
@@ -868,7 +874,9 @@
     <string name="shell_root_grid_host">グリッドホスト: %1$s</string>
     <string name="shell_root_group_fee_amount">料金: L$%1$d</string>
     <string name="shell_root_group_fee_free">無料</string>
-    <string name="shell_root_group_inspector_subtitle">メンバー%1$d人 · ロール%2$d件 · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="other">メンバー%1$d人 · ロール%2$d件 · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">招待制</string>
     <string name="shell_root_group_open_enrollment">自由参加</string>
     <string name="shell_root_ignore">イグノーレ</string>

@@ -324,8 +324,8 @@ internal fun NotificationRegionRestartEvacuationSection(
     onTeleportHome: () -> Unit,
     onStay: () -> Unit,
     onDismiss: () -> Unit,
-    nowMsProvider: () -> Long = System::currentTimeMillis,
     modifier: Modifier = Modifier,
+    nowMsProvider: () -> Long = System::currentTimeMillis,
 ) {
     val cs = MaterialTheme.colorScheme
     val remainingSeconds = rememberRestartRemainingSeconds(

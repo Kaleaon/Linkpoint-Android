@@ -467,7 +467,12 @@
     <string name="shell_bug_report_attach_snapshot_title">Прикрепить снимок экрана / фото</string>
     <string name="shell_bug_report_auto_capture_summary">Автоматически фиксирует неперехваченные исключения, сбои и ANR в Android 11+, ошибки корутин и шейдеров.</string>
     <string name="shell_bug_report_auto_capture_title">Автосбор сбоев, ANR и ошибок</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">%1$d собрано · %2$d в очереди · %3$d отправлено · %4$d ошибок</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="one">%1$d собрано · %2$d в очереди · %3$d отправлено · %4$d ошибок</item>
+        <item quantity="few">%1$d собрано · %2$d в очереди · %3$d отправлено · %4$d ошибок</item>
+        <item quantity="many">%1$d собрано · %2$d в очереди · %3$d отправлено · %4$d ошибок</item>
+        <item quantity="other">%1$d собрано · %2$d в очереди · %3$d отправлено · %4$d ошибок</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">Автоматические отчёты об ошибках</string>
     <string name="shell_bug_report_auto_save_summary">Автоматически сохраняет очищенные Markdown-копии в Downloads/Linkpoint при фиксации сбоев и ошибок (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Автосохранение отчётов в «Загрузки»</string>
@@ -476,7 +481,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">HTTPS-адрес сборщика отчётов</string>
     <string name="shell_bug_report_capabilities">Возможности (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Собранные отчёты (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Сбор и отправка...</string>
+    <string name="shell_bug_report_capturing_and_sending">Сбор и отправка…</string>
     <string name="shell_bug_report_circuit">Соединение: %1$s</string>
     <string name="shell_bug_report_clear">Очистить</string>
     <string name="shell_bug_report_clear_all">Очистить все</string>
@@ -536,7 +541,12 @@
 • Отрицательный масштаб / определитель Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID ресурса: %1$s
 Масштаб: (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="one">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="few">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="many">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="other">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Сканер 3D-метаданных и целостности мешей</string>
     <string name="shell_bug_report_meshes_only">Только меши</string>
     <string name="shell_bug_report_metadata">Метаданные</string>
@@ -581,8 +591,8 @@
     <string name="shell_bug_report_send_pending_now">Отправить отчёты из очереди (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Отправить ожидающие отчёты на настроенный сервер логов сейчас</string>
     <string name="shell_bug_report_send_to_endpoint">Отправить на сервер отчётов</string>
-    <string name="shell_bug_report_sending_reports">Отправка отчётов...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Отправка на сервер...</string>
+    <string name="shell_bug_report_sending_reports">Отправка отчётов…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Отправка на сервер…</string>
     <string name="shell_bug_report_session_diag_profile_title">Диагностика сессии · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Диагностика сессии</string>
     <string name="shell_bug_report_shader_error_state">Ошибка шейдера</string>
@@ -625,7 +635,12 @@
     <string name="shell_dev_auto_export_on">Автоэкспорт ВКЛ</string>
     <string name="shell_dev_file_log_disabled_summary">Отключено — журналы остаются во внутреннем хранилище, если не экспортировать их вручную ниже.</string>
     <string name="shell_dev_file_log_enabled_summary">Включено — автоматически сохраняет очищенные журналы Markdown и отчёты о сбоях в папку Загрузки/%1$s (без разрешений).</string>
-    <string name="shell_dev_file_log_export_subtitle">Сохранено отчётов: %1$d · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="one">Сохранён отчёт: %1$d · %2$s</item>
+        <item quantity="few">Сохранено отчёта: %1$d · %2$s</item>
+        <item quantity="many">Сохранено отчётов: %1$d · %2$s</item>
+        <item quantity="other">Сохранено отчётов: %1$d · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">Экспорт журналов в файл</string>
     <string name="shell_dev_manual_export">Ручной экспорт</string>
     <string name="shell_dev_overlays_logging_subtitle">Включите диагностику 3D-сцены, экспорт журналов и телеметрию производительности</string>
@@ -636,14 +651,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">Включено — показывает FPS в реальном времени, время кадра (мс), отрисованные/отсечённые объекты, VRAM, скиннинг GPU и мипмапы.</string>
     <string name="shell_dev_perf_overlay_title">Оверлей монитора производительности</string>
     <string name="shell_error_recovery_connection_recovery">Восстановление соединения</string>
-    <string name="shell_error_recovery_hide_technical_details">Скрыть технические подробности</string>
     <string name="shell_error_recovery_issue">Проблема: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Повторить</string>
     <string name="shell_error_recovery_return_to_login">Вернуться ко входу</string>
     <string name="shell_error_recovery_safe_home">Безопасный дом</string>
     <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
-    <string name="shell_error_recovery_show_technical_details">Показать технические подробности</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
@@ -813,7 +826,12 @@
     <string name="shell_mcp_enable_server_summary">Работает как фоновая служба, позволяя агентам управлять приложением и тестировать его (даже до входа).</string>
     <string name="shell_mcp_endpoint_url">URL конечной точки MCP</string>
     <string name="shell_mcp_hide_token">Скрыть токен</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$d с · +%2$d в очереди</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="one">%1$d с · +%2$d в очереди</item>
+        <item quantity="few">%1$d с · +%2$d в очереди</item>
+        <item quantity="many">%1$d с · +%2$d в очереди</item>
+        <item quantity="other">%1$d с · +%2$d в очереди</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">Аварийная остановка активна</string>
     <string name="shell_mcp_kill_switch_halted_desc">Все вызовы MCP и автопилот аватара остановлены. Взведите снова, когда будете готовы.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Мгновенно прерывает активные вызовы MCP, очищает запросы, останавливает движение и сбрасывает инструменты.</string>
@@ -916,7 +934,12 @@
     <string name="shell_root_grid_host">Хост грида: %1$s</string>
     <string name="shell_root_group_fee_amount">Взнос: L$%1$d</string>
     <string name="shell_root_group_fee_free">Бесплатно</string>
-    <string name="shell_root_group_inspector_subtitle">%1$d участн. · %2$d ролей · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="one">%1$d участн. · %2$d ролей · %3$s · %4$s</item>
+        <item quantity="few">%1$d участн. · %2$d ролей · %3$s · %4$s</item>
+        <item quantity="many">%1$d участн. · %2$d ролей · %3$s · %4$s</item>
+        <item quantity="other">%1$d участн. · %2$d ролей · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">Только по приглашению</string>
     <string name="shell_root_group_open_enrollment">Открытый вход</string>
     <string name="shell_root_ignore">Игнорировать</string>

@@ -688,8 +688,12 @@
     <plurals name="link_manager_source_summary">
         <item quantity="other">%1$s · 링크 %2$d개 발견</item>
     </plurals>
-    <string name="link_manager_status_cancelled">취소됨: %1$d개 성공, %2$d개 건너뜀, %3$d개 실패.</string>
-    <string name="link_manager_status_done">완료: %1$d개 성공, %2$d개 건너뜀, %3$d개 실패.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="other">취소됨: %1$d개 성공, %2$d개 건너뜀, %3$d개 실패.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="other">완료: %1$d개 성공, %2$d개 건너뜀, %3$d개 실패.</item>
+    </plurals>
     <string name="link_manager_tab_broken">깨진 링크</string>
     <string name="link_manager_tab_broken_count">깨진 링크 (%1$d)</string>
     <string name="link_manager_tab_find">링크 찾기</string>

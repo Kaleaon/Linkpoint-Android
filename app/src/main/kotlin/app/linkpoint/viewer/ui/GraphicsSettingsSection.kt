@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -418,8 +419,9 @@ internal fun GraphicsSettingsPanel(
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_graphics_panel_title),
-        subtitle = stringResource(
-            R.string.settings_graphics_panel_subtitle,
+        subtitle = pluralStringResource(
+            R.plurals.settings_graphics_panel_subtitle,
+            maxDrawnObjects,
             statusLabel,
             drawDistanceMeters.roundToInt(),
             maxDrawnObjects,
@@ -887,8 +889,9 @@ internal fun GraphicsSettingsPanel(
                     title = stringResource(R.string.settings_graphics_predictive_preload),
                     summary = if (predictivePreloading) {
                         val statsSuffix = if (predictiveTelemetry.totalMipsDecoded > 0L || predictiveTelemetry.totalMipsUpgraded > 0L) {
-                            stringResource(
-                                R.string.settings_graphics_predictive_preload_stats_suffix,
+                            pluralStringResource(
+                                R.plurals.settings_graphics_predictive_preload_stats_suffix,
+                                predictiveTelemetry.totalMipsDecoded.toInt(),
                                 predictiveTelemetry.totalMipsDecoded,
                                 predictiveTelemetry.totalMipsUpgraded,
                             )

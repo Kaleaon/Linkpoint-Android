@@ -677,16 +677,19 @@
     <string name="link_manager_cof_skipped_note">La carpeta del atuendo actual se omite automáticamente.</string>
     <plurals name="link_manager_cof_skipped_note_with_count">
         <item quantity="one">La carpeta del atuendo actual se omite automáticamente (%1$d protegido).</item>
+        <item quantity="many">La carpeta del atuendo actual se omite automáticamente (%1$d protegidos).</item>
         <item quantity="other">La carpeta del atuendo actual se omite automáticamente (%1$d protegidos).</item>
     </plurals>
     <string name="link_manager_confirm_delete_action">Eliminar enlaces</string>
     <plurals name="link_manager_confirm_delete_body">
         <item quantity="one">¿Eliminar permanentemente %1$d enlace seleccionado? Los elementos originales no se ven afectados y la carpeta del atuendo actual se omite.</item>
+        <item quantity="many">¿Eliminar permanentemente %1$d enlaces seleccionados? Los elementos originales no se ven afectados y la carpeta del atuendo actual se omite.</item>
         <item quantity="other">¿Eliminar permanentemente %1$d enlaces seleccionados? Los elementos originales no se ven afectados y la carpeta del atuendo actual se omite.</item>
     </plurals>
     <string name="link_manager_confirm_delete_title">¿Eliminar los enlaces seleccionados?</string>
     <plurals name="link_manager_delete_cta">
         <item quantity="one">Eliminar %1$d enlace</item>
+        <item quantity="many">Eliminar %1$d enlaces</item>
         <item quantity="other">Eliminar %1$d enlaces</item>
     </plurals>
     <string name="link_manager_delete_links_only">Eliminar solo los enlaces</string>
@@ -705,12 +708,14 @@
     <string name="link_manager_preserves_layer_order">%1$s · Conserva el orden de capas de las prendas</string>
     <plurals name="link_manager_progress_running">
         <item quantity="one">Actualizando %1$d/%2$d carpeta (%3$d correctos, %4$d omitidos, %5$d fallidos)…</item>
+        <item quantity="many">Actualizando %1$d/%2$d carpetas (%3$d correctos, %4$d omitidos, %5$d fallidos)…</item>
         <item quantity="other">Actualizando %1$d/%2$d carpetas (%3$d correctos, %4$d omitidos, %5$d fallidos)…</item>
     </plurals>
     <string name="link_manager_protected_cof">Atuendo actual (omitido)</string>
     <string name="link_manager_protected_library">Biblioteca (solo lectura)</string>
     <plurals name="link_manager_replace_cta">
         <item quantity="one">Reemplazar %1$d enlace</item>
+        <item quantity="many">Reemplazar %1$d enlaces</item>
         <item quantity="other">Reemplazar %1$d enlaces</item>
     </plurals>
     <string name="link_manager_replace_source">Reemplazar origen</string>
@@ -720,15 +725,25 @@
     <string name="link_manager_scope_my_outfits">Mis atuendos</string>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Origen de enlace roto · %1$d enlace encontrado</item>
+        <item quantity="many">Origen de enlace roto · %1$d enlaces encontrados</item>
         <item quantity="other">Origen de enlace roto · %1$d enlaces encontrados</item>
     </plurals>
     <string name="link_manager_source_item">Elemento de origen</string>
     <plurals name="link_manager_source_summary">
         <item quantity="one">%1$s · %2$d enlace encontrado</item>
+        <item quantity="many">%1$s · %2$d enlaces encontrados</item>
         <item quantity="other">%1$s · %2$d enlaces encontrados</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Cancelado: %1$d correctos, %2$d omitidos, %3$d fallidos.</string>
-    <string name="link_manager_status_done">Hecho: %1$d correctos, %2$d omitidos, %3$d fallidos.</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="one">Cancelado: %1$d correcto, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="many">Cancelado: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="other">Cancelado: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="one">Hecho: %1$d correcto, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="many">Hecho: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+        <item quantity="other">Hecho: %1$d correctos, %2$d omitidos, %3$d fallidos.</item>
+    </plurals>
     <string name="link_manager_tab_broken">Enlaces rotos</string>
     <string name="link_manager_tab_broken_count">Enlaces rotos (%1$d)</string>
     <string name="link_manager_tab_find">Buscar enlaces</string>
@@ -738,6 +753,7 @@
     <string name="link_manager_unloaded_crawling">Escaneando carpetas restantes (%1$d/%2$d)…</string>
     <plurals name="link_manager_unloaded_warning">
         <item quantity="one">Algunas carpetas aún no están cargadas (%1$d restante). Los resultados pueden estar incompletos.</item>
+        <item quantity="many">Algunas carpetas aún no están cargadas (%1$d restantes). Los resultados pueden estar incompletos.</item>
         <item quantity="other">Algunas carpetas aún no están cargadas (%1$d restantes). Los resultados pueden estar incompletos.</item>
     </plurals>
     <string name="loading_folder_contents">Contenido de la carpeta</string>

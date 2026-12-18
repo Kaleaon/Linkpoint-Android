@@ -688,8 +688,12 @@
     <plurals name="link_manager_source_summary">
         <item quantity="other">%1$s · リンク %2$d 件が見つかりました</item>
     </plurals>
-    <string name="link_manager_status_cancelled">キャンセルしました: 成功 %1$d、スキップ %2$d、失敗 %3$d。</string>
-    <string name="link_manager_status_done">完了: 成功 %1$d、スキップ %2$d、失敗 %3$d。</string>
+    <plurals name="link_manager_status_cancelled">
+        <item quantity="other">キャンセルしました: 成功 %1$d、スキップ %2$d、失敗 %3$d。</item>
+    </plurals>
+    <plurals name="link_manager_status_done">
+        <item quantity="other">完了: 成功 %1$d、スキップ %2$d、失敗 %3$d。</item>
+    </plurals>
     <string name="link_manager_tab_broken">壊れたリンク</string>
     <string name="link_manager_tab_broken_count">壊れたリンク (%1$d)</string>
     <string name="link_manager_tab_find">リンクを検索</string>

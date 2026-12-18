@@ -211,7 +211,11 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — mantiene un bloqueo Wi-Fi de baja latencia mientras se ha iniciado sesión para reducir las gotas de fondo</string>
     <string name="settings_background_keep_wifi_on_title">Mantenga la conexión Wi-Fi mientras se conecta</string>
     <string name="settings_brand_header_title">Ajustes de Linkpoint</string>
-    <string name="settings_cache_bg_panel_subtitle_active">Purga automática por umbral de disco activa · %1$d recursos de avatar precargados</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="one">Purga automática por umbral de disco activa · %1$d recurso de avatar precargado</item>
+        <item quantity="many">Purga automática por umbral de disco activa · %1$d recursos de avatar precargados</item>
+        <item quantity="other">Purga automática por umbral de disco activa · %1$d recursos de avatar precargados</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Purga automática en pausa · caché asíncrona de glTF y recursos activa</string>
     <string name="settings_cache_bg_panel_title">Caché en segundo plano y purga automática</string>
     <string name="settings_cache_breakdown_chart_cd">Gráfico de desglose de caché mostrando %1$s usados de %2$s</string>
@@ -238,7 +242,11 @@
     <string name="settings_cache_confirm_switch_root_title">¿Cubierta de la centralita de conmutación?</string>
     <string name="settings_cache_disk_pressure_healthy">Espacio en disco saludable (%1$s libres).</string>
     <string name="settings_cache_disk_pressure_low">Poco espacio en disco (%1$s libres) — las nuevas escrituras en caché están en pausa hasta recuperar espacio.</string>
-    <string name="settings_cache_encrypted_passwords_stored">%1$d contraseña(s) de cuenta cifrada(s) guardada(s) en Android Keystore.</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="one">%1$d contraseña de cuenta cifrada guardada en Android Keystore.</item>
+        <item quantity="many">%1$d contraseñas de cuenta cifradas guardadas en Android Keystore.</item>
+        <item quantity="other">%1$d contraseñas de cuenta cifradas guardadas en Android Keystore.</item>
+    </plurals>
     <string name="settings_cache_external_enabled">Caché externa privada de la app (no requiere permiso de almacenamiento)</string>
     <string name="settings_cache_external_unavailable">No disponible en este dispositivo — usando caché interna de la app</string>
     <string name="settings_cache_grid_share_cd">Cuota de caché de %1$s</string>
@@ -281,7 +289,11 @@
     <string name="settings_cache_shared_translation_models_label">Paquetes de idiomas de traducción sin conexión (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartida de WebView</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s usados de %3$s</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · %2$s usados de %3$s (%4$s en %5$d redes)</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="one">%1$s · %2$s usados de %3$s (%4$s en %5$d red)</item>
+        <item quantity="many">%1$s · %2$s usados de %3$s (%4$s en %5$d redes)</item>
+        <item quantity="other">%1$s · %2$s usados de %3$s (%4$s en %5$d redes)</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">Almacenamiento, cachés (hasta 100 GB) y credenciales</string>
     <string name="settings_cellular_data_saver_badge_active">Activo</string>
     <string name="settings_cellular_data_saver_badge_standby">En espera</string>
@@ -607,7 +619,11 @@
     <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Entorno: %1$s · Activo (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Entorno: %1$s · Desactivado</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · %2$dm vista · %3$d objs · %4$sx LOD%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="one">%1$s · %2$dm vista · %3$d obj · %4$sx LOD%5$s</item>
+        <item quantity="many">%1$s · %2$dm vista · %3$d objs · %4$sx LOD%5$s</item>
+        <item quantity="other">%1$s · %2$dm vista · %3$d objs · %4$sx LOD%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">Gráficos y calidad</string>
     <string name="settings_graphics_pbr_materials_summary_off">Desactivado — usa materiales difusos y terreno clásicos estándar</string>
     <string name="settings_graphics_pbr_materials_summary_on">Activo — renderiza materiales glTF 2.0 PBR y capas de terreno PBR</string>
@@ -619,7 +635,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nivel de dispositivo limitado activo — los controles de rayos solares, aurora y bloom están desactivados para proteger los FPS.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nivel de dispositivo limitado activo — TAA, 4x MSAA, SSAO y SSR están desactivados; Ninguno y FXAA siguen disponibles en Filament.</string>
     <string name="settings_graphics_predictive_preload">Precarga predictiva de texturas</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · %1$d mips de vista previa precargados, %2$d mejorados"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="one">" · %1$d mip de vista previa precargado, %2$d mejorados"</item>
+        <item quantity="many">" · %1$d mips de vista previa precargados, %2$d mejorados"</item>
+        <item quantity="other">" · %1$d mips de vista previa precargados, %2$d mejorados"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Activo — precarga mipmaps de baja resolución (32–128px) en el frustum ampliado antes de que los objetos entren en vista%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">Desactivado — las texturas solo se cargan después de que los objetos entran en la vista activa</string>
     <string name="settings_graphics_preset_high">Alto</string>
@@ -1177,7 +1197,11 @@
     <string name="settings_reduce_motion_disabled_summary">Sigue Android Eliminar Animaciones configuración; encender para deshabilitar movimiento no esencial en Linkpoint</string>
     <string name="settings_reduce_motion_enabled_summary">Activado: las animaciones de marca y recuperación decorativas se ajustan a los marcos estáticos inmediatamente</string>
     <string name="settings_rlva_disabled_summary">Desactivado por defecto — se ignoran todas las restricciones del visor por script</string>
-    <string name="settings_rlva_enabled_summary">Activo (%1$d restricciones) — los objetos que llevas pueden emitir @comandos</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="one">Activo (%1$d restricción) — los objetos que llevas pueden emitir @comandos</item>
+        <item quantity="many">Activo (%1$d restricciones) — los objetos que llevas pueden emitir @comandos</item>
+        <item quantity="other">Activo (%1$d restricciones) — los objetos que llevas pueden emitir @comandos</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">Ocultar restricciones activas</string>
     <string name="settings_rlva_inspect_active_restrictions">Inspeccionar restricciones activas (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">Permitir todo</string>

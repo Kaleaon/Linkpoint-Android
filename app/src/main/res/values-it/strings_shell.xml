@@ -455,7 +455,11 @@
     <string name="shell_bug_report_attach_snapshot_title">Allega istantanea vista / foto</string>
     <string name="shell_bug_report_auto_capture_summary">Acquisisce automaticamente eccezioni non gestite, uscite native/ANR su Android 11+, errori di coroutine ed errori shader.</string>
     <string name="shell_bug_report_auto_capture_title">Acquisizione automatica di crash, ANR ed errori</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">%1$d acquisiti · %2$d in sospeso · %3$d inviati · %4$d falliti</string>
+    <plurals name="shell_bug_report_auto_reporting_subtitle">
+        <item quantity="one">%1$d acquisito · %2$d in sospeso · %3$d inviati · %4$d falliti</item>
+        <item quantity="many">%1$d acquisiti · %2$d in sospeso · %3$d inviati · %4$d falliti</item>
+        <item quantity="other">%1$d acquisiti · %2$d in sospeso · %3$d inviati · %4$d falliti</item>
+    </plurals>
     <string name="shell_bug_report_auto_reporting_title">Segnalazione automatica bug</string>
     <string name="shell_bug_report_auto_save_summary">Salva automaticamente copie Markdown ripulite in Downloads/Linkpoint quando vengono acquisiti crash o errori (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Salva automaticamente i report in Download</string>
@@ -464,7 +468,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS raccolta bug</string>
     <string name="shell_bug_report_capabilities">Capacità (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Segnalazioni acquisite (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Acquisizione e invio...</string>
+    <string name="shell_bug_report_capturing_and_sending">Acquisizione e invio…</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Cancella</string>
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
@@ -522,7 +526,11 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
 • Scala negativa / determinante Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID risorsa: %1$s
 Scala: (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <plurals name="shell_bug_report_mesh_face_detail">
+        <item quantity="one">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="many">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+        <item quantity="other">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner metadati 3D e integrità mesh</string>
     <string name="shell_bug_report_meshes_only">Solo mesh</string>
     <string name="shell_bug_report_metadata">Metadati</string>
@@ -567,8 +575,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Invia segnalazioni in sospeso (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Invia ora le segnalazioni in sospeso all’endpoint di log configurato</string>
     <string name="shell_bug_report_send_to_endpoint">Invia al server di segnalazione</string>
-    <string name="shell_bug_report_sending_reports">Invio segnalazioni...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Invio al server...</string>
+    <string name="shell_bug_report_sending_reports">Invio segnalazioni…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Invio al server…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostica sessione · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnostica sessione</string>
     <string name="shell_bug_report_shader_error_state">Errore shader</string>
@@ -611,7 +619,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_auto_export_on">Esportazione auto SÌ</string>
     <string name="shell_dev_file_log_disabled_summary">Disattivato — i log restano nello spazio privato salvo esportazione manuale sotto.</string>
     <string name="shell_dev_file_log_enabled_summary">Attivato — salva automaticamente log Markdown ripuliti e report crash in Downloads/%1$s (nessun permesso richiesto).</string>
-    <string name="shell_dev_file_log_export_subtitle">%1$d report salvato/i · %2$s</string>
+    <plurals name="shell_dev_file_log_export_subtitle">
+        <item quantity="one">%1$d report salvato · %2$s</item>
+        <item quantity="many">%1$d report salvati · %2$s</item>
+        <item quantity="other">%1$d report salvati · %2$s</item>
+    </plurals>
     <string name="shell_dev_file_log_export_title">Esportazione file di log</string>
     <string name="shell_dev_manual_export">Esportazione manuale</string>
     <string name="shell_dev_overlays_logging_subtitle">Attiva diagnostica scena 3D, esportazione log e telemetria prestazioni in tempo reale</string>
@@ -622,14 +634,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Attivato — mostra FPS in tempo reale, tempo frame (ms), oggetti disegnati/scartati, uso VRAM, skinning GPU e precarica mipmap.</string>
     <string name="shell_dev_perf_overlay_title">Overlay monitor prestazioni</string>
     <string name="shell_error_recovery_connection_recovery">Ripristino connessione</string>
-    <string name="shell_error_recovery_hide_technical_details">Nascondi dettagli tecnici</string>
     <string name="shell_error_recovery_issue">Problema: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Riprova</string>
     <string name="shell_error_recovery_return_to_login">Torna all\'accesso</string>
     <string name="shell_error_recovery_safe_home">Casa sicura</string>
     <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
-    <string name="shell_error_recovery_show_technical_details">Mostra dettagli tecnici</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
@@ -798,7 +808,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_enable_server_summary">Funziona in un servizio in primo piano così gli agenti possono controllare e testare tutta l\'app (anche prima del login).</string>
     <string name="shell_mcp_endpoint_url">URL endpoint MCP</string>
     <string name="shell_mcp_hide_token">Nascondi token</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$ds · +%2$d in coda</string>
+    <plurals name="shell_mcp_hud_queued_countdown">
+        <item quantity="one">%1$ds · +%2$d in coda</item>
+        <item quantity="many">%1$ds · +%2$d in coda</item>
+        <item quantity="other">%1$ds · +%2$d in coda</item>
+    </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">Arresto di emergenza attivato</string>
     <string name="shell_mcp_kill_switch_halted_desc">Tutte le chiamate MCP e il pilota automatico avatar sono fermi. Riarma quando sei pronto.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Interrompe subito le chiamate MCP attive, cancella le richieste in sospeso, ferma il movimento e azzera gli strumenti.</string>
@@ -900,7 +914,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Host grid: %1$s</string>
     <string name="shell_root_group_fee_amount">Quota: L$%1$d</string>
     <string name="shell_root_group_fee_free">Gratis</string>
-    <string name="shell_root_group_inspector_subtitle">%1$d membri · %2$d ruoli · %3$s · %4$s</string>
+    <plurals name="shell_root_group_inspector_subtitle">
+        <item quantity="one">%1$d membro · %2$d ruoli · %3$s · %4$s</item>
+        <item quantity="many">%1$d membri · %2$d ruoli · %3$s · %4$s</item>
+        <item quantity="other">%1$d membri · %2$d ruoli · %3$s · %4$s</item>
+    </plurals>
     <string name="shell_root_group_invite_only">Solo su invito</string>
     <string name="shell_root_group_open_enrollment">Iscrizione aperta</string>
     <string name="shell_root_ignore">Ignora</string>

@@ -197,7 +197,9 @@
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
     <string name="settings_brand_header_title">Linkpoint 设置</string>
-    <string name="settings_cache_bg_panel_subtitle_active">磁盘阈值自动清理已开启 · 已预热 %1$d 项化身资源</string>
+    <plurals name="settings_cache_bg_panel_subtitle_active">
+        <item quantity="other">磁盘阈值自动清理已开启 · 已预热 %1$d 项化身资源</item>
+    </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">自动清理已暂停 · 异步 glTF 与资源缓存运行中</string>
     <string name="settings_cache_bg_panel_title">后台缓存与自动清理</string>
     <string name="settings_cache_breakdown_chart_cd">缓存存储分布图表：已使用 %1$s / 共 %2$s</string>
@@ -220,7 +222,9 @@
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
     <string name="settings_cache_disk_pressure_healthy">磁盘可用空间充足（剩余 %1$s）。</string>
     <string name="settings_cache_disk_pressure_low">磁盘可用空间不足（剩余 %1$s）— 已暂停写入新缓存，待空间恢复后继续。</string>
-    <string name="settings_cache_encrypted_passwords_stored">已在 Android 密钥库中加密保存 %1$d 个账号密码。</string>
+    <plurals name="settings_cache_encrypted_passwords_stored">
+        <item quantity="other">已在 Android 密钥库中加密保存 %1$d 个账号密码。</item>
+    </plurals>
     <string name="settings_cache_external_enabled">应用私有外部缓存（无需存储权限）</string>
     <string name="settings_cache_external_unavailable">此设备不可用 — 正在使用应用内部缓存</string>
     <string name="settings_cache_grid_share_cd">%1$s 缓存占比</string>
@@ -263,7 +267,9 @@
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · 已用 %2$s / %3$s</string>
-    <string name="settings_cache_storage_panel_subtitle_multigrid">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</string>
+    <plurals name="settings_cache_storage_panel_subtitle_multigrid">
+        <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
+    </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
     <string name="settings_cellular_data_saver_badge_active">已启用</string>
     <string name="settings_cellular_data_saver_badge_standby">待命</string>
@@ -581,7 +587,9 @@
     <string name="settings_graphics_openxr_stereo">OpenXR / 双眼立体模式</string>
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
-    <string name="settings_graphics_panel_subtitle">%1$s · 视距 %2$dm · %3$d 物体 · %4$sx LOD%5$s</string>
+    <plurals name="settings_graphics_panel_subtitle">
+        <item quantity="other">%1$s · 视距 %2$dm · %3$d 物体 · %4$sx LOD%5$s</item>
+    </plurals>
     <string name="settings_graphics_panel_title">图形与画质</string>
     <string name="settings_graphics_pbr_materials_summary_off">已关闭 — 使用标准传统漫反射材质和地形</string>
     <string name="settings_graphics_pbr_materials_summary_on">已开启 — 渲染 glTF 2.0 PBR 材质和 PBR 地形图层</string>
@@ -593,7 +601,9 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">当前处于受限设备档位 — 为保障帧率，光束、极光与泛光调节已禁用。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
     <string name="settings_graphics_predictive_preload">预测性纹理预加载</string>
-    <string name="settings_graphics_predictive_preload_stats_suffix">" · 已预加载 %1$d 个预览分级，已升级 %2$d 个"</string>
+    <plurals name="settings_graphics_predictive_preload_stats_suffix">
+        <item quantity="other">" · 已预加载 %1$d 个预览分级，已升级 %2$d 个"</item>
+    </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">已开启 — 在物体进入视野前于扩展视锥中预加载低分辨率 Mipmap (32–128px)%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_preset_high">高</string>
@@ -1129,7 +1139,9 @@
     <string name="settings_reduce_motion_disabled_summary">遵循 Android 删除动画设置; 打开以禁用 Linkpoint 中的非必需运动</string>
     <string name="settings_reduce_motion_enabled_summary">启用——装饰品牌和复苏动画即刻向静态帧快来.</string>
     <string name="settings_rlva_disabled_summary">默认关闭 — 忽略所有脚本发出的客户端限制</string>
-    <string name="settings_rlva_enabled_summary">已开启（%1$d 项限制）— 穿戴的物品可发出 @指令</string>
+    <plurals name="settings_rlva_enabled_summary">
+        <item quantity="other">已开启（%1$d 项限制）— 穿戴的物品可发出 @指令</item>
+    </plurals>
     <string name="settings_rlva_hide_active_restrictions">隐藏生效中的限制</string>
     <string name="settings_rlva_inspect_active_restrictions">查看生效中的限制 (%1$d)</string>
     <string name="settings_rlva_mode_allow_all">允许全部</string>
