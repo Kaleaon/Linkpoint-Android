@@ -1,0 +1,269 @@
+"""Unit tests for tools/ci/check_kotlin_source_invariants.py."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_kotlin_source_invariants import (
+    MAIN_KOTLIN_REL_PATH,
+    UI_KOTLIN_REL_PATH,
+    check_repo,
+    find_android10_version_code_violations,
+    find_inverted_fill_max_before_width_in,
+    find_nested_perform_ui_audio_violations,
+    find_raw_compose_dialog_violations,
+    find_raw_icon_button_or_dropdown_violations,
+)
+
+
+class CheckKotlinSourceInvariantsTest(unittest.TestCase):
+    # --- Invariant 1: Raw Compose Dialog ---
+
+    def test_raw_compose_dialog_rejects_import_and_call_outside_wrappers(self) -> None:
+        source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.ui.window.Dialog\n"
+            "fun Sample() {\n"
+            "    Dialog(onDismissRequest = {}) {}\n"
+            "}\n"
+        )
+        violations = find_raw_compose_dialog_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 2)
+        self.assertIn("SampleScreen.kt:2:", violations[0])
+        self.assertIn("SampleScreen.kt:4:", violations[1])
+
+    def test_raw_compose_dialog_allows_shared_modal_wrappers_and_ignores_comments_and_strings(self) -> None:
+        raw_source = (
+            "import androidx.compose.ui.window.Dialog\n"
+            "fun Wrapper() { Dialog(onDismissRequest = {}) {} }\n"
+        )
+        self.assertEqual(
+            find_raw_compose_dialog_violations(raw_source, "components/ThemedDialog.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_raw_compose_dialog_violations(raw_source, "components/AccessibleControls.kt"),
+            [],
+        )
+
+        commented_and_themed = (
+            "// import androidx.compose.ui.window.Dialog\n"
+            "/* Dialog(onDismissRequest = {}) */\n"
+            'val note = "Dialog(onDismissRequest = {})"\n'
+            "fun Safe() {\n"
+            "    ThemedModalDialog(onDismissRequest = {}) {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_compose_dialog_violations(commented_and_themed, "SafeScreen.kt"),
+            [],
+        )
+
+    # --- Invariant 2: Raw IconButton and DropdownMenuItem ---
+
+    def test_raw_icon_button_and_dropdown_menu_item_rejects_outside_themed_controls(self) -> None:
+        source = (
+            "fun Sample() {\n"
+            "    IconButton(onClick = {}) {}\n"
+            "    DropdownMenuItem(text = {}, onClick = {})\n"
+            "}\n"
+        )
+        violations = find_raw_icon_button_or_dropdown_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 2)
+        self.assertIn("SampleScreen.kt:2:", violations[0])
+        self.assertIn("SampleScreen.kt:3:", violations[1])
+
+    def test_raw_icon_button_and_dropdown_allows_themed_controls_and_prefixed_wrappers(self) -> None:
+        raw_source = (
+            "fun Wrapper() {\n"
+            "    IconButton(onClick = {}) {}\n"
+            "    DropdownMenuItem(text = {}, onClick = {})\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_icon_button_or_dropdown_violations(raw_source, "components/ThemedControls.kt"),
+            [],
+        )
+
+        safe_source = (
+            "// IconButton(onClick = {}) {}\n"
+            "/* DropdownMenuItem(text = {}, onClick = {}) */\n"
+            'val label = "IconButton() DropdownMenuItem()"\n'
+            "fun Safe() {\n"
+            "    ThemedIconButton(onClick = {}) {}\n"
+            "    ThemedDropdownMenuItem(text = {}, onClick = {})\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_icon_button_or_dropdown_violations(safe_source, "SafeScreen.kt"),
+            [],
+        )
+
+    # --- Invariant 3: Nested performUiAudio inside ThemedIconButton ---
+
+    def test_nested_perform_ui_audio_rejects_missing_opt_out_and_handles_parens_in_strings(self) -> None:
+        source = (
+            "fun Toolbar() {\n"
+            "    ThemedIconButton(\n"
+            '        contentDescription = "Close ) button",\n'
+            "        onClick = {\n"
+            "            performUiAudio(UiInteractionSound.TOGGLE_ON)\n"
+            "        },\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        violations = find_nested_perform_ui_audio_violations(source, "Toolbar.kt")
+        self.assertEqual(len(violations), 1)
+        self.assertIn("Toolbar.kt:2:", violations[0])
+
+    def test_nested_perform_ui_audio_allows_opt_out_fun_decl_and_commented_calls(self) -> None:
+        source = (
+            "fun ThemedIconButton(\n"
+            "    onClick: () -> Unit,\n"
+            ") {\n"
+            "    performUiAudio(UiInteractionSound.BUTTON_TAP)\n"
+            "}\n"
+            "\n"
+            "fun Toolbar() {\n"
+            "    ThemedIconButton(\n"
+            "        playInteractionSound = false,\n"
+            "        onClick = { performUiAudio(UiInteractionSound.TOGGLE_ON) },\n"
+            "    ) {}\n"
+            "    ThemedIconButton(\n"
+            "        // performUiAudio(UiInteractionSound.TOGGLE_ON)\n"
+            '        contentDescription = "performUiAudio(x)",\n'
+            "        onClick = { doWork() },\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_nested_perform_ui_audio_violations(source, "Toolbar.kt"),
+            [],
+        )
+
+    # --- Invariant 4: Inverted fillMaxSize / fillMaxWidth before widthIn(max = ...) ---
+
+    def test_inverted_fill_max_before_width_in_catches_direct_intermediate_and_fill_max_size(self) -> None:
+        direct_inverted = (
+            "Modifier\n"
+            "    .fillMaxWidth()\n"
+            "    .widthIn(max = 460.dp)\n"
+        )
+        self.assertEqual(len(find_inverted_fill_max_before_width_in(direct_inverted)), 1)
+
+        intermediate_inverted = (
+            "Modifier\n"
+            "    .fillMaxWidth()\n"
+            "    .safeTopBarPadding()\n"
+            "    .padding(horizontal = 16.dp, vertical = 12.dp)\n"
+            "    // cap width on tablets\n"
+            "    .widthIn(max = 460.dp)\n"
+            '    .testTag("alert_toast_host")\n'
+        )
+        self.assertEqual(len(find_inverted_fill_max_before_width_in(intermediate_inverted)), 1)
+
+        fill_max_size_inverted = (
+            "Modifier\n"
+            "    .fillMaxSize()\n"
+            '    .testTag("contains ) paren")\n'
+            "    .padding(8.dp)\n"
+            "    .widthIn(min = 120.dp, max = 520.dp)\n"
+        )
+        self.assertEqual(len(find_inverted_fill_max_before_width_in(fill_max_size_inverted)), 1)
+
+    def test_inverted_fill_max_before_width_in_allows_valid_order_min_only_and_comments(self) -> None:
+        valid_order = (
+            "Modifier\n"
+            "    .safeTopBarPadding()\n"
+            "    .widthIn(max = 460.dp)\n"
+            "    .fillMaxWidth()\n"
+            "    .padding(horizontal = 16.dp, vertical = 12.dp)\n"
+        )
+        self.assertEqual(find_inverted_fill_max_before_width_in(valid_order), [])
+
+        min_only = (
+            "Modifier\n"
+            "    .fillMaxWidth()\n"
+            "    .widthIn(min = 120.dp)\n"
+        )
+        self.assertEqual(find_inverted_fill_max_before_width_in(min_only), [])
+
+        commented_and_string = (
+            "// Modifier.fillMaxWidth().widthIn(max = 460.dp)\n"
+            'val example = "Modifier.fillMaxSize().widthIn(max = 520.dp)"\n'
+        )
+        self.assertEqual(find_inverted_fill_max_before_width_in(commented_and_string), [])
+
+    # --- Invariant 5: Android 10 baseline Build.VERSION_CODES ---
+
+    def test_android10_version_codes_rejects_o_omr1_p_q_and_allows_r_plus_and_comments(self) -> None:
+        bad_source = (
+            "val a = Build.VERSION_CODES.O\n"
+            "val b = Build.VERSION_CODES.O_MR1\n"
+            "val c = Build.VERSION_CODES.P\n"
+            "val d = Build.VERSION_CODES.Q\n"
+        )
+        violations = find_android10_version_code_violations(
+            bad_source, "app/src/main/kotlin/app/linkpoint/viewer/Legacy.kt"
+        )
+        self.assertEqual(len(violations), 4)
+        self.assertIn("Legacy.kt:1:", violations[0])
+        self.assertIn("Legacy.kt:4:", violations[3])
+
+        good_source = (
+            "// Build.VERSION_CODES.O is below minSdk 29\n"
+            "/* Build.VERSION_CODES.Q */\n"
+            'val doc = "Build.VERSION_CODES.P"\n'
+            "val r = Build.VERSION_CODES.R\n"
+            "val s = Build.VERSION_CODES.S\n"
+            "val t = Build.VERSION_CODES.TIRAMISU\n"
+        )
+        self.assertEqual(
+            find_android10_version_code_violations(
+                good_source, "app/src/main/kotlin/app/linkpoint/viewer/Modern.kt"
+            ),
+            [],
+        )
+
+    # --- End-to-end check_repo on temporary directory ---
+
+    def test_check_repo_scans_ui_and_main_trees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "CleanScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "fun Clean() {\n"
+                "    ThemedModalDialog(onDismissRequest = {}) {}\n"
+                "    ThemedIconButton(onClick = {}) {}\n"
+                "    Modifier.widthIn(max = 460.dp).fillMaxWidth()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            main_dir = root / MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer"
+            main_dir.mkdir(parents=True, exist_ok=True)
+            (main_dir / "ModernApi.kt").write_text(
+                "val ok = Build.VERSION_CODES.R\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, main_count = check_repo(root)
+            self.assertEqual(violations, [])
+            self.assertEqual(ui_count, 1)
+            self.assertEqual(main_count, 2)
+
+            # Introduce one violation in main tree
+            (main_dir / "LegacyApi.kt").write_text(
+                "val bad = Build.VERSION_CODES.Q\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("Build.VERSION_CODES.Q", violations[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

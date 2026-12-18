@@ -557,7 +557,7 @@ class SharedAvatarPoseCoordinator(
             val overrides = avatarJointOverrides[o.localId].orEmpty()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val poser = if (isSelf) selfPoserOverrides else emptyMap()
-            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
             val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
@@ -688,7 +688,10 @@ class SharedAvatarPoseCoordinator(
                 }
             }
 
-            val hoverZ = appState?.hoverHeight?.z ?: 0f
+            val hoverZ = VisualParams.effectiveHoverHeightZ(
+                appState?.hoverHeight?.z ?: 0f,
+                existing.shapeMorph.shapeHoverZ,
+            )
             val hoverChanged = abs(hoverZ - existing.cachedHoverZ) > 1e-4f
             if (hoverChanged) {
                 existing.cachedHoverZ = hoverZ
@@ -814,7 +817,7 @@ class SharedAvatarPoseCoordinator(
      */
     fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float {
         val scaleZ = avatar?.scale?.z ?: AvatarRig.REST_HEIGHT
-        val hoverZ = avatar?.let { scene.avatarAppearance(it.fullId)?.hoverHeight?.z } ?: 0f
+        val hoverZ = VisualParams.effectiveHoverHeightZ(avatar?.let { scene.avatarAppearance(it.fullId) })
         val motion = avatar?.let { states[it.localId]?.motion }
             ?: if (isSeated) AvatarMotionPose.SIT else AvatarMotionPose.STAND
         return AvatarRig.eyeOffsetZ(avatarScaleZ = scaleZ, hoverZ = hoverZ, motion = motion)
@@ -928,6 +931,23 @@ class SharedAvatarPoseCoordinator(
         pose: AvatarPose,
         out: FloatArray? = null,
     ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
+
+    /**
+     * Evaluate posed local-space union bounds `[cx, cy, cz, hx, hy, hz]` into [outCenterHalfExtents]
+     * (length >= [MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE]) from precomputed [jointBounds] and a
+     * flattened bone palette [flatPalette], in O(activeJoints) time with zero heap allocations.
+     */
+    fun evaluatePosedBounds(
+        jointBounds: MeshSkinner.JointBounds,
+        flatPalette: FloatArray,
+        outCenterHalfExtents: FloatArray,
+        margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+    ): Boolean = MeshSkinner.evaluatePosedBounds(
+        jointBounds = jointBounds,
+        flatPalette = flatPalette,
+        outCenterHalfExtents = outCenterHalfExtents,
+        margin = margin,
+    )
 
     /** Reusable scratch output for [attachmentWorldTransformInto] to avoid per-call allocations. */
     class AttachmentWorldTransformScratch {

@@ -1,0 +1,4 @@
+{
+  "baseline_sha": "4e9eea6911b3b18eca7e8d38204838f66a8d652b",
+  "reason": "Audited baseline acknowledging historical direct pushes on main between Main Push Guardrail run #721 (30631c3d2c3e0d26d982465cddd3903f487ec46c) and 4e9eea6911b3b18eca7e8d38204838f66a8d652b so provenance enforcement resumes on all subsequent commits."
+}

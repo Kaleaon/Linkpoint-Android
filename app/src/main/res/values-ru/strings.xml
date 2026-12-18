@@ -34,6 +34,7 @@
     <string name="chat_link_copy_specific_link">Копировать ссылку: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Открыть параметры копирования</string>
     <string name="chat_logs_channels_more_cd">Другие каналы журнала (%1$d)</string>
+    <string name="contacts_open_link_failed">Нет приложения для открытия этой ссылки.</string>
     <string name="core_disconnect_capabilities_expired">Сеанс региона истёк — точка возможностей вернула HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Возможности региона недоступны</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Возможности региона недоступны (%1$s)</string>
@@ -1001,6 +1002,7 @@
     <string name="phototools_video_record">Записать клип</string>
     <string name="phototools_video_share_chooser">Поделиться видеоклипом</string>
     <string name="phototools_video_share_clip">Поделиться клипом</string>
+    <string name="phototools_video_share_failed">Не удалось поделиться видеоклипом.</string>
     <string name="phototools_video_status_failed">Ошибка записи видео: %1$s</string>
     <string name="phototools_video_status_recording">Запись клипа %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s сохранён в Movies/Linkpoint</string>
