@@ -452,6 +452,7 @@ fun ProfileExtrasDialog(
                                     textureId = p?.imageId,
                                     contentDescription = stringResource(R.string.social_profile_extras_picture_cd, resolvedTitle),
                                     isAvatarPortrait = true,
+                                    previewSize = 88.dp,
                                     modifier = Modifier
                                         .size(88.dp)
                                         .testTag("profile_sl_portrait"),
@@ -539,6 +540,7 @@ fun ProfileExtrasDialog(
                                                 textureId = p.flImageId,
                                                 contentDescription = stringResource(R.string.social_profile_extras_first_life_photo_cd),
                                                 isAvatarPortrait = true,
+                                                previewSize = 64.dp,
                                                 modifier = Modifier
                                                     .size(64.dp)
                                                     .testTag("profile_fl_portrait"),
@@ -638,6 +640,7 @@ fun ProfileExtrasDialog(
                                                         textureId = p?.imageId,
                                                         contentDescription = stringResource(R.string.social_profile_portrait_second_life),
                                                         isAvatarPortrait = true,
+                                                        previewSize = 64.dp,
                                                         modifier = Modifier.size(64.dp),
                                                     )
                                                     Text(
@@ -655,6 +658,7 @@ fun ProfileExtrasDialog(
                                                         textureId = p?.flImageId,
                                                         contentDescription = stringResource(R.string.social_profile_portrait_first_life),
                                                         isAvatarPortrait = true,
+                                                        previewSize = 64.dp,
                                                         modifier = Modifier.size(64.dp),
                                                     )
                                                     Text(
@@ -945,6 +949,7 @@ fun ProfileExtrasDialog(
                                             textureId = group.insigniaId,
                                             contentDescription = group.groupName,
                                             isAvatarPortrait = false,
+                                            previewSize = 44.dp,
                                             modifier = Modifier.size(44.dp),
                                         )
                                         Column(
@@ -1211,6 +1216,7 @@ fun ProfileExtrasDialog(
                                     host = host,
                                     textureId = d.snapshotId,
                                     contentDescription = stringResource(R.string.social_profile_extras_item_snapshot_cd, d.name.ifBlank { stringResource(R.string.social_profile_extras_pick_default) }),
+                                    previewSize = 64.dp,
                                     modifier = Modifier.size(64.dp),
                                 )
                             }
@@ -1574,6 +1580,7 @@ fun ProfileExtrasDialog(
                                     host = host,
                                     textureId = d.snapshotId,
                                     contentDescription = stringResource(R.string.social_profile_extras_item_snapshot_cd, d.name.ifBlank { stringResource(R.string.social_profile_extras_classified_default) }),
+                                    previewSize = 64.dp,
                                     modifier = Modifier.size(64.dp),
                                 )
                             }
@@ -2011,6 +2018,7 @@ private fun ProfilePortraitEditCard(
                 textureId = textureId,
                 contentDescription = title,
                 isAvatarPortrait = true,
+                previewSize = 64.dp,
                 modifier = Modifier.size(64.dp),
             )
             Column(
