@@ -100,6 +100,22 @@ class BiometricUnlockFeedbackPolicyTest {
     }
 
     @Test
+    fun attemptGuardRejectsDoubleLaunchAndStaleAccountCallbacks() {
+        val guard = BiometricUnlockAttemptGuard()
+        val first = guard.begin("agni|Alice Resident")
+        assertTrue(first != null)
+        assertNull("second launch while a prompt is in flight", guard.begin("agni|Alice Resident"))
+        assertFalse(
+            "callback after the form switched accounts is stale",
+            guard.complete(first!!, "agni|Bob Resident"),
+        )
+        val second = guard.begin("agni|Bob Resident")
+        assertTrue(second != null && second != first)
+        assertFalse("superseded generation cannot complete", guard.complete(first, "agni|Bob Resident"))
+        assertTrue(guard.complete(second!!, "agni|Bob Resident"))
+    }
+
+    @Test
     fun everyResetEventClearsFeedback() {
         val current = BiometricUnlockFeedbackPolicy.feedbackFor(BiometricUnlockOutcome.FAILED)
         for (event in BiometricUnlockResetEvent.entries) {
