@@ -125,13 +125,17 @@ class ChatTranslationController(
      */
     fun resetSessionState() {
         val jobsToCancel = synchronized(stateLock) {
-            _sessionEpoch.value += 1L
             val snapshot = inFlightJobs.values.toList()
             inFlightJobs.clear()
             autoTranslatedIds.clear()
             _messageStates.value = emptyMap()
             _conversationDetectedLanguages.value = emptyMap()
             _pendingDownloadPrompt.value = null
+            // Publish the epoch last, as the commit marker for the reset: any
+            // observer that sees the new epoch must already see the cleared
+            // state above. Bumping it first let epoch collectors wake and read
+            // the pre-clear maps while this thread still held the lock.
+            _sessionEpoch.value += 1L
             snapshot
         }
         for (job in jobsToCancel) {
@@ -641,10 +645,11 @@ class ChatTranslationController(
 
     fun close() {
         val jobsToCancel = synchronized(stateLock) {
-            _sessionEpoch.value += 1L
             val snapshot = inFlightJobs.values.toList()
             inFlightJobs.clear()
             autoTranslatedIds.clear()
+            // Same commit-marker ordering as resetSessionState().
+            _sessionEpoch.value += 1L
             snapshot
         }
         for (job in jobsToCancel) {
