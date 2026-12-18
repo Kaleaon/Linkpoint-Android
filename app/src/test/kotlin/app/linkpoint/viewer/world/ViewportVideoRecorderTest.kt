@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
+import android.content.ActivityNotFoundException
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.database.Cursor
@@ -351,6 +353,70 @@ class ViewportVideoRecorderTest {
             inner.getStringExtra(Intent.EXTRA_TEXT),
         )
         assertTrue((inner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+    }
+
+    @Test
+    fun launchVideoShareIntentReturnsTrueOnSuccessAndAddsNewTaskFlagForNonActivityContext() {
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var launchedIntent: Intent? = null
+        val recordingContext = object : ContextWrapper(appContext) {
+            override fun startActivity(intent: Intent?) {
+                launchedIntent = intent
+            }
+        }
+        val clip = SavedVideoClip(
+            uri = Uri.parse("content://media/external/video/media/101"),
+            displayName = "Linkpoint_Ahern.mp4",
+            durationMs = 3_500L,
+            resolution = VideoResolution.HD_720P,
+            shareCaption = "Ahern (128, 128, 25)",
+        )
+
+        val launched = ViewportVideoMediaStore.launchVideoShareIntent(
+            context = recordingContext,
+            clip = clip,
+            chooserTitle = "Share Video Clip",
+        )
+
+        assertTrue(launched)
+        val captured = launchedIntent
+        assertNotNull(captured)
+        assertEquals(Intent.ACTION_CHOOSER, captured!!.action)
+        assertTrue((captured.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+    }
+
+    @Test
+    fun launchVideoShareIntentReturnsFalseOnActivityNotFoundAndSecurityException() {
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val clip = SavedVideoClip(
+            uri = Uri.parse("content://media/external/video/media/102"),
+            displayName = "Linkpoint_Ahern.mp4",
+            durationMs = 2_000L,
+            resolution = VideoResolution.HD_720P,
+            shareCaption = null,
+        )
+
+        val notFoundContext = object : ContextWrapper(appContext) {
+            override fun startActivity(intent: Intent?): Unit = throw ActivityNotFoundException("No share target")
+        }
+        assertFalse(
+            ViewportVideoMediaStore.launchVideoShareIntent(
+                context = notFoundContext,
+                clip = clip,
+                chooserTitle = "Share Video Clip",
+            ),
+        )
+
+        val securityContext = object : ContextWrapper(appContext) {
+            override fun startActivity(intent: Intent?): Unit = throw SecurityException("Permission denied")
+        }
+        assertFalse(
+            ViewportVideoMediaStore.launchVideoShareIntent(
+                context = securityContext,
+                clip = clip,
+                chooserTitle = "Share Video Clip",
+            ),
+        )
     }
 
     @Test

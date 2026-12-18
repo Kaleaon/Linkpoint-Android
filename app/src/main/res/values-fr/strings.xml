@@ -34,6 +34,7 @@
     <string name="chat_link_copy_specific_link">Copier le lien: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Ouvrir les options de copie</string>
     <string name="chat_logs_channels_more_cd">Plus de canaux de journal (%1$d)</string>
+    <string name="contacts_open_link_failed">Aucune application disponible pour ouvrir ce lien.</string>
     <string name="core_disconnect_capabilities_expired">Session de région expirée — le point de capacités a renvoyé HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Les capacités de la région sont injoignables</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Les capacités de la région sont injoignables (%1$s)</string>
@@ -989,6 +990,7 @@
     <string name="phototools_video_replay_window">Fenêtre de relecture</string>
     <string name="phototools_video_share_chooser">Partager le clip vidéo</string>
     <string name="phototools_video_share_clip">Partager le clip</string>
+    <string name="phototools_video_share_failed">Impossible de partager le clip vidéo.</string>
     <string name="phototools_video_status_failed">Échec de l\'enregistrement vidéo : %1$s</string>
     <string name="phototools_video_status_recording">Enregistrement du clip %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s enregistré dans Movies/Linkpoint</string>

@@ -34,6 +34,7 @@
     <string name="chat_link_copy_specific_link">Link kopieren: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Offene Kopieroptionen</string>
     <string name="chat_logs_channels_more_cd">Weitere Protokollkanäle (%1$d)</string>
+    <string name="contacts_open_link_failed">Keine App zum Öffnen dieses Links verfügbar.</string>
     <string name="core_disconnect_capabilities_expired">Regionssitzung abgelaufen — Capabilities-Endpunkt meldete HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Regions-Capabilities sind nicht erreichbar</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Regions-Capabilities sind nicht erreichbar (%1$s)</string>
@@ -961,6 +962,7 @@
     <string name="phototools_video_replay_window">Replay-Fenster</string>
     <string name="phototools_video_share_chooser">Videoclip teilen</string>
     <string name="phototools_video_share_clip">Clip teilen</string>
+    <string name="phototools_video_share_failed">Videoclip konnte nicht geteilt werden.</string>
     <string name="phototools_video_status_failed">Videoaufnahme fehlgeschlagen: %1$s</string>
     <string name="phototools_video_status_recording">%1$s-Clip wird aufgenommen (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s in Movies/Linkpoint gespeichert</string>

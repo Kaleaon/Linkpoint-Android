@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
@@ -221,7 +222,7 @@ object WorldLabelProjector {
                 if (distSq > maxDistSq) continue
 
                 val avatarHeight = avatar.scale.z.coerceIn(0.6f, 4.0f)
-                val hoverZ = scene.avatarAppearance(avatar.fullId)?.hoverHeight?.z ?: 0f
+                val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(avatar.fullId))
                 val anchor = Vec3(
                     wt.first.x,
                     wt.first.y,
