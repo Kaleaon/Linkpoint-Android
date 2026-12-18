@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -130,6 +131,9 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -1167,6 +1171,50 @@ private data class NotificationCategoryRowSpec(
     val onEnabledChange: (Boolean) -> Unit,
 )
 
+private fun buildRingtonePickerIntent(
+    ringtoneType: Int,
+    pickerTitle: String,
+    defaultUri: Uri?,
+    storedTone: String?,
+): Intent {
+    val isSilent = Prefs.isSilentNotificationTone(storedTone)
+    val existingUri: Uri? = when {
+        isSilent -> null
+        !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
+        else -> defaultUri
+    }
+    return Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, ringtoneType)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
+        if (defaultUri != null) {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
+        }
+        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+    }
+}
+
+private fun launchChannelSettingsAsync(
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
+    ensureChannelOnIo: () -> Unit,
+    buildIntent: () -> Intent,
+) {
+    scope.launch {
+        withContext(Dispatchers.IO) {
+            ensureChannelOnIo()
+        }
+        val _ = runCatching {
+            val intent = buildIntent()
+            if (context !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+}
+
 /**
  * Unified five-channel Notification Alerts & Tones panel in [SoundScreen] providing per-category
  * toggles, system ringtone picker selection with versioned API 26+ channel rotation, isolated
@@ -1175,6 +1223,7 @@ private data class NotificationCategoryRowSpec(
 @Composable
 internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
@@ -1232,12 +1281,9 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             }
             when (specialPickerKey) {
                 Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val defaultRingtoneUri = runCatching {
-                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
-                    }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI?.toString()
                     val mappedTone = mapPickedNotificationToneUri(
                         pickedUriString = pickedUri?.toString(),
-                        defaultUriString = defaultRingtoneUri,
+                        defaultUriString = Settings.System.DEFAULT_RINGTONE_URI?.toString(),
                     )
                     host.setIncomingVoiceCallRingtone(mappedTone)
                 }
@@ -1273,26 +1319,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         host.stopNotificationTonePreview()
         pendingSpecialPickerKey = null
         pendingPickerChannelName = channel.name
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val storedTone = toneUris[channel]
-        val isSilent = Prefs.isSilentNotificationTone(storedTone)
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            pickerTitle = pickerTitle,
+            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+            storedTone = toneUris[channel],
+        )
         val launched = runCatching { ringtonePickerLauncher.launch(intent) }
         if (launched.isFailure) {
             pendingPickerChannelName = null
@@ -1303,26 +1335,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         host.stopNotificationTonePreview()
         pendingPickerChannelName = null
         pendingSpecialPickerKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI
-        val storedTone = incomingVoiceCallRingtoneUri
-        val isSilent = Prefs.isSilentNotificationTone(storedTone)
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = RingtoneManager.TYPE_RINGTONE,
+            pickerTitle = pickerTitle,
+            defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
+            storedTone = incomingVoiceCallRingtoneUri,
+        )
         val launched = runCatching { ringtonePickerLauncher.launch(intent) }
         if (launched.isFailure) {
             pendingSpecialPickerKey = null
@@ -1337,25 +1355,12 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         host.stopNotificationTonePreview()
         pendingPickerChannelName = null
         pendingSpecialPickerKey = specialKey
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val isSilent = Prefs.isSilentNotificationTone(storedTone)
-        val existingUri: Uri? = when {
-            isSilent -> null
-            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
-            else -> defaultUri
-        }
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (defaultUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
-            }
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-        }
+        val intent = buildRingtonePickerIntent(
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            pickerTitle = pickerTitle,
+            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+            storedTone = storedTone,
+        )
         val launched = runCatching { ringtonePickerLauncher.launch(intent) }
         if (launched.isFailure) {
             pendingSpecialPickerKey = null
@@ -1379,87 +1384,96 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     }
 
     fun openChannelSettings(channel: BackgroundNotificationChannel) {
-        host.backgroundNotifications.ensureChannelsRegistered()
         val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
-        val _ = runCatching {
-            val intent = BackgroundNotificationManager.buildChannelSettingsIntent(
-                packageName = ctx.packageName,
-                channel = channel,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
+            buildIntent = {
+                BackgroundNotificationManager.buildChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    channel = channel,
+                    revision = activeRevision,
+                )
+            },
+        )
     }
 
     fun openIncomingVoiceCallChannelSettings() {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
         val activeRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        if (nm != null) {
-            app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                context = ctx,
-                nm = nm,
-                incomingRevision = activeRevision,
-                incomingToneUri = incomingVoiceCallRingtoneUri,
-            )
-        }
-        val _ = runCatching {
-            val intent = app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
+        val toneUri = incomingVoiceCallRingtoneUri
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        incomingRevision = activeRevision,
+                        incomingToneUri = toneUri,
+                    )
+                }
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+            },
+        )
     }
 
     fun openMissedVoiceCallChannelSettings() {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
         val activeRevision = missedVoiceCallChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-        if (nm != null) {
-            app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                context = ctx,
-                nm = nm,
-                missedRevision = activeRevision,
-                missedToneUri = missedVoiceCallToneUri,
-            )
-        }
-        val _ = runCatching {
-            val intent = app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
+        val toneUri = missedVoiceCallToneUri
+        launchChannelSettingsAsync(
+            scope = scope,
+            context = ctx,
+            ensureChannelOnIo = {
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        missedRevision = activeRevision,
+                        missedToneUri = toneUri,
+                    )
+                }
+            },
+            buildIntent = {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+            },
+        )
     }
 
     fun openAppUpdatesChannelSettings() {
         val activeRevision = appUpdatesChannelRevision
             .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-        app.linkpoint.viewer.update.UpdateNotifications.ensureChannel(
+        val toneUri = appUpdatesToneUri
+        launchChannelSettingsAsync(
+            scope = scope,
             context = ctx,
-            revision = activeRevision,
-            toneUri = appUpdatesToneUri,
+            ensureChannelOnIo = {
+                app.linkpoint.viewer.update.UpdateNotifications.ensureChannel(
+                    context = ctx,
+                    revision = activeRevision,
+                    toneUri = toneUri,
+                )
+            },
+            buildIntent = {
+                app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+            },
         )
-        val _ = runCatching {
-            val intent = app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
     }
 
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)

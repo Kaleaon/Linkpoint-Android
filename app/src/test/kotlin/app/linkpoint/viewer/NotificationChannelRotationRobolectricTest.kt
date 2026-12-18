@@ -242,6 +242,7 @@ class NotificationChannelRotationRobolectricTest {
         // Reset SOCIAL_AO -> only PRIVATE_IM changed (custom -> null), GROUP_CHAT stays rev 1
         val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
         assertNull(host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.GROUP_CHAT])
         val v3 = nm.getNotificationChannel("private_im_v3")
@@ -252,6 +253,7 @@ class NotificationChannelRotationRobolectricTest {
         // Undo reset -> PRIVATE_IM restored (null -> customTone), rotates v3 -> v4; GROUP_CHAT still rev 1
         host.restoreSettingsRollback(rollback)
         assertEquals(customTone, host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.GROUP_CHAT])
         val v4 = nm.getNotificationChannel("private_im_v4")
@@ -262,6 +264,7 @@ class NotificationChannelRotationRobolectricTest {
         // Re-importing the exact same backup performs zero additional rotations
         val decoded = (SettingsBackupCodec.decode(exportedJson) as SettingsBackupParseResult.Success).document
         val _ = host.importSettingsBackup(decoded, setOf(SettingsCategory.SOCIAL_AO))
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.GROUP_CHAT])
     }
@@ -485,6 +488,7 @@ class NotificationChannelRotationRobolectricTest {
         // Reset restores default ringtone (null) and rotates v4 -> v5; undo restores Silent and rotates v5 -> v6.
         val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
         assertNull(host.incomingVoiceCallRingtoneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(5, host.incomingVoiceCallChannelRevision.value)
         val v5 = nm.getNotificationChannel("voice_incoming_call_v5")
         assertNotNull(v5)
@@ -492,6 +496,7 @@ class NotificationChannelRotationRobolectricTest {
 
         host.restoreSettingsRollback(rollback)
         assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.incomingVoiceCallRingtoneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(6, host.incomingVoiceCallChannelRevision.value)
         val v6 = nm.getNotificationChannel("voice_incoming_call_v6")
         assertNotNull(v6)
@@ -578,6 +583,7 @@ class NotificationChannelRotationRobolectricTest {
         val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
         assertTrue(host.notifyAppUpdates.value)
         assertNull(host.appUpdatesToneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(4, host.appUpdatesChannelRevision.value)
         assertEquals(
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
@@ -587,6 +593,7 @@ class NotificationChannelRotationRobolectricTest {
         host.restoreSettingsRollback(rollback)
         assertFalse(host.notifyAppUpdates.value)
         assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.appUpdatesToneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(5, host.appUpdatesChannelRevision.value)
         assertNull(nm.getNotificationChannel("app_updates_v5")?.sound)
     }
@@ -678,6 +685,7 @@ class NotificationChannelRotationRobolectricTest {
         val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
         assertTrue(host.notifyMissedVoiceCalls.value)
         assertNull(host.missedVoiceCallToneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(4, host.missedVoiceCallChannelRevision.value)
         assertEquals(
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
@@ -687,6 +695,7 @@ class NotificationChannelRotationRobolectricTest {
         host.restoreSettingsRollback(rollback)
         assertFalse(host.notifyMissedVoiceCalls.value)
         assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.missedVoiceCallToneUri.value)
+        runBlocking { host.awaitPendingToneRotations() }
         assertEquals(5, host.missedVoiceCallChannelRevision.value)
         assertNull(nm.getNotificationChannel("voice_missed_call_v5")?.sound)
     }
