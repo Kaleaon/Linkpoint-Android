@@ -1536,7 +1536,13 @@ fun BuildStudioSheet(
                                         onLinkSelected()
                                     }
                                 ) {
-                                    setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
+                                    setStatus(
+                                        resources.getString(
+                                            R.string.world_build_status_linked_prims,
+                                            effectiveSelectedIds.size,
+                                            rootLocalId,
+                                        ),
+                                    )
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
@@ -1563,7 +1569,7 @@ fun BuildStudioSheet(
                                             session.delinkObjects(ids)
                                         }
                                     ) {
-                                        setStatus("Delink requested")
+                                        setStatus(resources.getString(R.string.world_build_status_delink_requested))
                                     }
                                 }
                             },
@@ -1787,7 +1793,12 @@ fun BuildStudioSheet(
                                                 base.copy(params = nextParams)
                                             }
                                             shapeParams = nextParams
-                                            setStatus("Changed shape to ${preset.label}")
+                                            setStatus(
+                                                resources.getString(
+                                                    R.string.world_build_status_changed_shape,
+                                                    preset.label,
+                                                ),
+                                            )
                                         }
                                     },
                                     label = { Text(preset.label) },
@@ -1841,7 +1852,7 @@ fun BuildStudioSheet(
                                     recordEditTransition(BuildEditKind.SHAPE) { base ->
                                         base.copy(params = shapeParams)
                                     }
-                                    setStatus("Sent shape update")
+                                    setStatus(resources.getString(R.string.world_build_status_sent_shape_update))
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
@@ -2068,7 +2079,12 @@ fun BuildStudioSheet(
                                         session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
                                     }
                                 ) {
-                                    setStatus("Removed ${deleteTarget.name}")
+                                    setStatus(
+                                        resources.getString(
+                                            R.string.world_build_status_removed_item,
+                                            deleteTarget.name,
+                                        ),
+                                    )
                                 }
                             } catch (e: IllegalArgumentException) {
                                 setStatus(e.message ?: readOnlyObjectMsg, isError = true)
@@ -2184,7 +2200,12 @@ fun BuildStudioSheet(
                                         session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
                                     }
                                 ) {
-                                    setStatus("Moved ${noCopyTarget.name}")
+                                    setStatus(
+                                        resources.getString(
+                                            R.string.world_build_status_moved_item,
+                                            noCopyTarget.name,
+                                        ),
+                                    )
                                 }
                             } catch (e: IllegalArgumentException) {
                                 setStatus(e.message ?: readOnlyObjectMsg, isError = true)

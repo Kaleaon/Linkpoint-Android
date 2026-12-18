@@ -582,8 +582,8 @@ fun MapScreen(host: ViewerHost) {
     }
     if (worldMapLocked) {
         RlvaLockedScreenPlaceholder(
-            title = "World Map",
-            message = "World Map access is currently restricted by an active RLVa command (@showworldmap).",
+            title = stringResource(R.string.world_minimap_world_map),
+            message = stringResource(R.string.world_map_rlva_locked_message, "@showworldmap"),
             onEmergencyClear = {
                 host.session.rlva.clearAll()
                 host.session.setRlvaEnabled(rlvaEnabled)
@@ -615,7 +615,7 @@ fun MapScreen(host: ViewerHost) {
     val r = region
     if (r == null || r.handle == 0L) {
         LinkpointStateBlock(
-            message = "Waiting for region data.",
+            message = stringResource(R.string.world_map_waiting_for_region_data),
             kind = StateBlockKind.LOADING,
             modifier = Modifier.fillMaxSize(),
         )
@@ -623,8 +623,8 @@ fun MapScreen(host: ViewerHost) {
     }
     if (hideLocation) {
         RlvaLockedScreenPlaceholder(
-            title = "Location Hidden",
-            message = "Region location details are currently restricted by an active RLVa command (@showloc).",
+            title = stringResource(R.string.shell_root_location_hidden),
+            message = stringResource(R.string.world_map_location_hidden_rlva_message, "@showloc"),
             onEmergencyClear = {
                 host.session.rlva.clearAll()
                 host.session.setRlvaEnabled(rlvaEnabled)
@@ -827,7 +827,7 @@ fun MapScreen(host: ViewerHost) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        searchError = e.message ?: "Region search failed"
+                        searchError = e.message ?: context.getString(R.string.world_map_region_search_failed)
                         searchResults = emptyList()
                     } finally {
                         isSearching = false

@@ -97,6 +97,7 @@ internal fun rememberObjectCostUiController(
         )
     }
 
+    val requestFailedMsg = stringResource(R.string.shell_request_failed)
     LaunchedEffect(selectionKey, targetFullId, isConnected, hasObjectCostCap) {
         if (cachedCost != null) {
             costState.value = ResourceLoadState.Loaded(cachedCost)
@@ -112,7 +113,7 @@ internal fun rememberObjectCostUiController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ResourceLoadState.Error(e.message ?: "Request failed")
+            ResourceLoadState.Error(e.message ?: requestFailedMsg)
         }
     }
 
@@ -128,7 +129,7 @@ internal fun rememberObjectCostUiController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ResourceLoadState.Error(e.message ?: "Request failed")
+                    ResourceLoadState.Error(e.message ?: requestFailedMsg)
                 }
             }
         }
@@ -167,6 +168,7 @@ internal fun rememberParcelLandResourcesUiController(
     hasLandResourcesCap: Boolean,
 ): ParcelLandResourcesUiController {
     val scope = rememberCoroutineScope()
+    val requestFailedMsg = stringResource(R.string.shell_request_failed)
     val showScriptInfoState = remember(parcelKey) { mutableStateOf(false) }
     val resourcesState = remember(parcelKey) {
         mutableStateOf<ResourceLoadState<LandResourcesReport>>(
@@ -189,7 +191,7 @@ internal fun rememberParcelLandResourcesUiController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ResourceLoadState.Error(e.message ?: "Request failed")
+                    ResourceLoadState.Error(e.message ?: requestFailedMsg)
                 }
             }
         }

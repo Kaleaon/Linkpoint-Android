@@ -307,8 +307,14 @@ fun ProfileExtrasDialog(
         }
         append(if (isOwnProfile) yourProfileLabel else residentFallback)
         val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
-        if (!isOwnProfile && onlineFlag) append(" · Online")
-        if (!isOwnProfile && isBlocked) append(" · Blocked")
+        if (!isOwnProfile && onlineFlag) {
+            append(" · ")
+            append(stringResource(R.string.presence_status_online))
+        }
+        if (!isOwnProfile && isBlocked) {
+            append(" · ")
+            append(stringResource(R.string.social_people_badge_blocked))
+        }
     }
 
     ThemedDialog(
@@ -787,9 +793,9 @@ fun ProfileExtrasDialog(
                                                 profile = updatedProfile
                                                 profileState = AsyncLoadState.Loaded(updatedProfile)
                                                 editingBio = false
-                                                setStatus("Profile saved to grid.")
+                                                setStatus(context.getString(R.string.social_profile_status_saved))
                                             } else {
-                                                setStatus(result.exceptionOrNull()?.message ?: "Could not save profile.", isError = true)
+                                                setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_profile), isError = true)
                                             }
                                         },
                                         modifier = Modifier
@@ -1032,9 +1038,9 @@ fun ProfileExtrasDialog(
                                             pickTitleInput = ""
                                             pickDescInput = ""
                                             showPickForm = false
-                                            setStatus(if (isEditingPick) "Updated pick." else "Saved pick at current location.")
+                                            setStatus(context.getString(if (isEditingPick) R.string.social_profile_status_updated_pick else R.string.social_profile_status_saved_pick))
                                         } else {
-                                            setStatus(result.exceptionOrNull()?.message ?: "Could not save pick.", isError = true)
+                                            setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_pick), isError = true)
                                         }
                                     },
                                     modifier = Modifier
@@ -1097,7 +1103,15 @@ fun ProfileExtrasDialog(
                                                 val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
                                                 selectedPick = detail
                                                 if (detail == null) {
-                                                    setStatus("Could not load details for \"${pk.name.ifBlank { "Pick" }}\".", isError = true)
+                                                    setStatus(
+                                                        context.getString(
+                                                            R.string.social_profile_error_load_pick_details,
+                                                            pk.name.ifBlank {
+                                                                context.getString(R.string.social_profile_pick_fallback_name)
+                                                            },
+                                                        ),
+                                                        isError = true,
+                                                    )
                                                 }
                                                 pickDetailLoading = false
                                             }
@@ -1121,9 +1135,9 @@ fun ProfileExtrasDialog(
                                                         picks = picks.filterNot { it.pickId == pk.pickId }
                                                         picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
                                                         if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                                                        setStatus("Deleted pick.")
+                                                        setStatus(context.getString(R.string.social_profile_status_deleted_pick))
                                                     } else {
-                                                        setStatus(del.exceptionOrNull()?.message ?: "Could not delete pick.", isError = true)
+                                                        setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick), isError = true)
                                                     }
                                                 },
                                             ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_pick_cd)) }
@@ -1394,9 +1408,9 @@ fun ProfileExtrasDialog(
                                             adTitleInput = ""
                                             adDescInput = ""
                                             showAdForm = false
-                                            setStatus(if (isEditingAd) "Updated classified listing." else "Published classified listing.")
+                                            setStatus(context.getString(if (isEditingAd) R.string.social_profile_status_updated_classified else R.string.social_profile_status_published_classified))
                                         } else {
-                                            setStatus(result.exceptionOrNull()?.message ?: "Could not publish classified.", isError = true)
+                                            setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_publish_classified), isError = true)
                                         }
                                     },
                                     modifier = Modifier
@@ -1461,7 +1475,15 @@ fun ProfileExtrasDialog(
                                                 }.getOrNull()
                                                 selectedClassified = detail
                                                 if (detail == null) {
-                                                    setStatus("Could not load details for \"${ad.name.ifBlank { "Listing" }}\".", isError = true)
+                                                    setStatus(
+                                                        context.getString(
+                                                            R.string.social_profile_error_load_pick_details,
+                                                            ad.name.ifBlank {
+                                                                context.getString(R.string.social_profile_listing_fallback_name)
+                                                            },
+                                                        ),
+                                                        isError = true,
+                                                    )
                                                 }
                                                 classifiedDetailLoading = false
                                             }
@@ -1485,9 +1507,9 @@ fun ProfileExtrasDialog(
                                                         classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
                                                         classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
                                                         if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                                                        setStatus("Deleted classified.")
+                                                        setStatus(context.getString(R.string.social_profile_status_deleted_classified))
                                                     } else {
-                                                        setStatus(del.exceptionOrNull()?.message ?: "Could not delete classified.", isError = true)
+                                                        setStatus(del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified), isError = true)
                                                     }
                                                 },
                                             ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.social_profile_extras_delete_classified_cd)) }
@@ -1650,9 +1672,9 @@ fun ProfileExtrasDialog(
                                     if (result.isSuccess) {
                                         savedNotes = notes
                                         notesState = AsyncLoadState.Loaded(notes)
-                                        setStatus("Saved notes to grid.")
+                                        setStatus(context.getString(R.string.social_profile_status_saved_notes))
                                     } else {
-                                        setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
+                                        setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_notes), isError = true)
                                     }
                                 },
                                 modifier = Modifier
@@ -1708,9 +1730,9 @@ fun ProfileExtrasDialog(
                     onClick = {
                         val res = runCatching { host.session.offerTeleport(id) }
                         if (res.isSuccess) {
-                            setStatus("Sent teleport offer to $resolvedTitle.")
+                            setStatus(context.getString(R.string.social_profile_status_sent_tp_offer, resolvedTitle))
                         } else {
-                            setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
+                            setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_tp_offer), isError = true)
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
@@ -1758,9 +1780,9 @@ fun ProfileExtrasDialog(
                         onClick = {
                             val res = runCatching { host.session.sendFriendRequest(id) }
                             if (res.isSuccess) {
-                                setStatus("Sent friend request to $resolvedTitle.")
+                                setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle))
                             } else {
-                                setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
+                                setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_friend_request), isError = true)
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
@@ -1805,9 +1827,9 @@ fun ProfileExtrasDialog(
                             }
                         }
                         if (res.isSuccess) {
-                            setStatus(if (isBlocked) "Unblocked $resolvedTitle." else "Blocked $resolvedTitle.")
+                            setStatus(context.getString(if (isBlocked) R.string.social_profile_status_unblocked_resident else R.string.social_profile_status_blocked_resident, resolvedTitle))
                         } else {
-                            setStatus(res.exceptionOrNull()?.message ?: "Could not update block status.", isError = true)
+                            setStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_update_block_status), isError = true)
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),

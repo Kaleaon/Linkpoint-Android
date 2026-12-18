@@ -817,8 +817,15 @@ fun ChatLogHistorySheet(
                     }
                 statusMessage =
                     result.fold(
-                        onSuccess = { exportedCount -> "Saved $exportedCount log lines." },
-                        onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
+                        onSuccess = { exportedCount ->
+                            context.getString(R.string.social_logs_status_saved_lines, exportedCount)
+                        },
+                        onFailure = {
+                            context.getString(
+                                R.string.social_logs_status_export_failed,
+                                it.message ?: context.getString(R.string.social_logs_unknown_error),
+                            )
+                        },
                     )
             }
         }
@@ -932,11 +939,14 @@ fun ChatLogHistorySheet(
                                             context.startActivity(chooser)
                                         }.onFailure { error ->
                                             if (error is CancellationException) throw error
-                                            statusMessage = "Share unavailable on this device."
+                                            statusMessage = context.getString(R.string.social_logs_status_share_unavailable)
                                         }
                                 },
                                 onFailure = {
-                                    statusMessage = "Share failed: ${it.message ?: "unknown error"}"
+                                    statusMessage = context.getString(
+                                        R.string.social_logs_status_share_failed,
+                                        it.message ?: context.getString(R.string.social_logs_unknown_error),
+                                    )
                                 },
                             )
                         }
@@ -1251,7 +1261,7 @@ fun ChatLogHistorySheet(
                                 )
                             filtered = emptyList()
                             reloadRevision++
-                            statusMessage = "Cleared saved logs."
+                            statusMessage = context.getString(R.string.social_logs_status_cleared)
                         }
                     },
                 ) { Text(stringResource(R.string.social_presence_and_logs_clear)) }

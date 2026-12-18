@@ -1435,11 +1435,11 @@ fun FriendsScreen(host: ViewerHost) {
                                     activeSet.name,
                                 )
 
-                                activePeopleSubView == "online" -> "No friends online right now."
+                                activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_empty_online)
 
-                                activePeopleSubView == "offline" -> "No offline friends."
+                                activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_empty_offline)
 
-                                else -> "The grid sent no friends list."
+                                else -> stringResource(R.string.social_people_friends_empty_all)
                             },
                             modifier = Modifier.fillMaxSize(),
                         )

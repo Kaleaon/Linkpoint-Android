@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -272,6 +273,7 @@ internal fun resolveObjectDisplayName(
     obj: SimObject,
     props: ObjectPropertiesInfo?,
     knownNames: Map<UUID, String>,
+    fallbackTitle: String? = null,
 ): String {
     val fullId = obj.fullId
     return props?.name?.takeIf { it.isNotBlank() }
@@ -281,6 +283,7 @@ internal fun resolveObjectDisplayName(
             ?.firstOrNull()
             ?.take(42)
             ?.takeIf { it.isNotBlank() }
+        ?: fallbackTitle
         ?: "Object #${obj.localId}"
 }
 
@@ -466,15 +469,23 @@ fun WorldActionSheet(
         }
     }
 
+    val context = LocalContext.current
+    val requestFailedMsg = stringResource(R.string.shell_request_failed)
     val displayName =
         if (hit.isAvatar) {
             if (hideNames) {
-                "Resident"
+                stringResource(R.string.notif_fallback_resident)
             } else {
-                targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+                targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.world_action_resident_fallback_title, obj.localId)
             }
         } else {
-            resolveObjectDisplayName(obj, props, knownNames)
+            resolveObjectDisplayName(
+                obj,
+                props,
+                knownNames,
+                fallbackTitle = stringResource(R.string.world_action_object_fallback_title, obj.localId),
+            )
         }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
 
@@ -598,7 +609,7 @@ fun WorldActionSheet(
                                             session.offerTeleport(targetId)
                                         }
                                     ) {
-                                        statusMsg = "Teleport offer sent"
+                                        statusMsg = context.getString(R.string.world_action_teleport_offer_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
@@ -613,7 +624,7 @@ fun WorldActionSheet(
                                             session.sendFriendRequest(targetId)
                                         }
                                     ) {
-                                        statusMsg = "Friend request sent"
+                                        statusMsg = context.getString(R.string.world_action_friend_request_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
@@ -655,7 +666,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                                statusMsg = "3D Beacon set"
+                                statusMsg = context.getString(R.string.world_action_beacon_set)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
@@ -727,7 +738,7 @@ fun WorldActionSheet(
                                             }
                                         }
                                     ) {
-                                        statusMsg = if (isMuted) "Resident unblocked" else "Resident blocked"
+                                        statusMsg = context.getString(if (isMuted) R.string.world_action_resident_unblocked else R.string.world_action_resident_blocked)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
@@ -841,12 +852,12 @@ fun WorldActionSheet(
                             },
                             onClick = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                                    statusMsg = context.getString(R.string.world_action_touch_blocked_rlva_max, maxTouchDist)
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
                                 ) {
-                                    statusMsg = "Touched face ${hit.faceIndex}"
+                                    statusMsg = context.getString(R.string.world_action_touched_face, hit.faceIndex)
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
@@ -873,7 +884,7 @@ fun WorldActionSheet(
                                             ok = session.standUp()
                                         }
                                     ) {
-                                        statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
+                                        statusMsg = context.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
@@ -890,9 +901,9 @@ fun WorldActionSheet(
                                 onClick = {
                                     if (sitBlockedByRlva) {
                                         statusMsg = if (sitTooFarByRlva) {
-                                            "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                            context.getString(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
                                         } else {
-                                            "Sit blocked by RLVa"
+                                            context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     } else {
                                         var ok = false
@@ -901,7 +912,7 @@ fun WorldActionSheet(
                                                 ok = session.sitOn(targetId, sitOffset)
                                             }
                                         ) {
-                                            statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                            statusMsg = if (ok) context.getString(R.string.world_action_sitting_on, displayName) else context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     }
                                 },
@@ -971,7 +982,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                                statusMsg = "3D Beacon set"
+                                statusMsg = context.getString(R.string.world_action_beacon_set)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
@@ -1090,7 +1101,7 @@ fun WorldActionSheet(
                                         if (ok) {
                                             onDismiss()
                                         } else {
-                                            statusMsg = "Detach blocked by RLVa"
+                                            statusMsg = context.getString(R.string.world_action_detach_blocked_rlva)
                                         }
                                     }
                                 },
@@ -1106,7 +1117,7 @@ fun WorldActionSheet(
                                             ok = session.attachWorldObject(worldActionRoot.localId, attachmentPt = 0, add = true)
                                         }
                                     ) {
-                                        statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
+                                        statusMsg = if (ok) context.getString(R.string.world_action_attached_object, displayName) else context.getString(R.string.world_action_attach_blocked_rlva)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
@@ -1145,7 +1156,7 @@ fun WorldActionSheet(
                                             session.takeObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = "Take request sent"
+                                        statusMsg = context.getString(R.string.world_action_take_request_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
@@ -1158,7 +1169,7 @@ fun WorldActionSheet(
                                             session.takeCopyObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = "Take Copy request sent"
+                                        statusMsg = context.getString(R.string.world_action_take_copy_request_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
@@ -1239,7 +1250,7 @@ fun WorldActionSheet(
                                             }
                                         }
                                     ) {
-                                        statusMsg = if (isMuted) "Object unblocked" else "Object blocked"
+                                        statusMsg = context.getString(if (isMuted) R.string.world_action_object_unblocked else R.string.world_action_object_blocked)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
@@ -1329,7 +1340,7 @@ fun WorldActionSheet(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                ResourceLoadState.Error(e.message ?: "Request failed")
+                                ResourceLoadState.Error(e.message ?: requestFailedMsg)
                             }
                         }
                     }
@@ -1349,7 +1360,7 @@ fun WorldActionSheet(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            ResourceLoadState.Error(e.message ?: "Request failed")
+                            ResourceLoadState.Error(e.message ?: requestFailedMsg)
                         }
                     }
                     val creatorName =
@@ -1482,7 +1493,7 @@ fun WorldActionSheet(
                                             session.trashObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = "Move to Trash request sent"
+                                        statusMsg = context.getString(R.string.world_action_move_to_trash_sent)
                                         onDismiss()
                                     }
                                 },
@@ -1555,7 +1566,7 @@ fun WorldActionSheet(
                                     session.renameObject(obj.localId, editName, editDesc)
                                 }
                             ) {
-                                statusMsg = "Updated name & description"
+                                statusMsg = context.getString(R.string.world_action_updated_name_description)
                                 showEdit = false
                             }
                         },
@@ -1610,7 +1621,7 @@ fun WorldActionSheet(
                         session.returnObject(worldActionRoot.localId)
                     }
                 ) {
-                    statusMsg = "Return request sent"
+                    statusMsg = context.getString(R.string.world_action_return_request_sent)
                 }
             },
             onDismiss = { showReturnConfirmDialog = false },
@@ -1863,7 +1874,14 @@ fun ObjectDetailsDialog(
         }
     }
 
-    val displayName = resolveObjectDisplayName(obj, props, knownNames)
+    val context = LocalContext.current
+    val requestFailedMsg = stringResource(R.string.shell_request_failed)
+    val displayName = resolveObjectDisplayName(
+        obj,
+        props,
+        knownNames,
+        fallbackTitle = stringResource(R.string.world_action_object_fallback_title, obj.localId),
+    )
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
     val creatorName =
         creatorId?.let { id ->
@@ -1900,7 +1918,7 @@ fun ObjectDetailsDialog(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: "Request failed")
+                ResourceLoadState.Error(e.message ?: requestFailedMsg)
             }
         }
     }
@@ -1921,7 +1939,7 @@ fun ObjectDetailsDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ResourceLoadState.Error(e.message ?: "Request failed")
+            ResourceLoadState.Error(e.message ?: requestFailedMsg)
         }
     }
 
@@ -1956,12 +1974,12 @@ fun ObjectDetailsDialog(
                     enabled = !touchBlockedByRlva,
                     onClick = {
                         if (touchBlockedByRlva) {
-                            feedback = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                            feedback = context.getString(R.string.world_action_touch_blocked_rlva_max, maxTouchDist)
                         } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
                                 val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                             }
                         ) {
-                            feedback = "Touched $displayName"
+                            feedback = context.getString(R.string.world_action_touched_object, displayName)
                         }
                     },
                     modifier = Modifier
@@ -1988,7 +2006,7 @@ fun ObjectDetailsDialog(
                                     ok = session.standUp()
                                 }
                             ) {
-                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
+                                feedback = context.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
                             }
                         },
                         modifier = Modifier
@@ -2008,9 +2026,9 @@ fun ObjectDetailsDialog(
                         onClick = {
                             if (sitBlockedByRlva) {
                                 feedback = if (sitTooFarByRlva) {
-                                    "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                    context.getString(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
                                 } else {
-                                    "Sit blocked by RLVa"
+                                    context.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
                                 var ok = false
@@ -2019,7 +2037,7 @@ fun ObjectDetailsDialog(
                                         ok = session.sitOn(targetId, sitOffset)
                                     }
                                 ) {
-                                    feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                    feedback = if (ok) context.getString(R.string.world_action_sitting_on, displayName) else context.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             }
                         },
@@ -2063,7 +2081,7 @@ fun ObjectDetailsDialog(
                 ThemedButton(
                     onClick = {
                         host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                        feedback = "3D Beacon set"
+                        feedback = context.getString(R.string.world_action_beacon_set)
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
                     variant = ThemedButtonVariant.OUTLINED,

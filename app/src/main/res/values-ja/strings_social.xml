@@ -291,6 +291,8 @@
     <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
     <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="social_blocked_empty_all">ブロックされている人やオブジェクトはありません。</string>
+    <string name="social_blocked_empty_filtered">現在のフィルターに一致するブロック項目はありません。</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
@@ -431,6 +433,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">セットをテレポート</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
+    <string name="social_contacts_empty_message">「ピープル」タブからフレンドを保存すると、ここに表示されます。</string>
     <string name="social_contacts_no_note_or_links">メモやリンクはありません</string>
     <string name="social_contacts_open_profile_cd">%1$s のプロフィールを開く</string>
     <string name="social_contacts_send_im_cd">%1$s に IM を送信</string>
@@ -438,6 +441,7 @@
     <string name="social_display_name_format_display_only">表示名だけ</string>
     <string name="social_display_name_format_legacy_only">レガシーのユーザー名のみ</string>
     <string name="social_display_name_format_title">表示名 フォーマット</string>
+    <string name="social_groups_empty_message">グリッドからグループ一覧がまだ送信されていません。</string>
     <string name="social_info_activate_gesture">ゲスチャーを活性化</string>
     <string name="social_info_add_event_ics">イベントの追加(.ics)</string>
     <string name="social_info_add_layer">レイヤーの追加</string>
@@ -568,6 +572,15 @@
     <string name="social_info_wear_replace_desc">デフォルトポイントに既存の添付ファイルを置き換える</string>
     <string name="social_info_wear_replace_slot">着用 (%1$sを置換)</string>
     <string name="social_info_you_will_forfeit_your_group">グループの役割とタイトルをリ招待しない限り、あなたのグループの役割を認めます。</string>
+    <string name="social_inventory_action_failed">%1$s できませんでした</string>
+    <string name="social_inventory_clear_search_cd">検索をクリア</string>
+    <string name="social_inventory_complete_failed">%1$s を完了できませんでした</string>
+    <string name="social_inventory_empty_message">グリッドからインベントリが送信されませんでした。</string>
+    <string name="social_inventory_navigate_up_cd">上へ</string>
+    <string name="social_inventory_not_connected_sl">Second Lifeに接続されていません。</string>
+    <string name="social_inventory_notecard_load_failed">ノートカードを読み込めませんでした。</string>
+    <string name="social_inventory_notecard_no_asset_id">この埋め込みノートカードには読み取り可能なアセットIDがありません。</string>
+    <string name="social_inventory_rlva_locked_message">有効なRLVa制限（%1$s）によりインベントリがロックされています。</string>
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
     <plurals name="social_logs_load_older_entries">
@@ -578,8 +591,14 @@
     <string name="social_logs_record_summary">住人アカウントごとにこの端末へ非公開で保存されます</string>
     <string name="social_logs_record_title">ローカルチャット・IM・グループチャットを記録</string>
     <string name="social_logs_save_text_cd">ログをテキストファイルとして保存</string>
+    <string name="social_logs_status_cleared">保存済みログを消去しました。</string>
+    <string name="social_logs_status_export_failed">エクスポートに失敗しました: %1$s</string>
+    <string name="social_logs_status_saved_lines">%1$d 行のログを保存しました。</string>
+    <string name="social_logs_status_share_failed">共有に失敗しました: %1$s</string>
+    <string name="social_logs_status_share_unavailable">この端末では共有を利用できません。</string>
     <string name="social_logs_sync_dm_summary">ローカルログに書き込まず最近の Second Life 1対1 IM をセッションメモリに統合します</string>
     <string name="social_logs_sync_dm_title">サーバーのダイレクトメッセージ履歴を同期</string>
+    <string name="social_logs_unknown_error">不明なエラー</string>
     <string name="social_lovense_allow_session_cd">このセッションで %1$s を許可</string>
     <string name="social_lovense_deny_control_cd">%1$s の Lovense 制御を拒否</string>
     <string name="social_lovense_panic_stop_cd">すべての Lovense デバイスを緊急停止</string>
@@ -588,6 +607,9 @@
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
     <string name="social_people_badge_blocked">ブロック中</string>
     <string name="social_people_badge_friend">フレンド</string>
+    <string name="social_people_friends_empty_all">グリッドからフレンドリストが送信されませんでした。</string>
+    <string name="social_people_friends_empty_offline">オフラインのフレンドはいません。</string>
+    <string name="social_people_friends_empty_online">現在オンラインのフレンドはいません。</string>
     <string name="social_people_friends_search_clear">フレンド検索をクリア</string>
     <string name="social_people_friends_search_empty">検索に一致するフレンドがいません。</string>
     <string name="social_people_friends_search_label">フレンドを検索</string>
@@ -714,6 +736,16 @@
     <string name="social_profile_edit_classified_listing">クラシファイドを編集</string>
     <string name="social_profile_edit_display_name">表示名を編集する</string>
     <string name="social_profile_edit_pick">ピックを編集</string>
+    <string name="social_profile_error_delete_classified">クラシファイドを削除できませんでした。</string>
+    <string name="social_profile_error_delete_pick">ピックを削除できませんでした。</string>
+    <string name="social_profile_error_load_pick_details">「%1$s」の詳細を読み込めませんでした。</string>
+    <string name="social_profile_error_publish_classified">クラシファイドを公開できませんでした。</string>
+    <string name="social_profile_error_save_notes">メモを保存できませんでした。</string>
+    <string name="social_profile_error_save_pick">ピックを保存できませんでした。</string>
+    <string name="social_profile_error_save_profile">プロフィールを保存できませんでした。</string>
+    <string name="social_profile_error_send_friend_request">フレンド申請を送信できませんでした。</string>
+    <string name="social_profile_error_send_tp_offer">テレポート招待を送信できませんでした。</string>
+    <string name="social_profile_error_update_block_status">ブロック状態を更新できませんでした。</string>
     <string name="social_profile_extras_about_bio_second_life_511">バイオ(Second Life・%1$s/511)について</string>
     <string name="social_profile_extras_add_friend">フレンドを追加</string>
     <string name="social_profile_extras_auto_renew_weekly">毎週自動更新</string>
@@ -784,6 +816,7 @@
     <string name="social_profile_hide_pick_form">ピックフォームを隠す</string>
     <string name="social_profile_invite_to_group">グループに招待</string>
     <string name="social_profile_listed_in_search">グリッド検索に掲載中</string>
+    <string name="social_profile_listing_fallback_name">掲載</string>
     <string name="social_profile_new_classified_listing">新規クラシファイド</string>
     <string name="social_profile_new_pick">新規ピック</string>
     <string name="social_profile_no_biography">プロフィール自己紹介はありません。</string>
@@ -791,6 +824,7 @@
     <string name="social_profile_notes_private_hint">グリッドに保存される個人メモ (自分のみ閲覧可能)</string>
     <string name="social_profile_notes_unsaved">未保存の変更 · 自分のみ閲覧可能</string>
     <string name="social_profile_pick_details">ピック詳細</string>
+    <string name="social_profile_pick_fallback_name">ピック</string>
     <string name="social_profile_portrait_advanced_uuid_hide">マニュアルUUIDを隠す</string>
     <string name="social_profile_portrait_advanced_uuid_show">アドバンスト: マニュアルUUID</string>
     <string name="social_profile_portrait_change">変更の肖像</string>
@@ -806,6 +840,18 @@
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
     <string name="social_profile_save_pick">ピックを保存</string>
+    <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
+    <string name="social_profile_status_deleted_classified">クラシファイドを削除しました。</string>
+    <string name="social_profile_status_deleted_pick">ピックを削除しました。</string>
+    <string name="social_profile_status_published_classified">クラシファイドを公開しました。</string>
+    <string name="social_profile_status_saved">プロフィールをグリッドに保存しました。</string>
+    <string name="social_profile_status_saved_notes">メモをグリッドに保存しました。</string>
+    <string name="social_profile_status_saved_pick">現在地をピックに保存しました。</string>
+    <string name="social_profile_status_sent_friend_request">%1$s にフレンド申請を送信しました。</string>
+    <string name="social_profile_status_sent_tp_offer">%1$s にテレポート招待を送信しました。</string>
+    <string name="social_profile_status_unblocked_resident">%1$s のブロックを解除しました。</string>
+    <string name="social_profile_status_updated_classified">クラシファイドを更新しました。</string>
+    <string name="social_profile_status_updated_pick">ピックを更新しました。</string>
     <string name="social_profile_tab_about">新着情報</string>
     <string name="social_profile_tab_classifieds">クラシファイド</string>
     <string name="social_profile_tab_groups">グループ</string>

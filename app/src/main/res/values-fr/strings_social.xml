@@ -327,6 +327,8 @@
     <string name="social_alt_switch_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Vérifiez votre identité pour vous connecter en tant que %1$s</string>
     <string name="social_alt_switch_biometric_title">Déverrouiller le compte enregistré</string>
+    <string name="social_blocked_empty_all">Personne ni aucun objet n\'est bloqué.</string>
+    <string name="social_blocked_empty_filtered">Aucune entrée bloquée ne correspond au filtre actuel.</string>
     <string name="social_chat_accept">Accepter</string>
     <string name="social_chat_auto_replace_banner_summary">Développé « %1$s » → « %2$s »</string>
     <string name="social_chat_auto_replace_undo">Annuler</string>
@@ -477,6 +479,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Téléporter le groupe</string>
     <string name="social_contact_sets_title">Groupes de contacts</string>
+    <string name="social_contacts_empty_message">Enregistrez des amis depuis l\'onglet Personnes pour les conserver ici.</string>
     <string name="social_contacts_no_note_or_links">Aucune note ni lien</string>
     <string name="social_contacts_open_profile_cd">Ouvrir le profil de %1$s</string>
     <string name="social_contacts_send_im_cd">Envoyer un MI à %1$s</string>
@@ -484,6 +487,7 @@
     <string name="social_display_name_format_display_only">Afficher uniquement le nom</string>
     <string name="social_display_name_format_legacy_only">Nom d\'utilisateur historique seulement</string>
     <string name="social_display_name_format_title">Afficher le format du nom</string>
+    <string name="social_groups_empty_message">La grille n\'a pas encore envoyé vos groupes.</string>
     <string name="social_info_activate_gesture">Activer la gestuelle</string>
     <string name="social_info_add_event_ics">Ajouter événement (.ics)</string>
     <string name="social_info_add_layer">Ajouter un calque</string>
@@ -618,6 +622,15 @@
     <string name="social_info_wear_replace_desc">Remplacer la pièce jointe existante sur le point par défaut</string>
     <string name="social_info_wear_replace_slot">Porter (Remplacer %1$s)</string>
     <string name="social_info_you_will_forfeit_your_group">Vous perdrez votre rôle et votre titre de groupe à moins d\'être réinvité.</string>
+    <string name="social_inventory_action_failed">Impossible de : %1$s</string>
+    <string name="social_inventory_clear_search_cd">Effacer la recherche</string>
+    <string name="social_inventory_complete_failed">Impossible de terminer %1$s</string>
+    <string name="social_inventory_empty_message">La grille n\'a envoyé aucun inventaire.</string>
+    <string name="social_inventory_navigate_up_cd">Niveau supérieur</string>
+    <string name="social_inventory_not_connected_sl">Non connecté à Second Life.</string>
+    <string name="social_inventory_notecard_load_failed">Impossible de charger la note.</string>
+    <string name="social_inventory_notecard_no_asset_id">Cette note intégrée ne possède pas d\'ID de ressource lisible.</string>
+    <string name="social_inventory_rlva_locked_message">L\'inventaire est verrouillé par une restriction RLVa active (%1$s).</string>
     <string name="social_logs_clear_cd">Effacer les journaux de chat</string>
     <string name="social_logs_clear_search_cd">Effacer la recherche dans les journaux</string>
     <plurals name="social_logs_load_older_entries">
@@ -630,8 +643,14 @@
     <string name="social_logs_record_summary">Enregistré en privé sur cet appareil par compte résident</string>
     <string name="social_logs_record_title">Enregistrer le chat local, les MI et le chat de groupe</string>
     <string name="social_logs_save_text_cd">Enregistrer les journaux en fichier texte</string>
+    <string name="social_logs_status_cleared">Journaux enregistrés effacés.</string>
+    <string name="social_logs_status_export_failed">Échec de l\'exportation : %1$s</string>
+    <string name="social_logs_status_saved_lines">%1$d lignes de journal enregistrées.</string>
+    <string name="social_logs_status_share_failed">Échec du partage : %1$s</string>
+    <string name="social_logs_status_share_unavailable">Le partage n\'est pas disponible sur cet appareil.</string>
     <string name="social_logs_sync_dm_summary">Fusionne les MI directs récents de Second Life en mémoire de session sans écrire dans les journaux locaux</string>
     <string name="social_logs_sync_dm_title">Synchroniser l\'historique des messages directs du serveur</string>
+    <string name="social_logs_unknown_error">erreur inconnue</string>
     <string name="social_lovense_allow_session_cd">Autoriser %1$s pour cette session</string>
     <string name="social_lovense_deny_control_cd">Refuser le contrôle Lovense pour %1$s</string>
     <string name="social_lovense_panic_stop_cd">Arrêt d\'urgence immédiat de tous les appareils Lovense</string>
@@ -640,6 +659,9 @@
     <string name="social_outfit_attach_item_title">Joindre %1$s</string>
     <string name="social_people_badge_blocked">Bloqué</string>
     <string name="social_people_badge_friend">Ami</string>
+    <string name="social_people_friends_empty_all">La grille n\'a envoyé aucune liste d\'amis.</string>
+    <string name="social_people_friends_empty_offline">Aucun ami hors ligne.</string>
+    <string name="social_people_friends_empty_online">Aucun ami en ligne pour le moment.</string>
     <string name="social_people_friends_search_clear">Effacer la recherche d\'amis</string>
     <string name="social_people_friends_search_empty">Aucun ami ne correspond à votre recherche.</string>
     <string name="social_people_friends_search_label">Rechercher des amis</string>
@@ -766,6 +788,16 @@
     <string name="social_profile_edit_classified_listing">Modifier la petite annonce</string>
     <string name="social_profile_edit_display_name">Modifier le nom de l\'affichage</string>
     <string name="social_profile_edit_pick">Modifier le favori</string>
+    <string name="social_profile_error_delete_classified">Impossible de supprimer la petite annonce.</string>
+    <string name="social_profile_error_delete_pick">Impossible de supprimer la sélection.</string>
+    <string name="social_profile_error_load_pick_details">Impossible de charger les détails de « %1$s ».</string>
+    <string name="social_profile_error_publish_classified">Impossible de publier la petite annonce.</string>
+    <string name="social_profile_error_save_notes">Impossible d\'enregistrer les notes.</string>
+    <string name="social_profile_error_save_pick">Impossible d\'enregistrer la sélection.</string>
+    <string name="social_profile_error_save_profile">Impossible d\'enregistrer le profil.</string>
+    <string name="social_profile_error_send_friend_request">Impossible d\'envoyer la demande d\'ami.</string>
+    <string name="social_profile_error_send_tp_offer">Impossible d\'envoyer l\'offre de téléportation.</string>
+    <string name="social_profile_error_update_block_status">Impossible de mettre à jour l\'état de blocage.</string>
     <string name="social_profile_extras_about_bio_second_life_511">À propos de Bio (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Ajouter un ami</string>
     <string name="social_profile_extras_auto_renew_weekly">Renouveler automatiquement chaque semaine</string>
@@ -840,6 +872,7 @@
     <string name="social_profile_hide_pick_form">Masquer le formulaire de favori</string>
     <string name="social_profile_invite_to_group">Inviter au groupe</string>
     <string name="social_profile_listed_in_search">Visible dans la recherche de la grille</string>
+    <string name="social_profile_listing_fallback_name">Annonce</string>
     <string name="social_profile_new_classified_listing">Nouvelle petite annonce</string>
     <string name="social_profile_new_pick">Nouveau favori</string>
     <string name="social_profile_no_biography">Aucune biographie de profil.</string>
@@ -847,6 +880,7 @@
     <string name="social_profile_notes_private_hint">Notes privées stockées sur la grille (visibles uniquement par vous)</string>
     <string name="social_profile_notes_unsaved">Modifications non enregistrées · visibles uniquement par vous</string>
     <string name="social_profile_pick_details">Détails du favori</string>
+    <string name="social_profile_pick_fallback_name">Sélection</string>
     <string name="social_profile_portrait_advanced_uuid_hide">Masquer le manuel UUID</string>
     <string name="social_profile_portrait_advanced_uuid_show">Avancé : manuel UUID</string>
     <string name="social_profile_portrait_change">Changer de portrait</string>
@@ -862,6 +896,18 @@
     <string name="social_profile_request_tp_sent">Demande de téléportation envoyée à %1$s.</string>
     <string name="social_profile_resident_profile">Profil des résidents</string>
     <string name="social_profile_save_pick">Enregistrer le favori</string>
+    <string name="social_profile_status_blocked_resident">%1$s bloqué.</string>
+    <string name="social_profile_status_deleted_classified">Petite annonce supprimée.</string>
+    <string name="social_profile_status_deleted_pick">Sélection supprimée.</string>
+    <string name="social_profile_status_published_classified">Petite annonce publiée.</string>
+    <string name="social_profile_status_saved">Profil enregistré sur la grille.</string>
+    <string name="social_profile_status_saved_notes">Notes enregistrées sur la grille.</string>
+    <string name="social_profile_status_saved_pick">Sélection enregistrée à l\'emplacement actuel.</string>
+    <string name="social_profile_status_sent_friend_request">Demande d\'ami envoyée à %1$s.</string>
+    <string name="social_profile_status_sent_tp_offer">Offre de téléportation envoyée à %1$s.</string>
+    <string name="social_profile_status_unblocked_resident">%1$s débloqué.</string>
+    <string name="social_profile_status_updated_classified">Petite annonce mise à jour.</string>
+    <string name="social_profile_status_updated_pick">Sélection mise à jour.</string>
     <string name="social_profile_tab_about">À propos</string>
     <string name="social_profile_tab_classifieds">Petites annonces</string>
     <string name="social_profile_tab_groups">Groupes</string>

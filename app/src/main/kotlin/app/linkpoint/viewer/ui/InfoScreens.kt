@@ -495,7 +495,7 @@ fun InventoryScreen(
         if (inventoryLocked) {
             RlvaLockedScreenPlaceholder(
                 title = stringResource(R.string.more_inventory_label),
-                message = "Inventory is locked by an active RLVa restriction (@showinv).",
+                message = stringResource(R.string.social_inventory_rlva_locked_message, "@showinv"),
                 onEmergencyClear = { host.session.clearRlvaRestrictions() },
                 onDisableRlva = { host.setRlvaEnabled(false) },
                 modifier = Modifier.testTag("inventory_rlva_locked"),
@@ -509,7 +509,7 @@ fun InventoryScreen(
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
-                    message = "The grid sent no inventory.",
+                    message = stringResource(R.string.social_inventory_empty_message),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -595,7 +595,7 @@ fun InventoryScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "Could not $actionLabel"
+                    error = e.message ?: ctx.getString(R.string.social_inventory_action_failed, actionLabel)
                 } finally {
                     mutationBusy = false
                 }
@@ -965,7 +965,7 @@ private fun launchBulkInventoryOperation(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.message ?: "Could not complete $verb"
+                val msg = e.message ?: ctx.getString(R.string.social_inventory_complete_failed, verb)
                 error = msg
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
@@ -1013,6 +1013,7 @@ private fun InventoryLoadingEffects(
     defaultLoadError: String,
 ) {
     with(uiState) {
+        val ctx = LocalContext.current
         // Keep current navigation path valid with full parent ancestry if a folder was moved or deleted.
         LaunchedEffect(inv.folders, path) {
             val reconciled = InventoryActionLogic.reconcileNavigationPath(inv, path)
@@ -1138,7 +1139,7 @@ private fun InventoryLoadingEffects(
             try {
                 val parsed = if (card.parentId == Messages.NULL_UUID) {
                     val assetId = card.assetId
-                        ?: throw java.io.IOException("This embedded notecard has no readable asset ID.")
+                        ?: throw java.io.IOException(ctx.getString(R.string.social_inventory_notecard_no_asset_id))
                     host.session.fetchNotecardByAssetId(assetId)
                 } else {
                     host.session.fetchNotecard(card)
@@ -1150,7 +1151,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.message ?: "Could not load notecard."
+                notecardError = e.message ?: ctx.getString(R.string.social_inventory_notecard_load_failed)
             } finally {
                 notecardLoading = false
             }
@@ -1174,7 +1175,7 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+                editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.social_inventory_notecard_load_failed)
             } finally {
                 editingNotecardLoading = false
             }
@@ -1529,7 +1530,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (hasActiveSearch) "Clear search" else "Up",
+                            contentDescription = stringResource(if (hasActiveSearch) R.string.social_inventory_clear_search_cd else R.string.social_inventory_navigate_up_cd),
                         )
                     }
                 }
@@ -5990,7 +5991,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.playGestureItem(resolved) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.message ?: sheetCtx.getString(R.string.social_inventory_not_connected_sl)) }
                                         },
                                 )
                                 SafeListItem(
@@ -6001,7 +6002,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.activateGesture(resolved) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.message ?: sheetCtx.getString(R.string.social_inventory_not_connected_sl)) }
                                         },
                                 )
                             }
@@ -6039,7 +6040,7 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(role = Role.Button) {
                                             onDismiss()
                                             runCatching { host.session.deactivateGesture(targetId) }
-                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                                .onFailure { onOutfitNotice(it.message ?: sheetCtx.getString(R.string.social_inventory_not_connected_sl)) }
                                         }
                                         .testTag("inventory_sheet_deactivate_gesture"),
                                 )
@@ -6612,7 +6613,7 @@ fun GroupsScreen(host: ViewerHost) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LinkpointStateBlock(
-                    message = "The grid has not sent your groups (yet).",
+                    message = stringResource(R.string.social_groups_empty_message),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ThemedButton(

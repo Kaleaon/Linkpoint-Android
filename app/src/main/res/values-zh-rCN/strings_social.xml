@@ -291,6 +291,8 @@
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
     <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
+    <string name="social_blocked_empty_all">当前没有屏蔽任何居民或物体。</string>
+    <string name="social_blocked_empty_filtered">没有符合当前筛选条件的屏蔽条目。</string>
     <string name="social_chat_accept">接受</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
@@ -431,6 +433,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">传送分组</string>
     <string name="social_contact_sets_title">联系人分组</string>
+    <string name="social_contacts_empty_message">在“联系人”标签页中保存好友后，他们会显示在这里。</string>
     <string name="social_contacts_no_note_or_links">无备注或链接</string>
     <string name="social_contacts_open_profile_cd">打开 %1$s 的个人资料</string>
     <string name="social_contacts_send_im_cd">向 %1$s 发送即时消息</string>
@@ -438,6 +441,7 @@
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
     <string name="social_display_name_format_title">显示名称格式</string>
+    <string name="social_groups_empty_message">网格尚未发送你的群组列表。</string>
     <string name="social_info_activate_gesture">激活手势</string>
     <string name="social_info_add_event_ics">添加事件(.ics)</string>
     <string name="social_info_add_layer">添加图层</string>
@@ -568,6 +572,15 @@
     <string name="social_info_wear_replace_desc">替换默认点上的现有附件</string>
     <string name="social_info_wear_replace_slot">穿戴（替换 %1$s）</string>
     <string name="social_info_you_will_forfeit_your_group">除非再次邀请,否则你将失去你的团体角色和头衔。</string>
+    <string name="social_inventory_action_failed">无法%1$s</string>
+    <string name="social_inventory_clear_search_cd">清除搜索</string>
+    <string name="social_inventory_complete_failed">无法完成 %1$s</string>
+    <string name="social_inventory_empty_message">网格未发送任何物品栏数据。</string>
+    <string name="social_inventory_navigate_up_cd">返回上一级</string>
+    <string name="social_inventory_not_connected_sl">未连接到 Second Life。</string>
+    <string name="social_inventory_notecard_load_failed">无法加载记事卡。</string>
+    <string name="social_inventory_notecard_no_asset_id">此嵌入记事卡没有可读取的资产 ID。</string>
+    <string name="social_inventory_rlva_locked_message">当前活跃的 RLVa 限制（%1$s）已锁定物品栏。</string>
     <string name="social_logs_clear_cd">清空聊天日志</string>
     <string name="social_logs_clear_search_cd">清除日志搜索</string>
     <plurals name="social_logs_load_older_entries">
@@ -578,8 +591,14 @@
     <string name="social_logs_record_summary">按居民账号私密保存在此设备上</string>
     <string name="social_logs_record_title">记录本地聊天、即时消息和群组聊天</string>
     <string name="social_logs_save_text_cd">将日志保存为文本文件</string>
+    <string name="social_logs_status_cleared">已清除保存的日志。</string>
+    <string name="social_logs_status_export_failed">导出失败：%1$s</string>
+    <string name="social_logs_status_saved_lines">已保存 %1$d 行日志。</string>
+    <string name="social_logs_status_share_failed">分享失败：%1$s</string>
+    <string name="social_logs_status_share_unavailable">此设备不支持分享功能。</string>
     <string name="social_logs_sync_dm_summary">在会话内存中合并近期 Second Life 一对一即时消息而不写入本地日志</string>
     <string name="social_logs_sync_dm_title">同步服务器私信历史</string>
+    <string name="social_logs_unknown_error">未知错误</string>
     <string name="social_lovense_allow_session_cd">仅限本次会话允许 %1$s</string>
     <string name="social_lovense_deny_control_cd">拒绝 %1$s 的 Lovense 控制</string>
     <string name="social_lovense_panic_stop_cd">立即紧急停止所有 Lovense 设备</string>
@@ -588,6 +607,9 @@
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
+    <string name="social_people_friends_empty_all">网格未发送好友列表。</string>
+    <string name="social_people_friends_empty_offline">没有离线好友。</string>
+    <string name="social_people_friends_empty_online">当前没有在线好友。</string>
     <string name="social_people_friends_search_clear">清除好友搜索</string>
     <string name="social_people_friends_search_empty">没有匹配搜索的好友。</string>
     <string name="social_people_friends_search_label">搜索好友</string>
@@ -714,6 +736,16 @@
     <string name="social_profile_edit_classified_listing">编辑分类广告</string>
     <string name="social_profile_edit_display_name">编辑显示名称</string>
     <string name="social_profile_edit_pick">编辑精选地点</string>
+    <string name="social_profile_error_delete_classified">无法删除分类广告。</string>
+    <string name="social_profile_error_delete_pick">无法删除精选地点。</string>
+    <string name="social_profile_error_load_pick_details">无法加载“%1$s”的详情。</string>
+    <string name="social_profile_error_publish_classified">无法发布分类广告。</string>
+    <string name="social_profile_error_save_notes">无法保存备注。</string>
+    <string name="social_profile_error_save_pick">无法保存精选地点。</string>
+    <string name="social_profile_error_save_profile">无法保存个人资料。</string>
+    <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
+    <string name="social_profile_error_send_tp_offer">无法发送传送邀请。</string>
+    <string name="social_profile_error_update_block_status">无法更新屏蔽状态。</string>
     <string name="social_profile_extras_about_bio_second_life_511">关于生物(Second Life → %1$s/511)</string>
     <string name="social_profile_extras_add_friend">添加朋友</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
@@ -784,6 +816,7 @@
     <string name="social_profile_hide_pick_form">隐藏精选表单</string>
     <string name="social_profile_invite_to_group">邀请加入群组</string>
     <string name="social_profile_listed_in_search">已在网格搜索中列出</string>
+    <string name="social_profile_listing_fallback_name">广告</string>
     <string name="social_profile_new_classified_listing">新建分类广告</string>
     <string name="social_profile_new_pick">新建精选地点</string>
     <string name="social_profile_no_biography">暂无个人简介。</string>
@@ -791,6 +824,7 @@
     <string name="social_profile_notes_private_hint">保存在网格上的私人备注（仅自己可见）</string>
     <string name="social_profile_notes_unsaved">有未保存的更改 · 仅自己可见</string>
     <string name="social_profile_pick_details">精选地点详情</string>
+    <string name="social_profile_pick_fallback_name">精选地点</string>
     <string name="social_profile_portrait_advanced_uuid_hide">隐藏手动 UUID</string>
     <string name="social_profile_portrait_advanced_uuid_show">高级:手动 UUID</string>
     <string name="social_profile_portrait_change">更改相向图</string>
@@ -806,6 +840,18 @@
     <string name="social_profile_request_tp_sent">已向 %1$s 发送传送请求。</string>
     <string name="social_profile_resident_profile">驻地简介</string>
     <string name="social_profile_save_pick">保存精选地点</string>
+    <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
+    <string name="social_profile_status_deleted_classified">已删除分类广告。</string>
+    <string name="social_profile_status_deleted_pick">已删除精选地点。</string>
+    <string name="social_profile_status_published_classified">已发布分类广告。</string>
+    <string name="social_profile_status_saved">个人资料已保存到网格。</string>
+    <string name="social_profile_status_saved_notes">备注已保存到网格。</string>
+    <string name="social_profile_status_saved_pick">已将当前位置保存为精选地点。</string>
+    <string name="social_profile_status_sent_friend_request">已向 %1$s 发送好友请求。</string>
+    <string name="social_profile_status_sent_tp_offer">已向 %1$s 发送传送邀请。</string>
+    <string name="social_profile_status_unblocked_resident">已取消屏蔽 %1$s。</string>
+    <string name="social_profile_status_updated_classified">已更新分类广告。</string>
+    <string name="social_profile_status_updated_pick">已更新精选地点。</string>
     <string name="social_profile_tab_about">关于</string>
     <string name="social_profile_tab_classifieds">分类</string>
     <string name="social_profile_tab_groups">组</string>

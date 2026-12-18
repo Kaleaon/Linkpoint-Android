@@ -345,6 +345,8 @@
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
     <string name="social_alt_switch_biometric_title">Разблокировать сохранённый аккаунт</string>
+    <string name="social_blocked_empty_all">Список заблокированных пуст.</string>
+    <string name="social_blocked_empty_filtered">Нет заблокированных записей, соответствующих текущему фильтру.</string>
     <string name="social_chat_accept">Принять</string>
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
@@ -500,6 +502,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Телепортировать набор</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
+    <string name="social_contacts_empty_message">Сохраняйте друзей на вкладке «Люди», чтобы они отображались здесь.</string>
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>
     <string name="social_contacts_send_im_cd">Отправить ЛС для %1$s</string>
@@ -507,6 +510,7 @@
     <string name="social_display_name_format_display_only">Только отображаемое имя</string>
     <string name="social_display_name_format_legacy_only">Только классический логин</string>
     <string name="social_display_name_format_title">Формат отображаемого имени</string>
+    <string name="social_groups_empty_message">Грид ещё не отправил список ваших групп.</string>
     <string name="social_info_activate_gesture">Активировать жест</string>
     <string name="social_info_add_event_ics">Добавить событие (.ics)</string>
     <string name="social_info_add_layer">Добавить слой</string>
@@ -643,6 +647,15 @@
     <string name="social_info_wear_replace_desc">Заменить существующее вложение в точке по умолчанию</string>
     <string name="social_info_wear_replace_slot">Надеть (заменить %1$s)</string>
     <string name="social_info_you_will_forfeit_your_group">Вы потеряете свою роль и титул в группе, пока вас не пригласят снова.</string>
+    <string name="social_inventory_action_failed">Не удалось выполнить: %1$s</string>
+    <string name="social_inventory_clear_search_cd">Очистить поиск</string>
+    <string name="social_inventory_complete_failed">Не удалось завершить: %1$s</string>
+    <string name="social_inventory_empty_message">Грид не отправил инвентарь.</string>
+    <string name="social_inventory_navigate_up_cd">Наверх</string>
+    <string name="social_inventory_not_connected_sl">Нет подключения к Second Life.</string>
+    <string name="social_inventory_notecard_load_failed">Не удалось загрузить заметку.</string>
+    <string name="social_inventory_notecard_no_asset_id">У этой встроенной заметки нет читаемого ID ресурса.</string>
+    <string name="social_inventory_rlva_locked_message">Инвентарь заблокирован активным ограничением RLVa (%1$s).</string>
     <string name="social_logs_clear_cd">Очистить журналы чата</string>
     <string name="social_logs_clear_search_cd">Очистить поиск по журналам</string>
     <plurals name="social_logs_load_older_entries">
@@ -656,8 +669,14 @@
     <string name="social_logs_record_summary">Хранится конфиденциально на этом устройстве отдельно для каждого аккаунта</string>
     <string name="social_logs_record_title">Записывать локальный чат, ЛС и групповой чат</string>
     <string name="social_logs_save_text_cd">Сохранить журналы как текстовый файл</string>
+    <string name="social_logs_status_cleared">Сохранённые журналы очищены.</string>
+    <string name="social_logs_status_export_failed">Ошибка экспорта: %1$s</string>
+    <string name="social_logs_status_saved_lines">Сохранено строк журнала: %1$d.</string>
+    <string name="social_logs_status_share_failed">Ошибка отправки: %1$s</string>
+    <string name="social_logs_status_share_unavailable">Функция отправки недоступна на этом устройстве.</string>
     <string name="social_logs_sync_dm_summary">Объединяет недавние личные сообщения Second Life в памяти сессии без записи в локальные журналы</string>
     <string name="social_logs_sync_dm_title">Синхронизировать историю личных сообщений с сервера</string>
+    <string name="social_logs_unknown_error">неизвестная ошибка</string>
     <string name="social_lovense_allow_session_cd">Разрешить %1$s в этой сессии</string>
     <string name="social_lovense_deny_control_cd">Запретить управление Lovense для %1$s</string>
     <string name="social_lovense_panic_stop_cd">Экстренно остановить все устройства Lovense</string>
@@ -666,6 +685,9 @@
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
     <string name="social_people_badge_blocked">Заблокирован</string>
     <string name="social_people_badge_friend">Друг</string>
+    <string name="social_people_friends_empty_all">Грид не отправил список друзей.</string>
+    <string name="social_people_friends_empty_offline">Нет друзей не в сети.</string>
+    <string name="social_people_friends_empty_online">Сейчас нет друзей в сети.</string>
     <string name="social_people_friends_search_clear">Очистить поиск друзей</string>
     <string name="social_people_friends_search_empty">Нет друзей, соответствующих запросу.</string>
     <string name="social_people_friends_search_label">Поиск друзей</string>
@@ -792,6 +814,16 @@
     <string name="social_profile_edit_classified_listing">Редактировать объявление</string>
     <string name="social_profile_edit_display_name">Изменить отображаемое имя</string>
     <string name="social_profile_edit_pick">Редактировать место</string>
+    <string name="social_profile_error_delete_classified">Не удалось удалить объявление.</string>
+    <string name="social_profile_error_delete_pick">Не удалось удалить избранное место.</string>
+    <string name="social_profile_error_load_pick_details">Не удалось загрузить сведения для «%1$s».</string>
+    <string name="social_profile_error_publish_classified">Не удалось опубликовать объявление.</string>
+    <string name="social_profile_error_save_notes">Не удалось сохранить заметки.</string>
+    <string name="social_profile_error_save_pick">Не удалось сохранить избранное место.</string>
+    <string name="social_profile_error_save_profile">Не удалось сохранить профиль.</string>
+    <string name="social_profile_error_send_friend_request">Не удалось отправить запрос в друзья.</string>
+    <string name="social_profile_error_send_tp_offer">Не удалось отправить приглашение на телепорт.</string>
+    <string name="social_profile_error_update_block_status">Не удалось обновить статус блокировки.</string>
     <string name="social_profile_extras_about_bio_second_life_511">О себе (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">Добавить в друзья</string>
     <string name="social_profile_extras_auto_renew_weekly">Автопродление еженедельно</string>
@@ -868,6 +900,7 @@
     <string name="social_profile_hide_pick_form">Скрыть форму места</string>
     <string name="social_profile_invite_to_group">Пригласить в группу</string>
     <string name="social_profile_listed_in_search">Отображается в поиске по сети</string>
+    <string name="social_profile_listing_fallback_name">Объявление</string>
     <string name="social_profile_new_classified_listing">Новое объявление</string>
     <string name="social_profile_new_pick">Новое избранное место</string>
     <string name="social_profile_no_biography">Биография профиля отсутствует.</string>
@@ -875,6 +908,7 @@
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
     <string name="social_profile_pick_details">Подробности места</string>
+    <string name="social_profile_pick_fallback_name">Избранное место</string>
     <string name="social_profile_portrait_advanced_uuid_hide">Скрыть ручной UUID</string>
     <string name="social_profile_portrait_advanced_uuid_show">Дополнительно: ручной UUID</string>
     <string name="social_profile_portrait_change">Изменить портрет</string>
@@ -890,6 +924,18 @@
     <string name="social_profile_request_tp_sent">Запрос на телепорт отправлен %1$s.</string>
     <string name="social_profile_resident_profile">Профиль жителя</string>
     <string name="social_profile_save_pick">Сохранить место</string>
+    <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
+    <string name="social_profile_status_deleted_classified">Объявление удалено.</string>
+    <string name="social_profile_status_deleted_pick">Избранное место удалено.</string>
+    <string name="social_profile_status_published_classified">Объявление опубликовано.</string>
+    <string name="social_profile_status_saved">Профиль сохранён в гриде.</string>
+    <string name="social_profile_status_saved_notes">Заметки сохранены в гриде.</string>
+    <string name="social_profile_status_saved_pick">Избранное место сохранено по текущим координатам.</string>
+    <string name="social_profile_status_sent_friend_request">Запрос в друзья отправлен %1$s.</string>
+    <string name="social_profile_status_sent_tp_offer">Приглашение на телепорт отправлено %1$s.</string>
+    <string name="social_profile_status_unblocked_resident">%1$s разблокирован(а).</string>
+    <string name="social_profile_status_updated_classified">Объявление обновлено.</string>
+    <string name="social_profile_status_updated_pick">Избранное место обновлено.</string>
     <string name="social_profile_tab_about">О себе</string>
     <string name="social_profile_tab_classifieds">Объявления</string>
     <string name="social_profile_tab_groups">Группы</string>
