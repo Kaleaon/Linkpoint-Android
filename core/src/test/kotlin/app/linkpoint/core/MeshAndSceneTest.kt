@@ -387,7 +387,7 @@ class MeshAndSceneTest {
         assertNull(store.get(5))
     }
 
-    @Test fun cachedUpdateValidatesCrcAndUpdateFlagsAndDeduplicates() {
+    @Test fun cachedUpdateValidatesCrcAdoptsUpdateFlagsAndDeduplicates() {
         val fullCrc = 0xDEAD_BEEFL
         val fullFlags = 0x8000_0001L
         val compCrc = 0xCAFE_BABEL
@@ -429,12 +429,15 @@ class MeshAndSceneTest {
             .toByteArray()
         assertEquals(listOf(10L), store.process(Received(Msg.ObjectUpdateCached, changedCrcPacket)))
 
-        // Changed UpdateFlags on known object 20 triggers refresh.
+        // Changed UpdateFlags with matching CRC: no refresh -- the probe's
+        // flags are the object's current flags and are adopted in place
+        // (official probeCache compares CRC only).
         val changedFlagsPacket = WireWriter()
             .u64(0).u16(0).u8(1)
             .u32(20).u32(compCrc).u32(compFlags xor 0x10L)
             .toByteArray()
-        assertEquals(listOf(20L), store.process(Received(Msg.ObjectUpdateCached, changedFlagsPacket)))
+        assertTrue(store.process(Received(Msg.ObjectUpdateCached, changedFlagsPacket)).isEmpty())
+        assertEquals(compFlags xor 0x10L, store.get(20)!!.updateFlags)
 
         // Duplicate stale/missing IDs in a single packet are deduplicated while preserving order.
         val duplicatePacket = WireWriter()
@@ -446,6 +449,8 @@ class MeshAndSceneTest {
             .u32(30).u32(0x1234L).u32(0L) // duplicate unknown -> deduplicated
             .toByteArray()
         assertEquals(listOf(10L, 30L), store.process(Received(Msg.ObjectUpdateCached, duplicatePacket)))
+        // The duplicate packet's entry for 20 carried the original flags, adopted back on the CRC hit.
+        assertEquals(compFlags, store.get(20)!!.updateFlags)
 
         // Once the refreshed object update arrives with the new CRC, a matching cached packet is skipped again.
         assertTrue(store.process(Received(Msg.ObjectUpdate, fullUpdate(10, 1f, 2f, 3f, crc = fullCrc + 1L, updateFlags = fullFlags))).isEmpty())
