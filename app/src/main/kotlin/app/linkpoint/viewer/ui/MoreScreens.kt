@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -160,6 +159,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -1037,7 +1037,7 @@ fun MoreScreen(
 
                 MoreScreen.GESTURES -> GesturesScreen(host)
 
-                MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) { AreaSearchPanel(host = host) }
 
                 MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1114,29 +1114,37 @@ fun MoreScreen(
                     onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
                 )
 
-                MoreScreen.REPORT_ABUSE -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.report_abuse_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        ThemedButton(
-                            onClick = { host.openAbuseReport() },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
-                        ) {
-                            Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.report_abuse_title))
-                        }
-                    }
-                }
+                MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
 
                 MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
                 MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportAbuseMoreRoute(host: ViewerHost) {
+    ResponsiveScreenContainer(
+        contentPadding = PaddingValues(16.dp),
+        contentModifier = Modifier.testTag("report_abuse_screen_content"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.report_abuse_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            ThemedButton(
+                onClick = { host.openAbuseReport() },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
+            ) {
+                Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.report_abuse_title))
             }
         }
     }
@@ -1160,10 +1168,9 @@ fun CacheScreen(
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "prefs"
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("cache_screen"),
+    ResponsiveLazyColumn(
+        modifier = modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("cache_screen"),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
