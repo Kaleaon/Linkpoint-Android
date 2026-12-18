@@ -9453,6 +9453,18 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("frame_rate_cap")) {
             _frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
         }
+        // Aurora propagation stays with the other unset-key StateFlow updates, ahead of the
+        // cellular/cache side effects below, so a failure there cannot leave it stale.
+        val updateGodRays = !prefs.hasPersistedKey("aurora_god_rays_enabled")
+        val updateSkyAurora = !prefs.hasPersistedKey("aurora_sky_enabled")
+        if (updateGodRays || updateSkyAurora) {
+            auroraSettings.update { current ->
+                current.copy(
+                    godRaysEnabled = if (updateGodRays) prefs.auroraGodRaysEnabled else current.godRaysEnabled,
+                    skyAuroraEnabled = if (updateSkyAurora) prefs.auroraSkyEnabled else current.skyAuroraEnabled,
+                ).normalized()
+            }
+        }
         if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
             val enabled = prefs.predictiveTexturePreloading
             predictiveTexturePreloading.value = enabled
@@ -9471,16 +9483,6 @@ class ViewerHost(
             val resolvedLimitMb = prefs.cacheTotalLimitMb
             cacheTotalLimitMb.value = resolvedLimitMb
             val _ = applyCacheTotalLimitMbAsync(resolvedLimitMb)
-        }
-        val updateGodRays = !prefs.hasPersistedKey("aurora_god_rays_enabled")
-        val updateSkyAurora = !prefs.hasPersistedKey("aurora_sky_enabled")
-        if (updateGodRays || updateSkyAurora) {
-            auroraSettings.update { current ->
-                current.copy(
-                    godRaysEnabled = if (updateGodRays) prefs.auroraGodRaysEnabled else current.godRaysEnabled,
-                    skyAuroraEnabled = if (updateSkyAurora) prefs.auroraSkyEnabled else current.skyAuroraEnabled,
-                ).normalized()
-            }
         }
     }
 
