@@ -285,6 +285,46 @@ class OutboundChatQueueTest {
     }
 
     @Test
+    fun flushDefersScopedMessagesWhenCurrentScopeIsUnknownInsteadOfDiscarding() {
+        val queue = OutboundChatQueue(clock = { 3_500L })
+        val groupId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val queued = queue.enqueue(
+            target = OutboundChatTarget.GroupChat(groupId, "Flaky Group"),
+            text = "Survives disconnect",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        // Flush racing teardown/reconnect: grid still known, account identity
+        // already cleared. The scoped entry must stay PENDING, not be
+        // discarded as a scope mismatch.
+        val sent = mutableListOf<String>()
+        val unknownScopeReport = queue.flush(
+            currentGridKey = "agni",
+            currentAccountId = null,
+        ) { sent += it.text }
+
+        assertTrue(unknownScopeReport.sentIds.isEmpty())
+        assertTrue(unknownScopeReport.discardedScopeMismatchIds.isEmpty())
+        assertEquals(1, unknownScopeReport.deferredCount)
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf(queued.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertEquals(QueuedChatStatus.PENDING, queue.pendingMessages.value.single().status)
+
+        // Once the reconnected session identity is known, the same entry flushes.
+        val reconnectReport = queue.flush(
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+        ) { sent += it.text }
+
+        assertEquals(listOf(queued.clientId), reconnectReport.sentIds)
+        assertEquals(listOf("Survives disconnect"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
     fun sameGridAutoReconnectDeliversScopedMessagesInStrictFifoOrder() {
         var seq = 0
         val queue = OutboundChatQueue(

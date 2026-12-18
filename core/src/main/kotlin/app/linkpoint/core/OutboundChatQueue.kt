@@ -188,8 +188,10 @@ class OutboundChatQueue(
      *
      * - Expired items (age > [ttlMs]) are discarded and reported in [OutboundChatFlushReport.expiredIds].
      * - Items whose recorded [QueuedChatMessage.gridKey] or [QueuedChatMessage.accountId] does not
-     *   match [currentGridKey] / [currentAccountId] are discarded and reported in
-     *   [OutboundChatFlushReport.discardedScopeMismatchIds].
+     *   match a known [currentGridKey] / [currentAccountId] are discarded and reported in
+     *   [OutboundChatFlushReport.discardedScopeMismatchIds]. An unknown (null) current scope is
+     *   not a mismatch: scoped items are deferred [QueuedChatStatus.PENDING], so a flush racing
+     *   teardown/reconnect -- before the new session identity is known -- cannot destroy them.
      * - Queued [OutboundChatTarget.LocalChat] items carrying a non-blank `regionName` are deferred
      *   in [QueuedChatStatus.PENDING] (counted in [OutboundChatFlushReport.deferredCount]) when
      *   [currentRegionName] is `null` or blank, failing closed until the region handshake completes.
@@ -241,6 +243,10 @@ class OutboundChatQueue(
                             entries.removeAt(index)
                             discardedScopeIds += candidate.clientId
                             publishLocked()
+                            continue
+                        }
+                        if (isScopeUnknownFor(candidate, normalizedGridKey, currentAccountId)) {
+                            index++
                             continue
                         }
                         if (isStaleLocalChatForRegion(candidate.target, normalizedRegion)) {
@@ -326,20 +332,25 @@ class OutboundChatQueue(
         normalizedCurrentGridKey: String?,
         currentAccountId: UUID?,
     ): Boolean {
-        val entryGrid = normalizeGridKey(entry.gridKey)
-        val entryAccount = entry.accountId
-        if (normalizedCurrentGridKey != null || entryGrid != null) {
-            if (entryGrid == null || normalizedCurrentGridKey == null || entryGrid != normalizedCurrentGridKey) {
-                return true
-            }
+        // Only a known current scope can mismatch. An unscoped entry flushed
+        // into a known scope is discarded (it cannot be proven to belong to
+        // that session); a scoped entry with an unknown current scope is
+        // deferred by [isScopeUnknownFor] instead of discarded here.
+        if (normalizedCurrentGridKey != null && normalizeGridKey(entry.gridKey) != normalizedCurrentGridKey) {
+            return true
         }
-        if (currentAccountId != null || entryAccount != null) {
-            if (entryAccount == null || currentAccountId == null || entryAccount != currentAccountId) {
-                return true
-            }
+        if (currentAccountId != null && entry.accountId != currentAccountId) {
+            return true
         }
         return false
     }
+
+    private fun isScopeUnknownFor(
+        entry: QueuedChatMessage,
+        normalizedCurrentGridKey: String?,
+        currentAccountId: UUID?,
+    ): Boolean = (normalizeGridKey(entry.gridKey) != null && normalizedCurrentGridKey == null) ||
+        (entry.accountId != null && currentAccountId == null)
 
     private fun isLocalChatAwaitingRegion(target: OutboundChatTarget, currentRegion: String?): Boolean {
         if (target !is OutboundChatTarget.LocalChat) return false
