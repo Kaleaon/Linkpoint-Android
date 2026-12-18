@@ -52,10 +52,14 @@ class LookTokenAndControlContractTest {
 
     private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
 
-    private fun loadSkinContractsSurfaceTreatments(): Map<NavChrome, SurfaceTreatment> {
+    private fun loadSkinContractsRoot(): JSONObject {
         val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
         assertTrue("Expected checked-in skin-contracts.v1.json at ${file.path}", file.isFile)
-        val root = JSONObject(Files.readString(file.toPath(), Charsets.UTF_8))
+        return JSONObject(Files.readString(file.toPath(), Charsets.UTF_8))
+    }
+
+    private fun loadSkinContractsSurfaceTreatments(): Map<NavChrome, SurfaceTreatment> {
+        val root = loadSkinContractsRoot()
         val navChromeArray = root.getJSONArray("navChrome")
         val result = linkedMapOf<NavChrome, SurfaceTreatment>()
         for (i in 0 until navChromeArray.length()) {
@@ -307,9 +311,7 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun skinContractsAreSelfConsistentAcrossNavChromeSurfaceTreatmentsAndChromeEnums() {
-        val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
-        assertTrue("Expected checked-in skin-contracts.v1.json at ${file.path}", file.isFile)
-        val root = JSONObject(Files.readString(file.toPath(), Charsets.UTF_8))
+        val root = loadSkinContractsRoot()
 
         // 1. Parse surfaceTreatments -> webCardLooks and verify unambiguous ownership
         val surfaceTreatmentsArray = root.getJSONArray("surfaceTreatments")
