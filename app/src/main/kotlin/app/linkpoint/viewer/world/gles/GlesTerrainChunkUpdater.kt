@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
@@ -7,6 +8,7 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.TerrainChunkGrid
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 /**
  * GPU resource sink for [GlesTerrainChunkUpdater], allowing pure-Kotlin unit tests to exercise
@@ -424,5 +426,28 @@ internal class GlesTerrainChunkUpdater<T : Any>(
 
     companion object {
         const val DEFAULT_MAX_CHUNKS_PER_FRAME = 8
+        const val BALANCED_MAX_CHUNKS_PER_FRAME = 4
+        const val CONSTRAINED_MAX_CHUNKS_PER_FRAME = 2
+
+        /**
+         * Pure-Kotlin policy resolving the per-frame terrain chunk rebuild budget from hardware
+         * [deviceTier], OpenGL ES capability ([isEs3]), adaptive governor [budgetTier], and
+         * [batterySaverEnabled].
+         */
+        fun resolveMaxChunksPerFrame(
+            deviceTier: DeviceTier,
+            isEs3: Boolean,
+            budgetTier: AdaptiveFrameGovernor.BudgetTier,
+            batterySaverEnabled: Boolean,
+        ): Int = when {
+            !isEs3 ||
+                deviceTier == DeviceTier.CONSTRAINED ||
+                batterySaverEnabled ||
+                budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> CONSTRAINED_MAX_CHUNKS_PER_FRAME
+
+            budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> BALANCED_MAX_CHUNKS_PER_FRAME
+
+            else -> DEFAULT_MAX_CHUNKS_PER_FRAME
+        }
     }
 }

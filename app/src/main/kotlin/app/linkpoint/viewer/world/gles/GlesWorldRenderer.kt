@@ -1688,6 +1688,13 @@ class GlesWorldRenderer(
                 budgetTier = currentBudget.tier,
                 minStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
             )
+            val maxTerrainChunksPerFrame =
+                GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                    deviceTier = deviceTier,
+                    isEs3 = glContext.isEs3,
+                    budgetTier = currentBudget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
+                )
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
@@ -1696,6 +1703,7 @@ class GlesWorldRenderer(
                 nowNanos,
                 step = terrainStep,
                 resolveMaterialBaseColor = if (pbrMaterialsEnabled) resolveTerrainMaterialBaseColor else null,
+                maxChunksPerFrame = maxTerrainChunksPerFrame,
             )
         }
 
@@ -3854,6 +3862,9 @@ class GlesWorldRenderer(
 
         // 2. Terrain heightmap
         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
+            val activeTerrainCuller = if (cubemapPoseOverride != null) null else frustumCuller
+            val activeTerrainDrawDistance =
+                if (cubemapPoseOverride != null) Float.POSITIVE_INFINITY else effectiveDrawDistanceMeters()
             env.drawTerrain(
                 lib[GlesShaderProgramId.TERRAIN],
                 viewProjMat,
@@ -3861,6 +3872,8 @@ class GlesWorldRenderer(
                 viewCamPos,
                 aurora,
                 linearOutput = linearSceneOutput,
+                frustumCuller = activeTerrainCuller,
+                maxDrawDistance = activeTerrainDrawDistance,
             )
         }
 

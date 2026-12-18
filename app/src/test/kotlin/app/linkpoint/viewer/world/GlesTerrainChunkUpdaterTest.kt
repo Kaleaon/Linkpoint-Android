@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainPatch
@@ -11,6 +15,8 @@ import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkSink
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTerrainGrid
+import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -582,5 +588,271 @@ class GlesTerrainChunkUpdaterTest {
             sink.compositionUploads.single().fullUpload,
         )
         assertEquals(TerrainComposition.DirtyRect(3 * 16, 4 * 16, 16, 16), sink.compositionUploads.single().rect)
+    }
+
+    @Test
+    fun resolveMaxChunksPerFrameScalesByTierEsVersionGovernorAndBatterySaver() {
+        // FULL budget on ES 3.0 STANDARD/HIGH_END without Battery Saver -> 8 chunks/frame.
+        assertEquals(
+            GlesTerrainChunkUpdater.DEFAULT_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.STANDARD,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            GlesTerrainChunkUpdater.DEFAULT_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+
+        // BALANCED budget on ES 3.0 STANDARD/HIGH_END -> 4 chunks/frame.
+        assertEquals(
+            GlesTerrainChunkUpdater.BALANCED_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.STANDARD,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            GlesTerrainChunkUpdater.BALANCED_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+            ),
+        )
+
+        // CONSTRAINED, ES 2.0, CONSERVE, or Battery Saver -> 2 chunks/frame.
+        assertEquals(
+            GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.CONSTRAINED,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                isEs3 = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            GlesTerrainChunkUpdater.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun updaterRespectsTierScaledMaxChunksPerFrameBudget() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+            )
+
+        val balancedBudget =
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.STANDARD,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+            )
+        val constrainedBudget =
+            GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.CONSTRAINED,
+                isEs3 = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            )
+
+        val frame1 =
+            updater.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 0L,
+                maxChunksPerFrame = balancedBudget,
+            )
+        assertEquals(4, frame1)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - 4, updater.pendingChunkCount)
+
+        val frame2 =
+            updater.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 16_666_667L,
+                maxChunksPerFrame = constrainedBudget,
+            )
+        assertEquals(2, frame2)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - 6, updater.pendingChunkCount)
+    }
+
+    @Test
+    fun terrainChunkVisibilityCullsOffScreenAndOutOfRangeChunksAndFallsBackWhenCullerIsNull() {
+        // Camera at region center looking east (+X) with a 100m draw distance.
+        val eye = Vec3(128f, 128f, 30f)
+        val pose =
+            CameraPose(
+                eye = eye,
+                center = Vec3(148f, 128f, 30f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+        val culler = FrustumCuller.fromCamera(pose = pose, aspect = 16f / 9f, near = 0.2f, far = 256f)
+        val halfFlat = Vec3(16f, 16f, 1e-4f)
+
+        // Chunk directly ahead within draw distance is visible.
+        assertTrue(
+            isGlesTerrainChunkVisible(
+                boundsCenter = Vec3(176f, 128f, 22f),
+                boundsHalfExtents = halfFlat,
+                cameraX = eye.x,
+                cameraY = eye.y,
+                cameraZ = eye.z,
+                frustumCuller = culler,
+                maxDrawDistance = 100f,
+            ),
+        )
+
+        // Chunk behind the camera is culled by frustum.
+        assertFalse(
+            isGlesTerrainChunkVisible(
+                boundsCenter = Vec3(48f, 128f, 22f),
+                boundsHalfExtents = halfFlat,
+                cameraX = eye.x,
+                cameraY = eye.y,
+                cameraZ = eye.z,
+                frustumCuller = culler,
+                maxDrawDistance = 256f,
+            ),
+        )
+
+        // Chunk ahead of camera but completely beyond maxDrawDistance is culled by distance.
+        // Center at x=240 with halfX=16 -> closest edge x=224 -> 96m away from x=128 > 80m.
+        assertFalse(
+            isGlesTerrainChunkVisible(
+                boundsCenter = Vec3(240f, 128f, 22f),
+                boundsHalfExtents = halfFlat,
+                cameraX = eye.x,
+                cameraY = eye.y,
+                cameraZ = eye.z,
+                frustumCuller = culler,
+                maxDrawDistance = 80f,
+            ),
+        )
+
+        // Chunk whose center is beyond maxDrawDistance (112m) but whose near edge (96m) is inside
+        // maxDrawDistance (100m) remains visible so edges never pop prematurely.
+        assertTrue(
+            isGlesTerrainChunkVisible(
+                boundsCenter = Vec3(240f, 128f, 22f),
+                boundsHalfExtents = halfFlat,
+                cameraX = eye.x,
+                cameraY = eye.y,
+                cameraZ = eye.z,
+                frustumCuller = culler,
+                maxDrawDistance = 100f,
+            ),
+        )
+
+        // Grazing flat chunk right at camera Z stays visible thanks to vertical padding.
+        assertTrue(
+            isGlesTerrainChunkVisible(
+                boundsCenter = Vec3(176f, 128f, eye.z),
+                boundsHalfExtents = halfFlat,
+                cameraX = eye.x,
+                cameraY = eye.y,
+                cameraZ = eye.z,
+                frustumCuller = culler,
+                maxDrawDistance = 100f,
+            ),
+        )
+
+        // Null frustumCuller + infinite draw distance (cubemap capture fallback) retains all 64 chunks.
+        var cubemapVisibleCount = 0
+        var normalVisibleCount = 0
+        for (cy in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+            for (cx in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                val center = Vec3(cx * 32f + 16f, cy * 32f + 16f, 22f)
+                if (isGlesTerrainChunkVisible(
+                        boundsCenter = center,
+                        boundsHalfExtents = halfFlat,
+                        cameraX = eye.x,
+                        cameraY = eye.y,
+                        cameraZ = eye.z,
+                        frustumCuller = null,
+                        maxDrawDistance = Float.POSITIVE_INFINITY,
+                    )
+                ) {
+                    cubemapVisibleCount++
+                }
+                if (isGlesTerrainChunkVisible(
+                        boundsCenter = center,
+                        boundsHalfExtents = halfFlat,
+                        cameraX = eye.x,
+                        cameraY = eye.y,
+                        cameraZ = eye.z,
+                        frustumCuller = culler,
+                        maxDrawDistance = 100f,
+                    )
+                ) {
+                    normalVisibleCount++
+                }
+            }
+        }
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, cubemapVisibleCount)
+        assertTrue(
+            "Expected frustum + distance culling to skip most chunks, drew $normalVisibleCount/64",
+            normalVisibleCount in 1..24,
+        )
+
+        // Non-finite bounds conservatively return true.
+        assertTrue(
+            isGlesTerrainChunkVisible(
+                boundsCenter = Vec3(Float.NaN, 128f, 22f),
+                boundsHalfExtents = halfFlat,
+                cameraX = eye.x,
+                cameraY = eye.y,
+                cameraZ = eye.z,
+                frustumCuller = culler,
+                maxDrawDistance = 50f,
+            ),
+        )
     }
 }
