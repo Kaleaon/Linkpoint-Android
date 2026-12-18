@@ -100,6 +100,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -228,6 +229,13 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OfflineOutboxItem
+import app.linkpoint.viewer.data.OfflineOutboxLoadResult
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
+import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
+import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
@@ -1940,6 +1948,18 @@ class ViewerHost(
         maxTotalBytes = prefs.deviceTierDefaults.outfitLookbookMaxBytes,
         maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
     ).also { outfitLookbookStoreRef = it }
+    var offlineOutboxStore = OfflineOutboxStore(
+        rootDir = File(app.filesDir, "offline_outbox"),
+    )
+        internal set
+    internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
+    val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
+    val outboxReviewBannerVisible = MutableStateFlow(false)
+    val outboxReviewSheetOpen = MutableStateFlow(false)
+    val outboxSyncing = MutableStateFlow(false)
+    val outboxSyncNotice = MutableStateFlow<String?>(null)
+    private var outboxLoadJob: Job? = null
+    private var outboxSyncJob: Job? = null
     val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
@@ -4003,6 +4023,7 @@ class ViewerHost(
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
                         val _ = flushOutboundChatQueueOnConnect()
+                        loadPendingOutboxOnConnect(accountKey)
                         chatHydrationJob?.cancel()
                         session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
                         if (chatLogsEnabled.value && selfId != null) {
@@ -4015,6 +4036,7 @@ class ViewerHost(
                         }
                     }
                     if (st == ConnectionState.DISCONNECTED) {
+                        clearConnectedOutboxUiState()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -4377,7 +4399,22 @@ class ViewerHost(
                                     ?: e.fromId?.let { session.knownName(it) }
                                     ?: "IM"
                             }
-                            "im_$sid" to "IM · $partner"
+                            val imChannelKey = "im_$sid"
+                            val selfId = session.selfId
+                            val peerId = when {
+                                e.fromId != null && e.fromId != selfId -> e.fromId
+
+                                e.sessionId != null && selfId != null -> UUID(
+                                    e.sessionId!!.mostSignificantBits xor selfId.mostSignificantBits,
+                                    e.sessionId!!.leastSignificantBits xor selfId.leastSignificantBits,
+                                )
+
+                                else -> null
+                            }
+                            if (peerId != null) {
+                                val _ = offlineOutboxStore.recordImPeer(account, imChannelKey, peerId, partner)
+                            }
+                            imChannelKey to "IM · $partner"
                         }
 
                         ChatKind.OBJECT_IM -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
@@ -9927,6 +9964,7 @@ class ViewerHost(
                 }
                 val _ = runCatching { caches.clearGrid(removedCacheKey) }
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                 lindenLedger.clearGrid(removedCacheKey)
@@ -11583,6 +11621,7 @@ class ViewerHost(
             null
         }
         val _ = outfitLookbookStore.clearAccount(removedScope)
+        val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
@@ -11592,6 +11631,7 @@ class ViewerHost(
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
+            clearConnectedOutboxUiState()
             contactSetState.value = ContactSetState.EMPTY
             aoProfile.value = AoProfile()
             aoController.reset()
@@ -11602,6 +11642,182 @@ class ViewerHost(
                 selfAvatarId = session.selfId,
             )
         }
+    }
+
+    fun clearConnectedOutboxUiState() {
+        outboxLoadJob?.cancel()
+        outboxLoadJob = null
+        outboxSyncJob?.cancel()
+        outboxSyncJob = null
+        pendingOutboxItems.value = emptyList()
+        outboxReviewBannerVisible.value = false
+        outboxReviewSheetOpen.value = false
+        outboxSyncing.value = false
+        outboxSyncNotice.value = null
+    }
+
+    internal fun loadPendingOutboxOnConnect(accountScope: String) {
+        outboxLoadJob?.cancel()
+        outboxLoadJob = scope.launch(Dispatchers.IO) {
+            val loaded = when (val result = offlineOutboxStore.recoverInterruptedSyncingItems(accountScope)) {
+                is OfflineOutboxLoadResult.Ok -> result.items
+                OfflineOutboxLoadResult.EncryptionUnavailable -> emptyList()
+            }
+            if (session.state.value != ConnectionState.CONNECTED || activeAccountKey() != accountScope) {
+                return@launch
+            }
+            pendingOutboxItems.value = loaded
+            outboxReviewBannerVisible.value = loaded.isNotEmpty()
+            if (loaded.isEmpty()) {
+                outboxReviewSheetOpen.value = false
+            }
+        }
+    }
+
+    fun openOutboxReviewSheet() {
+        outboxSyncNotice.value = null
+        outboxReviewSheetOpen.value = true
+    }
+
+    fun dismissOutboxReviewBanner() {
+        outboxReviewBannerVisible.value = false
+    }
+
+    fun dismissOutboxReviewSheet() {
+        outboxReviewSheetOpen.value = false
+    }
+
+    fun clearOutboxSyncNotice() {
+        outboxSyncNotice.value = null
+    }
+
+    fun discardPendingOutboxItem(itemId: String) {
+        val accountScope = activeAccountKey()
+        scope.launch(Dispatchers.IO) {
+            val _ = offlineOutboxStore.removeItem(accountScope, itemId)
+            val remaining = offlineOutboxStore.loadItems(accountScope)
+            if (activeAccountKey() == accountScope) {
+                pendingOutboxItems.value = remaining
+                if (remaining.isEmpty()) {
+                    outboxReviewBannerVisible.value = false
+                    outboxReviewSheetOpen.value = false
+                }
+            }
+        }
+    }
+
+    fun updatePendingOutboxImReply(itemId: String, newBody: String): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.updateImReply(accountScope, itemId, newBody)
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
+    fun updatePendingOutboxNotecard(
+        itemId: String,
+        title: String,
+        description: String,
+        bodyText: String,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.updateNotecardDraft(accountScope, itemId, title, description, bodyText)
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
+    fun updatePendingOutboxOutfitMode(itemId: String, replace: Boolean): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.updateOutfitEquipMode(accountScope, itemId, replace)
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
+    fun syncApprovedOutboxItems(
+        approvedIds: Set<String>,
+        onComplete: ((OfflineOutboxSyncReport) -> Unit)? = null,
+    ) {
+        if (outboxSyncing.value || approvedIds.isEmpty()) return
+        val accountScope = activeAccountKey()
+        val gateway = offlineOutboxGatewayOverride ?: createLiveOutboxSyncGateway()
+        if (!gateway.isConnected()) return
+        outboxSyncJob?.cancel()
+        outboxSyncJob = scope.launch(Dispatchers.IO) {
+            outboxSyncing.value = true
+            outboxSyncNotice.value = null
+            try {
+                val coordinator = OfflineOutboxSyncCoordinator(
+                    store = offlineOutboxStore,
+                    gateway = gateway,
+                )
+                val report = coordinator.syncApproved(
+                    accountScope = accountScope,
+                    approvedIds = approvedIds,
+                    onProgress = { remaining ->
+                        if (activeAccountKey() == accountScope) {
+                            pendingOutboxItems.value = remaining
+                        }
+                    },
+                )
+                val remaining = offlineOutboxStore.loadItems(accountScope)
+                if (activeAccountKey() == accountScope) {
+                    pendingOutboxItems.value = remaining
+                    if (remaining.isEmpty()) {
+                        outboxReviewBannerVisible.value = false
+                        outboxReviewSheetOpen.value = false
+                    }
+                    outboxSyncNotice.value = when {
+                        report.failedCount > 0 && report.succeededCount > 0 ->
+                            "Synced ${report.succeededCount} item(s); ${report.failedCount} failed and remain in outbox."
+
+                        report.failedCount > 0 ->
+                            "Sync failed for ${report.failedCount} item(s). Retry or discard below."
+
+                        report.succeededCount > 0 ->
+                            "Synced ${report.succeededCount} queued item(s)."
+
+                        else -> null
+                    }
+                }
+                onComplete?.invoke(report)
+            } finally {
+                outboxSyncing.value = false
+            }
+        }
+    }
+
+    private fun createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway = object : OfflineOutboxSyncGateway {
+        override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
+
+        override fun currentAccountScope(): String = activeAccountKey()
+
+        override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {
+            session.sendInstantMessage(
+                toId = peerId,
+                text = messageBody,
+                peerName = peerDisplayName,
+            )
+        }
+
+        override suspend fun createNotecard(title: String, description: String, bodyText: String) {
+            val inv = session.inventory.value
+            val folderId = inv.personalSystemFolderId(7)
+                ?: inv.rootId
+                ?: throw IllegalStateException("Inventory is still loading. Wait a moment and retry.")
+            val _ = session.createNotecardAsync(
+                folderId = folderId,
+                name = title,
+                bodyText = bodyText,
+                description = description,
+            )
+        }
+
+        override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = session.wearOutfitFolderResult(folderId = folderId, replace = replace)
     }
 
     /**
