@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -23,17 +27,22 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
@@ -304,5 +313,90 @@ class ParcelAudioBarComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
             val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun parcelAudioBarHonorsPackTokensAcrossSurfaceTreatmentsAndDensities() {
+        val samplePackIds = listOf(
+            "brutalist",
+            "win95",
+            "frutiger_aero",
+            "liquid_glass",
+            "metro",
+            "swiss",
+        )
+        var activePackId by mutableStateOf(samplePackIds.first())
+        val state = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Pack Token Suite", station = "Grid FM"),
+        )
+        val settings = AudioSettings(musicOn = true, musicVolume = 0.72f)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.key == activePackId }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                ParcelAudioBarContent(
+                    audioState = state,
+                    audioSettings = settings,
+                    compact = false,
+                    onPrimaryAction = {},
+                    onToggleMusicMute = {},
+                    onVolumeChange = {},
+                )
+            }
+        }
+
+        for (packId in samplePackIds) {
+            composeRule.runOnUiThread { activePackId = packId }
+            composeRule.waitForIdle()
+            val expectedToolbarHeight = LpLayoutModel.geometryFor(packId).toolbarHeightDp.dp
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(expectedToolbarHeight)
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    fun shellBottomBarContainerPreservesFullDockBarHeightAboveGestureNavInset() {
+        lateinit var hostView: View
+        val dockBarHeight = 60.dp
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = Color.DarkGray,
+                        modifier = Modifier.testTag("test_bottom_bar_inner"),
+                    ) {
+                        Text("Tab Bar Content")
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 24))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+
+        // Inner bar must keep its full dockBarHeight above the 24dp gesture navigation inset.
+        val bounds = composeRule.onNodeWithTag("test_bottom_bar_inner").getUnclippedBoundsInRoot()
+        val innerHeightDp = bounds.bottom - bounds.top
+        assertTrue(
+            "Expected inner bar height ($innerHeightDp) to be >= $dockBarHeight above 24dp bottom nav inset",
+            innerHeightDp >= dockBarHeight - 0.5.dp,
+        )
     }
 }

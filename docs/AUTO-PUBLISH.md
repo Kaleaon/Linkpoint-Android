@@ -9,7 +9,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), running `spotlessCheck` (ratcheted against the PR/merge-queue/push base on `pull_request`, `merge_group`, and `push` events, or in unratcheted full-repository mode via `-PspotlessRatchetFrom=none` on `schedule` and manual `workflow_dispatch` runs), `:core:test`, `:core:settingsTest`, `:core:compileBenchmarkTestKotlin`, `:core:compileLiveTestKotlin` (opt-in `:core:benchmarkTest` and `:core:liveTest` execution stays excluded from PR JVM runs), `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` in a single consolidated `--dependency-verification=strict --continue --build-cache --no-daemon` Gradle invocation
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
 3. **Android App Release Lint** (`verify / Android App Release Lint`) — runs `./gradlew :app:lintRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace` in parallel with debug tests and APK assembly, sharing the Gradle build cache
-4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 210 MiB (`220,200,960` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
+4. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease -x lintVitalRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies the unminified universal ARM (`arm64-v8a`, `armeabi-v7a`) release APK against native ABI parity, 16 KB alignment, and the 210 MiB (`220,200,960` bytes) size ceiling via `tools/ci/verify_apk_native_alignment.py`
 5. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
@@ -123,7 +123,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 - **Isolated standalone PRs:**
   - Any `major` version bump for routine libraries or GitHub Actions.
   - Standalone high-risk toolchain and networking dependencies: `com.android.*` (AGP), Gradle wrapper, `com.squareup.okhttp3:*`, `com.diffplug.spotless`, and KSP.
-  - Note: `com.google.android.filament:*` updates are held in `.github/dependabot.yml` and `gradle/libs.versions.toml`; manual Filament upgrades must update `filament` (and its `# dependabot-hold:` / ignore version or lift the hold), add the matching Linux release archive digest in `tools/ci/filament_matc.sha256`, and recompile `app/src/main/assets/materials/*.filamat` with `./tools/compile_materials.sh`.
+  - Note: `com.google.android.filament:*` updates are held in `.github/dependabot.yml` and `gradle/libs.versions.toml`; manual Filament upgrades must update `filament` (and its `# dependabot-hold:` / ignore version or lift the hold), add the matching Linux release archive digest in `tools/ci/filament_matc.sha256`, and verify shader compilation into a temporary directory with `OUT_DIR="$(mktemp -d)" ./tools/compile_materials.sh` or `./gradlew :app:compileFilamentMaterials` (do not commit `app/src/main/assets/materials/*.filamat`, which Gradle generates at build time and `.githooks/pre-commit` rejects).
 
 ## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
 
@@ -309,12 +309,15 @@ remains strictly isolated from debug signing.
   device iteration or `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs.
   Release builds always package `arm64-v8a` and `armeabi-v7a`.
 - **Test worker parallelism & memory tuning:** Unit test tasks across `:app`,
-  `:core`, and `:mockgrid` cap `maxParallelForks` at `2` by default so parallel
-  JVM test forks do not exhaust container memory. High-RAM workstations can tune
-  test forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `:core`, `:mockgrid`, and `:wear` cap `maxParallelForks` at `2` by default
+  (and `1` on `<= 10 GiB` hosts for Robolectric suites) so parallel JVM test
+  forks do not exhaust container memory. High-RAM workstations can tune test
+  forks or per-module test heaps via `-Plinkpoint.maxTestForks=<N>`,
+  `-Plinkpoint.wearTestMaxParallelForks=<N>`,
   `-Plinkpoint.appTestMaxHeapSize=<size>`,
-  `-Plinkpoint.coreTestMaxHeapSize=<size>`, and
-  `-Plinkpoint.mockgridTestMaxHeapSize=<size>`.
+  `-Plinkpoint.coreTestMaxHeapSize=<size>`,
+  `-Plinkpoint.mockgridTestMaxHeapSize=<size>`, and
+  `-Plinkpoint.wearTestMaxHeapSize=<size>`.
 
 **Migrating from `debug.keystore` builds:** Users who previously installed an
 APK signed with the retired `debug.keystore` certificate must perform a

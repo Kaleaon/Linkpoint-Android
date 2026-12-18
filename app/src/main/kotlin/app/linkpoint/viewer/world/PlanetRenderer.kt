@@ -12,6 +12,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.worlds.MoveInput
@@ -21,6 +23,7 @@ import app.linkpoint.core.worlds.Vec3d
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
@@ -319,6 +322,9 @@ internal object PlanetRendererConfig {
         osPowerSaveMode: Boolean = false,
         postProcessingActive: Boolean = true,
         motionVectorsSupported: Boolean = true,
+        dynamicResolutionActive: Boolean = false,
+        fsrUpscalingActive: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): WorldRenderOptimization.QualityPostOptionsProfile = WorldRenderOptimization.resolveQualityPostOptions(
         antiAliasingMode = settings.antiAliasingMode,
         ssaoQuality = SsaoQuality.OFF,
@@ -327,9 +333,26 @@ internal object PlanetRendererConfig {
         postProcessingActive = postProcessingActive,
         batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode,
         thermalThrottling = thermalThrottling,
+        dynamicResolutionActive = dynamicResolutionActive,
+        fsrUpscalingActive = fsrUpscalingActive,
+        deviceTier = deviceTier,
+        presetLevel = resolveQualityTier(settings).level,
         motionVectorsSupported = motionVectorsSupported,
         stereoActive = false,
     )
+
+    /**
+     * Resolve the effective [FilamentTaaQualityPlan] applied by [PlanetRenderer.syncViewQuality],
+     * clamping to [FilamentTaaQualityPlan.DISABLED] whenever profile-level AA is disabled.
+     */
+    fun resolveViewTaaPlan(
+        qualityPost: WorldRenderOptimization.QualityPostOptionsProfile,
+        antiAliasingEnabled: Boolean,
+    ): FilamentTaaQualityPlan = if (antiAliasingEnabled && qualityPost.taaEnabled) {
+        qualityPost.taaPlan
+    } else {
+        FilamentTaaQualityPlan.DISABLED
+    }
 
     /** Resolve color grading output and temporal dithering profile consistent with [WorldRenderer]. */
     fun resolveColorGradingOutputProfile(
@@ -441,6 +464,7 @@ class PlanetRenderer(
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
     private var indirectLight: IndirectLight? = null
 
     @Volatile
@@ -479,6 +503,7 @@ class PlanetRenderer(
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
     private var appliedResolutionProfile: WorldRenderOptimization.RenderResolutionProfile? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
     private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
         deviceTier = deviceTier,
@@ -664,6 +689,9 @@ class PlanetRenderer(
             osPowerSaveMode = powerState.osPowerSaveMode,
             postProcessingActive = nextProfile.postProcessingEnabled,
             motionVectorsSupported = motionVectorsSupported,
+            dynamicResolutionActive = resProfile.enabled,
+            fsrUpscalingActive = false,
+            deviceTier = deviceTier,
         )
         val colorGradingProfile = PlanetRendererConfig.resolveColorGradingOutputProfile(
             settings = settings,
@@ -695,13 +723,16 @@ class PlanetRenderer(
         } else {
             View.AntiAliasing.NONE
         }
-        taaOptions.enabled = qualityPost.taaEnabled && nextProfile.antiAliasingEnabled
-        if (taaOptions.enabled) {
-            taaOptions.feedback = qualityPost.taaFeedback
+        val resolvedTaa = PlanetRendererConfig.resolveViewTaaPlan(
+            qualityPost = qualityPost,
+            antiAliasingEnabled = nextProfile.antiAliasingEnabled,
+        )
+        if (FilamentRenderPolicy.shouldUpdateTaaOptions(appliedResolvedTaaOptions, resolvedTaa)) {
+            appliedResolvedTaaOptions = resolvedTaa
+            applyTemporalAntiAliasingOptions(view, resolvedTaa)
         }
-        view.temporalAntiAliasingOptions = taaOptions
         motionVectorsOptions.enabled =
-            taaOptions.enabled &&
+            resolvedTaa.enabled &&
             nextProfile.postProcessingEnabled &&
             motionVectorsSupported &&
             qualityPost.taaMotionVectorsEnabled
@@ -716,6 +747,21 @@ class PlanetRenderer(
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         view.dynamicResolutionOptions = dynResOptions
+    }
+
+    private fun applyTemporalAntiAliasingOptions(
+        view: View,
+        plan: FilamentTaaQualityPlan,
+    ) {
+        taaOptions.enabled = plan.enabled
+        taaOptions.feedback = plan.feedback
+        taaOptions.upscaling = plan.upscaling
+        taaOptions.preventFlickering = plan.preventFlickering
+        taaOptions.boxType = plan.boxType.toFilamentBoxType()
+        taaOptions.varianceGamma = plan.varianceGamma
+        taaOptions.depthDisocclusion = plan.depthDisocclusion
+        taaOptions.sharpness = plan.sharpness
+        view.temporalAntiAliasingOptions = taaOptions
     }
 
     private fun syncVSyncAndDisplayInfo() {
@@ -757,7 +803,15 @@ class PlanetRenderer(
                 decision.vsyncInterval,
             )
             surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
         }
+        val powerState = telemetry.powerState
+        val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+            effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode,
+            powerState = powerState,
+            pictureInPictureMode = pictureInPictureMode,
+        )
+        performanceHintController.setPreferPowerEfficiency(preferPowerEfficiency)
     }
 
     /** Lit opaque PBR instance owned by [materials] (backface culling enabled via `doubleSided = false`). */
@@ -949,6 +1003,7 @@ class PlanetRenderer(
         ) {
             return
         }
+        val workStartNs = System.nanoTime()
         val dt = if (lastFrameNs == 0L) 0.0 else (frameTimeNs - lastFrameNs) / 1e9
         lastFrameNs = frameTimeNs
         val _ = session.tick(input(), dt)
@@ -972,6 +1027,14 @@ class PlanetRenderer(
             lastRenderedFrameNanos = frameTimeNs
             renderer.render(view)
             renderer.endFrame()
+            val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = workNanos,
+                cpuDurationNanos = workNanos,
+                gpuDurationNanos = 0L,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = currentVSyncDecision.targetFps,
+            )
         }
     }
 
@@ -984,6 +1047,7 @@ class PlanetRenderer(
         meshLoadJob = null
         meshScope.cancel()
         displayPowerMonitor.stop()
+        performanceHintController.close()
         surfaceFrameRateApplier.reset()
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)

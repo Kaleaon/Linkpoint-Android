@@ -32,6 +32,7 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
@@ -134,6 +135,7 @@ import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
@@ -837,6 +839,7 @@ class ViewerHost(
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
 ) {
     companion object {
@@ -868,6 +871,15 @@ class ViewerHost(
 
     @Volatile
     internal var renderBackendProbeJob: kotlinx.coroutines.Job? = null
+        private set
+
+    /**
+     * Failure thrown by the async render-backend probe / tier reclassification, if any.
+     * The probe runs under a [SupervisorJob], so without this record a mid-propagation
+     * failure would leave later StateFlows stale with no observable cause.
+     */
+    @Volatile
+    internal var renderBackendProbeFailure: Throwable? = null
         private set
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
@@ -1016,8 +1028,17 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
-                bytesUsedProvider = { webViewStorageRef?.cachedSharedStorageBytes() ?: 0L },
-                perGridBytesProvider = { webViewStorageRef?.cachedPerGridStorageBytes() ?: emptyMap() },
+                snapshotProvider = {
+                    val snapshot = webViewStorageRef?.cachedStorageSnapshot()
+                    if (snapshot == null) {
+                        ExternalStorageSnapshot()
+                    } else {
+                        ExternalStorageSnapshot(
+                            sharedBytes = snapshot.sharedBytes,
+                            perGridBytes = snapshot.perGridBytes,
+                        )
+                    }
+                },
                 reclaimer = { bytesToFree ->
                     webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
                 },
@@ -1499,6 +1520,10 @@ class ViewerHost(
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = { appInForeground.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -1914,6 +1939,9 @@ class ViewerHost(
     val appSearchIndexManager = AppSearchIndexManager(app)
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    private val recentPeoplePersistenceLock = Any()
+    private var lastPersistedRecentAccountScope: String? = null
+    private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
     private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -2634,6 +2662,7 @@ class ViewerHost(
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
+            soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
             inventorySoundPreview.stop()
             scheduleBackgroundWorldTeardown()
@@ -2859,6 +2888,7 @@ class ViewerHost(
         val legacyAccount = legacyActiveAccountKey()
         refreshOutfitLookbookState()
         reloadContactSets()
+        reloadRecentPeople()
         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         assetBlacklistStore.loadPermanent(
             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -3159,6 +3189,7 @@ class ViewerHost(
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
+    val cameraRails = MutableStateFlow<List<app.linkpoint.core.scene.CameraRail>>(prefs.loadCameraRails())
 
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<CameraFocusTarget?>(null)
@@ -3512,6 +3543,7 @@ class ViewerHost(
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             systemAudioPolicyGate.stopObserving()
+            soundController.release()
             uiSounds.release()
             notificationTonePreview.release()
             inventorySoundPreview.release()
@@ -3956,6 +3988,7 @@ class ViewerHost(
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
+                        hydrateRecentPeopleForAccount(accountKey)
                         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                         assetBlacklistStore.loadPermanent(
                             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -4347,6 +4380,12 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
+        hydrateRecentPeopleForAccount(activeAccountKey())
+        scope.launch {
+            session.recentPeople.drop(1).collect { entries ->
+                persistRecentPeopleIfChanged(activeAccountKey(), entries)
+            }
+        }
         scope.launch {
             session.paymentNotices.drop(1).collect { notices ->
                 lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
@@ -4646,22 +4685,35 @@ class ViewerHost(
                     activeCallLabel = callLabel,
                 )
             }
+            val telecomIncomingFlow = kotlinx.coroutines.flow.combine(
+                session.voice.incomingCall,
+                session.doNotDisturb,
+                notifyIncomingVoiceCalls,
+                silencedIncomingCallId,
+            ) { incoming, dnd, notifyCalls, silencedId ->
+                resolveTelecomIncomingCall(
+                    incoming = incoming,
+                    doNotDisturb = dnd,
+                    notifyIncomingVoiceCalls = notifyCalls,
+                    silencedCallId = silencedId,
+                )
+            }
             kotlinx.coroutines.flow.combine(
                 voiceCoreFlow,
                 session.region,
-                session.voice.incomingCall,
-            ) { core, region, incoming ->
-                Triple(core, region?.name, incoming)
-            }.collect { (core, regionName, incoming) ->
+                telecomIncomingFlow,
+            ) { core, region, telecomIncoming ->
+                Triple(core, region?.name, telecomIncoming)
+            }.collect { (core, regionName, telecomIncoming) ->
                 voiceTelecomCoordinator.syncVoiceSession(
                     voiceState = core.voiceState,
                     voiceContinuityActive = core.voiceContinuityActive,
                     isSpatialChannel = core.isSpatialChannel,
                     activeCallLabel = core.activeCallLabel,
                     regionName = regionName,
-                    incomingCall = incoming,
+                    incomingCall = telecomIncoming,
                 )
-                if (incoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+                if (telecomIncoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
                         VoiceCallNotifications.syncWithTelecomState(
                             context = app,
@@ -4712,6 +4764,8 @@ class ViewerHost(
                     "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Speaker=${snap.voiceSpeakerOn} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
                 )
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
+                    soundController.cancelStereoPanTest()
+                    uiSounds.stop()
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
@@ -4800,6 +4854,8 @@ class ViewerHost(
                         IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                             VoiceCallNotifications.dismissIncomingCall(app)
                             if (incoming != null) {
+                                soundController.cancelStereoPanTest()
+                                uiSounds.stop()
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
@@ -9464,7 +9520,20 @@ class ViewerHost(
         }
     }
 
-    internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
+    internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(
+        renderBackendProbeDispatcher,
+    ) {
+        try {
+            refreshRenderBackendCapability()
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            renderBackendProbeFailure = t
+            throw t
+        }
+    }
+
+    private fun refreshRenderBackendCapability() {
         val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
         val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(
             context = app,
@@ -9591,10 +9660,11 @@ class ViewerHost(
                 ).normalized()
             }
         }
-        if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
-            val enabled = prefs.predictiveTexturePreloading
-            predictiveTexturePreloading.value = enabled
-            syncCellularDataSaverRuntime()
+        // Every unset-key StateFlow update lands before the cellular/cache side
+        // effects below, so a failure there cannot leave trailing flows stale.
+        val updatePredictivePreloading = !prefs.hasPersistedKey("predictive_texture_preloading")
+        if (updatePredictivePreloading) {
+            predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
         }
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
@@ -9605,10 +9675,28 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("glass_effects_enabled")) {
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
         }
-        if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
-            val resolvedLimitMb = prefs.cacheTotalLimitMb
-            cacheTotalLimitMb.value = resolvedLimitMb
-            val _ = applyCacheTotalLimitMbAsync(resolvedLimitMb)
+        val resolvedCacheLimitMb = if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
+            prefs.cacheTotalLimitMb.also { cacheTotalLimitMb.value = it }
+        } else {
+            null
+        }
+        if (updatePredictivePreloading) {
+            runCatching { syncCellularDataSaverRuntime() }
+                .onFailure { t ->
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Cellular data saver sync failed during tier reclassification",
+                    )
+                }
+        }
+        if (resolvedCacheLimitMb != null) {
+            runCatching { applyCacheTotalLimitMbAsync(resolvedCacheLimitMb) }
+                .onFailure { t ->
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Cache limit reconfigure failed during tier reclassification",
+                    )
+                }
         }
     }
 
@@ -9987,6 +10075,22 @@ class ViewerHost(
             list.filterNot { it.name == name }
         }
         prefs.saveCameraBookmarks(updated)
+    }
+
+    fun addCameraRail(rail: CameraRail) {
+        if (!rail.isValid) return
+        val updated = cameraRails.updateAndGet { list ->
+            val filtered = list.filterNot { it.id == rail.id || it.name.equals(rail.name, ignoreCase = true) }
+            (filtered + rail).takeLast(CameraRail.MAX_SAVED_RAILS)
+        }
+        prefs.saveCameraRails(updated)
+    }
+
+    fun removeCameraRail(id: String) {
+        val updated = cameraRails.updateAndGet { list ->
+            list.filterNot { it.id == id }
+        }
+        prefs.saveCameraRails(updated)
     }
 
     fun updateInputConfig(newConfig: InputConfig) {
@@ -10668,6 +10772,48 @@ class ViewerHost(
 
     fun reloadContactSets() {
         contactSetState.value = prefs.loadContactSets(activeAccountKey())
+    }
+
+    fun reloadRecentPeople() {
+        hydrateRecentPeopleForAccount(activeAccountKey())
+    }
+
+    private fun hydrateRecentPeopleForAccount(accountScope: String) {
+        val loaded = prefs.loadRecentPeople(accountScope)
+        synchronized(recentPeoplePersistenceLock) {
+            lastPersistedRecentAccountScope = accountScope
+            lastPersistedRecentPeople = loaded
+        }
+        session.hydrateRecentPeople(loaded)
+    }
+
+    private fun persistRecentPeopleIfChanged(
+        accountScope: String,
+        entries: List<app.linkpoint.core.RecentPerson>,
+    ) {
+        val shouldPersist = synchronized(recentPeoplePersistenceLock) {
+            if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
+                false
+            } else {
+                lastPersistedRecentAccountScope = accountScope
+                lastPersistedRecentPeople = entries
+                true
+            }
+        }
+        if (shouldPersist) {
+            prefs.saveRecentPeople(accountScope, entries)
+        }
+    }
+
+    /** Clears all recently encountered residents from both session state and per-account storage. */
+    fun clearRecentPeople() {
+        val accountScope = activeAccountKey()
+        synchronized(recentPeoplePersistenceLock) {
+            lastPersistedRecentAccountScope = accountScope
+            lastPersistedRecentPeople = emptyList()
+        }
+        session.clearRecentPeople()
+        prefs.clearRecentPeople(accountScope)
     }
 
     /** Shared cross-surface resolver for Contact Set colors, badges, aliases, and presence alert rules. */
@@ -12154,6 +12300,24 @@ internal fun resolveIncomingCallAlertMode(
     } else {
         IncomingCallAlertMode.BACKGROUND_NOTIFICATION
     }
+}
+
+/**
+ * Filters [incoming] before syncing with [VoiceTelecomCoordinator]: returns `null` when
+ * Do Not Disturb is active, Incoming Voice Calls alerts are disabled, or [silencedCallId]
+ * matches [incoming.callId], so Android Telecom does not ring or cancels an unanswered invite.
+ */
+internal fun resolveTelecomIncomingCall(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    doNotDisturb: Boolean,
+    notifyIncomingVoiceCalls: Boolean,
+    silencedCallId: String?,
+): app.linkpoint.core.voice.IncomingVoiceCall? {
+    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
+        return null
+    }
+    if (silencedCallId != null && silencedCallId == incoming?.callId) return null
+    return incoming
 }
 
 internal fun upsertSavedLookPreset(

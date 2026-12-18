@@ -41,6 +41,9 @@ private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptEr
 private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
 
+private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
+    MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
+
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
  */
@@ -251,6 +254,13 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val studioLightThermalCapActive: StateFlow<Boolean>
         get() = DefaultStudioLightThermalCapState
 
+    /**
+     * Live resolved Depth of Field focus distance in meters (tracking the active camera target in
+     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual distance otherwise).
+     */
+    val liveDofFocusDistanceMeters: StateFlow<Float>
+        get() = DefaultLiveDofFocusDistanceState
+
     val stats: WorldStats
     val isDisplayP3OutputActive: Boolean
         get() = false
@@ -274,6 +284,16 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     ): Boolean = false
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
+
+    fun armReplayBuffer(
+        resolution: VideoResolution,
+        windowSeconds: Int = app.linkpoint.core.scene.VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS,
+        audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+    ): Boolean = false
+
+    fun disarmReplayBuffer(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
+
+    fun saveReplayClip(metadata: SnapshotMetadata? = null): Boolean = false
 
     val wornHuds: List<HudOption>
     val visibleHudIds: List<Long>

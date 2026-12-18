@@ -676,10 +676,22 @@ class LocalUiSounds internal constructor(
     internal fun interactionCueCacheSize(): Int = cueCache.size
 
     /**
+     * Stops active UI chimes and custom tones, cancels pending loads and focus-release timers,
+     * and clears active chime focus leases without invalidating cached OS audio policy state.
+     */
+    fun stop() {
+        stopInternal(invalidatePolicyCache = false)
+    }
+
+    /**
      * Stops active UI chimes, cancels pending playbacks and focus-release timers, and abandons
      * transient audio focus immediately when the app transitions to the background.
      */
     fun onAppBackgrounded() {
+        stopInternal(invalidatePolicyCache = true)
+    }
+
+    private fun stopInternal(invalidatePolicyCache: Boolean) {
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
         val jobsToCancel: List<Job>
@@ -703,9 +715,7 @@ class LocalUiSounds internal constructor(
 
         customLoadToCancel?.cancel()
         customToneToStop?.let { tone ->
-            tone.timeoutJob?.cancel()
-            val _ = runCatching { tone.player.stop() }
-            val _ = runCatching { tone.player.release() }
+            releaseCustomToneUnlocked(tone)
         }
         for (job in jobsToCancel) {
             job.cancel()
@@ -715,7 +725,11 @@ class LocalUiSounds internal constructor(
                 val _ = runCatching { activePool.stop(streamId) }
             }
         }
-        policyCoordinator?.abandonFocusOnBackground()
+        if (invalidatePolicyCache) {
+            policyCoordinator?.abandonFocusOnBackground()
+        } else {
+            policyCoordinator?.abandonFocus()
+        }
     }
 
     /**
@@ -761,9 +775,7 @@ class LocalUiSounds internal constructor(
 
         customLoadToCancel?.cancel()
         customToneToStop?.let { tone ->
-            tone.timeoutJob?.cancel()
-            val _ = runCatching { tone.player.stop() }
-            val _ = runCatching { tone.player.release() }
+            releaseCustomToneUnlocked(tone)
         }
         for (job in jobsToCancel) {
             job.cancel()
