@@ -1268,6 +1268,14 @@
     <string name="world_phototools_delete_look">删除风格</string>
     <string name="world_phototools_delete_preset">删除预设</string>
     <string name="world_phototools_dof_bokeh_title">景深（散景）</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">锁定对焦</string>
+    <string name="world_phototools_dof_locked_focus">已锁定对焦</string>
+    <string name="world_phototools_dof_mode_auto">自动</string>
+    <string name="world_phototools_dof_mode_locked">锁定</string>
+    <string name="world_phototools_dof_mode_manual">手动</string>
+    <string name="world_phototools_dof_target_distance">目标距离</string>
+    <string name="world_phototools_dof_unlock_focus">解锁</string>
     <string name="world_phototools_exposure_label">曝光</string>
     <string name="world_phototools_focus_distance_label">对焦距离</string>
     <string name="world_phototools_fog_density">雾密度</string>

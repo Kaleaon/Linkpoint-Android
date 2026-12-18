@@ -1268,6 +1268,14 @@
     <string name="world_phototools_delete_look">ルックを削除</string>
     <string name="world_phototools_delete_preset">プリセットを削除</string>
     <string name="world_phototools_dof_bokeh_title">被写界深度 (ボケ)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">フォーカス固定</string>
+    <string name="world_phototools_dof_locked_focus">フォーカス固定中</string>
+    <string name="world_phototools_dof_mode_auto">自動</string>
+    <string name="world_phototools_dof_mode_locked">固定</string>
+    <string name="world_phototools_dof_mode_manual">手動</string>
+    <string name="world_phototools_dof_target_distance">対象までの距離</string>
+    <string name="world_phototools_dof_unlock_focus">解除</string>
     <string name="world_phototools_exposure_label">露出</string>
     <string name="world_phototools_focus_distance_label">焦点距離</string>
     <string name="world_phototools_fog_density">霧密度</string>

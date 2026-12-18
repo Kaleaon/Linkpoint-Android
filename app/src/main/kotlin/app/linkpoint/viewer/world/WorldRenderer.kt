@@ -1301,6 +1301,9 @@ class WorldRenderer(
     private val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
+    private val _liveDofFocusDistanceMeters = MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters)
+    override val liveDofFocusDistanceMeters: StateFlow<Float> =
+        _liveDofFocusDistanceMeters.asStateFlow()
     private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
         .toneMapper(ToneMapper.Generic())
         .build(engine)
@@ -10131,6 +10134,21 @@ class WorldRenderer(
     }
 
     /**
+     * Push live Depth of Field focal distance updates directly to Filament's [Camera] when the
+     * distance changes beyond [CinematicLook.DOF_FOCUS_UPDATE_THRESHOLD_METERS], decoupled from
+     * [ColorGrading] LUT rebuild checks so continuous zoom/orbit stays interactive.
+     */
+    private fun syncLiveDofFocusDistance(targetFocusDistanceMeters: Float) {
+        if (!appliedDofEnabled) return
+        if (!CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, targetFocusDistanceMeters)) {
+            return
+        }
+        appliedDofFocusDistanceMeters = targetFocusDistanceMeters
+        _liveDofFocusDistanceMeters.value = targetFocusDistanceMeters
+        camera.setFocusDistance(targetFocusDistanceMeters)
+    }
+
+    /**
      * Synchronize Filament bloom, Depth of Field, and unified HDR [ColorGrading] on the main
      * [View]. All presets run through the same [ColorGrading.Builder] path with LUT quality,
      * gamut mapping, and temporal dithering resolved from [WorldRenderOptimization.resolveColorGradingOutputProfile],
@@ -10142,6 +10160,18 @@ class WorldRenderer(
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val grade = CinematicLook.resolve(cinematicLook)
+        val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
+            val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
+                pose = lastCameraPose,
+                fallbackMeters = grade.dofFocusDistanceMeters,
+            )
+            CinematicLook.resolveLiveDofFocusDistanceMeters(
+                grade = grade,
+                cameraTargetDistanceMeters = cameraTargetDistance,
+            )
+        } else {
+            grade.dofFocusDistanceMeters
+        }
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
@@ -10183,6 +10213,9 @@ class WorldRenderer(
             appliedQualityPostRequiresPost == qualityRequiresPost &&
             appliedPostFxCapped == capOptionalPostFx
         ) {
+            if (!capOptionalPostFx) {
+                syncLiveDofFocusDistance(effectiveFocusDistance)
+            }
             return
         }
         val prevColorGradingProfile = appliedColorGradingProfile
@@ -10216,22 +10249,22 @@ class WorldRenderer(
 
         val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val dofEnabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
-        val dofDirty =
-            !appliedDofInitialized ||
-                appliedDofEnabled != dofEnabled ||
-                (dofEnabled && appliedDofFocusDistanceMeters != grade.dofFocusDistanceMeters)
-        if (dofDirty) {
+        val dofToggleDirty = !appliedDofInitialized || appliedDofEnabled != dofEnabled
+        if (dofToggleDirty) {
             val dof = View.DepthOfFieldOptions()
             dof.enabled = dofEnabled
             appliedDofEnabled = dof.enabled
-            appliedDofFocusDistanceMeters = grade.dofFocusDistanceMeters
             appliedDofInitialized = true
             syncCameraExposure()
             if (dof.enabled) {
                 dof.cocScale = 1.0f
-                camera.setFocusDistance(grade.dofFocusDistanceMeters)
+                appliedDofFocusDistanceMeters = effectiveFocusDistance
+                _liveDofFocusDistanceMeters.value = effectiveFocusDistance
+                camera.setFocusDistance(effectiveFocusDistance)
             }
             view.setDepthOfFieldOptions(dof)
+        } else if (dofEnabled) {
+            syncLiveDofFocusDistance(effectiveFocusDistance)
         }
 
         val nowNanos = System.nanoTime()

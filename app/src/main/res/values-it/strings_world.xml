@@ -1364,6 +1364,14 @@
     <string name="world_phototools_delete_look">Elimina look</string>
     <string name="world_phototools_delete_preset">Elimina preimpostazione</string>
     <string name="world_phototools_dof_bokeh_title">Profondità di campo (Bokeh)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">Blocca fuoco</string>
+    <string name="world_phototools_dof_locked_focus">Fuoco bloccato</string>
+    <string name="world_phototools_dof_mode_auto">Auto</string>
+    <string name="world_phototools_dof_mode_locked">Bloccato</string>
+    <string name="world_phototools_dof_mode_manual">Manuale</string>
+    <string name="world_phototools_dof_target_distance">Distanza soggetto</string>
+    <string name="world_phototools_dof_unlock_focus">Sblocca</string>
     <string name="world_phototools_exposure_label">Esposizione</string>
     <string name="world_phototools_focus_distance_label">Distanza di messa a fuoco</string>
     <string name="world_phototools_fog_density">Densità nebbia</string>
