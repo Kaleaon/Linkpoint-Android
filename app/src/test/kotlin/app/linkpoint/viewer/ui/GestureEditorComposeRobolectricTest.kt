@@ -31,6 +31,7 @@ import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,6 +45,7 @@ import java.time.Duration
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class GestureEditorComposeRobolectricTest {
@@ -57,6 +59,7 @@ class GestureEditorComposeRobolectricTest {
     // through the paused main looper) within the wait budget on a loaded CI
     // runner. That the production default really runs off the main thread is
     // covered by GestureEditorLogicTest's supplied-dispatcher test.
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val pickerFilterDispatcher = UnconfinedTestDispatcher()
 
     @Test

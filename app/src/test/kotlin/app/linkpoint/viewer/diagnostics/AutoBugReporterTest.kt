@@ -1,12 +1,18 @@
 package app.linkpoint.viewer.diagnostics
 
+import android.app.ApplicationExitInfo
 import android.content.SharedPreferences
+import app.linkpoint.core.diagnostics.BugBreadcrumb
+import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -489,6 +495,228 @@ class AutoBugReporterTest {
             reporter.updateMaxReportsDirBytes(4L * 1024L * 1024L)
             assertEquals(4L * 1024L * 1024L, reporter.maxReportsDirBytes)
         } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startupLoadsPreviousSessionContextBeforeOverwritingOnDiskQueue() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-startup-ctx-test").toFile()
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "bug-reporter-startup-ctx-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        val gate = CountDownLatch(1)
+        executor.execute { val _ = gate.await(5, TimeUnit.SECONDS) }
+
+        try {
+            val exitTimeMs = System.currentTimeMillis()
+            val previousContext = PersistedSessionContext(
+                savedAtMs = exitTimeMs - 5_000L,
+                currentScreen = "WorldTab",
+                gridName = "Second Life",
+                avatarName = "Test Resident",
+                regionName = "Ahern",
+                connectionState = "CONNECTED",
+                breadcrumbs = listOf(
+                    BugBreadcrumb(exitTimeMs - 6_000L, "nav", "Screen: WorldTab"),
+                ),
+            )
+            val sessionFile = File(reportsDir, ".session_context")
+            sessionFile.writeBytes(
+                BugReportFormatter.persistedContextToJson(previousContext).toByteArray(Charsets.UTF_8),
+            )
+
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(InMemorySharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = dispatcher,
+            )
+
+            // Record a new breadcrumb before ioDispatcher has even started startup loading.
+            reporter.noteCurrentScreen("LoginScreen")
+            reporter.recordBreadcrumb("startup", "New run breadcrumb before IO runs")
+
+            // File on disk must still hold the previous run's context until ioDispatcher runs.
+            val beforeDrain = BugReportFormatter.persistedContextFromJson(
+                sessionFile.readBytes().decodeToString(),
+            )
+            assertNotNull(beforeDrain)
+            assertEquals("WorldTab", beforeDrain!!.currentScreen)
+            assertEquals("Ahern", beforeDrain.regionName)
+
+            // Release ioDispatcher and wait for startup + diskQueue to drain.
+            gate.countDown()
+            runBlocking { reporter.awaitPendingDiskWork() }
+
+            // Exit ingestion must still receive the previous run's context that was loaded
+            // before diskQueue overwrote .session_context.
+            reporter.ingestHistoricalExitRecords(
+                listOf(
+                    AutoBugReporter.HistoricalExitRecord(
+                        reason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+                        status = 11,
+                        timestampMs = exitTimeMs,
+                        processName = "app.linkpoint.viewer",
+                        description = "SIGSEGV",
+                    ),
+                ),
+            )
+            val exitReport = reporter.reports.value.firstOrNull {
+                it.severity == BugReportSeverity.NATIVE_OR_ANR
+            }
+            assertNotNull("Expected native crash report to be created", exitReport)
+            assertEquals("WorldTab", exitReport!!.currentScreen)
+            assertEquals("Ahern", exitReport.regionName)
+            assertTrue(
+                "Expected previous run breadcrumb on exit report",
+                exitReport.breadcrumbs.any { it.message == "Screen: WorldTab" },
+            )
+
+            // Meanwhile, .session_context on disk now holds the current run's persisted context.
+            val afterDrain = BugReportFormatter.persistedContextFromJson(
+                sessionFile.readBytes().decodeToString(),
+            )
+            assertNotNull(afterDrain)
+            assertEquals("LoginScreen", afterDrain!!.currentScreen)
+            assertTrue(
+                "Expected current run breadcrumb to be persisted after startup load",
+                afterDrain.breadcrumbs.any { it.message == "New run breadcrumb before IO runs" },
+            )
+        } finally {
+            gate.countDown()
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun concurrentRecordBreadcrumbCallsDoNotCorruptSessionContext() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-concurrent-ctx-test").toFile()
+        val ioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "bug-reporter-concurrent-io").apply { isDaemon = true }
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val workerCount = 6
+        val iterationsPerWorker = 40
+        val workers = Executors.newFixedThreadPool(workerCount)
+        val startLatch = CountDownLatch(1)
+        val doneLatch = CountDownLatch(workerCount)
+        val workerFailure = AtomicBoolean(false)
+
+        try {
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(InMemorySharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = ioDispatcher,
+            )
+
+            repeat(workerCount) { workerId ->
+                workers.execute {
+                    try {
+                        val _ = startLatch.await(5, TimeUnit.SECONDS)
+                        repeat(iterationsPerWorker) { i ->
+                            reporter.recordBreadcrumb("worker-$workerId", "event-$workerId-$i")
+                        }
+                    } catch (_: Throwable) {
+                        workerFailure.set(true)
+                    } finally {
+                        doneLatch.countDown()
+                    }
+                }
+            }
+
+            startLatch.countDown()
+            assertTrue("Worker threads did not finish in time", doneLatch.await(10, TimeUnit.SECONDS))
+            assertFalse("Concurrent recordBreadcrumb threw an exception", workerFailure.get())
+
+            // Record a deterministic final breadcrumb after all workers finish and wait for diskQueue.
+            reporter.recordBreadcrumb("final", "all-workers-complete")
+            runBlocking { reporter.awaitPendingDiskWork() }
+
+            val sessionFile = File(reportsDir, ".session_context")
+            val tmpFile = File(reportsDir, ".session_context.tmp")
+            assertTrue("Expected .session_context to exist", sessionFile.isFile)
+            assertFalse("Expected no leftover .session_context.tmp", tmpFile.exists())
+
+            val parsed = BugReportFormatter.persistedContextFromJson(
+                sessionFile.readBytes().decodeToString(),
+            )
+            assertNotNull("Expected .session_context to remain valid JSON", parsed)
+            assertTrue(
+                "Expected final coalesced breadcrumb to be persisted",
+                parsed!!.breadcrumbs.any { it.message == "all-workers-complete" },
+            )
+        } finally {
+            startLatch.countDown()
+            val _ = workers.shutdownNow()
+            ioDispatcher.close()
+            val _ = ioExecutor.shutdownNow()
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recordBreadcrumbReturnsWithoutBlockingOnIoDispatcher() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-nonblocking-ctx-test").toFile()
+        val ioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "bug-reporter-blocked-io").apply { isDaemon = true }
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val gate = CountDownLatch(1)
+        ioExecutor.execute { val _ = gate.await(5, TimeUnit.SECONDS) }
+
+        try {
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(InMemorySharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = ioDispatcher,
+            )
+
+            // With ioDispatcher completely blocked, caller-thread APIs must return immediately
+            // without touching disk.
+            reporter.contextProvider = {
+                AutoBugReporter.SessionContextSnapshot(
+                    gridName = "Second Life",
+                    regionName = "Sandboxes",
+                    currentScreen = "InventoryTab",
+                )
+            }
+            reporter.noteCurrentScreen("ChatTab")
+            reporter.recordBreadcrumb("ui", "Opened local chat")
+            reporter.recordBreadcrumb("ui", "Sent message")
+
+            val sessionFile = File(reportsDir, ".session_context")
+            assertFalse(
+                "recordBreadcrumb/noteCurrentScreen/contextProvider must not write .session_context synchronously",
+                sessionFile.exists(),
+            )
+
+            gate.countDown()
+            runBlocking { reporter.awaitPendingDiskWork() }
+
+            assertTrue("Expected .session_context to be written on ioDispatcher", sessionFile.isFile)
+            val parsed = BugReportFormatter.persistedContextFromJson(
+                sessionFile.readBytes().decodeToString(),
+            )
+            assertNotNull(parsed)
+            assertEquals("InventoryTab", parsed!!.currentScreen)
+            assertEquals("Sandboxes", parsed.regionName)
+            assertTrue(
+                "Expected latest breadcrumb in coalesced snapshot",
+                parsed.breadcrumbs.any { it.message == "Sent message" },
+            )
+        } finally {
+            gate.countDown()
+            ioDispatcher.close()
+            val _ = ioExecutor.shutdownNow()
             val _ = reportsDir.deleteRecursively()
         }
     }
