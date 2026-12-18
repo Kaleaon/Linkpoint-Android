@@ -23,6 +23,14 @@ class FilamentTerrainChunkControllerTest {
         var castShadows: Boolean,
     )
 
+    private data class CompositionUploadCall(
+        val info: TerrainInfo?,
+        val gridX: Int,
+        val gridY: Int,
+        val startHeights: FloatArray?,
+        val heightRanges: FloatArray?,
+    )
+
     private class RecordingFilamentTerrainSink : FilamentTerrainChunkSink<FakeFilamentChunk> {
         private var nextId = 1
         val liveChunks = HashMap<Int, FakeFilamentChunk>()
@@ -30,6 +38,7 @@ class FilamentTerrainChunkControllerTest {
         val updatedChunkIndices = mutableListOf<Int>()
         val shadowToggleLog = mutableListOf<Pair<Int, Boolean>>()
         val destroyedIds = mutableListOf<Int>()
+        val compositionUploads = mutableListOf<CompositionUploadCall>()
         var compositionUploadCount = 0
 
         override fun chunkVertexCount(chunk: FakeFilamentChunk): Int = chunk.vertexCount
@@ -89,6 +98,13 @@ class FilamentTerrainChunkControllerTest {
             gridY: Int,
         ) {
             compositionUploadCount++
+            compositionUploads += CompositionUploadCall(
+                info = info,
+                gridX = gridX,
+                gridY = gridY,
+                startHeights = info?.startHeights?.copyOf(),
+                heightRanges = info?.heightRanges?.copyOf(),
+            )
         }
 
         fun resetFrameCounters() {
@@ -309,5 +325,145 @@ class FilamentTerrainChunkControllerTest {
             "Chunk (2, 0) must not be re-uploaded on shadow-only toggle",
             disjointSink.uploadedChunkIndices.contains(TerrainChunkGrid.chunkIndex(2, 0)),
         )
+    }
+
+    @Test
+    fun compositionReuploadsOnMetadataAndGridChangesWithoutHeightmapVersionBump() {
+        val h = populateFullHeightmap()
+        val sink = RecordingFilamentTerrainSink()
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+        )
+
+        // Initial build before RegionHandshake arrives (info == null).
+        val initial = controller.update(
+            h = h,
+            info = null,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, initial.rebuiltChunks)
+        assertEquals(1, sink.compositionUploadCount)
+        assertEquals(null, sink.compositionUploads.last().info)
+
+        // Repeat frame with identical null info and coordinates must stay idle.
+        sink.resetFrameCounters()
+        val idleNull = controller.update(
+            h = h,
+            info = null,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 16_000_000L,
+        )
+        assertEquals(0, idleNull.rebuiltChunks)
+        assertEquals(1, sink.compositionUploadCount)
+
+        // RegionHandshake populates TerrainInfo without bumping Heightmap.version.
+        val infoA = testTerrainInfo()
+        val handshake = controller.update(
+            h = h,
+            info = infoA,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 32_000_000L,
+        )
+        assertEquals(0, handshake.rebuiltChunks)
+        assertEquals(2, sink.compositionUploadCount)
+        assertEquals(infoA, sink.compositionUploads.last().info)
+        assertEquals(1000, sink.compositionUploads.last().gridX)
+        assertEquals(1000, sink.compositionUploads.last().gridY)
+
+        // Subsequent frame with matching TerrainInfo and coordinates stays idle.
+        val idleAfterHandshake = controller.update(
+            h = h,
+            info = testTerrainInfo(),
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 48_000_000L,
+        )
+        assertEquals(0, idleAfterHandshake.rebuiltChunks)
+        assertEquals(2, sink.compositionUploadCount)
+
+        // Changing startHeights triggers composition re-upload without rebuilding chunks.
+        val infoStartChanged = TerrainInfo(
+            detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+            startHeights = floatArrayOf(15f, 12f, 11f, 13f),
+            heightRanges = floatArrayOf(36f, 40f, 38f, 42f),
+        )
+        val startChanged = controller.update(
+            h = h,
+            info = infoStartChanged,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 64_000_000L,
+        )
+        assertEquals(0, startChanged.rebuiltChunks)
+        assertEquals(3, sink.compositionUploadCount)
+        assertEquals(15f, sink.compositionUploads.last().startHeights!![0], 0f)
+
+        // Changing heightRanges (including via in-place array mutation) triggers composition re-upload.
+        infoStartChanged.heightRanges[2] = 55f
+        val rangeChanged = controller.update(
+            h = h,
+            info = infoStartChanged,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 80_000_000L,
+        )
+        assertEquals(0, rangeChanged.rebuiltChunks)
+        assertEquals(4, sink.compositionUploadCount)
+        assertEquals(55f, sink.compositionUploads.last().heightRanges!![2], 0f)
+
+        // Changing gridX triggers composition re-upload without rebuilding chunks.
+        val gridXChanged = controller.update(
+            h = h,
+            info = infoStartChanged,
+            gridX = 1001,
+            gridY = 1000,
+            nowNanos = 96_000_000L,
+        )
+        assertEquals(0, gridXChanged.rebuiltChunks)
+        assertEquals(5, sink.compositionUploadCount)
+        assertEquals(1001, sink.compositionUploads.last().gridX)
+        assertEquals(1000, sink.compositionUploads.last().gridY)
+
+        // Changing gridY triggers composition re-upload without rebuilding chunks.
+        val gridYChanged = controller.update(
+            h = h,
+            info = infoStartChanged,
+            gridX = 1001,
+            gridY = 1002,
+            nowNanos = 112_000_000L,
+        )
+        assertEquals(0, gridYChanged.rebuiltChunks)
+        assertEquals(6, sink.compositionUploadCount)
+        assertEquals(1001, sink.compositionUploads.last().gridX)
+        assertEquals(1002, sink.compositionUploads.last().gridY)
+
+        // Matching parameters again must stay idle.
+        val idleAgain = controller.update(
+            h = h,
+            info = infoStartChanged,
+            gridX = 1001,
+            gridY = 1002,
+            nowNanos = 128_000_000L,
+        )
+        assertEquals(0, idleAgain.rebuiltChunks)
+        assertEquals(6, sink.compositionUploadCount)
+
+        // reset() clears composition tracking so the next update re-uploads even with identical params.
+        controller.reset()
+        val afterReset = controller.update(
+            h = h,
+            info = infoStartChanged,
+            gridX = 1001,
+            gridY = 1002,
+            nowNanos = 144_000_000L,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, afterReset.rebuiltChunks)
+        assertEquals(7, sink.compositionUploadCount)
     }
 }
