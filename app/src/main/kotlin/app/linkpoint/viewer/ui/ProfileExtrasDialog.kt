@@ -1365,7 +1365,7 @@ fun ProfileExtrasDialog(
                             ) {
                                 for (cat in ClassifiedCategory.entries) {
                                     ThemedHudChip(
-                                        label = cat.label,
+                                        label = stringResource(cat.labelRes),
                                         selected = adCategory == cat,
                                         role = Role.RadioButton,
                                         onClick = { adCategory = cat },
@@ -1595,19 +1595,13 @@ fun ProfileExtrasDialog(
                                 )
                                 val classifiedMetaBase = stringResource(
                                     R.string.social_profile_classified_meta_base,
-                                    ClassifiedCategory.fromId(d.category).label,
+                                    stringResource(ClassifiedCategory.fromId(d.category).labelRes),
                                     d.priceForListing,
                                 )
-                                val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
-                                    stringResource(R.string.social_profile_classified_auto_renew_suffix)
-                                } else {
-                                    ""
-                                }
-                                val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
-                                    stringResource(R.string.social_profile_classified_mature_suffix)
-                                } else {
-                                    ""
-                                }
+                                val autoRenewSuffix =
+                                    if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) stringResource(R.string.social_profile_classified_auto_renew_suffix) else ""
+                                val matureSuffix =
+                                    if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) stringResource(R.string.social_profile_classified_mature_suffix) else ""
                                 Text(
                                     buildString {
                                         append(classifiedMetaBase)
@@ -1869,13 +1863,13 @@ fun ProfileExtrasDialog(
                         Text(stringResource(R.string.social_profile_friend_controls))
                     }
                 }
-                ProfileExtrasModerationButtons(
+                ProfileExtrasModerationActions(
                     host = host,
                     id = id,
                     resolvedTitle = resolvedTitle,
                     isConnected = isConnected,
                     isBlocked = isBlocked,
-                    onStatus = { msg, err -> setStatus(msg, isError = err) },
+                    onStatus = { message, isError -> setStatus(message, isError = isError) },
                 )
             }
             ThemedButton(
@@ -1925,7 +1919,7 @@ fun ProfileExtrasDialog(
 }
 
 @Composable
-private fun ProfileExtrasModerationButtons(
+private fun ProfileExtrasModerationActions(
     host: ViewerHost,
     id: UUID,
     resolvedTitle: String,
@@ -1945,9 +1939,23 @@ private fun ProfileExtrasModerationButtons(
                 }
             }
             if (res.isSuccess) {
-                onStatus(context.getString(if (isBlocked) R.string.social_profile_status_unblocked_resident else R.string.social_profile_status_blocked_resident, resolvedTitle), false)
+                onStatus(
+                    context.getString(
+                        if (isBlocked) {
+                            R.string.social_profile_status_unblocked_resident
+                        } else {
+                            R.string.social_profile_status_blocked_resident
+                        },
+                        resolvedTitle,
+                    ),
+                    false,
+                )
             } else {
-                onStatus(res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_update_block_status), true)
+                onStatus(
+                    res.exceptionOrNull()?.message
+                        ?: context.getString(R.string.social_profile_error_update_block_status),
+                    true,
+                )
             }
         },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
@@ -1955,7 +1963,15 @@ private fun ProfileExtrasModerationButtons(
     ) {
         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(if (isBlocked) R.string.chat_action_unblock else R.string.shell_more_block))
+        Text(
+            stringResource(
+                if (isBlocked) {
+                    R.string.chat_action_unblock
+                } else {
+                    R.string.shell_more_block
+                },
+            ),
+        )
     }
     ThemedButton(
         onClick = {
