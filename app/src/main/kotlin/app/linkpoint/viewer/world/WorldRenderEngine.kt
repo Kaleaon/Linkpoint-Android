@@ -41,6 +41,9 @@ private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptEr
 private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
 
+private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
+    MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
+
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
  */
@@ -258,6 +261,13 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
      */
     val studioLightThermalCapActive: StateFlow<Boolean>
         get() = DefaultStudioLightThermalCapState
+
+    /**
+     * Live resolved Depth of Field focus distance in meters (tracking the active camera target in
+     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual distance otherwise).
+     */
+    val liveDofFocusDistanceMeters: StateFlow<Float>
+        get() = DefaultLiveDofFocusDistanceState
 
     val stats: WorldStats
     val isDisplayP3OutputActive: Boolean

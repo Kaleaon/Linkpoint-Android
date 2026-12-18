@@ -28,12 +28,14 @@ class RenderPerformanceHintControllerTest {
         var failWorkDuration: Boolean = false,
         var failUpdate: Boolean = false,
         var failSetThreads: Boolean = false,
+        var failSetPreferPowerEfficiency: Boolean = false,
         var failClose: Boolean = false,
     ) : PerformanceHintSessionAdapter {
         val reportedDurations = mutableListOf<Long>()
         val reportedWorkDurations = mutableListOf<RecordedWorkDuration>()
         val updatedTargets = mutableListOf<Long>()
         val setThreadsCalls = mutableListOf<IntArray>()
+        val preferPowerEfficiencyCalls = mutableListOf<Boolean>()
         var closeCount = 0
 
         override fun reportActualWorkDuration(actualDurationNanos: Long) {
@@ -64,6 +66,11 @@ class RenderPerformanceHintControllerTest {
         override fun setThreads(tids: IntArray) {
             if (failSetThreads) throw IllegalStateException("setThreads failed")
             setThreadsCalls += tids.copyOf()
+        }
+
+        override fun setPreferPowerEfficiency(enabled: Boolean) {
+            if (failSetPreferPowerEfficiency) throw IllegalStateException("setPreferPowerEfficiency failed")
+            preferPowerEfficiencyCalls += enabled
         }
 
         override fun close() {
@@ -288,6 +295,7 @@ class RenderPerformanceHintControllerTest {
             failWorkDuration = true,
             failUpdate = true,
             failSetThreads = true,
+            failSetPreferPowerEfficiency = true,
             failClose = true,
         )
         val controller = RenderPerformanceHintController(
@@ -299,6 +307,8 @@ class RenderPerformanceHintControllerTest {
         controller.updateTargetFps(60f)
         assertTrue(controller.isActive)
         controller.registerWorkerThread(778)
+        controller.setPreferPowerEfficiency(true)
+        controller.setPreferPowerEfficiency(false)
         controller.reportActualWorkDuration(8_000_000L)
         controller.reportActualWorkDuration(
             totalDurationNanos = 20_000_000L,
@@ -362,6 +372,95 @@ class RenderPerformanceHintControllerTest {
             assertArrayEquals(intArrayOf(9001, 9002), fakeSession.setThreadsCalls[0])
         } finally {
             worker.shutdown()
+            controller.close()
+        }
+    }
+
+    @Test
+    fun `API 35+ setPreferPowerEfficiency deduplicates transitions and caches pre-session flag`() {
+        // 1. Active session deduplicates unchanged values and toggles cleanly.
+        val activeSession = FakeHintSession()
+        val activeController = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> activeSession },
+            tidProvider = { 5001 },
+        )
+        activeController.updateTargetFps(60f)
+        assertTrue("New session starts with default false without redundant binder call", activeSession.preferPowerEfficiencyCalls.isEmpty())
+
+        activeController.setPreferPowerEfficiency(false)
+        assertTrue("Redundant false must be skipped", activeSession.preferPowerEfficiencyCalls.isEmpty())
+
+        activeController.setPreferPowerEfficiency(true)
+        activeController.setPreferPowerEfficiency(true)
+        assertEquals(listOf(true), activeSession.preferPowerEfficiencyCalls)
+
+        activeController.setPreferPowerEfficiency(false)
+        activeController.setPreferPowerEfficiency(false)
+        assertEquals(listOf(true, false), activeSession.preferPowerEfficiencyCalls)
+
+        activeController.close()
+        activeController.setPreferPowerEfficiency(true)
+        assertEquals("Closed controller must ignore setPreferPowerEfficiency", listOf(true, false), activeSession.preferPowerEfficiencyCalls)
+
+        // 2. Pre-session caching applies desired true flag immediately when session is first created.
+        val cachedSession = FakeHintSession()
+        val cachedController = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> cachedSession },
+            tidProvider = { 5002 },
+        )
+        cachedController.setPreferPowerEfficiency(true)
+        assertTrue(cachedSession.preferPowerEfficiencyCalls.isEmpty())
+
+        cachedController.updateTargetFps(30f)
+        assertEquals(listOf(true), cachedSession.preferPowerEfficiencyCalls)
+
+        cachedController.setPreferPowerEfficiency(true)
+        assertEquals("Already-applied cached flag must be deduplicated", listOf(true), cachedSession.preferPowerEfficiencyCalls)
+
+        cachedController.setPreferPowerEfficiency(false)
+        assertEquals(listOf(true, false), cachedSession.preferPowerEfficiencyCalls)
+        cachedController.close()
+    }
+
+    @Test
+    fun `setPreferPowerEfficiency retries after transient platform failure on API 35+`() {
+        val flakySession = FakeHintSession(failSetPreferPowerEfficiency = true)
+        val controller = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> flakySession },
+            tidProvider = { 5101 },
+        )
+        controller.setPreferPowerEfficiency(true)
+        controller.updateTargetFps(30f)
+        assertTrue(controller.isActive)
+        assertTrue("Failed initial apply must not record success", flakySession.preferPowerEfficiencyCalls.isEmpty())
+
+        // Once platform recovers, repeating setPreferPowerEfficiency(true) succeeds.
+        flakySession.failSetPreferPowerEfficiency = false
+        controller.setPreferPowerEfficiency(true)
+        assertEquals(listOf(true), flakySession.preferPowerEfficiencyCalls)
+        controller.close()
+    }
+
+    @Test
+    fun `setPreferPowerEfficiency is a strict no-op on API 34 and below`() {
+        for (api in 26..Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val fakeSession = FakeHintSession()
+            val controller = RenderPerformanceHintController(
+                sdkInt = api,
+                sessionFactory = { _, _ -> fakeSession },
+                tidProvider = { 5200 + api },
+            )
+            controller.setPreferPowerEfficiency(true)
+            controller.updateTargetFps(60f)
+            controller.setPreferPowerEfficiency(true)
+            controller.setPreferPowerEfficiency(false)
+            assertTrue(
+                "API $api must never invoke setPreferPowerEfficiency",
+                fakeSession.preferPowerEfficiencyCalls.isEmpty(),
+            )
             controller.close()
         }
     }
