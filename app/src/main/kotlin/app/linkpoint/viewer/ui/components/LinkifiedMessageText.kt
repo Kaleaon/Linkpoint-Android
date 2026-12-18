@@ -83,6 +83,8 @@ fun LinkifiedMessageText(
     keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
     keywordAlertStyle: ResolvedKeywordAlertStyle? = null,
     ignoreKeywordScope: Boolean = false,
+    searchQuery: String = "",
+    activeSearchOccurrenceIndex: Int? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -111,6 +113,9 @@ fun LinkifiedMessageText(
                 onSurface = cs.onSurface,
             )
         }
+    val searchSoftBg = cs.secondary.copy(alpha = 0.25f)
+    val searchActiveBg = cs.secondary
+    val searchActiveFg = cs.onSecondary
 
     val parsed =
         remember(
@@ -121,6 +126,11 @@ fun LinkifiedMessageText(
             keywordScope,
             effectiveKeywordStyle,
             ignoreKeywordScope,
+            searchQuery,
+            activeSearchOccurrenceIndex,
+            searchSoftBg,
+            searchActiveBg,
+            searchActiveFg,
         ) {
             val detected = SlurlParser.extractInlineLinks(rawText)
             val keywordStyle = SpanStyle(
@@ -128,6 +138,12 @@ fun LinkifiedMessageText(
                 fontWeight = FontWeight.Bold,
                 textDecoration = TextDecoration.Underline,
                 background = effectiveKeywordStyle.spanBackground,
+            )
+            val softSearchStyle = SpanStyle(background = searchSoftBg)
+            val activeSearchStyle = SpanStyle(
+                background = searchActiveBg,
+                color = searchActiveFg,
+                fontWeight = FontWeight.SemiBold,
             )
             var hasKeywordMatches = false
             val annotated =
@@ -201,6 +217,16 @@ fun LinkifiedMessageText(
                         }
                         if (cursor < rawText.length) {
                             appendSegmentWithKeywords(rawText.substring(cursor))
+                        }
+                    }
+                    if (searchQuery.isNotBlank()) {
+                        val renderedText = toAnnotatedString().text
+                        findCaseInsensitiveRanges(renderedText, searchQuery).forEachIndexed { occurrence, range ->
+                            addStyle(
+                                style = if (occurrence == activeSearchOccurrenceIndex) activeSearchStyle else softSearchStyle,
+                                start = range.first,
+                                end = range.last + 1,
+                            )
                         }
                     }
                 }

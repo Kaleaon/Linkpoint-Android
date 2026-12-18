@@ -13,6 +13,7 @@ import app.linkpoint.core.tools.IcsEvent
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
 import java.time.Instant
 import java.time.ZoneId
@@ -200,7 +201,7 @@ object EventCalendarIntents {
             val metadata = buildList {
                 if (info.category.isNotBlank()) add("Category: ${info.category.trim()}")
                 if (info.creator.isNotBlank()) add("Host: ${info.creator.trim()}")
-                if (info.cover > 0L && info.amount > 0L) add("Cover: L$${info.amount}")
+                if (info.cover > 0L && info.amount > 0L) add("Cover: ${LocaleFormatters.isolateLtr("L$${info.amount}")}")
             }
             if (metadata.isNotEmpty()) {
                 if (isNotEmpty()) append("\n\n")

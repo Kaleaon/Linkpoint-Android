@@ -624,11 +624,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">Imposta o rimuovi la miniatura sincronizzata AISv3</string>
     <string name="inventory_action_cleanup_broken_links">Pulisci collegamenti interrotti…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Ispeziona e rimuovi collegamenti orfani di outfit o inventario</string>
+    <string name="inventory_action_copy">Copia</string>
     <string name="inventory_action_copy_to_my_inventory">Copia nel mio inventario…</string>
     <string name="inventory_action_find_all_links">Trova tutti i collegamenti</string>
     <string name="inventory_action_find_all_links_subtitle">Elenca ogni outfit e cartella che rimanda a questo elemento</string>
     <string name="inventory_action_find_original">Trova originale</string>
     <string name="inventory_action_find_original_subtitle">Vai all\'oggetto o alla cartella originale nell\'inventario</string>
+    <string name="inventory_action_paste">Incolla</string>
+    <string name="inventory_action_paste_as_link">Incolla come collegamento</string>
     <string name="inventory_action_properties">Proprietà</string>
     <string name="inventory_action_properties_subtitle">Permessi, creatore e impostazioni di vendita</string>
     <string name="inventory_action_replace_links">Sostituisci collegamenti…</string>
@@ -692,6 +695,9 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
@@ -1115,6 +1121,8 @@
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Fermo immagine</string>
+    <string name="phototools_action_freeze_frame_on">Fermo immagine (Attivo)</string>
     <string name="phototools_action_full_eep_studio">Studio EEP completo</string>
     <string name="phototools_action_hide_hud">Nascondi HUD</string>
     <string name="phototools_action_locked_rlva">Bloccato (RLVa)</string>
@@ -1354,6 +1362,8 @@
     <string name="snapshot_preview_fee_paid">Pagato: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Costo: Preventivo al caricamento</string>
     <string name="snapshot_preview_fee_quoted">Costo: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Fermo immagine</string>
+    <string name="snapshot_preview_freeze_frame_summary">Metti in pausa avatar locali, particelle, acqua e meteo durante l\'inquadratura</string>
     <string name="snapshot_preview_hide_hud_label">Nascondi HUD prima dello scatto</string>
     <string name="snapshot_preview_hide_hud_summary">Nasconde temporaneamente gli overlay quando riscatti una foto</string>
     <string name="snapshot_preview_image_cd">Anteprima congelata della vista 3D</string>
@@ -1437,6 +1447,14 @@
     <string name="system_dialog_unblock_object">Sblocca oggetto</string>
     <string name="system_dialog_unblock_owner">Sblocca proprietario</string>
     <string name="system_dialog_unknown_fallback">Sconosciuto</string>
+    <string name="thumbnail_clear_confirm_action">Rimuovi miniatura</string>
+    <string name="thumbnail_clear_confirm_body">Rimuovere la miniatura attuale di %1$s? Questa operazione non può essere annullata.</string>
+    <string name="thumbnail_clear_confirm_title">Rimuovere la miniatura?</string>
+    <string name="thumbnail_error_invalid_target">Questo elemento o cartella non può essere aggiornato al momento.</string>
+    <string name="thumbnail_error_network">Si è verificato un errore di rete o del server. Riprova.</string>
+    <string name="thumbnail_error_quote_expired">Il preventivo di caricamento è scaduto. Cattura o seleziona nuovamente l\'immagine.</string>
+    <string name="thumbnail_error_unavailable">Il servizio miniature non è al momento disponibile. Riprova più tardi.</string>
+    <string name="thumbnail_error_unknown">Si è verificato un errore. Riprova.</string>
     <string name="thumbnail_picker_dialog_title">Scegli texture miniatura</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione miniature AISv3 non disponibile su questa griglia · Solo anteprima locale</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tariffa di caricamento L$10</string>
@@ -1585,6 +1603,9 @@
     <string name="world_eep_editor_load_from_inventory">Carica dall\'inventario</string>
     <string name="world_fire_button">Fuoco</string>
     <string name="world_fire_button_cd">Tieni premuto per fare fuoco</string>
+    <string name="world_frozen_banner_label">Mondo bloccato</string>
+    <string name="world_frozen_banner_resume">Riprendi</string>
+    <string name="world_frozen_banner_resume_cd">Riprendi il movimento del mondo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lettura vocale in movimento</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>

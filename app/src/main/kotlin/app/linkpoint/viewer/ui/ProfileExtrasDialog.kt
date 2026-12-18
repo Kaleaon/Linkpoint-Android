@@ -787,7 +787,7 @@ fun ProfileExtrasDialog(
                                                 profile = updatedProfile
                                                 profileState = AsyncLoadState.Loaded(updatedProfile)
                                                 editingBio = false
-                                                setStatus("Profile saved to grid.")
+                                                setStatus(context.getString(R.string.social_profile_status_saved))
                                             } else {
                                                 setStatus(result.exceptionOrNull()?.message ?: "Could not save profile.", isError = true)
                                             }
@@ -1097,7 +1097,13 @@ fun ProfileExtrasDialog(
                                                 val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
                                                 selectedPick = detail
                                                 if (detail == null) {
-                                                    setStatus("Could not load details for \"${pk.name.ifBlank { "Pick" }}\".", isError = true)
+                                                    setStatus(
+                                                        context.getString(
+                                                            R.string.social_profile_status_load_item_failed,
+                                                            pk.name.ifBlank { "Pick" },
+                                                        ),
+                                                        isError = true,
+                                                    )
                                                 }
                                                 pickDetailLoading = false
                                             }
@@ -1121,7 +1127,7 @@ fun ProfileExtrasDialog(
                                                         picks = picks.filterNot { it.pickId == pk.pickId }
                                                         picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
                                                         if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                                                        setStatus("Deleted pick.")
+                                                        setStatus(context.getString(R.string.social_profile_status_deleted_pick))
                                                     } else {
                                                         setStatus(del.exceptionOrNull()?.message ?: "Could not delete pick.", isError = true)
                                                     }
@@ -1461,7 +1467,13 @@ fun ProfileExtrasDialog(
                                                 }.getOrNull()
                                                 selectedClassified = detail
                                                 if (detail == null) {
-                                                    setStatus("Could not load details for \"${ad.name.ifBlank { "Listing" }}\".", isError = true)
+                                                    setStatus(
+                                                        context.getString(
+                                                            R.string.social_profile_status_load_item_failed,
+                                                            ad.name.ifBlank { "Listing" },
+                                                        ),
+                                                        isError = true,
+                                                    )
                                                 }
                                                 classifiedDetailLoading = false
                                             }
@@ -1485,7 +1497,7 @@ fun ProfileExtrasDialog(
                                                         classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
                                                         classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
                                                         if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                                                        setStatus("Deleted classified.")
+                                                        setStatus(context.getString(R.string.social_profile_status_deleted_classified))
                                                     } else {
                                                         setStatus(del.exceptionOrNull()?.message ?: "Could not delete classified.", isError = true)
                                                     }
@@ -1650,7 +1662,7 @@ fun ProfileExtrasDialog(
                                     if (result.isSuccess) {
                                         savedNotes = notes
                                         notesState = AsyncLoadState.Loaded(notes)
-                                        setStatus("Saved notes to grid.")
+                                        setStatus(context.getString(R.string.social_profile_status_saved_notes))
                                     } else {
                                         setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
                                     }
@@ -1708,7 +1720,7 @@ fun ProfileExtrasDialog(
                     onClick = {
                         val res = runCatching { host.session.offerTeleport(id) }
                         if (res.isSuccess) {
-                            setStatus("Sent teleport offer to $resolvedTitle.")
+                            setStatus(context.getString(R.string.social_profile_status_sent_tp_offer, resolvedTitle))
                         } else {
                             setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
                         }
@@ -1758,7 +1770,7 @@ fun ProfileExtrasDialog(
                         onClick = {
                             val res = runCatching { host.session.sendFriendRequest(id) }
                             if (res.isSuccess) {
-                                setStatus("Sent friend request to $resolvedTitle.")
+                                setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle))
                             } else {
                                 setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
                             }
@@ -2079,9 +2091,9 @@ private fun ProfileAboutHeader(
             ThemedButton(
                 onClick = {
                     if (copyTextToClipboard(context, "Resident UUID", residentId.toString())) {
-                        onStatus("Copied resident UUID to clipboard.", false)
+                        onStatus(context.getString(R.string.social_profile_status_copied_uuid), false)
                     } else {
-                        onStatus("Could not access clipboard.", true)
+                        onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)
                     }
                 },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),

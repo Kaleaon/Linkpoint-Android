@@ -77,6 +77,7 @@ object Caps {
         "GetObjectCost",
         "AttachmentResources",
         "LandResources",
+        "ParcelPropertiesUpdate",
         "RemoteParcelRequest",
         "UpdateAgentExperiences",
         "GetExperienceInfo",
