@@ -678,12 +678,12 @@
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
+    <string name="inventory_clipboard_copied_many">%1$d Objekte kopiert — Ordner öffnen und Einfügen wählen.</string>
+    <string name="inventory_clipboard_count">%1$d Objekte</string>
     <string name="inventory_clipboard_pasted">„%1$s“ in %2$s eingefügt.</string>
     <string name="inventory_clipboard_pasted_link">Link zu „%1$s“ in %2$s eingefügt.</string>
-    <string name="inventory_clipboard_copied_many">%1$d Objekte kopiert — Ordner öffnen und Einfügen wählen.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d Objekte in %2$s eingefügt.</string>
     <string name="inventory_clipboard_pasted_link_many">Links zu %1$d Objekten in %2$s eingefügt.</string>
-    <string name="inventory_clipboard_count">%1$d Objekte</string>
+    <string name="inventory_clipboard_pasted_many">%1$d Objekte in %2$s eingefügt.</string>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
     <string name="inventory_empty_inbox">Noch keine erhaltenen Artikel.</string>
     <string name="inventory_empty_library">Dieses Grid stellt keine Bibliothek bereit.</string>

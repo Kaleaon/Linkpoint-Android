@@ -660,12 +660,12 @@
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_copied_many">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_count">%1$d件のアイテム</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
-    <string name="inventory_clipboard_copied_many">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</string>
-    <string name="inventory_clipboard_pasted_many">%1$d件のアイテムを%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link_many">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</string>
-    <string name="inventory_clipboard_count">%1$d件のアイテム</string>
+    <string name="inventory_clipboard_pasted_many">%1$d件のアイテムを%2$sに貼り付けました。</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
