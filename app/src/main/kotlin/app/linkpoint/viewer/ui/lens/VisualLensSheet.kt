@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -48,13 +47,13 @@ import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensSourceKind
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
 /**
  * Bottom sheet presenting Visual Lens OCR text, decoded QR payloads, safe SLURL/web link chips,
@@ -127,25 +126,17 @@ fun VisualLensSheet(
             }
 
             if (scanning) {
-                Row(
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 20.dp,
+                    label = stringResource(R.string.visual_lens_scanning),
+                    labelStyle = MaterialTheme.typography.bodyMedium,
+                    labelColor = cs.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 16.dp)
+                        .padding(vertical = 12.dp)
                         .testTag("visual_lens_scanning_indicator"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CrystalLoader(
-                        modifier = Modifier.size(20.dp),
-                        variant = CrystalLoaderVariant.Inline,
-                        contentDescription = null,
-                    )
-                    Text(
-                        text = stringResource(R.string.visual_lens_scanning),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                    )
-                }
+                )
             } else if (scanResult == null || !scanResult.hasAnyContent) {
                 Surface(
                     shape = look.cardShape,
@@ -489,6 +480,7 @@ private fun VisualLensExtractedTextSection(
                         ),
                         icon = Icons.Filled.Translate,
                         active = !translationState.showingOriginal,
+                        selected = !translationState.showingOriginal,
                         onClick = onToggleShowOriginal,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

@@ -920,6 +920,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.window)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
