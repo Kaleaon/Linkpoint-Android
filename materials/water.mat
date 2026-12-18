@@ -321,7 +321,7 @@ fragment {
                 vec2 localSlope = texture(materialParams_uRippleMap, rippleUv).rg * 2.0 - 1.0;
                 float edgeDist = length(rippleUv - vec2(0.5));
                 float edgeFade = smoothstep(0.5, 0.34, edgeDist);
-                wakeSlope += localSlope * materialParams.uRippleBounds.w * edgeFade;
+                wakeSlope -= localSlope * materialParams.uRippleBounds.w * edgeFade;
             }
         }
         // Wake ripple from nearby displacers (see displacerCut above):
