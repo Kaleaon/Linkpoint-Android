@@ -44,6 +44,7 @@ class QuickReplyToastWiringTest {
         openConversationKey = { openKey },
         openBubbleConversationKeys = { bubbleKeys },
         isPrivacyShieldActive = { shield },
+        canShowNames = { true },
         groupNameProvider = { "Builders" },
         conferenceTitleProvider = { "Call" },
         clock = { nowMs },

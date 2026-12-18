@@ -2796,6 +2796,7 @@ class ViewerHost(
         openConversationKey = { quickReplyOpenConversationKey.value },
         openBubbleConversationKeys = { backgroundNotifications.openBubbleConversationKeys() },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         groupNameProvider = { gid ->
             session.groups.value.firstOrNull { it.id == gid }?.name.orEmpty()
         },
@@ -2824,7 +2825,7 @@ class ViewerHost(
                 QuickReplyToastKind.PRIVATE_IM -> session.sendInstantMessage(
                     toId = targetId,
                     text = cleanText,
-                    peerName = item.title,
+                    peerName = item.replyPeerName ?: item.title,
                 )
 
                 QuickReplyToastKind.GROUP_IM -> session.sendGroupChat(
