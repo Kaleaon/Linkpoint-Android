@@ -1343,8 +1343,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
             storedTone = toneUris[channel],
         )
-        val launched = runCatching { ringtonePickerLauncher.launch(intent) }
-        if (launched.isFailure) {
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingPickerChannelName = null
         }
     }
@@ -1359,8 +1358,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
             storedTone = incomingVoiceCallRingtoneUri,
         )
-        val launched = runCatching { ringtonePickerLauncher.launch(intent) }
-        if (launched.isFailure) {
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingSpecialPickerKey = null
         }
     }
@@ -1379,8 +1377,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
             storedTone = storedTone,
         )
-        val launched = runCatching { ringtonePickerLauncher.launch(intent) }
-        if (launched.isFailure) {
+        val _ = ringtonePickerLauncher.safeLaunch(intent) {
             pendingSpecialPickerKey = null
         }
     }

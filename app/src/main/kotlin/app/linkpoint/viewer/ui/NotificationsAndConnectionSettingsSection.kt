@@ -213,7 +213,7 @@ internal fun KeywordAlertsSettingsPanel(
             }
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
-        val _ = runCatching { ringtonePickerLauncher.launch(intent) }
+        val _ = ringtonePickerLauncher.safeLaunch(intent)
     }
 
     fun previewTone() {

@@ -138,6 +138,7 @@ internal class ViewerHostSettingsBackupController(
         host.xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
         host.cameraBookmarks.value = prefs.loadCameraBookmarks()
+        host.cameraRails.value = prefs.loadCameraRails()
         host.auroraSettings.value = AuroraRenderSettings(
             godRaysEnabled = prefs.auroraGodRaysEnabled,
             godRaysIntensity = prefs.auroraGodRaysIntensity,

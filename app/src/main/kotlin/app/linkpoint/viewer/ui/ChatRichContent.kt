@@ -581,6 +581,7 @@ internal fun ChatMessageActionSheet(
         title = target.senderName.ifBlank { stringResource(R.string.notif_fallback_resident) },
         subtitle = stringResource(R.string.social_chat_message_actions),
         onClose = onDismiss,
+        scrollableBody = true,
         modifier = modifier.testTag("chat_message_action_sheet"),
     ) {
         if (target.senderId != null) {
