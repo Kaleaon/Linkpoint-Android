@@ -1653,58 +1653,12 @@ fun PhototoolsDrawer(
             }
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                            ),
-                            icon = Icons.Filled.CameraAlt,
-                            active = true,
-                            onClick = { if (!capturing) onCapture2d() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_2d"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.phototools_action_stitching
-                                } else {
-                                    R.string.phototools_action_360_pano
-                                },
-                            ),
-                            icon = Icons.Filled.PanoramaPhotosphere,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = { if (!capturing) onCapture360() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_360"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.snapshot_preview_capturing
-                                } else {
-                                    R.string.phototools_action_upload_sl
-                                },
-                            ),
-                            icon = Icons.Filled.CloudUpload,
-                            onClick = { if (!capturing) onUploadSnapshotToSl() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_upload_sl"),
-                        )
-                    }
+                    PhototoolsPhotoCaptureBarRow(
+                        capturing = capturing,
+                        onCapture2d = onCapture2d,
+                        onCapture360 = onCapture360,
+                        onUploadSnapshotToSl = onUploadSnapshotToSl,
+                    )
                 }
 
                 PhototoolsCaptureMode.LENS -> {
@@ -1736,6 +1690,65 @@ fun PhototoolsDrawer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PhototoolsPhotoCaptureBarRow(
+    capturing: Boolean,
+    onCapture2d: () -> Unit,
+    onCapture360: () -> Unit,
+    onUploadSnapshotToSl: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+            ),
+            icon = Icons.Filled.CameraAlt,
+            active = true,
+            onClick = { if (!capturing) onCapture2d() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_capture_2d"),
+        )
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) {
+                    R.string.phototools_action_stitching
+                } else {
+                    R.string.phototools_action_360_pano
+                },
+            ),
+            icon = Icons.Filled.PanoramaPhotosphere,
+            active = true,
+            accent = cs.tertiary,
+            onClick = { if (!capturing) onCapture360() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_capture_360"),
+        )
+        ThemedHudChip(
+            label = stringResource(
+                if (capturing) {
+                    R.string.snapshot_preview_capturing
+                } else {
+                    R.string.phototools_action_upload_sl
+                },
+            ),
+            icon = Icons.Filled.CloudUpload,
+            onClick = { if (!capturing) onUploadSnapshotToSl() },
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_upload_sl"),
+        )
     }
 }
 

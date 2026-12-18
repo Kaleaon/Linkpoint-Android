@@ -2046,14 +2046,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
     val selectedIdsToReturn = pendingReturnSelectedIds
     if (!selectedIdsToReturn.isNullOrEmpty()) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
-            message =
-            stringResource(
-                R.string.settings_parcel_admin_confirm_return_selected_message,
-                selectedIdsToReturn.size,
-            ),
-            confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+        ParcelConfirmReturnSelectedDialog(
+            selectedCount = selectedIdsToReturn.size,
             onConfirm = {
                 pendingReturnSelectedIds = null
                 if (host.session.returnParcelObjects(16L, selectedIdsToReturn)) {
@@ -2074,9 +2068,27 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
             },
             onDismiss = { pendingReturnSelectedIds = null },
-            confirmTestTag = "parcel_confirm_return_selected",
         )
     }
+}
+
+@Composable
+private fun ParcelConfirmReturnSelectedDialog(
+    selectedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
+        message = stringResource(
+            R.string.settings_parcel_admin_confirm_return_selected_message,
+            selectedCount,
+        ),
+        confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "parcel_confirm_return_selected",
+    )
 }
 
 @Composable
