@@ -65,6 +65,7 @@ data class DeviceTierDefaults(
     val keepWorldSceneInBackground: Boolean,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
     val crtEffectsEnabled: Boolean,
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
@@ -128,6 +129,9 @@ data class DeviceTierDefaults(
     val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
     val chatLogGlobalMaxBytes: Long = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
+    val systemSearchIndexingEnabled: Boolean = true,
+    val appSearchMaxLandmarks: Int = STANDARD_APPSEARCH_MAX_LANDMARKS,
+    val appSearchMaxFriends: Int = STANDARD_APPSEARCH_MAX_FRIENDS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -280,6 +284,12 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 4L * 1024L * 1024L
         const val STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 32L * 1024L * 1024L
+        const val CONSTRAINED_APPSEARCH_MAX_LANDMARKS: Int = 64
+        const val STANDARD_APPSEARCH_MAX_LANDMARKS: Int = 128
+        const val HIGH_END_APPSEARCH_MAX_LANDMARKS: Int = 256
+        const val CONSTRAINED_APPSEARCH_MAX_FRIENDS: Int = 64
+        const val STANDARD_APPSEARCH_MAX_FRIENDS: Int = 256
+        const val HIGH_END_APPSEARCH_MAX_FRIENDS: Int = 512
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -300,6 +310,7 @@ data class DeviceTierDefaults(
             keepWorldSceneInBackground = false,
             auroraGodRaysEnabled = false,
             auroraSkyEnabled = false,
+            pbrMaterialsEnabled = false,
             crtEffectsEnabled = false,
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
@@ -363,6 +374,9 @@ data class DeviceTierDefaults(
             outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
             chatLogGlobalMaxBytes = CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES,
+            systemSearchIndexingEnabled = false,
+            appSearchMaxLandmarks = CONSTRAINED_APPSEARCH_MAX_LANDMARKS,
+            appSearchMaxFriends = CONSTRAINED_APPSEARCH_MAX_FRIENDS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -381,6 +395,7 @@ data class DeviceTierDefaults(
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
             keepWorldSceneInBackground = true,
+            pbrMaterialsEnabled = true,
             crtEffectsEnabled = true,
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
@@ -444,6 +459,9 @@ data class DeviceTierDefaults(
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
+            systemSearchIndexingEnabled = true,
+            appSearchMaxLandmarks = STANDARD_APPSEARCH_MAX_LANDMARKS,
+            appSearchMaxFriends = STANDARD_APPSEARCH_MAX_FRIENDS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -462,6 +480,7 @@ data class DeviceTierDefaults(
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
             keepWorldSceneInBackground = true,
+            pbrMaterialsEnabled = true,
             crtEffectsEnabled = true,
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
@@ -525,6 +544,9 @@ data class DeviceTierDefaults(
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
+            systemSearchIndexingEnabled = true,
+            appSearchMaxLandmarks = HIGH_END_APPSEARCH_MAX_LANDMARKS,
+            appSearchMaxFriends = HIGH_END_APPSEARCH_MAX_FRIENDS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
@@ -560,13 +582,21 @@ object DeviceTierThresholds {
         "powervr",
         "rogue",
         "ge8",
+        "mali-t7",
         "mali-t8",
+        "mali-g31",
+        "mali-g51",
+        "mali-g52",
         "mali-g71",
         "mali-g72",
+        "adreno (tm) 3",
         "adreno (tm) 4",
         "adreno (tm) 5",
+        "adreno (tm) 610",
+        "adreno 3",
         "adreno 4",
         "adreno 5",
+        "adreno 610",
     )
 }
 

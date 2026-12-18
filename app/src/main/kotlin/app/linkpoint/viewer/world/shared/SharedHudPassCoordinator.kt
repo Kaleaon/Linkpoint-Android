@@ -6,6 +6,7 @@ import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPickPrim
@@ -772,7 +773,9 @@ class SharedHudPassCoordinator(
 
     /** CPU geometry lookup for HUD picking and GLES upload fallback. */
     fun cpuFacesFor(o: SimObject): List<MeshFace>? {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return null
+        if (o.isAvatar) return null
+        if (PCode.isFoliage(o.pcode)) return FoliageMeshGenerator.build(o, detailTier = 2)
+        if (o.pcode != PCode.PRIM) return null
         val s = o.sculpt
         if (s != null) {
             if (s.kind != SculptKind.MESH) {

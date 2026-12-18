@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
@@ -25,7 +26,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import android.graphics.Color as AndroidColor
 
@@ -531,6 +534,20 @@ internal fun ComponentActivity.enableTransparentEdgeToEdge() {
         navigationBarStyle = transparentBarStyle,
     )
     window.isNavigationBarContrastEnforced = false
+}
+
+/**
+ * Re-resolves `android:windowBackground` after a handled configuration change.
+ * MainActivity and BubbleChatActivity declare `uiMode` in `android:configChanges`,
+ * so a system dark/light flip does not recreate them and the window background
+ * resolved from the theme at creation (values/ vs values-night/ window_background)
+ * would otherwise stay in the old mode behind the Compose UI. Reading the color
+ * again here resolves it against the new configuration.
+ */
+internal fun ComponentActivity.refreshWindowBackgroundForConfigChange() {
+    window.setBackgroundDrawable(
+        ColorDrawable(ContextCompat.getColor(this, R.color.window_background)),
+    )
 }
 
 /**
