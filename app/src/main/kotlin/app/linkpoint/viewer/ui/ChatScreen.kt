@@ -534,6 +534,7 @@ fun ChatScreen(host: ViewerHost) {
                         onActiveImChanged = { activeImThreadName = it },
                         onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
                         onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                         onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
                     )
                 }
@@ -546,6 +547,7 @@ fun ChatScreen(host: ViewerHost) {
                     onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
                     onActiveGroupChanged = { activeGroupThreadName = it },
                     onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                     onThreadOpenChanged = { isGroupThreadOpen = it },
                     onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
@@ -1315,7 +1317,11 @@ private fun Messages(
     }
     LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
         val activeKey = openId?.let { BackgroundNotificationManager.privateImKey(it) }
+            ?: openConferenceId?.let { BackgroundNotificationManager.conferenceChatKey(it) }
         onActiveConversationChanged?.invoke(activeKey)
+    }
+    DisposableEffect(onActiveConversationChanged) {
+        onDispose { onActiveConversationChanged?.invoke(null) }
     }
     LaunchedEffect(openConferenceId, clearNotificationOnOpen) {
         openConferenceId?.let { confId ->
@@ -2990,6 +2996,9 @@ private fun GroupsChat(
         onDispose {
             onThreadOpenChanged?.invoke(false)
         }
+    }
+    DisposableEffect(onActiveConversationChanged) {
+        onDispose { onActiveConversationChanged?.invoke(null) }
     }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {
