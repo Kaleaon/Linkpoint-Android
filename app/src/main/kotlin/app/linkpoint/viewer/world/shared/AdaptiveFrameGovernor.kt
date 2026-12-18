@@ -156,9 +156,12 @@ class AdaptiveFrameGovernor(
         latestThermalPressure = thermalPressure
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetMs = 1000f / safeTargetFps
-        if (!frameSkipped && frameDurationNanos in 1L..250_000_000L) {
-            val sampleMs = frameDurationNanos / 1_000_000f
-            emaFrameMs = emaFrameMs * (1f - EMA_ALPHA) + sampleMs * EMA_ALPHA
+        val severeStall = !frameSkipped && frameDurationNanos > MAX_FRAME_SAMPLE_NANOS
+        if (!frameSkipped && frameDurationNanos > 0L) {
+            val clampedDurationNanos = frameDurationNanos.coerceAtMost(MAX_FRAME_SAMPLE_NANOS)
+            val sampleMs = clampedDurationNanos / 1_000_000f
+            emaFrameMs = (emaFrameMs * (1f - EMA_ALPHA) + sampleMs * EMA_ALPHA)
+                .coerceAtMost(MAX_FRAME_SAMPLE_MS)
         }
 
         if (batterySaverEnabled || thermalPressure == ThermalPressure.THROTTLING) {
@@ -194,8 +197,8 @@ class AdaptiveFrameGovernor(
 
         val pressureThresholdMs = targetMs * PRESSURE_RATIO
         val relaxThresholdMs = targetMs * RELAX_RATIO
-        val isOverloaded = frameSkipped || emaFrameMs > pressureThresholdMs || gpuOverloaded
-        val isHealthy = !frameSkipped && emaFrameMs < relaxThresholdMs && !gpuOverloaded
+        val isOverloaded = frameSkipped || severeStall || emaFrameMs > pressureThresholdMs || gpuOverloaded
+        val isHealthy = !frameSkipped && !severeStall && emaFrameMs < relaxThresholdMs && !gpuOverloaded
 
         if (isOverloaded) {
             overloadedFrames++
@@ -338,6 +341,8 @@ class AdaptiveFrameGovernor(
         const val RELAX_RATIO = 0.78f
         const val DEFAULT_STEP_DOWN_FRAMES = 10
         const val DEFAULT_STEP_UP_FRAMES = 45
+        const val MAX_FRAME_SAMPLE_NANOS = 250_000_000L
+        const val MAX_FRAME_SAMPLE_MS = 250f
         private const val INTEGER_DIVISOR_EPSILON = 0.05f
 
         /**
