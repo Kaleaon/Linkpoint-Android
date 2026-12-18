@@ -544,6 +544,12 @@ internal class PreparedStaticCandidateCache<V> {
 
     fun peek(localId: Long): V? = entries[localId]?.value
 
+    fun forEachValue(action: (V) -> Unit) {
+        for (entry in entries.values) {
+            action(entry.value)
+        }
+    }
+
     fun isDirty(localId: Long): Boolean = entries[localId]?.dirty == true
 
     fun getIfValid(
@@ -7503,7 +7509,9 @@ class WorldRenderer(
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
         )
-        val cached = preparedStaticCandidateCache.getIfValid(o.localId, fingerprint) { it.faces == faces }
+        val cached = preparedStaticCandidateCache.getIfValid(o.localId, fingerprint) {
+            it.faces == faces && it.materialInstances.all { mi -> safeMaterialNativeObject(mi) != 0L }
+        }
         if (cached != null) {
             return PendingStaticInstance(
                 candidate = candidate,
@@ -11027,6 +11035,7 @@ class WorldRenderer(
             gpuTextures.clearMediaTextures()
         }
         if (request.flushGeometry) {
+            preparedStaticCandidateCache.clear()
             staticInstancePool.destroyAll()
             hudRenderer.clearAllSlots()
             val it = drawn.entries.iterator()
@@ -11130,6 +11139,22 @@ class WorldRenderer(
         }
         hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
         staticInstancePool.collectActiveMaterialInstances(activeNativeObjects, rm)
+        preparedStaticCandidateCache.forEachValue { cached ->
+            for (mi in cached.materialInstances) {
+                val handle = safeMaterialNativeObject(mi)
+                if (handle != 0L) activeNativeObjects.add(handle)
+            }
+        }
+        for (ent in parcelOverlayEntities) {
+            val ri = rm.getInstance(ent)
+            if (ri != 0) {
+                val primCount = rm.getPrimitiveCount(ri)
+                for (i in 0 until primCount) {
+                    val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                    if (handle != 0L) activeNativeObjects.add(handle)
+                }
+            }
+        }
         if (beaconEntity != 0) {
             val beaconRi = rm.getInstance(beaconEntity)
             if (beaconRi != 0) {
