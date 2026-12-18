@@ -1250,7 +1250,8 @@ fun FriendsScreen(host: ViewerHost) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = host.session.selfName?.takeIf { it.isNotBlank() } ?: "Friends",
+                        text = host.session.selfName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.tab_friends),
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1522,11 +1523,12 @@ fun FriendsScreen(host: ViewerHost) {
                                                     stateDescriptionText = presenceLabel,
                                                 )
                                                 if (blocked) {
+                                                    val blockedLabel = stringResource(R.string.social_people_badge_blocked)
                                                     ThemedStatusBadge(
-                                                        label = "Blocked",
+                                                        label = blockedLabel,
                                                         icon = Icons.Filled.Block,
                                                         tone = StatusBadgeTone.ERROR,
-                                                        stateDescriptionText = "Blocked",
+                                                        stateDescriptionText = blockedLabel,
                                                     )
                                                 } else {
                                                     for (set in resolvedSet.sets.take(3)) {
@@ -2461,7 +2463,15 @@ private fun RadarPlotPanel(
                     ThemedChip(
                         selected = tapToTeleportMode,
                         onClick = { onTapToTeleportModeChange(!tapToTeleportMode) },
-                        label = { Text(if (tapToTeleportMode) "Tap Radar: Teleport" else "Tap Radar: Walk To") },
+                        label = {
+                            Text(
+                                if (tapToTeleportMode) {
+                                    stringResource(R.string.social_people_tap_radar_teleport)
+                                } else {
+                                    stringResource(R.string.social_people_tap_radar_walk_to)
+                                },
+                            )
+                        },
                         modifier = Modifier.testTag("radar_toggle_tap_mode"),
                     )
                 }
@@ -4258,19 +4268,21 @@ private fun RadarAvatarCard(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     if (isFriend) {
+                                        val friendLabel = stringResource(R.string.social_people_badge_friend)
                                         ThemedStatusBadge(
-                                            label = "Friend",
+                                            label = friendLabel,
                                             icon = Icons.Filled.Check,
                                             tone = StatusBadgeTone.POSITIVE,
-                                            stateDescriptionText = "Friend",
+                                            stateDescriptionText = friendLabel,
                                         )
                                     }
                                     if (blocked) {
+                                        val blockedLabel = stringResource(R.string.social_people_badge_blocked)
                                         ThemedStatusBadge(
-                                            label = "Blocked",
+                                            label = blockedLabel,
                                             icon = Icons.Filled.Block,
                                             tone = StatusBadgeTone.ERROR,
-                                            stateDescriptionText = "Blocked",
+                                            stateDescriptionText = blockedLabel,
                                         )
                                     } else {
                                         for (set in resolvedSet.sets.take(2)) {

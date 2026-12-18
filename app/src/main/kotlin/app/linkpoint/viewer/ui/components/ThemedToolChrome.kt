@@ -890,7 +890,7 @@ fun ThemedToolPanel(
         extra = lp,
         resolvedLook = resolvedLook,
     )
-    val resolvedCloseContentDescription = closeContentDescription ?: "Close $title"
+    val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val reducedMotion = rememberReducedMotionEnabled()
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
@@ -1052,7 +1052,7 @@ internal fun PanelChromeHeader(
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
-    closeContentDescription: String = "Close $title",
+    closeContentDescription: String = stringResource(R.string.shell_chrome_close_named_cd, title),
     closeEnabled: Boolean = true,
     playCloseSound: Boolean = true,
     playToggleSound: Boolean = true,
@@ -1605,7 +1605,7 @@ fun AudioMuteHudChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
-        label = if (muted) "Audio Off" else "Audio On",
+        label = stringResource(if (muted) R.string.shell_chrome_audio_off else R.string.shell_chrome_audio_on),
         icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,

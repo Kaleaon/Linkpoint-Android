@@ -3,6 +3,10 @@ package app.linkpoint.viewer.data
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -61,6 +65,9 @@ class ChatLogStore(
 
     internal val maxLogBytes: Long get() = effectiveMaxLogBytes
     internal val maxGlobalLogBytes: Long get() = effectiveMaxGlobalLogBytes
+
+    private val _appendCount = MutableStateFlow(0L)
+    internal val appendCount: StateFlow<Long> = _appendCount.asStateFlow()
 
     /**
      * Update the per-account and global rolling transcript byte ceilings in place and prune all
@@ -130,6 +137,7 @@ class ChatLogStore(
                 enforceGlobalCapLocked(protectedAccountDir = accountDir)
             }
         }
+        _appendCount.update { it + 1L }
     }
 
     fun loadAll(

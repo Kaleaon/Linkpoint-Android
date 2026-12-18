@@ -5992,7 +5992,11 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 shape = MaterialTheme.shapes.small,
                 label = {
                     Text(
-                        if (visibleHudIds.size > 1) "HUD (${visibleHudIds.size})" else "HUD",
+                        if (visibleHudIds.size > 1) {
+                            stringResource(R.string.world_hud_count_label, visibleHudIds.size)
+                        } else {
+                            stringResource(R.string.world_hud_label)
+                        },
                     )
                 },
                 modifier = Modifier

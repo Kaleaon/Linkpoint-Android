@@ -104,6 +104,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
 import app.linkpoint.viewer.security.BiometricUnlockAttemptGuard
 import app.linkpoint.viewer.security.BiometricUnlockBannerRole
+import app.linkpoint.viewer.security.BiometricUnlockFailureReason
 import app.linkpoint.viewer.security.BiometricUnlockFeedback
 import app.linkpoint.viewer.security.BiometricUnlockFeedbackPolicy
 import app.linkpoint.viewer.security.BiometricUnlockOutcome
@@ -206,8 +207,11 @@ fun LoginScreen(host: ViewerHost) {
     val initialAccountKey = "$gridKey|$name"
     val initialDraft = remember { host.currentLoginFormDraft(initialAccountKey) }
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
-    var biometricUnlockError by remember { mutableStateOf<String?>(null) }
-    var biometricUnlockFeedback by remember { mutableStateOf<BiometricUnlockFeedback?>(null) }
+    var biometricUnlockError by rememberSaveable { mutableStateOf<String?>(null) }
+    var biometricUnlockMessageName by rememberSaveable { mutableStateOf<String?>(null) }
+    var biometricUnlockToken by rememberSaveable { mutableStateOf(0L) }
+    val biometricUnlockRestoredToken = remember { biometricUnlockToken }
+    val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
     val passwordFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
@@ -237,9 +241,7 @@ fun LoginScreen(host: ViewerHost) {
         LoginStartSelectorLogic.buildRecentOptions(prefs.loadRecentTeleportLocations(gridKey))
     }
     var selectedFavoriteName by rememberSaveable {
-        mutableStateOf(
-            LoginStartSelectorLogic.matchFavorite(prefs.startLocation, favoriteOptions)?.title,
-        )
+        mutableStateOf(LoginStartSelectorLogic.matchFavorite(prefs.startLocation, favoriteOptions)?.title)
     }
     var customStartMode by rememberSaveable {
         mutableStateOf(
@@ -344,13 +346,14 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val resetBiometricFeedback: (BiometricUnlockResetEvent) -> Unit = { event ->
-        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(biometricUnlockFeedback, event)
+        biometricUnlockMessageName = BiometricUnlockFeedbackPolicy.reduce(biometricUnlockFeedback, event)?.message?.name
         biometricUnlockError = null
     }
-    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, String?) -> Unit = { outcome, detail ->
+    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, Int?) -> Unit = { outcome, errorCode ->
         val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
-        biometricUnlockFeedback = feedback
-        biometricUnlockError = formatBiometricUnlockErrorMessage(context, outcome, detail)
+        biometricUnlockMessageName = feedback?.message?.name
+        if (feedback != null) biometricUnlockToken = BiometricUnlockFeedbackPolicy.nextAnnouncementToken(biometricUnlockToken)
+        biometricUnlockError = formatBiometricUnlockErrorMessage(context, outcome, errorCode)
         if (feedback?.shouldClearSavedPasswordAvailability == true) hasSavedPasswordForAccount = false
         if (feedback?.shouldFocusPasswordField == true) requestPasswordFocusSafely(passwordFocusRequester)
     }
@@ -366,9 +369,9 @@ fun LoginScreen(host: ViewerHost) {
                 biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
                 targetGridKey = targetGridKey,
                 targetName = targetName,
-                onOutcome = { outcome, detail ->
+                onOutcome = { outcome, errorCode ->
                     if (unlockGuard.complete(attempt, currentAccountKey)) {
-                        applyBiometricUnlockFeedback(outcome, detail)
+                        applyBiometricUnlockFeedback(outcome, errorCode)
                     }
                 },
                 onUnlocked = { targetKey, stored ->
@@ -376,7 +379,7 @@ fun LoginScreen(host: ViewerHost) {
                         unlockedAccountKey = targetKey
                         password = stored
                         passwordEditedManually = false
-                        biometricUnlockFeedback = null
+                        biometricUnlockMessageName = null
                         biometricUnlockError = null
                     }
                 },
@@ -536,6 +539,8 @@ fun LoginScreen(host: ViewerHost) {
         biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
         biometricUnlockError = biometricUnlockError,
         biometricUnlockFeedback = biometricUnlockFeedback,
+        biometricUnlockToken = biometricUnlockToken,
+        biometricUnlockAnnounce = BiometricUnlockFeedbackPolicy.shouldAnnounce(biometricUnlockToken, biometricUnlockRestoredToken),
         passwordFocusRequester = passwordFocusRequester,
         hasOfflineData = hasOfflineData,
     )
@@ -673,7 +678,6 @@ fun LoginScreen(host: ViewerHost) {
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
         LoginFormCard(host = host, state = formViewState, callbacks = formCallbacks, modifier = containerMod)
     }
-
     LoginResponsiveLayout(
         host = host,
         grid = grid,
@@ -707,7 +711,6 @@ fun LoginScreen(host: ViewerHost) {
             startupOverlay = StartupOverlay.DIAGNOSTICS
         },
     )
-
     LoginModalDialogs(
         host = host,
         pendingCrash = pendingCrash,
@@ -1952,6 +1955,8 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
     biometricAccountUnlockEnabled: Boolean,
     biometricUnlockError: String?,
     biometricUnlockFeedback: BiometricUnlockFeedback?,
+    biometricUnlockToken: Long,
+    biometricUnlockAnnounce: Boolean,
     passwordFocusRequester: FocusRequester,
     needsMfa: LoginUi.NeedsMfa?,
     showMfaField: Boolean,
@@ -2070,24 +2075,32 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
     }
     biometricUnlockError?.let { errText ->
         val feedback = biometricUnlockFeedback
-        Text(
-            text = errText,
-            color = if (feedback?.bannerRole == BiometricUnlockBannerRole.STATUS) {
-                cs.onSurfaceVariant
-            } else {
-                cs.error
-            },
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier
-                .then(
-                    if (feedback?.announcement == BiometricUnlockAnnouncement.ASSERTIVE) {
-                        Modifier.linkpointAssertiveAlert()
-                    } else {
-                        Modifier.linkpointPoliteStatus()
-                    },
-                )
-                .testTag("login_biometric_unlock_error"),
-        )
+        // Keyed by the announce-once token: a new identical failure is a
+        // new node and re-announces; a restored banner (announce=false)
+        // renders without a live region so rotation stays silent.
+        key(biometricUnlockToken) {
+            Text(
+                text = errText,
+                color = if (feedback?.bannerRole == BiometricUnlockBannerRole.STATUS) {
+                    cs.onSurfaceVariant
+                } else {
+                    cs.error
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .then(
+                        when {
+                            !biometricUnlockAnnounce -> Modifier
+
+                            feedback?.announcement == BiometricUnlockAnnouncement.ASSERTIVE ->
+                                Modifier.linkpointAssertiveAlert()
+
+                            else -> Modifier.linkpointPoliteStatus()
+                        },
+                    )
+                    .testTag("login_biometric_unlock_error"),
+            )
+        }
     }
     if (needsMfa != null) {
         Text(
@@ -3174,7 +3187,7 @@ private fun autoLoginFromOfflineHub(
 private fun formatBiometricUnlockErrorMessage(
     context: android.content.Context,
     outcome: BiometricUnlockOutcome,
-    detail: String?,
+    errorCode: Int?,
 ): String? = when (outcome) {
     BiometricUnlockOutcome.UNLOCKED -> null
 
@@ -3187,8 +3200,26 @@ private fun formatBiometricUnlockErrorMessage(
     BiometricUnlockOutcome.UNAVAILABLE ->
         context.getString(R.string.shell_login_biometric_unavailable)
 
-    BiometricUnlockOutcome.FAILED ->
-        context.getString(R.string.shell_login_biometric_failed, detail.orEmpty())
+    // Vendor errString is unlocalized system text; show the localized
+    // reason category for the error code instead (c726 audit item 4).
+    BiometricUnlockOutcome.FAILED -> context.getString(
+        R.string.shell_login_biometric_failed,
+        context.getString(
+            when (BiometricGatePolicy.failureReasonFor(errorCode)) {
+                BiometricUnlockFailureReason.LOCKOUT ->
+                    R.string.shell_login_biometric_failed_lockout
+
+                BiometricUnlockFailureReason.TIMEOUT ->
+                    R.string.shell_login_biometric_failed_timeout
+
+                BiometricUnlockFailureReason.HARDWARE_UNAVAILABLE ->
+                    R.string.shell_login_biometric_failed_hardware
+
+                BiometricUnlockFailureReason.GENERIC ->
+                    R.string.shell_login_biometric_failed_generic
+            },
+        ),
+    )
 }
 
 private fun launchSavedAccountUnlock(
@@ -3197,7 +3228,7 @@ private fun launchSavedAccountUnlock(
     biometricAccountUnlockEnabled: Boolean,
     targetGridKey: String,
     targetName: String,
-    onOutcome: (BiometricUnlockOutcome, String?) -> Unit,
+    onOutcome: (BiometricUnlockOutcome, Int?) -> Unit,
     onUnlocked: (targetKey: String, storedPassword: String) -> Unit,
 ) {
     val targetKey = "$targetGridKey|$targetName"
@@ -3235,7 +3266,7 @@ private fun launchSavedAccountUnlock(
                 } else {
                     onOutcome(
                         outcome,
-                        (authResult as? BiometricAuthResult.Failed)?.message,
+                        (authResult as? BiometricAuthResult.Failed)?.errorCode,
                     )
                 }
             }
@@ -3638,6 +3669,8 @@ private data class LoginFormViewState(
     val biometricAccountUnlockEnabled: Boolean,
     val biometricUnlockError: String?,
     val biometricUnlockFeedback: BiometricUnlockFeedback?,
+    val biometricUnlockToken: Long,
+    val biometricUnlockAnnounce: Boolean,
     val passwordFocusRequester: FocusRequester,
     val hasOfflineData: Boolean,
 )
@@ -3803,6 +3836,8 @@ private fun LoginFormCard(
                 biometricAccountUnlockEnabled = state.biometricAccountUnlockEnabled,
                 biometricUnlockError = state.biometricUnlockError,
                 biometricUnlockFeedback = state.biometricUnlockFeedback,
+                biometricUnlockToken = state.biometricUnlockToken,
+                biometricUnlockAnnounce = state.biometricUnlockAnnounce,
                 passwordFocusRequester = state.passwordFocusRequester,
                 needsMfa = needsMfa,
                 showMfaField = showMfaField,

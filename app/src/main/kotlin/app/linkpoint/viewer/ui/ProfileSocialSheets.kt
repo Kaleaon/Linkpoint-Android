@@ -173,7 +173,8 @@ internal fun RemoveFriendConfirmationDialog(
         Text(
             stringResource(
                 R.string.social_people_remove_from_your_friends_list,
-                friendName?.takeIf { it.isNotBlank() } ?: "this resident",
+                friendName?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.social_people_this_resident_fallback),
             ),
         )
     }

@@ -274,7 +274,15 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (sendingToEndpoint || uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
+                Text(
+                    stringResource(
+                        if (sendingToEndpoint || uploadingReports) {
+                            R.string.shell_bug_report_sending_to_endpoint
+                        } else {
+                            R.string.shell_bug_report_send_to_endpoint
+                        },
+                    ),
+                )
             }
         }
         reportNotice?.let { notice ->

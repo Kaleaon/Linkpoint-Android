@@ -28,6 +28,7 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.AssetUploadLogic
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -38,7 +39,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 /** Hand pose presets supported by Second Life `.anim` v1.0 headers (`handPose`). */
@@ -268,7 +268,7 @@ fun PoserPublishDialog(
                             ThemedChip(
                                 selected = priorityState.intValue == p,
                                 onClick = { priorityState.intValue = p },
-                                label = { Text("P$p") },
+                                label = { Text(stringResource(R.string.world_poser_publish_priority_chip, p)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("poser_publish_priority_$p"),
@@ -289,7 +289,7 @@ fun PoserPublishDialog(
                         value = easeInState.floatValue,
                         onValueChange = { easeInState.floatValue = it },
                         valueRange = 0f..2f,
-                        valueFormatter = { "%.1fs".format(Locale.US, it) },
+                        valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 1)}s" },
                         precisionStep = 0.1f,
                         defaultValue = 0.3f,
                         testTagPrefix = "poser_publish_ease_in",
@@ -301,7 +301,7 @@ fun PoserPublishDialog(
                         value = easeOutState.floatValue,
                         onValueChange = { easeOutState.floatValue = it },
                         valueRange = 0f..2f,
-                        valueFormatter = { "%.1fs".format(Locale.US, it) },
+                        valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 1)}s" },
                         precisionStep = 0.1f,
                         defaultValue = 0.3f,
                         testTagPrefix = "poser_publish_ease_out",
@@ -368,10 +368,21 @@ fun PoserPublishDialog(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.testTag("poser_publish_quoted_fee_text"),
                         )
+                        val loopModeLabel = stringResource(
+                            if (currentStep.compiled.loop) {
+                                R.string.world_poser_publish_looping
+                            } else {
+                                R.string.world_poser_publish_one_shot
+                            },
+                        )
                         Text(
-                            text = "${currentStep.compiled.jointCount} joints · Priority ${currentStep.compiled.priority} · ${
-                                if (currentStep.compiled.loop) "Looping" else "One-shot"
-                            } · ${currentStep.compiled.animBytes.size} bytes",
+                            text = stringResource(
+                                R.string.world_poser_publish_anim_summary,
+                                currentStep.compiled.jointCount,
+                                currentStep.compiled.priority,
+                                loopModeLabel,
+                                currentStep.compiled.animBytes.size,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
