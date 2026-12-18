@@ -86,7 +86,9 @@
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>
     <string name="inventory_filter_section_permissions">권한 (다중 선택)</string>
     <string name="inventory_filter_section_scope">범위</string>
-    <string name="inventory_filters_active_cd">필터, %1$d개 활성화됨</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="other">필터, %1$d개 활성화됨</item>
+    </plurals>
     <string name="inventory_preview_animation_action">애니메이션 미리 보기</string>
     <string name="inventory_preview_animation_action_desc">아바타에서 로컬 또는 인월드로 미리 보기</string>
     <string name="inventory_preview_animation_sheet_title">애니메이션 재생 제어</string>
@@ -306,7 +308,9 @@
     <string name="social_chat_group_roster_status_text_muted">텍스트 음소거됨</string>
     <string name="social_chat_group_roster_status_voice_muted">음성 음소거됨</string>
     <string name="social_chat_group_roster_status_you">나</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d명 활성</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="other">%1$s · %2$d명 활성</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">개인 차단 해제</string>
     <string name="social_chat_group_roster_unblock_personally_cd">%1$s 개인 차단 해제</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$s 그룹 텍스트 음소거 해제</string>
@@ -333,7 +337,6 @@
     <string name="social_chat_model_download_low_storage_title">언어 팩을 위한 저장 공간 부족</string>
     <string name="social_chat_model_download_metered_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB)이 필요합니다. Wi-Fi 전용 다운로드가 켜져 있으며 현재 종량제 연결을 사용 중입니다.</string>
     <string name="social_chat_model_download_title">오프라인 언어 팩을 다운로드할까요?</string>
-    <string name="social_chat_more_conversations_cd">대화 더 보기 (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">이 세션 중 %1$s에서 수신 된 통지가 없습니다.</string>
     <string name="social_chat_open_profile">공지사항</string>
     <string name="social_chat_peer_blocked_label">%1$s · 차단됨</string>
@@ -418,7 +421,6 @@
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>
     <string name="social_display_name_format_title">표시 이름 형식</string>
     <string name="social_info_activate_gesture">Gesture를 활성화</string>
-    <string name="social_info_add_count">추가 (%1$d)</string>
     <string name="social_info_add_event_ics">이벤트 추가 (.ics)</string>
     <string name="social_info_add_layer">층을 추가</string>
     <string name="social_info_add_stack">추가 (Stack)</string>
@@ -460,8 +462,6 @@
     <string name="social_info_edit">편집</string>
     <string name="social_info_edit_gesture">제스처 편집</string>
     <string name="social_info_edit_gesture_desc">트리거, 대체 텍스트 및 단계 편집</string>
-    <string name="social_info_edit_gesture_editable">트리거, 대체 텍스트 및 단계 편집</string>
-    <string name="social_info_edit_gesture_readonly">트리거 및 단계 보기 (읽기 전용)</string>
     <string name="social_info_edit_gesture_readonly_desc">트리거 및 단계 보기(읽기 전용)</string>
     <string name="social_info_edit_notecard">메모장에</string>
     <string name="social_info_empty_lost_and_found">분실물 보관함을 비우시겠습니까?</string>
@@ -516,7 +516,6 @@
     <string name="social_info_read_notecard">Notecard를 읽으십시오</string>
     <string name="social_info_received_notices_count">받은 공지 (%1$d)</string>
     <string name="social_info_recent_items">최근 아이템</string>
-    <string name="social_info_remove_folder_chip">제거</string>
     <string name="social_info_remove_folder_failed_fallback">\"%1$s\"에서 항목을 제거할 수 없습니다.</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="other">\"%2$s\"에서 %1$d개 항목을 제거했습니다.</item>
@@ -527,7 +526,6 @@
     <string name="social_info_rename">이름 *</string>
     <string name="social_info_rename_folder_title">폴더 이름 변경</string>
     <string name="social_info_rename_item_title">아이템 이름 변경</string>
-    <string name="social_info_replace_count">교체 (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">필수 신체 부위는 교체없이 제거 할 수 없습니다.</string>
     <string name="social_info_restore_from_trash">트라쉬에서 복원</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 상자, 복사 내용을 폴더에 복사 한 다음 정리</string>
@@ -554,7 +552,9 @@
     <string name="social_info_you_will_forfeit_your_group">다시 초대하지 않는 한 그룹 역할과 제목을 금지합니다.</string>
     <string name="social_logs_clear_cd">채팅 로그 지우기</string>
     <string name="social_logs_clear_search_cd">로그 검색 지우기</string>
-    <string name="social_logs_load_older_entries">이전 항목 불러오기 (%1$d개 더)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="other">이전 항목 불러오기 (%1$d개 더)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">현재 필터와 일치하는 로그 항목이 없습니다.</string>
     <string name="social_logs_no_saved_transcripts">이 계정에 저장된 채팅 기록이 아직 없습니다.</string>
     <string name="social_logs_record_summary">주민 계정별로 이 기기에 비공개로 저장됩니다</string>
@@ -628,21 +628,14 @@
     <string name="social_presence_and_logs_switch">기타 제품</string>
     <string name="social_presence_auto_away_background_summary">앱을 전환하면 즉시 자리 비움으로 표시하고 돌아오면 온라인으로 복원합니다</string>
     <string name="social_presence_auto_away_background_title">백그라운드 전환 시 자동 자리 비움</string>
-    <string name="social_presence_auto_away_bg_summary">앱 전환 시 즉시 자리 비움으로 표시하고 복귀 시 온라인으로 복원합니다</string>
-    <string name="social_presence_auto_away_bg_title">앱 백그라운드 전환 시 자동 자리 비움</string>
     <string name="social_presence_auto_away_minutes">%1$d분</string>
     <string name="social_presence_auto_away_off">끄기</string>
     <string name="social_presence_auto_away_section">비활동 시 자동 자리 비움</string>
-    <string name="social_presence_auto_decline_inv_summary">바쁨 상태일 때 실시간 인벤토리 제안을 자동으로 거절합니다</string>
-    <string name="social_presence_auto_decline_inv_title">바쁨 상태에서 인벤토리 제안 자동 거절</string>
-    <string name="social_presence_auto_decline_tp_summary">바쁨 상태일 때 수신되는 텔레포트 제안을 자동으로 거절합니다</string>
-    <string name="social_presence_auto_decline_tp_title">바쁨 상태에서 텔레포트 자동 거절</string>
     <string name="social_presence_auto_reply_echo_format">[자동 응답 · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">자동 응답</string>
     <string name="social_presence_auto_reply_mode_muted">차단됨</string>
     <string name="social_presence_auto_reply_mode_non_friend">비친구</string>
     <string name="social_presence_auto_response_active_state">자동 응답 활성</string>
-    <string name="social_presence_auto_response_section">세부 IM 자동 응답</string>
     <string name="social_presence_auto_response_settings">자동 응답 설정</string>
     <string name="social_presence_away_busy_rules_section">자리 비움 및 다른 용무 중 규칙</string>
     <string name="social_presence_busy_decline_inventory_summary">바쁨 상태일 때 실시간 인벤토리 제안을 자동으로 거절합니다</string>
@@ -650,7 +643,6 @@
     <string name="social_presence_busy_decline_tp_summary">바쁨 상태일 때 수신되는 텔레포트 제안을 자동으로 거절합니다</string>
     <string name="social_presence_busy_decline_tp_title">바쁨 상태에서 텔레포트 자동 거절</string>
     <string name="social_presence_collapse_away_busy_messages">사용자 지정 자리 비움 및 다른 용무 중 메시지 접기</string>
-    <string name="social_presence_current_status">현재 상태</string>
     <string name="social_presence_custom_away_busy_replies_summary">탭하여 자동 자리 비움 및 다른 용무 중 IM 메시지를 사용자 지정</string>
     <string name="social_presence_custom_away_busy_replies_title">사용자 지정 자리 비움 및 다른 용무 중 응답</string>
     <string name="social_presence_default_auto_response_message">현재 온라인 상태이지만 자동 응답을 사용 중이며 가능할 때 답장하겠습니다.</string>
@@ -664,11 +656,9 @@
     <string name="social_presence_discard_changes_title">저장하지 않은 변경 내용을 버릴까요?</string>
     <string name="social_presence_expand_away_busy_messages">사용자 지정 자리 비움 및 다른 용무 중 메시지 펼치기</string>
     <string name="social_presence_granular_auto_response_section">온라인 IM 자동 응답</string>
-    <string name="social_presence_muted_auto_reply">차단된 사용자 자동 응답</string>
     <string name="social_presence_muted_auto_reply_label">차단된 주민 자동 응답</string>
     <string name="social_presence_muted_auto_response_summary">차단된 주민의 실시간 IM에 자동 응답을 보내고 메시지는 숨김 상태로 유지합니다</string>
     <string name="social_presence_muted_auto_response_title">차단된 주민에게 자동 응답</string>
-    <string name="social_presence_non_friend_auto_reply">비친구 자동 응답</string>
     <string name="social_presence_non_friends_auto_reply_label">비친구 자동 응답</string>
     <string name="social_presence_non_friends_auto_response_summary">친구 목록에 없는 주민의 실시간 IM에 자동으로 답장합니다</string>
     <string name="social_presence_non_friends_auto_response_title">비친구에게 자동 응답</string>
@@ -676,7 +666,6 @@
     <string name="social_presence_notice_auto_away_inactivity">비활동으로 인해 상태가 자동으로 자리 비움으로 설정되었습니다</string>
     <string name="social_presence_notice_auto_restore_online">상태가 자동으로 온라인으로 복원되었습니다</string>
     <string name="social_presence_notice_status_set">상태가 %1$s(으)로 설정되었습니다</string>
-    <string name="social_presence_standalone_auto_reply">단독 자동 응답</string>
     <string name="social_presence_standalone_auto_reply_label">단독 자동 응답</string>
     <string name="social_presence_standalone_auto_response_summary">온라인 상태를 유지하면서 실시간 IM에 자동으로 답장합니다</string>
     <string name="social_presence_standalone_auto_response_title">단독 자동 응답</string>

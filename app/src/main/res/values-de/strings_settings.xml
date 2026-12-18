@@ -41,7 +41,6 @@
     <string name="bom_layer_error_refresh_cof">Ordner „Aktuelles Outfit“ konnte nicht aktualisiert werden.</string>
     <string name="bom_layer_error_remove">%1$s kann nicht entfernt werden</string>
     <string name="bom_layer_error_reorder">Ebene konnte nicht neu angeordnet werden</string>
-    <string name="bom_layer_manage_button">BoM- &amp; Kleidungsebenen verwalten</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 Mesh-gebunden · %4$s</string>
     <string name="bom_layer_manager_title">Mehrebenen- &amp; BoM-Manager</string>
     <string name="bom_layer_mesh_attachments_title">Mesh- &amp; HUD-Anhänge (%1$d)</string>
@@ -782,13 +781,25 @@
     <string name="settings_maturity_synced">Konto-Altersfreigabe auf %1$s synchronisiert.</string>
     <string name="settings_maturity_syncing">Konto-Altersfreigabe wird mit dem Grid synchronisiert…</string>
     <string name="settings_maturity_title">Konto-Altersfreigabe</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Deaktiviert · 0 von %1$d sicheren Tools für Android-17-Agenten freigegeben.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d von %2$d sicheren Tools mit Geräten-Agenten synchronisiert (kein Vordergrund-HTTP-Server erforderlich).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Durch Notfall-Kill-Switch pausiert · 0 von %1$d Tools aktiviert.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Deaktiviert · 0 von %1$d sicheren Tool für Android-17-Agenten freigegeben.</item>
+        <item quantity="other">Deaktiviert · 0 von %1$d sicheren Tools für Android-17-Agenten freigegeben.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">%1$d von %2$d sicheren Tool mit Geräten-Agenten synchronisiert (kein Vordergrund-HTTP-Server erforderlich).</item>
+        <item quantity="other">%1$d von %2$d sicheren Tools mit Geräten-Agenten synchronisiert (kein Vordergrund-HTTP-Server erforderlich).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Durch Notfall-Kill-Switch pausiert · 0 von %1$d Tool aktiviert.</item>
+        <item quantity="other">Durch Notfall-Kill-Switch pausiert · 0 von %1$d Tools aktiviert.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Stellt nicht-destruktive MCP-Tools und Schnellroutinen für Gemini und Android-17-Systemagenten gemäß den folgenden Tool-Berechtigungen bereit.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">AppFunctions auf dem Gerät aktivieren</string>
     <string name="settings_mcp_appfunctions_requires_api36">Android 16+ (API 36+) ist für die Erkennung durch Systemagenten erforderlich; Berechtigungen bleiben synchronisiert und bereit.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d Tools synchronisiert</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d Tool synchronisiert</item>
+        <item quantity="other">%1$d / %2$d Tools synchronisiert</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">KI-Agenten auf dem Gerät (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">App-Steuerung &amp; Navigation</string>
     <string name="settings_mcp_category_creative">Wetter &amp; Fotografie</string>
@@ -869,9 +880,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Aktiv — spielt in der App einen wiederholten Klingelton ab und nutzt im Hintergrund CallStyle, sofern „Nicht stören“ aus ist</string>
     <string name="settings_notify_incoming_voice_calls_title">Hinweise für eingehende Sprachanrufe</string>
     <string name="settings_outfit_bom_adds_alongside">Fügt neben bestehenden Anhängen am gewählten Punkt hinzu.</string>
-    <string name="settings_outfit_bom_dialogs_close">Schließen</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Verknüpft alle aktuell getragenen Körperteile, Wearables, BoM-Layer und Anhänge in einem neuen Ordner in My Outfits.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Im Körperform-Studio bearbeiten</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Name des Ausrüstungsteils</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rückruf</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Rückbacken…</string>
@@ -884,11 +893,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Sparen Sie als neue Form</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Name der Form</string>
     <string name="settings_outfit_bom_dialogs_take_off">Startabfahrt</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Backwaren auf Maschenlage</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Veränderbar</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">Genehmigung ohne Änderung</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Erforderliches Körperteil - Tragen Sie einen Ersatz, um diesen Schlitz zu ändern.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Platz: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Bakes auf Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s Wearables (%2$s BoM-Layers) · %3$s klassischer Slot(s) BoM-aktiv</string>
     <string name="settings_outfit_bom_replaces_existing">Ersetzt bestehende Anhänge am gewählten Punkt.</string>
@@ -1072,15 +1076,12 @@
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
     <string name="settings_parcel_admin_parcel_number">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Du bist auf eine andere Parzelle (%1$s) gewechselt, während ungespeicherte Änderungen vorliegen.</string>
-    <string name="settings_parcel_admin_pass_apply">Pass-Einstellungen anwenden</string>
-    <string name="settings_parcel_admin_pass_confirmed">Parzellen-Pass-Einstellungen aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Pass-Dauer (Stunden)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Gib eine ganze Zahl größer als 0 L$ ein.</string>
     <string name="settings_parcel_admin_pass_price_label">Pass-Preis (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Besuchern erlauben, eine Eintrittsgebühr für zeitlich begrenzten Zugang zu dieser Parzelle zu zahlen.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Eintrittspässe verkaufen</string>
-    <string name="settings_parcel_admin_pass_title">Eintrittspässe</string>
     <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>

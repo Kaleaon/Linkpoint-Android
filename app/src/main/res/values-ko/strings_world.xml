@@ -212,7 +212,6 @@
     <string name="world_action_section_moderation">관리</string>
     <string name="world_action_section_more_actions">추가 작업</string>
     <string name="world_action_section_name_description">오브젝트 이름 및 설명</string>
-    <string name="world_action_section_object_details">오브젝트 세부정보</string>
     <string name="world_action_section_render_override">아바타 렌더링 재정의</string>
     <string name="world_action_sheet_blocked_by_rlva">RLVa로 차단됨</string>
     <string name="world_action_sheet_object_subtitle">소유자: %1$s · %2$s m · 면 %3$d</string>
@@ -494,7 +493,6 @@
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_edit_kind_texture">텍스처</string>
     <string name="world_build_edit_kind_transform">변환</string>
-    <string name="world_build_redo_applied">오브젝트 편집을 다시 실행했습니다</string>
     <string name="world_build_redo_kind_applied">%1$s 편집을 다시 실행함</string>
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
@@ -727,7 +725,6 @@
     <string name="world_build_studio_picker_up">위로</string>
     <string name="world_build_studio_position_copied">위치가 복사되었습니다</string>
     <string name="world_build_studio_position_pasted">위치가 붙여넣기되었습니다</string>
-    <string name="world_build_studio_position_section">위치 (m)</string>
     <string name="world_build_studio_prev_part">이전 파트</string>
     <string name="world_build_studio_price_l">가격 (L$)</string>
     <string name="world_build_studio_prim_number">프림 #%1$d</string>
@@ -807,7 +804,6 @@
     <string name="world_build_studio_title">빌드 스튜디오</string>
     <string name="world_build_studio_unlocked_status">오브젝트 잠금이 해제되었습니다</string>
     <string name="world_build_studio_update_name_description">업데이트 이름 및 설명</string>
-    <string name="world_build_undo_applied">마지막 오브젝트 편집을 실행 취소했습니다</string>
     <string name="world_build_undo_kind_applied">%1$s 편집을 실행 취소함</string>
     <string name="world_build_undo_kind_cd">%1$s 실행 취소</string>
     <string name="world_cam_pitch_down_cd">피치 카메라 다운</string>
@@ -882,8 +878,6 @@
     <string name="world_gesture_editor_action_save">저장</string>
     <string name="world_gesture_editor_action_undo">실행 취소</string>
     <string name="world_gesture_editor_active_summary">로컬 채팅에 트리거를 입력하면 자동으로 실행</string>
-    <string name="world_gesture_editor_active_switch_summary">로컬 채팅에 트리거를 입력하면 자동으로 실행됩니다</string>
-    <string name="world_gesture_editor_active_switch_title">활성 제스처</string>
     <string name="world_gesture_editor_active_title">활성 제스처</string>
     <string name="world_gesture_editor_add_animation">애니메이션</string>
     <string name="world_gesture_editor_anim_dialog_add">애니메이션 단계 추가</string>
@@ -895,12 +889,9 @@
     <string name="world_gesture_editor_chat_dialog_add">채팅 단계 추가</string>
     <string name="world_gesture_editor_chat_dialog_edit">채팅 단계 편집</string>
     <string name="world_gesture_editor_chat_message_label">로컬 채팅 메시지</string>
-    <string name="world_gesture_editor_create">만들기</string>
     <string name="world_gesture_editor_discard_message">\"%1$s\"의 저장되지 않은 변경 사항이 손실됩니다.</string>
     <string name="world_gesture_editor_discard_title">제스처 편집 내용을 버릴까요?</string>
-    <string name="world_gesture_editor_draft">초안</string>
     <string name="world_gesture_editor_edit_item_cd">%1$s 편집</string>
-    <string name="world_gesture_editor_edit_title">편집: %1$s</string>
     <string name="world_gesture_editor_empty_steps">아직 단계가 없습니다. 위에서 애니메이션, 사운드, 채팅 또는 대기 단계를 추가하세요.</string>
     <string name="world_gesture_editor_error_capability_unavailable">이 지역은 제스처 업로드를 지원하지 않습니다.</string>
     <string name="world_gesture_editor_error_create_timeout">시뮬레이터에서 제스처 \"%1$s\" 생성 대기 시간이 초과되었습니다. 다시 시도하세요.</string>
@@ -923,25 +914,17 @@
     <string name="world_gesture_editor_field_replace_with">트리거 대체 텍스트(선택)</string>
     <string name="world_gesture_editor_field_trigger">채팅 트리거(예: /wave)</string>
     <string name="world_gesture_editor_gesture_fallback_title">제스처</string>
-    <string name="world_gesture_editor_inspect_title">검사: %1$s</string>
     <string name="world_gesture_editor_load_error">\"%1$s\"의 제스처 에셋을 불러올 수 없습니다.</string>
     <string name="world_gesture_editor_loading">제스처 불러오는 중…</string>
-    <string name="world_gesture_editor_loading_gesture">제스처 불러오는 중…</string>
-    <string name="world_gesture_editor_name_label">제스처 이름</string>
     <string name="world_gesture_editor_new_gesture">새 제스처</string>
     <string name="world_gesture_editor_picker_clear_search_cd">검색 지우기</string>
     <string name="world_gesture_editor_picker_loading">인벤토리 폴더 불러오는 중…</string>
     <string name="world_gesture_editor_picker_no_matches">일치하는 에셋이 없습니다.</string>
-    <string name="world_gesture_editor_playing">재생 중…</string>
-    <string name="world_gesture_editor_preview">미리보기</string>
     <string name="world_gesture_editor_preview_fallback_name">미리 보기</string>
-    <string name="world_gesture_editor_readonly_default">읽기 전용 제스처입니다.</string>
     <string name="world_gesture_editor_readonly_generic">읽기 전용 제스처입니다.</string>
     <string name="world_gesture_editor_readonly_library">라이브러리 제스처는 읽기 전용입니다. 편집하려면 이 제스처를 인벤토리로 복사하세요.</string>
     <string name="world_gesture_editor_readonly_no_modify">이 제스처에는 수정 권한이 없어 편집할 수 없습니다.</string>
-    <string name="world_gesture_editor_replace_label">트리거 대체 텍스트 (선택 사항)</string>
     <string name="world_gesture_editor_saving">제스처 저장 중…</string>
-    <string name="world_gesture_editor_saving_gesture">제스처 저장 중…</string>
     <string name="world_gesture_editor_sound_dialog_add">사운드 단계 추가</string>
     <string name="world_gesture_editor_sound_dialog_edit">사운드 단계 편집</string>
     <string name="world_gesture_editor_sound_empty">불러온 인벤토리에서 사운드를 찾을 수 없습니다. 인벤토리에서 사운드 폴더를 열어 색인화하세요.</string>
@@ -953,7 +936,9 @@
     <string name="world_gesture_editor_step_chat">채팅</string>
     <string name="world_gesture_editor_step_delete_cd">%1$d단계 삭제</string>
     <string name="world_gesture_editor_step_edit_cd">%1$d단계 편집</string>
-    <string name="world_gesture_editor_step_move_down_cd">%1$d단계 아래로 이동</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="other">%1$d단계 아래로 이동</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">%1$d단계 위로 이동</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">단계 %1$d(%2$s)을(를) 제거했습니다.</string>
@@ -966,58 +951,41 @@
     <string name="world_gesture_editor_steps_header">단계 (%1$d/%2$d)</string>
     <string name="world_gesture_editor_title_edit">편집: %1$s</string>
     <string name="world_gesture_editor_title_inspect">검사: %1$s</string>
-    <string name="world_gesture_editor_trigger_label">채팅 트리거 (예: /wave)</string>
     <string name="world_gesture_editor_wait_anim_summary">시작된 애니메이션이 끝날 때까지 일시 정지</string>
     <string name="world_gesture_editor_wait_anim_title">애니메이션 종료까지 대기</string>
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">대기 단계 추가</string>
     <string name="world_gesture_editor_wait_dialog_edit">대기 단계 편집</string>
-    <string name="world_gesture_editor_wait_error_empty">0에서 %1$d초 사이의 시간을 입력하세요.</string>
-    <string name="world_gesture_editor_wait_error_invalid">0에서 %1$d초 사이의 올바른 숫자를 입력하세요.</string>
-    <string name="world_gesture_editor_wait_error_range">시간은 0에서 %1$d초 사이여야 합니다.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="other">0에서 %1$d초 사이의 시간을 입력하세요.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="other">0에서 %1$d초 사이의 올바른 숫자를 입력하세요.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="other">시간은 0에서 %1$d초 사이여야 합니다.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">초 (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s초</string>
     <string name="world_gesture_editor_wait_time_summary">0~30초 사이 일시 정지</string>
     <string name="world_gesture_editor_wait_time_title">시간 대기</string>
     <string name="world_gesture_editor_wait_until_animations">애니메이션이 끝날 때까지</string>
-    <string name="world_gesture_step_add_animation_title">애니메이션 단계 추가</string>
-    <string name="world_gesture_step_add_chat_title">채팅 단계 추가</string>
-    <string name="world_gesture_step_add_sound_title">사운드 단계 추가</string>
-    <string name="world_gesture_step_add_wait_title">대기 단계 추가</string>
-    <string name="world_gesture_step_chat_label">로컬 채팅 메시지</string>
-    <string name="world_gesture_step_edit_animation_title">애니메이션 단계 편집</string>
-    <string name="world_gesture_step_edit_chat_title">채팅 단계 편집</string>
-    <string name="world_gesture_step_edit_sound_title">사운드 단계 편집</string>
-    <string name="world_gesture_step_edit_wait_title">대기 단계 편집</string>
-    <string name="world_gesture_step_empty_animations">불러온 인벤토리에서 애니메이션을 찾을 수 없습니다. 인벤토리의 애니메이션 폴더를 열어 색인하세요.</string>
-    <string name="world_gesture_step_empty_sounds">불러온 인벤토리에서 사운드를 찾을 수 없습니다. 인벤토리의 사운드 폴더를 열어 색인하세요.</string>
-    <string name="world_gesture_step_search_animations">인벤토리 애니메이션 검색</string>
-    <string name="world_gesture_step_search_sounds">인벤토리 사운드 검색</string>
-    <string name="world_gesture_step_selected_asset">선택됨: %1$s</string>
-    <string name="world_gesture_step_stop_animation_summary">끄면 애니메이션을 시작하고 켜면 중지합니다</string>
-    <string name="world_gesture_step_stop_animation_title">애니메이션 중지</string>
-    <string name="world_gesture_step_update">업데이트</string>
-    <string name="world_gesture_step_wait_anim_summary">시작된 애니메이션이 완료될 때까지 일시 중지합니다</string>
-    <string name="world_gesture_step_wait_anim_title">애니메이션이 끝날 때까지 대기</string>
-    <string name="world_gesture_step_wait_seconds_label">초 (0~30)</string>
-    <string name="world_gesture_step_wait_time_summary">0~30초 사이 일시 중지</string>
-    <string name="world_gesture_step_wait_time_title">시간 대기</string>
     <string name="world_gestures_activate_cd">%1$s 활성화</string>
     <string name="world_gestures_active_section">활성 제스처 (%1$d)</string>
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
-    <string name="world_gestures_edit_cd">%1$s 편집</string>
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
     <string name="world_gestures_inactive_gesture">비활성 제스처</string>
     <string name="world_gestures_inventory_section">인벤토리 제스처 (%1$d)</string>
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
-    <string name="world_gestures_new_gesture">새 제스처</string>
     <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gestures_play_cd">%1$s 재생</string>
     <plurals name="world_gestures_steps_count">
         <item quantity="other">%1$d단계</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d개 활성화됨 · 로컬 채팅에서 채팅 트리거가 자동으로 실행됩니다</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="other">%1$d개 활성화됨 · 로컬 채팅에서 채팅 트리거가 자동으로 실행됩니다</item>
+    </plurals>
     <string name="world_gestures_title">제스처</string>
     <string name="world_gestures_trigger_prefix">트리거: %1$s</string>
     <string name="world_gyro_recenter_chip">자이로 재중앙 정렬</string>
@@ -1283,7 +1251,6 @@
         <item quantity="other">%1$d개 항목</item>
     </plurals>
     <string name="world_outfit_lookbook_pin_action">의상 고정</string>
-    <string name="world_outfit_lookbook_refresh_thumb_action">썸네일 업데이트</string>
     <string name="world_outfit_lookbook_remove">제거</string>
     <string name="world_outfit_lookbook_search_cd">의상 검색</string>
     <string name="world_outfit_lookbook_thumb_unavailable">썸네일을 캡처할 뷰포트 스냅샷이 없습니다.</string>
@@ -1409,7 +1376,6 @@
     <string name="world_places_landmark_updated">랜드마크가 업데이트되었습니다</string>
     <string name="world_places_no_favorites_chip">Pin 즐겨s 에 장소</string>
     <string name="world_places_preview_world_map_cd">월드 맵에서 미리보기</string>
-    <string name="world_places_save_here">여기에 저장</string>
     <string name="world_places_slurl_copied">SLurl이 클립보드에 복사되었습니다</string>
     <string name="world_places_tab_destinations">목적지</string>
     <string name="world_places_tab_favorites">인기 있는</string>
@@ -1431,14 +1397,18 @@
     <string name="world_poser_capture_pick_photo">사진 선택</string>
     <string name="world_poser_capture_pose_action">포즈 캡처</string>
     <string name="world_poser_capture_processing">3D 포즈 랜드마크 감지 중…</string>
-    <string name="world_poser_capture_success">포즈 캡처에서 관절 %1$d개를 적용했습니다(되돌리려면 실행 취소를 누르세요).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="other">포즈 캡처에서 관절 %1$d개를 적용했습니다(되돌리려면 실행 취소를 누르세요).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">영구적으로 저장 된 사용자 정의 pose preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Pose Preset 삭제?</string>
     <string name="world_poser_delete_preset_cd">프리셋 %1$s 삭제</string>
     <string name="world_poser_enable_local_title">로컬 포저 활성화</string>
     <string name="world_poser_export_anim_action">.anim 내보내기</string>
     <string name="world_poser_export_failed">.anim 파일을 내보낼 수 없습니다: %1$s</string>
-    <string name="world_poser_export_success">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="other">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">유효하지 않은 포즈입니다</string>
     <string name="world_poser_joint_pitch">%1$s 피치</string>
     <string name="world_poser_joint_roll">%1$s 롤</string>
@@ -1487,7 +1457,6 @@
     <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI 효과음</string>
     <string name="world_quick_prefs_audio_world">월드</string>
-    <string name="world_quick_prefs_auto_response">자동 응답</string>
     <string name="world_quick_prefs_avatar_nameplates">아바타 이름표</string>
     <string name="world_quick_prefs_ban_lines_collision">충돌 시</string>
     <string name="world_quick_prefs_ban_lines_hide">숨기기</string>
@@ -1557,7 +1526,9 @@
     <string name="world_script_debug_mirror_local_chat">로컬 채팅에도 미러링</string>
     <string name="world_script_debug_out_of_scene_hint">오브젝트가 활성 장면에 없습니다</string>
     <string name="world_script_debug_title">스크립트 디버그</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d바이트</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="other">%1$d / %2$d바이트</item>
+    </plurals>
     <string name="world_shared_media_action_details">제품 정보</string>
     <string name="world_shared_media_action_focus">주요 특징</string>
     <string name="world_shared_media_action_open_external">외부 링크</string>
@@ -1605,7 +1576,6 @@
     <string name="world_slider_milestone_cd">기준점 %1$s</string>
     <string name="world_sound_3d_ambient_summary">거리 감쇠 및 정전력 스테레오 패닝; 하이브리드 엔진이 짧은 효과음과 10–30초 환경 루프를 재생합니다.</string>
     <string name="world_sound_3d_volume_label">3D 오브젝트 및 환경음 볼륨</string>
-    <string name="world_sound_active_nearby_sound_sources">Active Nearby 사운드 소스</string>
     <string name="world_sound_clear_sounds">맑음</string>
     <string name="world_sound_clear_streams">명확한 Streams</string>
     <string name="world_sound_close_player">닫기 Player</string>
@@ -1641,7 +1611,9 @@
     <string name="world_sound_explorer_stop">중지</string>
     <string name="world_sound_explorer_stop_all">모든 소리 중지</string>
     <string name="world_sound_explorer_stop_locally">로컬에서 중지</string>
-    <string name="world_sound_explorer_summary">활성 %1$d · 기록 %2$d</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="other">활성 %1$d · 기록 %2$d</item>
+    </plurals>
     <string name="world_sound_explorer_title">사운드 탐색기</string>
     <string name="world_sound_head_tracked_spatial_audio">머리 추적 공간 오디오</string>
     <string name="world_sound_local_3d_panel_subtitle_active">활성 채널 %1$d개 · 단음 및 30초 루프</string>
@@ -1723,7 +1695,6 @@
     <string name="world_tools_quick_routines">빠른 루틴</string>
     <string name="world_tools_quick_touch">빠른 터치</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
-    <string name="world_tools_section_daily">In-World 매일</string>
     <string name="world_tools_section_more">더 보기</string>
     <string name="world_tools_section_safety">안전 및 통합</string>
     <string name="world_tools_sheet_title">세계 도구</string>

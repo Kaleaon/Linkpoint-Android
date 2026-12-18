@@ -43,7 +43,6 @@
     <string name="bom_layer_error_refresh_cof">Impossible d\'actualiser le dossier Tenue actuelle.</string>
     <string name="bom_layer_error_remove">Impossible de retirer %1$s</string>
     <string name="bom_layer_error_reorder">Impossible de réorganiser la couche</string>
-    <string name="bom_layer_manage_button">Gérer les couches BoM et vêtements</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 liées au maillage · %4$s</string>
     <string name="bom_layer_manager_title">Gestionnaire multicouche &amp; BoM</string>
     <string name="bom_layer_mesh_attachments_title">Maillages &amp; HUD attachés (%1$d)</string>
@@ -798,13 +797,29 @@
     <string name="settings_maturity_synced">Maturité du compte synchronisée sur %1$s.</string>
     <string name="settings_maturity_syncing">Synchronisation de la maturité du compte avec la grille…</string>
     <string name="settings_maturity_title">Maturité du compte</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d sur %2$d outils sûrs synchronisés avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outils activés.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</item>
+        <item quantity="many">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</item>
+        <item quantity="other">Désactivé · 0 outil sûr sur %1$d exposé aux agents Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">%1$d sur %2$d outil sûr synchronisé avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</item>
+        <item quantity="many">%1$d sur %2$d outils sûrs synchronisés avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</item>
+        <item quantity="other">%1$d sur %2$d outils sûrs synchronisés avec les agents sur l\'appareil (aucun serveur HTTP au premier plan requis).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outil activé.</item>
+        <item quantity="many">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outils activés.</item>
+        <item quantity="other">Mis en pause par l\'arrêt d\'urgence · 0 sur %1$d outils activés.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Expose les outils MCP non destructifs et les routines rapides à Gemini et aux agents système Android 17 selon les autorisations par outil ci-dessous.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Activer AppFunctions sur l\'appareil</string>
     <string name="settings_mcp_appfunctions_requires_api36">Android 16+ (API 36+) est requis pour la découverte par les agents système ; les autorisations restent synchronisées et prêtes.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d outils synchronisés</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d outil synchronisé</item>
+        <item quantity="many">%1$d / %2$d outils synchronisés</item>
+        <item quantity="other">%1$d / %2$d outils synchronisés</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">Agents IA sur l\'appareil (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Contrôle d\'application et navigation</string>
     <string name="settings_mcp_category_creative">Météo et photographie</string>
@@ -887,9 +902,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Actif — joue une sonnerie en boucle dans l’application et via CallStyle en arrière-plan sauf en mode Ne pas déranger</string>
     <string name="settings_notify_incoming_voice_calls_title">Alertes d’appels vocaux entrants</string>
     <string name="settings_outfit_bom_adds_alongside">Ajoute à côté des attachements existants sur le point choisi.</string>
-    <string name="settings_outfit_bom_dialogs_close">Fermer</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Relier toutes les pièces du corps, les wearables, les couches BoM et les pièces jointes actuellement portées dans un nouveau dossier dans My Outfits.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Modifier dans le Studio de forme de corps</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Nom de l\'extérieur</string>
     <string name="settings_outfit_bom_dialogs_rebake">Recalculer</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Rebaptiser…</string>
@@ -902,11 +915,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Enregistrer sous une nouvelle forme</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nom de la forme</string>
     <string name="settings_outfit_bom_dialogs_take_off">Décollage</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Bakes sur la couche Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Modifiable</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">Non-modifier la permission</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Partie du corps requise — porter un remplacement pour changer cette fente.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Fente: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Baques sur Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (Couches de BoM %2$s) · %3$s machine(s) à sous classique</string>
     <string name="settings_outfit_bom_replaces_existing">Remplace les attachements existants sur le point choisi.</string>
@@ -1092,15 +1100,12 @@
     <string name="settings_parcel_admin_parcel_name">Nom de la parcelle</string>
     <string name="settings_parcel_admin_parcel_number">Parcelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Vous êtes passé sur une autre parcelle (%1$s) avec des modifications non enregistrées.</string>
-    <string name="settings_parcel_admin_pass_apply">Appliquer les paramètres de laissez-passer</string>
-    <string name="settings_parcel_admin_pass_confirmed">Paramètres des laissez-passer de la parcelle mis à jour (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Saisissez une durée positive en heures (ex. 1 ou 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Durée du laissez-passer (heures)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Saisissez un nombre entier supérieur à 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">Prix du laissez-passer (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Autoriser les visiteurs à payer un droit d\'entrée pour un accès temporaire à cette parcelle.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vendre des laissez-passer</string>
-    <string name="settings_parcel_admin_pass_title">Laissez-passer</string>
     <string name="settings_parcel_admin_permissions_confirmed">Autorisations de colis appliquées (confirmées par simulateur).</string>
     <string name="settings_parcel_admin_readonly_notice">En lecture seule : seul le propriétaire du colis ou les agents de groupe autorisés peuvent modifier les paramètres du colis ou les objets de retour.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualiser</string>

@@ -90,7 +90,10 @@
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
-    <string name="inventory_filters_active_cd">Filters, %1$d active</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="one">Filters, %1$d active</item>
+        <item quantity="other">Filters, %1$d active</item>
+    </plurals>
     <string name="inventory_preview_animation_action">Preview Animation</string>
     <string name="inventory_preview_animation_action_desc">Preview on your avatar locally or in world</string>
     <string name="inventory_preview_animation_sheet_title">Animation Playback Controls</string>
@@ -320,7 +323,10 @@
     <string name="social_chat_group_roster_status_text_muted">Text muted</string>
     <string name="social_chat_group_roster_status_voice_muted">Voice muted</string>
     <string name="social_chat_group_roster_status_you">You</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d active</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="one">%1$s · %2$d active</item>
+        <item quantity="other">%1$s · %2$d active</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Unblock Personally</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Unblock %1$s personally</string>
     <string name="social_chat_group_roster_unmute_text_cd">Unmute group text for %1$s</string>
@@ -347,7 +353,6 @@
     <string name="social_chat_model_download_low_storage_title">Not enough storage for language pack</string>
     <string name="social_chat_model_download_metered_body">Translating between %1$s and %2$s requires an offline language pack (~%3$d MB). Wi-Fi-only downloads are enabled and you are currently on a metered connection.</string>
     <string name="social_chat_model_download_title">Download offline language pack?</string>
-    <string name="social_chat_more_conversations_cd">More conversations (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">No notices received in %1$s during this session.</string>
     <string name="social_chat_open_profile">Open Profile</string>
     <string name="social_chat_peer_blocked_label">%1$s · Blocked</string>
@@ -436,7 +441,6 @@
     <string name="social_display_name_format_legacy_only">Legacy username only</string>
     <string name="social_display_name_format_title">Display Name Format</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
-    <string name="social_info_add_count">Add (%1$d)</string>
     <string name="social_info_add_event_ics">Add Event (.ics)</string>
     <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_add_stack">Add (Stack)</string>
@@ -478,8 +482,6 @@
     <string name="social_info_edit">Edit</string>
     <string name="social_info_edit_gesture">Edit Gesture</string>
     <string name="social_info_edit_gesture_desc">Edit trigger, replacement, and steps</string>
-    <string name="social_info_edit_gesture_editable">Edit trigger, replacement, and steps</string>
-    <string name="social_info_edit_gesture_readonly">View trigger and steps (read-only)</string>
     <string name="social_info_edit_gesture_readonly_desc">View trigger and steps (read-only)</string>
     <string name="social_info_edit_notecard">Edit Notecard</string>
     <string name="social_info_empty_lost_and_found">Empty Lost and Found?</string>
@@ -535,7 +537,6 @@
     <string name="social_info_read_notecard">Read Notecard</string>
     <string name="social_info_received_notices_count">Received Notices (%1$d)</string>
     <string name="social_info_recent_items">Recent Items</string>
-    <string name="social_info_remove_folder_chip">Remove</string>
     <string name="social_info_remove_folder_failed_fallback">Could not remove items from \"%1$s\".</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="one">Removed %1$d item from \"%2$s\".</item>
@@ -547,7 +548,6 @@
     <string name="social_info_rename">Rename</string>
     <string name="social_info_rename_folder_title">Rename Folder</string>
     <string name="social_info_rename_item_title">Rename Item</string>
-    <string name="social_info_replace_count">Replace (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">Required body part cannot be removed without a replacement</string>
     <string name="social_info_restore_from_trash">Restore from Trash</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes box, copies contents into a folder, then cleans up</string>
@@ -574,7 +574,10 @@
     <string name="social_info_you_will_forfeit_your_group">You will forfeit your group role and title unless re-invited.</string>
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
-    <string name="social_logs_load_older_entries">Load older entries (%1$d more)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="one">Load older entries (%1$d more)</item>
+        <item quantity="other">Load older entries (%1$d more)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">No log entries match your current filter.</string>
     <string name="social_logs_no_saved_transcripts">No saved chat transcripts yet for this account.</string>
     <string name="social_logs_record_summary">Saved privately on this device per resident account</string>
@@ -648,21 +651,14 @@
     <string name="social_presence_and_logs_switch">Switch</string>
     <string name="social_presence_auto_away_background_summary">Immediately mark Away when switching apps and restore Online on return</string>
     <string name="social_presence_auto_away_background_title">Auto-away when app is backgrounded</string>
-    <string name="social_presence_auto_away_bg_summary">Immediately mark Away when switching apps and restore Online on return</string>
-    <string name="social_presence_auto_away_bg_title">Auto-away when app is backgrounded</string>
     <string name="social_presence_auto_away_minutes">%1$dm</string>
     <string name="social_presence_auto_away_off">Off</string>
     <string name="social_presence_auto_away_section">Auto-Away on Inactivity</string>
-    <string name="social_presence_auto_decline_inv_summary">Automatically refuses live inventory offers while Busy</string>
-    <string name="social_presence_auto_decline_inv_title">Auto-decline inventory offers when Busy</string>
-    <string name="social_presence_auto_decline_tp_summary">Automatically refuses incoming teleport offers while Busy</string>
-    <string name="social_presence_auto_decline_tp_title">Auto-decline teleports when Busy</string>
     <string name="social_presence_auto_reply_echo_format">[Auto-Reply · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">Auto-Response</string>
     <string name="social_presence_auto_reply_mode_muted">Muted</string>
     <string name="social_presence_auto_reply_mode_non_friend">Non-Friend</string>
     <string name="social_presence_auto_response_active_state">Auto-response active</string>
-    <string name="social_presence_auto_response_section">Granular IM Auto-Response</string>
     <string name="social_presence_auto_response_settings">Auto-Response Settings</string>
     <string name="social_presence_away_busy_rules_section">Away &amp; Busy Rules</string>
     <string name="social_presence_busy_decline_inventory_summary">Automatically refuses live inventory offers while Busy</string>
@@ -670,7 +666,6 @@
     <string name="social_presence_busy_decline_tp_summary">Automatically refuses incoming teleport offers while Busy</string>
     <string name="social_presence_busy_decline_tp_title">Auto-decline teleports when Busy</string>
     <string name="social_presence_collapse_away_busy_messages">Collapse custom Away and Busy messages</string>
-    <string name="social_presence_current_status">Current Status</string>
     <string name="social_presence_custom_away_busy_replies_summary">Tap to customize automatic Away and Busy IM messages</string>
     <string name="social_presence_custom_away_busy_replies_title">Custom Away &amp; Busy Replies</string>
     <string name="social_presence_default_auto_response_message">I am currently online, but using auto-response and will reply when available.</string>
@@ -684,11 +679,9 @@
     <string name="social_presence_discard_changes_title">Discard unsaved changes?</string>
     <string name="social_presence_expand_away_busy_messages">Expand custom Away and Busy messages</string>
     <string name="social_presence_granular_auto_response_section">Online IM Auto-Response</string>
-    <string name="social_presence_muted_auto_reply">Muted resident auto-reply</string>
     <string name="social_presence_muted_auto_reply_label">Muted resident auto-reply</string>
     <string name="social_presence_muted_auto_response_summary">Send an auto-reply to live IMs from muted residents while keeping messages hidden</string>
     <string name="social_presence_muted_auto_response_title">Auto-Response to Muted Residents</string>
-    <string name="social_presence_non_friend_auto_reply">Non-friend auto-reply</string>
     <string name="social_presence_non_friends_auto_reply_label">Non-friend auto-reply</string>
     <string name="social_presence_non_friends_auto_response_summary">Reply automatically to live IMs from residents not on your friends list</string>
     <string name="social_presence_non_friends_auto_response_title">Auto-Response to Non-Friends</string>
@@ -696,7 +689,6 @@
     <string name="social_presence_notice_auto_away_inactivity">Presence automatically set to Away due to inactivity</string>
     <string name="social_presence_notice_auto_restore_online">Presence automatically restored to Online</string>
     <string name="social_presence_notice_status_set">Presence set to %1$s</string>
-    <string name="social_presence_standalone_auto_reply">Standalone auto-reply</string>
     <string name="social_presence_standalone_auto_reply_label">Standalone auto-reply</string>
     <string name="social_presence_standalone_auto_response_summary">Reply automatically to live IMs while staying Online</string>
     <string name="social_presence_standalone_auto_response_title">Standalone Auto-Response</string>

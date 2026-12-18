@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -795,7 +796,7 @@ internal fun GroupRosterPanel(
 
     ThemedToolPanel(
         title = stringResource(R.string.social_chat_group_roster),
-        subtitle = stringResource(R.string.social_chat_group_roster_subtitle, groupName, participants.size),
+        subtitle = pluralStringResource(R.plurals.social_chat_group_roster_subtitle, participants.size, groupName, participants.size),
         onClose = onClose,
         modifier = modifier
             .fillMaxWidth()

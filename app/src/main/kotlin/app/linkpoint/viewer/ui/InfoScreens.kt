@@ -1906,7 +1906,7 @@ private fun InventorySearchAndStatusSection(
         val activeFilterCount = chipFilterSelection.activeFilterCount
         val filtersLabel = stringResource(R.string.commerce_grid_search_filters)
         val filtersBadgeAnnouncement = if (activeFilterCount > 0) {
-            stringResource(R.string.inventory_filters_active_cd, activeFilterCount)
+            pluralStringResource(R.plurals.inventory_filters_active_cd, activeFilterCount, activeFilterCount)
         } else {
             filtersLabel
         }

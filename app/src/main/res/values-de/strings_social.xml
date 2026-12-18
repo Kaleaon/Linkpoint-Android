@@ -91,7 +91,10 @@
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
-    <string name="inventory_filters_active_cd">Filter, %1$d aktiv</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="one">Filter, %1$d aktiv</item>
+        <item quantity="other">Filter, %1$d aktiv</item>
+    </plurals>
     <string name="inventory_preview_animation_action">Animation vorschauen</string>
     <string name="inventory_preview_animation_action_desc">Lokal oder in der Welt auf deinem Avatar testen</string>
     <string name="inventory_preview_animation_sheet_title">Animations-Wiedergabesteuerung</string>
@@ -320,7 +323,10 @@
     <string name="social_chat_group_roster_status_text_muted">Text stummgeschaltet</string>
     <string name="social_chat_group_roster_status_voice_muted">Sprache stummgeschaltet</string>
     <string name="social_chat_group_roster_status_you">Du</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d aktiv</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="one">%1$s · %2$d aktiv</item>
+        <item quantity="other">%1$s · %2$d aktiv</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Persönliche Blockierung aufheben</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Persönliche Blockierung für %1$s aufheben</string>
     <string name="social_chat_group_roster_unmute_text_cd">Gruppentext für %1$s wieder aktivieren</string>
@@ -347,7 +353,6 @@
     <string name="social_chat_model_download_low_storage_title">Nicht genügend Speicher für Sprachpaket</string>
     <string name="social_chat_model_download_metered_body">Für die Übersetzung zwischen %1$s und %2$s wird ein Offline-Sprachpaket (~%3$d MB) benötigt. Nur-WLAN-Downloads sind aktiv und du nutzt eine getaktete Verbindung.</string>
     <string name="social_chat_model_download_title">Offline-Sprachpaket herunterladen?</string>
-    <string name="social_chat_more_conversations_cd">Weitere Unterhaltungen (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">Keine Benachrichtigungen in %1$s während dieser Sitzung erhalten.</string>
     <string name="social_chat_open_profile">Offenes Profil</string>
     <string name="social_chat_peer_blocked_label">%1$s · Blockiert</string>
@@ -436,7 +441,6 @@
     <string name="social_display_name_format_legacy_only">Nur Legacy-Benutzername</string>
     <string name="social_display_name_format_title">Anzeigenamenformat</string>
     <string name="social_info_activate_gesture">Aktivieren Sie Gesten</string>
-    <string name="social_info_add_count">Hinzufügen (%1$d)</string>
     <string name="social_info_add_event_ics">Hinzufügen von Event (.ics)</string>
     <string name="social_info_add_layer">Schicht hinzufügen</string>
     <string name="social_info_add_stack">Hinzufügen (Stapel)</string>
@@ -478,8 +482,6 @@
     <string name="social_info_edit">Bearbeiten</string>
     <string name="social_info_edit_gesture">Geste bearbeiten</string>
     <string name="social_info_edit_gesture_desc">Auslöser, Ersetzung und Schritte bearbeiten</string>
-    <string name="social_info_edit_gesture_editable">Auslöser, Ersetzung und Schritte bearbeiten</string>
-    <string name="social_info_edit_gesture_readonly">Auslöser und Schritte anzeigen (schreibgeschützt)</string>
     <string name="social_info_edit_gesture_readonly_desc">Auslöser und Schritte anzeigen (schreibgeschützt)</string>
     <string name="social_info_edit_notecard">Bearbeiten Notecard</string>
     <string name="social_info_empty_lost_and_found">Fundsachen leeren?</string>
@@ -535,7 +537,6 @@
     <string name="social_info_read_notecard">Lesen Sie Notizkarte</string>
     <string name="social_info_received_notices_count">Empfangene Mitteilungen (%1$d)</string>
     <string name="social_info_recent_items">Letzte Objekte</string>
-    <string name="social_info_remove_folder_chip">Entfernen</string>
     <string name="social_info_remove_folder_failed_fallback">Elemente aus \"%1$s\" konnten nicht entfernt werden.</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="one">%1$d Element aus \"%2$s\" entfernt.</item>
@@ -547,7 +548,6 @@
     <string name="social_info_rename">Umbenennung</string>
     <string name="social_info_rename_folder_title">Ordner umbenennen</string>
     <string name="social_info_rename_item_title">Objekt umbenennen</string>
-    <string name="social_info_replace_count">Ersetzen (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">Erforderliches Körperteil kann nicht ohne Ersatz entfernt werden</string>
     <string name="social_info_restore_from_trash">Wiederherstellen von Trash</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes-Box, kopiert Inhalte in einen Ordner, bereinigt dann</string>
@@ -574,7 +574,10 @@
     <string name="social_info_you_will_forfeit_your_group">Sie verlieren ihre gruppenrolle und ihren titel, es sei denn, sie werden erneut eingeladen.</string>
     <string name="social_logs_clear_cd">Chat-Protokolle löschen</string>
     <string name="social_logs_clear_search_cd">Protokollsuche löschen</string>
-    <string name="social_logs_load_older_entries">Ältere Einträge laden (%1$d weitere)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="one">Ältere Einträge laden (%1$d weitere)</item>
+        <item quantity="other">Ältere Einträge laden (%1$d weitere)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">Keine Protokolleinträge entsprechen deinem aktuellen Filter.</string>
     <string name="social_logs_no_saved_transcripts">Für dieses Konto gibt es noch keine gespeicherten Chatprotokolle.</string>
     <string name="social_logs_record_summary">Privat auf diesem Gerät pro Bewohnerkonto gespeichert</string>
@@ -648,21 +651,14 @@
     <string name="social_presence_and_logs_switch">Schalter</string>
     <string name="social_presence_auto_away_background_summary">Beim App-Wechsel sofort als Abwesend markieren und bei Rückkehr auf Online zurücksetzen</string>
     <string name="social_presence_auto_away_background_title">Automatisch abwesend im Hintergrund</string>
-    <string name="social_presence_auto_away_bg_summary">Beim App-Wechsel sofort als abwesend markieren und bei Rückkehr wieder online setzen</string>
-    <string name="social_presence_auto_away_bg_title">Automatisch abwesend im Hintergrund</string>
     <string name="social_presence_auto_away_minutes">%1$d Min.</string>
     <string name="social_presence_auto_away_off">Aus</string>
     <string name="social_presence_auto_away_section">Automatisch abwesend bei Inaktivität</string>
-    <string name="social_presence_auto_decline_inv_summary">Lehnt eingehende Inventarangebote automatisch ab, während Sie beschäftigt sind</string>
-    <string name="social_presence_auto_decline_inv_title">Inventarangebote bei Beschäftigt automatisch ablehnen</string>
-    <string name="social_presence_auto_decline_tp_summary">Lehnt eingehende Teleport-Angebote automatisch ab, während Sie beschäftigt sind</string>
-    <string name="social_presence_auto_decline_tp_title">Teleports bei Beschäftigt automatisch ablehnen</string>
     <string name="social_presence_auto_reply_echo_format">[Auto-Antwort · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">Automatische Antwort</string>
     <string name="social_presence_auto_reply_mode_muted">Stummgeschaltet</string>
     <string name="social_presence_auto_reply_mode_non_friend">Kein Freund</string>
     <string name="social_presence_auto_response_active_state">Auto-Antwort aktiv</string>
-    <string name="social_presence_auto_response_section">Feingranulare IM-Auto-Antwort</string>
     <string name="social_presence_auto_response_settings">Auto-Antwort-Einstellungen</string>
     <string name="social_presence_away_busy_rules_section">Abwesend- &amp; Beschäftigt-Regeln</string>
     <string name="social_presence_busy_decline_inventory_summary">Lehnt eingehende Inventarangebote im Status Beschäftigt automatisch ab</string>
@@ -670,7 +666,6 @@
     <string name="social_presence_busy_decline_tp_summary">Lehnt eingehende Teleport-Angebote im Status Beschäftigt automatisch ab</string>
     <string name="social_presence_busy_decline_tp_title">Teleports bei Beschäftigt ablehnen</string>
     <string name="social_presence_collapse_away_busy_messages">Benutzerdefinierte Abwesend- und Beschäftigt-Nachrichten einklappen</string>
-    <string name="social_presence_current_status">Aktueller Status</string>
     <string name="social_presence_custom_away_busy_replies_summary">Tippen, um automatische Abwesend- und Beschäftigt-IMs anzupassen</string>
     <string name="social_presence_custom_away_busy_replies_title">Benutzerdefinierte Abwesend- &amp; Beschäftigt-Antworten</string>
     <string name="social_presence_default_auto_response_message">Ich bin derzeit online, nutze aber die automatische Antwort und melde mich, sobald ich verfügbar bin.</string>
@@ -684,11 +679,9 @@
     <string name="social_presence_discard_changes_title">Ungespeicherte Änderungen verwerfen?</string>
     <string name="social_presence_expand_away_busy_messages">Benutzerdefinierte Abwesend- und Beschäftigt-Nachrichten ausklappen</string>
     <string name="social_presence_granular_auto_response_section">Online-IM-Autoantwort</string>
-    <string name="social_presence_muted_auto_reply">Auto-Antwort für stummgeschaltete Bewohner</string>
     <string name="social_presence_muted_auto_reply_label">Auto-Antwort für Stummgeschaltete</string>
     <string name="social_presence_muted_auto_response_summary">Sendet eine automatische Antwort auf Live-IMs von stummgeschalteten Bewohnern, während Nachrichten verborgen bleiben</string>
     <string name="social_presence_muted_auto_response_title">Auto-Antwort an stummgeschaltete Bewohner</string>
-    <string name="social_presence_non_friend_auto_reply">Auto-Antwort für Nicht-Freunde</string>
     <string name="social_presence_non_friends_auto_reply_label">Auto-Antwort für Nicht-Freunde</string>
     <string name="social_presence_non_friends_auto_response_summary">Antwortet automatisch auf Live-IMs von Bewohnern außerhalb deiner Freundesliste</string>
     <string name="social_presence_non_friends_auto_response_title">Auto-Antwort an Nicht-Freunde</string>
@@ -696,7 +689,6 @@
     <string name="social_presence_notice_auto_away_inactivity">Präsenz wegen Inaktivität automatisch auf Abwesend gesetzt</string>
     <string name="social_presence_notice_auto_restore_online">Präsenz automatisch wieder auf Online gesetzt</string>
     <string name="social_presence_notice_status_set">Präsenz auf %1$s gesetzt</string>
-    <string name="social_presence_standalone_auto_reply">Eigenständige Auto-Antwort</string>
     <string name="social_presence_standalone_auto_reply_label">Eigenständige Auto-Antwort</string>
     <string name="social_presence_standalone_auto_response_summary">Antwortet automatisch auf Live-IMs, während du Online bleibst</string>
     <string name="social_presence_standalone_auto_response_title">Eigenständige Auto-Antwort</string>

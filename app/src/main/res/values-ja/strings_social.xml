@@ -86,7 +86,9 @@
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
     <string name="inventory_filter_section_permissions">権限（複数選択）</string>
     <string name="inventory_filter_section_scope">範囲</string>
-    <string name="inventory_filters_active_cd">フィルター、%1$d件が有効</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="other">フィルター、%1$d件が有効</item>
+    </plurals>
     <string name="inventory_preview_animation_action">アニメーションをプレビュー</string>
     <string name="inventory_preview_animation_action_desc">アバターでローカルまたはインワールド再生</string>
     <string name="inventory_preview_animation_sheet_title">アニメーション再生コントロール</string>
@@ -306,7 +308,9 @@
     <string name="social_chat_group_roster_status_text_muted">テキストミュート中</string>
     <string name="social_chat_group_roster_status_voice_muted">ボイスミュート中</string>
     <string name="social_chat_group_roster_status_you">あなた</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d人参加中</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="other">%1$s · %2$d人参加中</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">個人ブロックを解除</string>
     <string name="social_chat_group_roster_unblock_personally_cd">%1$sの個人ブロックを解除</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$sのグループテキストのミュートを解除</string>
@@ -333,7 +337,6 @@
     <string name="social_chat_model_download_low_storage_title">言語パック用の空き容量が不足しています</string>
     <string name="social_chat_model_download_metered_body">%1$sと%2$sの間の翻訳にはオフライン言語パック（約%3$d MB）が必要です。Wi-Fiのみダウンロードが有効で、現在従量制接続です。</string>
     <string name="social_chat_model_download_title">オフライン言語パックをダウンロードしますか？</string>
-    <string name="social_chat_more_conversations_cd">その他の会話 (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">セッション中に%1$sで通知が届きません。</string>
     <string name="social_chat_open_profile">プロフィールを開く</string>
     <string name="social_chat_peer_blocked_label">%1$s · ブロック中</string>
@@ -418,7 +421,6 @@
     <string name="social_display_name_format_legacy_only">レガシーのユーザー名のみ</string>
     <string name="social_display_name_format_title">表示名 フォーマット</string>
     <string name="social_info_activate_gesture">ゲスチャーを活性化</string>
-    <string name="social_info_add_count">追加 (%1$d)</string>
     <string name="social_info_add_event_ics">イベントの追加(.ics)</string>
     <string name="social_info_add_layer">レイヤーの追加</string>
     <string name="social_info_add_stack">Add (スタック)</string>
@@ -460,8 +462,6 @@
     <string name="social_info_edit">編集する</string>
     <string name="social_info_edit_gesture">ジェスチャーを編集</string>
     <string name="social_info_edit_gesture_desc">トリガー、置換テキスト、ステップを編集</string>
-    <string name="social_info_edit_gesture_editable">トリガー、置換、ステップを編集</string>
-    <string name="social_info_edit_gesture_readonly">トリガーとステップを表示 (読み取り専用)</string>
     <string name="social_info_edit_gesture_readonly_desc">トリガーとステップを表示（読み取り専用）</string>
     <string name="social_info_edit_notecard">メモカードの編集</string>
     <string name="social_info_empty_lost_and_found">遺失物フォルダを空にしますか？</string>
@@ -516,7 +516,6 @@
     <string name="social_info_read_notecard">ノートカードを読んで下さい</string>
     <string name="social_info_received_notices_count">受信した通知 (%1$d)</string>
     <string name="social_info_recent_items">最近のアイテム</string>
-    <string name="social_info_remove_folder_chip">外す</string>
     <string name="social_info_remove_folder_failed_fallback">「%1$s」からアイテムを外せませんでした。</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="other">「%2$s」から%1$d件を外しました。</item>
@@ -527,7 +526,6 @@
     <string name="social_info_rename">お名前 (必須)</string>
     <string name="social_info_rename_folder_title">フォルダ名を変更</string>
     <string name="social_info_rename_item_title">アイテム名を変更</string>
-    <string name="social_info_replace_count">置き換え (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">交換不要で体部が取り外せない</string>
     <string name="social_info_restore_from_trash">ゴミ箱から復元</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 箱は、内容をフォルダーにコピーし、次にクリーンアップします</string>
@@ -554,7 +552,9 @@
     <string name="social_info_you_will_forfeit_your_group">グループの役割とタイトルをリ招待しない限り、あなたのグループの役割を認めます。</string>
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
-    <string name="social_logs_load_older_entries">過去の履歴を読み込む (残り %1$d 件)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="other">過去の履歴を読み込む (残り %1$d 件)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">現在のフィルターに一致するログはありません。</string>
     <string name="social_logs_no_saved_transcripts">このアカウントの保存済みチャット記録はまだありません。</string>
     <string name="social_logs_record_summary">住人アカウントごとにこの端末へ非公開で保存されます</string>
@@ -628,21 +628,14 @@
     <string name="social_presence_and_logs_switch">スイッチ</string>
     <string name="social_presence_auto_away_background_summary">アプリ切り替え時にすぐ退席中にし、戻ったらオンラインへ復帰します</string>
     <string name="social_presence_auto_away_background_title">バックグラウンド時に自動退席</string>
-    <string name="social_presence_auto_away_bg_summary">アプリ切り替え時に即座に離席とし、戻ったときにオンラインへ復帰します</string>
-    <string name="social_presence_auto_away_bg_title">バックグラウンド時に自動離席</string>
     <string name="social_presence_auto_away_minutes">%1$d分</string>
     <string name="social_presence_auto_away_off">オフ</string>
     <string name="social_presence_auto_away_section">無操作時の自動退席</string>
-    <string name="social_presence_auto_decline_inv_summary">取り込み中に届いたインベントリ提供を自動的に拒否します</string>
-    <string name="social_presence_auto_decline_inv_title">取り込み中はインベントリ提供を自動拒否</string>
-    <string name="social_presence_auto_decline_tp_summary">取り込み中に届いたテレポートの招待を自動的に拒否します</string>
-    <string name="social_presence_auto_decline_tp_title">取り込み中はテレポートを自動拒否</string>
     <string name="social_presence_auto_reply_echo_format">[自動応答 · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">自動応答</string>
     <string name="social_presence_auto_reply_mode_muted">ミュート</string>
     <string name="social_presence_auto_reply_mode_non_friend">フレンド以外</string>
     <string name="social_presence_auto_response_active_state">自動返信が有効</string>
-    <string name="social_presence_auto_response_section">詳細な IM 自動応答</string>
     <string name="social_presence_auto_response_settings">自動返信設定</string>
     <string name="social_presence_away_busy_rules_section">離席・取り込み中ルール</string>
     <string name="social_presence_busy_decline_inventory_summary">取り込み中は受信したインベントリ提供を自動で辞退します</string>
@@ -650,7 +643,6 @@
     <string name="social_presence_busy_decline_tp_summary">取り込み中は受信したテレポート招待を自動で辞退します</string>
     <string name="social_presence_busy_decline_tp_title">取り込み中にテレポートを自動辞退</string>
     <string name="social_presence_collapse_away_busy_messages">カスタム離席・取り込み中メッセージを折りたたむ</string>
-    <string name="social_presence_current_status">現在のステータス</string>
     <string name="social_presence_custom_away_busy_replies_summary">タップして離席・取り込み中の自動IMメッセージを編集</string>
     <string name="social_presence_custom_away_busy_replies_title">カスタム離席・取り込み中返信</string>
     <string name="social_presence_default_auto_response_message">現在オンラインですが自動応答を使用しています。手が空き次第返信します。</string>
@@ -664,11 +656,9 @@
     <string name="social_presence_discard_changes_title">未保存の変更を破棄しますか？</string>
     <string name="social_presence_expand_away_busy_messages">カスタム離席・取り込み中メッセージを展開</string>
     <string name="social_presence_granular_auto_response_section">オンラインIM自動返信</string>
-    <string name="social_presence_muted_auto_reply">ミュート中の住民への自動返信</string>
     <string name="social_presence_muted_auto_reply_label">ミュート相手の自動応答</string>
     <string name="social_presence_muted_auto_response_summary">ミュート中の住人からのIMに自動返信しつつメッセージは非表示のままにします</string>
     <string name="social_presence_muted_auto_response_title">ミュート中の住人への自動応答</string>
-    <string name="social_presence_non_friend_auto_reply">フレンド以外への自動返信</string>
     <string name="social_presence_non_friends_auto_reply_label">フレンド以外への自動応答</string>
     <string name="social_presence_non_friends_auto_response_summary">フレンドリストにいない住人からのIMに自動で返信します</string>
     <string name="social_presence_non_friends_auto_response_title">フレンド以外への自動応答</string>
@@ -676,7 +666,6 @@
     <string name="social_presence_notice_auto_away_inactivity">無操作のため自動的に退席中になりました</string>
     <string name="social_presence_notice_auto_restore_online">自動的にオンラインへ復帰しました</string>
     <string name="social_presence_notice_status_set">プレゼンスを「%1$s」に設定しました</string>
-    <string name="social_presence_standalone_auto_reply">単独自動返信</string>
     <string name="social_presence_standalone_auto_reply_label">単独の自動応答</string>
     <string name="social_presence_standalone_auto_response_summary">オンラインのまま受信IMに自動で返信します</string>
     <string name="social_presence_standalone_auto_response_title">単独の自動応答</string>

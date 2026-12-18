@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -241,8 +242,8 @@ internal fun ExperiencesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val allowedCd = stringResource(R.string.experiences_filter_allowed_cd, allowedItems.size)
-                    val blockedCd = stringResource(R.string.experiences_filter_blocked_cd, blockedItems.size)
+                    val allowedCd = pluralStringResource(R.plurals.experiences_filter_allowed_cd, allowedItems.size, allowedItems.size)
+                    val blockedCd = pluralStringResource(R.plurals.experiences_filter_blocked_cd, blockedItems.size, blockedItems.size)
                     val refreshCd = stringResource(R.string.experiences_refresh_cd)
                     Row(
                         modifier = Modifier

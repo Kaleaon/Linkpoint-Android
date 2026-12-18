@@ -819,16 +819,7 @@
     <string name="notecard_copy_unknown_error">Unbekannter Fehler</string>
     <string name="notecard_copying_item">Kopiere…</string>
     <string name="notecard_editor_attach_item">Objekt anhängen</string>
-    <plurals name="notecard_editor_preserved_items_count">
-        <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten.</item>
-        <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten.</item>
-    </plurals>
-    <plurals name="notecard_editor_preserved_items_named">
-        <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten: %2$s</item>
-        <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten: %2$s</item>
-    </plurals>
     <string name="notecard_editor_remove_item">Entfernen</string>
-    <string name="notecard_editor_remove_item_cd">%1$s entfernen</string>
     <string name="notecard_embedded_items_header">Eingebettete Elemente (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Eingebettete SLurl-Ziele</string>
     <string name="notecard_empty_body">Diese Notizkarte ist leer.</string>
@@ -1297,7 +1288,6 @@
     <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
     <string name="voice_action_call_back">Zurückrufen</string>
     <string name="voice_action_earpiece">Hörmuschel</string>
-    <string name="voice_action_hang_up">Auflegen</string>
     <string name="voice_action_mute">Stummschalten</string>
     <string name="voice_action_speaker">Lautsprecher</string>
     <string name="voice_action_unmute">Ton einschalten</string>

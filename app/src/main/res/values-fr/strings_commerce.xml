@@ -235,7 +235,6 @@
     <string name="commerce_linden_payment_modal_transaction_history">Historique de la transaction</string>
     <string name="commerce_linden_payment_modal_upload_fee">Frais d\'envoi</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Montants du vendeur</string>
-    <string name="commerce_linden_payment_modal_your_balance">Votre équilibre</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_upload_description">Désignation des marchandises</string>
     <string name="commerce_mesh_upload_files_tga_j2k">Fichiers (.tga/.j2k)</string>
@@ -277,9 +276,7 @@
     <string name="commerce_object_buy_processing">Traitement…</string>
     <string name="commerce_object_buy_purchased">Acheté %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Contenu acheté</string>
-    <string name="commerce_object_buy_remaining_label">« Rester : »</string>
     <string name="commerce_object_buy_sale_type">\"Type de vente: %1$s · \"</string>
-    <string name="commerce_object_buy_your_balance_label">\"Votre équilibre: \"</string>
     <string name="commerce_payment_notice_balance_prefix">Solde : %1$s</string>
     <string name="commerce_payment_notice_balance_suffix">" · Solde : L$ %1$d"</string>
     <string name="commerce_payment_notice_owner_prefix">Propriétaire : %1$s</string>

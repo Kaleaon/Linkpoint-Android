@@ -157,8 +157,9 @@ fun QrPairingSheet(
 
                                 is NfcWriteResult.TagTooSmall -> {
                                     nfcStatusIsError = true
-                                    nfcStatusMessage = context.getString(
-                                        R.string.qr_nfc_error_too_small,
+                                    nfcStatusMessage = context.resources.getQuantityString(
+                                        R.plurals.qr_nfc_error_too_small,
+                                        result.requiredBytes,
                                         result.requiredBytes,
                                         result.maxBytes,
                                     )

@@ -793,14 +793,7 @@
     <string name="notecard_copy_unknown_error">不明なエラー</string>
     <string name="notecard_copying_item">コピー中…</string>
     <string name="notecard_editor_attach_item">アイテムを添付</string>
-    <plurals name="notecard_editor_preserved_items_count">
-        <item quantity="other">埋め込みアイテム %1$d 件を含む — 保存時に保持されます。</item>
-    </plurals>
-    <plurals name="notecard_editor_preserved_items_named">
-        <item quantity="other">埋め込みアイテム %1$d 件を含む — 保存時に保持されます: %2$s</item>
-    </plurals>
     <string name="notecard_editor_remove_item">削除</string>
-    <string name="notecard_editor_remove_item_cd">%1$sを削除</string>
     <string name="notecard_embedded_items_header">埋め込みアイテム (%1$d)</string>
     <string name="notecard_embedded_slurls_header">埋め込みSLurl移動先</string>
     <string name="notecard_empty_body">このノートカードは空です。</string>
@@ -1265,7 +1258,6 @@
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
     <string name="voice_action_call_back">折り返す</string>
     <string name="voice_action_earpiece">受話口</string>
-    <string name="voice_action_hang_up">通話終了</string>
     <string name="voice_action_mute">ミュート</string>
     <string name="voice_action_speaker">スピーカー</string>
     <string name="voice_action_unmute">ミュート解除</string>

@@ -96,7 +96,11 @@
     <string name="inventory_filter_section_more_types">Más tipos (selección múltiple)</string>
     <string name="inventory_filter_section_permissions">Permisos (selección múltiple)</string>
     <string name="inventory_filter_section_scope">Alcance</string>
-    <string name="inventory_filters_active_cd">Filtros, %1$d activos</string>
+    <plurals name="inventory_filters_active_cd">
+        <item quantity="one">Filtros, %1$d activo</item>
+        <item quantity="many">Filtros, %1$d activos</item>
+        <item quantity="other">Filtros, %1$d activos</item>
+    </plurals>
     <string name="inventory_preview_animation_action">Previsualizar animación</string>
     <string name="inventory_preview_animation_action_desc">Probar en tu avatar localmente o en el mundo</string>
     <string name="inventory_preview_animation_sheet_title">Controles de reproducción de animación</string>
@@ -334,7 +338,11 @@
     <string name="social_chat_group_roster_status_text_muted">Texto silenciado</string>
     <string name="social_chat_group_roster_status_voice_muted">Voz silenciada</string>
     <string name="social_chat_group_roster_status_you">Tú</string>
-    <string name="social_chat_group_roster_subtitle">%1$s · %2$d activos</string>
+    <plurals name="social_chat_group_roster_subtitle">
+        <item quantity="one">%1$s · %2$d activo</item>
+        <item quantity="many">%1$s · %2$d activos</item>
+        <item quantity="other">%1$s · %2$d activos</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Desbloquear personalmente</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear personalmente a %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reactivar texto de grupo para %1$s</string>
@@ -361,7 +369,6 @@
     <string name="social_chat_model_download_low_storage_title">No hay suficiente almacenamiento para el paquete de idioma</string>
     <string name="social_chat_model_download_metered_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB). Las descargas solo por Wi-Fi están activadas y estás en una conexión medida.</string>
     <string name="social_chat_model_download_title">¿Descargar paquete de idioma sin conexión?</string>
-    <string name="social_chat_more_conversations_cd">Más conversaciones (%1$d)</string>
     <string name="social_chat_no_notices_received_in_during">No se recibieron avisos en %1$s durante este período de sesiones.</string>
     <string name="social_chat_open_profile">Perfil abierto</string>
     <string name="social_chat_peer_blocked_label">%1$s · Bloqueado</string>
@@ -454,7 +461,6 @@
     <string name="social_display_name_format_legacy_only">Nombre de usuario de Legacy solamente</string>
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
     <string name="social_info_activate_gesture">Activar Gesture</string>
-    <string name="social_info_add_count">Añadir (%1$d)</string>
     <string name="social_info_add_event_ics">Agregar evento (.ics)</string>
     <string name="social_info_add_layer">Añadir capa</string>
     <string name="social_info_add_stack">Añadir (apilar)</string>
@@ -496,8 +502,6 @@
     <string name="social_info_edit">Editar</string>
     <string name="social_info_edit_gesture">Editar gesto</string>
     <string name="social_info_edit_gesture_desc">Editar disparador, reemplazo y pasos</string>
-    <string name="social_info_edit_gesture_editable">Editar disparador, reemplazo y pasos</string>
-    <string name="social_info_edit_gesture_readonly">Ver disparador y pasos (solo lectura)</string>
     <string name="social_info_edit_gesture_readonly_desc">Ver disparador y pasos (solo lectura)</string>
     <string name="social_info_edit_notecard">Editar la tarjeta de notas</string>
     <string name="social_info_empty_lost_and_found">¿Vaciar Objetos perdidos?</string>
@@ -554,7 +558,6 @@
     <string name="social_info_read_notecard">Lea la nota</string>
     <string name="social_info_received_notices_count">Avisos recibidos (%1$d)</string>
     <string name="social_info_recent_items">Artículos recientes</string>
-    <string name="social_info_remove_folder_chip">Quitar</string>
     <string name="social_info_remove_folder_failed_fallback">No se pudieron quitar los elementos de \"%1$s\".</string>
     <plurals name="social_info_remove_folder_success_fallback">
         <item quantity="one">Se quitó %1$d elemento de \"%2$s\".</item>
@@ -567,7 +570,6 @@
     <string name="social_info_rename">Renombrar</string>
     <string name="social_info_rename_folder_title">Renombrar carpeta</string>
     <string name="social_info_rename_item_title">Renombrar artículo</string>
-    <string name="social_info_replace_count">Reemplazar (%1$d)</string>
     <string name="social_info_required_body_part_cannot_be">Parte del cuerpo requerido no puede ser eliminado sin un reemplazo</string>
     <string name="social_info_restore_from_trash">Restaurar de la basura</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes caja, copias de contenido en una carpeta, luego limpia</string>
@@ -594,7 +596,11 @@
     <string name="social_info_you_will_forfeit_your_group">Se perderá su papel y título de grupo a menos que vuelva a ser invitado.</string>
     <string name="social_logs_clear_cd">Borrar registros de chat</string>
     <string name="social_logs_clear_search_cd">Borrar búsqueda de registros</string>
-    <string name="social_logs_load_older_entries">Cargar entradas anteriores (%1$d más)</string>
+    <plurals name="social_logs_load_older_entries">
+        <item quantity="one">Cargar entradas anteriores (%1$d más)</item>
+        <item quantity="many">Cargar entradas anteriores (%1$d más)</item>
+        <item quantity="other">Cargar entradas anteriores (%1$d más)</item>
+    </plurals>
     <string name="social_logs_no_matching_entries">Ninguna entrada del registro coincide con tu filtro actual.</string>
     <string name="social_logs_no_saved_transcripts">Aún no hay transcripciones de chat guardadas para esta cuenta.</string>
     <string name="social_logs_record_summary">Guardado de forma privada en este dispositivo por cuenta de residente</string>
@@ -668,21 +674,14 @@
     <string name="social_presence_and_logs_switch">Interruptor</string>
     <string name="social_presence_auto_away_background_summary">Marcar Ausente al instante al cambiar de aplicación y restaurar En línea al volver</string>
     <string name="social_presence_auto_away_background_title">Ausente automático en segundo plano</string>
-    <string name="social_presence_auto_away_bg_summary">Marca Ausente al cambiar de app y restaura En línea al volver</string>
-    <string name="social_presence_auto_away_bg_title">Ausente automáticamente en segundo plano</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
     <string name="social_presence_auto_away_off">Desactivado</string>
     <string name="social_presence_auto_away_section">Ausente automático por inactividad</string>
-    <string name="social_presence_auto_decline_inv_summary">Rechaza automáticamente ofertas de inventario en vivo mientras estás ocupado</string>
-    <string name="social_presence_auto_decline_inv_title">Rechazar ofertas de inventario automáticamente al estar ocupado</string>
-    <string name="social_presence_auto_decline_tp_summary">Rechaza automáticamente ofertas de teletransporte entrantes mientras estás ocupado</string>
-    <string name="social_presence_auto_decline_tp_title">Rechazar teletransportes automáticamente al estar ocupado</string>
     <string name="social_presence_auto_reply_echo_format">[Respuesta automática · %1$s] %2$s</string>
     <string name="social_presence_auto_reply_mode_auto_response">Respuesta automática</string>
     <string name="social_presence_auto_reply_mode_muted">Silenciado</string>
     <string name="social_presence_auto_reply_mode_non_friend">No amigo</string>
     <string name="social_presence_auto_response_active_state">Respuesta automática activa</string>
-    <string name="social_presence_auto_response_section">Respuesta automática granular de MI</string>
     <string name="social_presence_auto_response_settings">Ajustes de respuesta automática</string>
     <string name="social_presence_away_busy_rules_section">Reglas de Ausente y Ocupado</string>
     <string name="social_presence_busy_decline_inventory_summary">Rechaza automáticamente ofertas de inventario en vivo mientras estás Ocupado</string>
@@ -690,7 +689,6 @@
     <string name="social_presence_busy_decline_tp_summary">Rechaza automáticamente ofertas de teletransporte entrantes mientras estás Ocupado</string>
     <string name="social_presence_busy_decline_tp_title">Rechazar teletransportes al estar Ocupado</string>
     <string name="social_presence_collapse_away_busy_messages">Contraer mensajes personalizados de Ausente y Ocupado</string>
-    <string name="social_presence_current_status">Estado actual</string>
     <string name="social_presence_custom_away_busy_replies_summary">Toca para personalizar los mensajes automáticos de Ausente y Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_title">Respuestas personalizadas de Ausente y Ocupado</string>
     <string name="social_presence_default_auto_response_message">Actualmente estoy en línea, pero uso respuesta automática y responderé cuando esté disponible.</string>
@@ -704,11 +702,9 @@
     <string name="social_presence_discard_changes_title">¿Descartar cambios sin guardar?</string>
     <string name="social_presence_expand_away_busy_messages">Expandir mensajes personalizados de Ausente y Ocupado</string>
     <string name="social_presence_granular_auto_response_section">Respuesta automática de MI en línea</string>
-    <string name="social_presence_muted_auto_reply">Respuesta automática a residentes silenciados</string>
     <string name="social_presence_muted_auto_reply_label">Respuesta automática a silenciados</string>
     <string name="social_presence_muted_auto_response_summary">Envía una respuesta automática a MI en vivo de residentes silenciados manteniendo los mensajes ocultos</string>
     <string name="social_presence_muted_auto_response_title">Respuesta automática a residentes silenciados</string>
-    <string name="social_presence_non_friend_auto_reply">Respuesta automática a no amigos</string>
     <string name="social_presence_non_friends_auto_reply_label">Respuesta automática a no amigos</string>
     <string name="social_presence_non_friends_auto_response_summary">Responde automáticamente a MI en vivo de residentes que no están en tu lista de amigos</string>
     <string name="social_presence_non_friends_auto_response_title">Respuesta automática a no amigos</string>
@@ -716,7 +712,6 @@
     <string name="social_presence_notice_auto_away_inactivity">Presencia cambiada automáticamente a Ausente por inactividad</string>
     <string name="social_presence_notice_auto_restore_online">Presencia restaurada automáticamente a En línea</string>
     <string name="social_presence_notice_status_set">Presencia establecida en %1$s</string>
-    <string name="social_presence_standalone_auto_reply">Respuesta automática independiente</string>
     <string name="social_presence_standalone_auto_reply_label">Respuesta automática independiente</string>
     <string name="social_presence_standalone_auto_response_summary">Responde automáticamente a MI en vivo mientras permaneces En línea</string>
     <string name="social_presence_standalone_auto_response_title">Respuesta automática independiente</string>

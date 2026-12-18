@@ -235,7 +235,6 @@
     <string name="commerce_linden_payment_modal_transaction_history">Cronologia transazioni</string>
     <string name="commerce_linden_payment_modal_upload_fee">Tariffa caricamento</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Importi del distributore</string>
-    <string name="commerce_linden_payment_modal_your_balance">Il tuo saldo</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_upload_description">Descrizione</string>
     <string name="commerce_mesh_upload_files_tga_j2k">File (.tga/.j2k)</string>
@@ -277,9 +276,7 @@
     <string name="commerce_object_buy_processing">Elaborazione…</string>
     <string name="commerce_object_buy_purchased">Acquistato %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Contenuti acquistati</string>
-    <string name="commerce_object_buy_remaining_label">"Residuo: "</string>
     <string name="commerce_object_buy_sale_type">"Tipo vendita: %1$s · "</string>
-    <string name="commerce_object_buy_your_balance_label">"Il tuo saldo: "</string>
     <string name="commerce_payment_notice_balance_prefix">Saldo: %1$s</string>
     <string name="commerce_payment_notice_balance_suffix">" · Saldo: L$ %1$d"</string>
     <string name="commerce_payment_notice_owner_prefix">Proprietario: %1$s</string>

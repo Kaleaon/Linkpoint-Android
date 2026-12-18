@@ -216,7 +216,6 @@
     <string name="world_action_section_moderation">Moderação</string>
     <string name="world_action_section_more_actions">Mais ações</string>
     <string name="world_action_section_name_description">Nome e descrição do objeto</string>
-    <string name="world_action_section_object_details">Detalhes do objeto</string>
     <string name="world_action_section_render_override">Substituição de renderização do avatar</string>
     <string name="world_action_sheet_blocked_by_rlva">Bloqueado pelo RLVa</string>
     <string name="world_action_sheet_object_subtitle">Dono: %1$s · %2$s m · Face %3$d</string>
@@ -558,7 +557,6 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformação</string>
-    <string name="world_build_redo_applied">Edição do objeto refeita</string>
     <string name="world_build_redo_kind_applied">Edição de %1$s refeita</string>
     <string name="world_build_redo_kind_cd">Refazer %1$s</string>
     <string name="world_build_refresh_contents_cd">Atualizar conteúdos</string>
@@ -791,7 +789,6 @@
     <string name="world_build_studio_picker_up">Para cima.</string>
     <string name="world_build_studio_position_copied">Posição copiada</string>
     <string name="world_build_studio_position_pasted">Posição colada</string>
-    <string name="world_build_studio_position_section">Posição (m)</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Preço (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
@@ -883,7 +880,6 @@
     <string name="world_build_studio_title">Estúdio de construção</string>
     <string name="world_build_studio_unlocked_status">Objeto desbloqueado</string>
     <string name="world_build_studio_update_name_description">Atualizar Nome e Descrição</string>
-    <string name="world_build_undo_applied">Última edição do objeto desfeita</string>
     <string name="world_build_undo_kind_applied">Edição de %1$s desfeita</string>
     <string name="world_build_undo_kind_cd">Desfazer %1$s</string>
     <string name="world_cam_pitch_down_cd">Atire a câmera para baixo</string>
@@ -960,8 +956,6 @@
     <string name="world_gesture_editor_action_save">Salvar</string>
     <string name="world_gesture_editor_action_undo">Desfazer</string>
     <string name="world_gesture_editor_active_summary">Disparar automaticamente quando o gatilho for digitado no chat local</string>
-    <string name="world_gesture_editor_active_switch_summary">Disparar automaticamente quando o gatilho for digitado no chat local</string>
-    <string name="world_gesture_editor_active_switch_title">Gesto ativo</string>
     <string name="world_gesture_editor_active_title">Gesto ativo</string>
     <string name="world_gesture_editor_add_animation">Animação</string>
     <string name="world_gesture_editor_anim_dialog_add">Adicionar etapa de animação</string>
@@ -973,12 +967,9 @@
     <string name="world_gesture_editor_chat_dialog_add">Adicionar etapa de chat</string>
     <string name="world_gesture_editor_chat_dialog_edit">Editar etapa de chat</string>
     <string name="world_gesture_editor_chat_message_label">Mensagem de chat local</string>
-    <string name="world_gesture_editor_create">Criar</string>
     <string name="world_gesture_editor_discard_message">Alterações não salvas em \"%1$s\" serão perdidas.</string>
     <string name="world_gesture_editor_discard_title">Descartar edições do gesto?</string>
-    <string name="world_gesture_editor_draft">Rascunho</string>
     <string name="world_gesture_editor_edit_item_cd">Editar %1$s</string>
-    <string name="world_gesture_editor_edit_title">Editar: %1$s</string>
     <string name="world_gesture_editor_empty_steps">Nenhuma etapa ainda. Adicione etapas de animação, som, chat ou espera acima.</string>
     <string name="world_gesture_editor_error_capability_unavailable">Esta região não oferece suporte ao envio de gestos.</string>
     <string name="world_gesture_editor_error_create_timeout">Tempo esgotado aguardando o simulador criar o gesto \"%1$s\". Tente novamente.</string>
@@ -1001,25 +992,17 @@
     <string name="world_gesture_editor_field_replace_with">Substituir gatilho por (opcional)</string>
     <string name="world_gesture_editor_field_trigger">Gatilho de chat (ex.: /wave)</string>
     <string name="world_gesture_editor_gesture_fallback_title">Gesto</string>
-    <string name="world_gesture_editor_inspect_title">Inspecionar: %1$s</string>
     <string name="world_gesture_editor_load_error">Não foi possível carregar o recurso do gesto \"%1$s\".</string>
     <string name="world_gesture_editor_loading">Carregando gesto…</string>
-    <string name="world_gesture_editor_loading_gesture">Carregando gesto…</string>
-    <string name="world_gesture_editor_name_label">Nome do gesto</string>
     <string name="world_gesture_editor_new_gesture">Novo gesto</string>
     <string name="world_gesture_editor_picker_clear_search_cd">Limpar pesquisa</string>
     <string name="world_gesture_editor_picker_loading">Carregando pasta do inventário…</string>
     <string name="world_gesture_editor_picker_no_matches">Nenhum recurso correspondente encontrado.</string>
-    <string name="world_gesture_editor_playing">Reproduzindo…</string>
-    <string name="world_gesture_editor_preview">Visualizar</string>
     <string name="world_gesture_editor_preview_fallback_name">Prévia</string>
-    <string name="world_gesture_editor_readonly_default">Gesto somente leitura.</string>
     <string name="world_gesture_editor_readonly_generic">Gesto somente leitura.</string>
     <string name="world_gesture_editor_readonly_library">Gestos da Biblioteca são somente leitura. Copie este gesto para o seu inventário para editá-lo.</string>
     <string name="world_gesture_editor_readonly_no_modify">Este gesto não tem permissão de modificação e não pode ser editado.</string>
-    <string name="world_gesture_editor_replace_label">Substituir gatilho por (opcional)</string>
     <string name="world_gesture_editor_saving">Salvando gesto…</string>
-    <string name="world_gesture_editor_saving_gesture">Salvando gesto…</string>
     <string name="world_gesture_editor_sound_dialog_add">Adicionar etapa de som</string>
     <string name="world_gesture_editor_sound_dialog_edit">Editar etapa de som</string>
     <string name="world_gesture_editor_sound_empty">Nenhum som encontrado no inventário carregado. Abra sua pasta Sons no inventário para indexá-los.</string>
@@ -1031,7 +1014,11 @@
     <string name="world_gesture_editor_step_chat">Chat</string>
     <string name="world_gesture_editor_step_delete_cd">Excluir etapa %1$d</string>
     <string name="world_gesture_editor_step_edit_cd">Editar etapa %1$d</string>
-    <string name="world_gesture_editor_step_move_down_cd">Mover etapa %1$d para baixo</string>
+    <plurals name="world_gesture_editor_step_move_down_cd">
+        <item quantity="one">Mover etapa %1$d para baixo</item>
+        <item quantity="many">Mover etapa %1$d para baixo</item>
+        <item quantity="other">Mover etapa %1$d para baixo</item>
+    </plurals>
     <string name="world_gesture_editor_step_move_up_cd">Mover etapa %1$d para cima</string>
     <string name="world_gesture_editor_step_numbered_label">%1$d. %2$s</string>
     <string name="world_gesture_editor_step_removed_banner">Etapa %1$d (%2$s) removida.</string>
@@ -1044,51 +1031,38 @@
     <string name="world_gesture_editor_steps_header">Etapas (%1$d/%2$d)</string>
     <string name="world_gesture_editor_title_edit">Editar: %1$s</string>
     <string name="world_gesture_editor_title_inspect">Inspecionar: %1$s</string>
-    <string name="world_gesture_editor_trigger_label">Gatilho de chat (ex.: /wave)</string>
     <string name="world_gesture_editor_wait_anim_summary">Pausar até que as animações iniciadas terminem</string>
     <string name="world_gesture_editor_wait_anim_title">Aguardar o fim das animações</string>
     <string name="world_gesture_editor_wait_combined_template">%1$s + %2$s</string>
     <string name="world_gesture_editor_wait_dialog_add">Adicionar etapa de espera</string>
     <string name="world_gesture_editor_wait_dialog_edit">Editar etapa de espera</string>
-    <string name="world_gesture_editor_wait_error_empty">Digite uma duração entre 0 e %1$d segundos.</string>
-    <string name="world_gesture_editor_wait_error_invalid">Digite um número válido entre 0 e %1$d segundos.</string>
-    <string name="world_gesture_editor_wait_error_range">A duração deve estar entre 0 e %1$d segundos.</string>
+    <plurals name="world_gesture_editor_wait_error_empty">
+        <item quantity="one">Digite uma duração entre 0 e %1$d segundo.</item>
+        <item quantity="many">Digite uma duração entre 0 e %1$d segundos.</item>
+        <item quantity="other">Digite uma duração entre 0 e %1$d segundos.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_invalid">
+        <item quantity="one">Digite um número válido entre 0 e %1$d segundo.</item>
+        <item quantity="many">Digite um número válido entre 0 e %1$d segundos.</item>
+        <item quantity="other">Digite um número válido entre 0 e %1$d segundos.</item>
+    </plurals>
+    <plurals name="world_gesture_editor_wait_error_range">
+        <item quantity="one">A duração deve estar entre 0 e %1$d segundo.</item>
+        <item quantity="many">A duração deve estar entre 0 e %1$d segundos.</item>
+        <item quantity="other">A duração deve estar entre 0 e %1$d segundos.</item>
+    </plurals>
     <string name="world_gesture_editor_wait_seconds_label">Segundos (0–30)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s s</string>
     <string name="world_gesture_editor_wait_time_summary">Pausa entre 0 e 30 segundos</string>
     <string name="world_gesture_editor_wait_time_title">Aguardar tempo</string>
     <string name="world_gesture_editor_wait_until_animations">Até o fim das animações</string>
-    <string name="world_gesture_step_add_animation_title">Adicionar etapa de animação</string>
-    <string name="world_gesture_step_add_chat_title">Adicionar etapa de chat</string>
-    <string name="world_gesture_step_add_sound_title">Adicionar etapa de som</string>
-    <string name="world_gesture_step_add_wait_title">Adicionar etapa de espera</string>
-    <string name="world_gesture_step_chat_label">Mensagem de chat local</string>
-    <string name="world_gesture_step_edit_animation_title">Editar etapa de animação</string>
-    <string name="world_gesture_step_edit_chat_title">Editar etapa de chat</string>
-    <string name="world_gesture_step_edit_sound_title">Editar etapa de som</string>
-    <string name="world_gesture_step_edit_wait_title">Editar etapa de espera</string>
-    <string name="world_gesture_step_empty_animations">Nenhuma animação encontrada no inventário carregado. Abra a pasta Animações no Inventário para indexá-las.</string>
-    <string name="world_gesture_step_empty_sounds">Nenhum som encontrado no inventário carregado. Abra a pasta Sons no Inventário para indexá-los.</string>
-    <string name="world_gesture_step_search_animations">Pesquisar animações do inventário</string>
-    <string name="world_gesture_step_search_sounds">Pesquisar sons do inventário</string>
-    <string name="world_gesture_step_selected_asset">Selecionado: %1$s</string>
-    <string name="world_gesture_step_stop_animation_summary">Desativado inicia a animação; ativado a interrompe</string>
-    <string name="world_gesture_step_stop_animation_title">Parar animação</string>
-    <string name="world_gesture_step_update">Atualizar</string>
-    <string name="world_gesture_step_wait_anim_summary">Pausar até que as animações iniciadas terminem</string>
-    <string name="world_gesture_step_wait_anim_title">Aguardar o término das animações</string>
-    <string name="world_gesture_step_wait_seconds_label">Segundos (0–30)</string>
-    <string name="world_gesture_step_wait_time_summary">Pausar entre 0 e 30 segundos</string>
-    <string name="world_gesture_step_wait_time_title">Aguardar tempo</string>
     <string name="world_gestures_activate_cd">Ativar %1$s</string>
     <string name="world_gestures_active_section">Gestos ativos (%1$d)</string>
     <string name="world_gestures_deactivate_cd">Desativar %1$s</string>
-    <string name="world_gestures_edit_cd">Editar %1$s</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
     <string name="world_gestures_inactive_gesture">Gesto inativo</string>
     <string name="world_gestures_inventory_section">Gestos do inventário (%1$d)</string>
     <string name="world_gestures_loading_asset">carregando ativo…</string>
-    <string name="world_gestures_new_gesture">Novo gesto</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Ative um gesto do seu inventário.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Abra sua pasta de Gestures no Inventário se seus gestos ainda não foram carregados.</string>
     <string name="world_gestures_play_cd">Reproduzir %1$s</string>
@@ -1097,7 +1071,11 @@
         <item quantity="one">%1$d etapa</item>
         <item quantity="other">%1$d etapas</item>
     </plurals>
-    <string name="world_gestures_subtitle">%1$d ativos · gatilhos de chat disparam automaticamente no chat local</string>
+    <plurals name="world_gestures_subtitle">
+        <item quantity="one">%1$d ativo · gatilhos de chat disparam automaticamente no chat local</item>
+        <item quantity="many">%1$d ativos · gatilhos de chat disparam automaticamente no chat local</item>
+        <item quantity="other">%1$d ativos · gatilhos de chat disparam automaticamente no chat local</item>
+    </plurals>
     <string name="world_gestures_title">Gestos</string>
     <string name="world_gestures_trigger_prefix">Gatilho: %1$s</string>
     <string name="world_gyro_recenter_chip">Recentralizar giroscópio</string>
@@ -1369,7 +1347,6 @@
         <item quantity="other">%1$d peças</item>
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Fixar roupa</string>
-    <string name="world_outfit_lookbook_refresh_thumb_action">Atualizar miniatura</string>
     <string name="world_outfit_lookbook_remove">Remover</string>
     <string name="world_outfit_lookbook_search_cd">Pesquisar roupas</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Nenhuma captura da cena disponível para gerar miniatura.</string>
@@ -1495,7 +1472,6 @@
     <string name="world_places_landmark_updated">Marco atualizado</string>
     <string name="world_places_no_favorites_chip">\"Pin\" favoritos em Places</string>
     <string name="world_places_preview_world_map_cd">Visualizar no mapa mundial</string>
-    <string name="world_places_save_here">Salvar aqui</string>
     <string name="world_places_slurl_copied">SLurl copiada para a área de transferência</string>
     <string name="world_places_tab_destinations">Destinos</string>
     <string name="world_places_tab_favorites">Favoritos</string>
@@ -1517,14 +1493,22 @@
     <string name="world_poser_capture_pick_photo">Escolher foto</string>
     <string name="world_poser_capture_pose_action">Capturar pose</string>
     <string name="world_poser_capture_processing">Detectando pontos de pose 3D…</string>
-    <string name="world_poser_capture_success">%1$d articulações aplicadas da captura de pose (toque em Desfazer para reverter).</string>
+    <plurals name="world_poser_capture_success">
+        <item quantity="one">%1$d articulação aplicadas da captura de pose (toque em Desfazer para reverter).</item>
+        <item quantity="many">%1$d articulações aplicadas da captura de pose (toque em Desfazer para reverter).</item>
+        <item quantity="other">%1$d articulações aplicadas da captura de pose (toque em Desfazer para reverter).</item>
+    </plurals>
     <string name="world_poser_confirm_delete_preset_message">Remove permanentemente a pose personalizada salva pré-definida \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Apagar a Predefinição de Pose?</string>
     <string name="world_poser_delete_preset_cd">Excluir predefinição %1$s</string>
     <string name="world_poser_enable_local_title">Ativar posador local</string>
     <string name="world_poser_export_anim_action">Exportar .anim</string>
     <string name="world_poser_export_failed">Não foi possível exportar o arquivo .anim: %1$s</string>
-    <string name="world_poser_export_success">Arquivo .anim v1.0 validado exportado (%1$d articulações).</string>
+    <plurals name="world_poser_export_success">
+        <item quantity="one">Arquivo .anim v1.0 validado exportado (%1$d articulação).</item>
+        <item quantity="many">Arquivo .anim v1.0 validado exportado (%1$d articulações).</item>
+        <item quantity="other">Arquivo .anim v1.0 validado exportado (%1$d articulações).</item>
+    </plurals>
     <string name="world_poser_invalid_pose">Pose inválida</string>
     <string name="world_poser_joint_pitch">%1$s Inclinação</string>
     <string name="world_poser_joint_roll">%1$s Rotação</string>
@@ -1573,7 +1557,6 @@
     <string name="world_quick_prefs_audio_section">Áudio e sinais</string>
     <string name="world_quick_prefs_audio_ui_chimes">Sinos da interface</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
-    <string name="world_quick_prefs_auto_response">Resposta automática</string>
     <string name="world_quick_prefs_avatar_nameplates">Placas de nome de avatares</string>
     <string name="world_quick_prefs_ban_lines_collision">Na colisão</string>
     <string name="world_quick_prefs_ban_lines_hide">Ocultar</string>
@@ -1643,7 +1626,11 @@
     <string name="world_script_debug_mirror_local_chat">Espelhar no chat local</string>
     <string name="world_script_debug_out_of_scene_hint">O objeto não está mais na cena ativa</string>
     <string name="world_script_debug_title">Depuração de script</string>
-    <string name="world_script_dialog_byte_count">%1$d / %2$d bytes (limite)</string>
+    <plurals name="world_script_dialog_byte_count">
+        <item quantity="one">%1$d / %2$d byte (limite)</item>
+        <item quantity="many">%1$d / %2$d bytes (limite)</item>
+        <item quantity="other">%1$d / %2$d bytes (limite)</item>
+    </plurals>
     <string name="world_shared_media_action_details">Detalhes</string>
     <string name="world_shared_media_action_focus">Foco</string>
     <string name="world_shared_media_action_open_external">Abra o Externo</string>
@@ -1691,7 +1678,6 @@
     <string name="world_slider_milestone_cd">Marco %1$s</string>
     <string name="world_sound_3d_ambient_summary">Atenuação por distância e panorâmica estéreo constante; o motor híbrido reproduz efeitos curtos e loops ambientais de 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume de objetos 3D e som ambiente</string>
-    <string name="world_sound_active_nearby_sound_sources">Fontes de som próximas ativas</string>
     <string name="world_sound_clear_sounds">Sons claros.</string>
     <string name="world_sound_clear_streams">Limpar os fluxos.</string>
     <string name="world_sound_close_player">Feche o jogador.</string>
@@ -1727,7 +1713,11 @@
     <string name="world_sound_explorer_stop">Parar</string>
     <string name="world_sound_explorer_stop_all">Parar todos os sons</string>
     <string name="world_sound_explorer_stop_locally">Parar localmente</string>
-    <string name="world_sound_explorer_summary">%1$d ativos · %2$d registrados</string>
+    <plurals name="world_sound_explorer_summary">
+        <item quantity="one">%1$d ativo · %2$d registrados</item>
+        <item quantity="many">%1$d ativos · %2$d registrados</item>
+        <item quantity="other">%1$d ativos · %2$d registrados</item>
+    </plurals>
     <string name="world_sound_explorer_title">Explorador de sons</string>
     <string name="world_sound_head_tracked_spatial_audio">Áudio espacial com rastreamento de cabeça</string>
     <string name="world_sound_local_3d_panel_subtitle_active">%1$d canal(is) ativo(s) · Curtos e loops de 30 s</string>
@@ -1809,7 +1799,6 @@
     <string name="world_tools_quick_routines">Rotinas rápidas</string>
     <string name="world_tools_quick_touch">Toque rápido.</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
-    <string name="world_tools_section_daily">Diário In-World</string>
     <string name="world_tools_section_more">Abra em mais.</string>
     <string name="world_tools_section_safety">Segurança e Integração</string>
     <string name="world_tools_sheet_title">Ferramentas Mundiais</string>

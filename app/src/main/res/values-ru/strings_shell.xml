@@ -133,9 +133,19 @@
     <string name="experiences_empty_blocked">Заблокированных впечатлений нет.</string>
     <string name="experiences_empty_filtered">Впечатления по вашему запросу не найдены.</string>
     <string name="experiences_filter_allowed">Разрешённые (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Показать разрешённые впечатления, всего %1$d</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Показать разрешённые впечатления, всего %1$d</item>
+        <item quantity="few">Показать разрешённые впечатления, всего %1$d</item>
+        <item quantity="many">Показать разрешённые впечатления, всего %1$d</item>
+        <item quantity="other">Показать разрешённые впечатления, всего %1$d</item>
+    </plurals>
     <string name="experiences_filter_blocked">Заблокированные (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Показать заблокированные впечатления, всего %1$d</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Показать заблокированные впечатления, всего %1$d</item>
+        <item quantity="few">Показать заблокированные впечатления, всего %1$d</item>
+        <item quantity="many">Показать заблокированные впечатления, всего %1$d</item>
+        <item quantity="other">Показать заблокированные впечатления, всего %1$d</item>
+    </plurals>
     <string name="experiences_forget">Забыть</string>
     <string name="experiences_forget_cd">Забыть впечатление %1$s</string>
     <string name="experiences_loading">Загрузка впечатлений…</string>
@@ -366,7 +376,12 @@
     <string name="qr_nfc_error_failed">Не удалось записать NFC-метку: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">Эти данные сопряжения нельзя записать на NFC-метку.</string>
     <string name="qr_nfc_error_not_writable">Эта NFC-метка только для чтения или не поддерживает NDEF.</string>
-    <string name="qr_nfc_error_too_small">NFC-метка слишком мала (требуется %1$d Б, доступно %2$d Б).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">NFC-метка слишком мала (требуется %1$d Б, доступно %2$d Б).</item>
+        <item quantity="few">NFC-метка слишком мала (требуется %1$d Б, доступно %2$d Б).</item>
+        <item quantity="many">NFC-метка слишком мала (требуется %1$d Б, доступно %2$d Б).</item>
+        <item quantity="other">NFC-метка слишком мала (требуется %1$d Б, доступно %2$d Б).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Поднесите записываемую NFC-метку к задней панели устройства.</string>
     <string name="qr_nfc_waiting_title">Готово к записи NFC-метки</string>
     <string name="qr_nfc_write_success">Записано на NFC-метку.</string>
@@ -629,7 +644,6 @@
     <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
     <string name="shell_error_recovery_show_technical_details">Показать технические подробности</string>
-    <string name="shell_error_recovery_tried_of_3_times">Попытка %1$s из 3</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
@@ -804,7 +818,12 @@
     <string name="shell_mcp_kill_switch_halted_desc">Все вызовы MCP и автопилот аватара остановлены. Взведите снова, когда будете готовы.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Мгновенно прерывает активные вызовы MCP, очищает запросы, останавливает движение и сбрасывает инструменты.</string>
     <string name="shell_mcp_live_audit_trail">Журнал аудита (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Права по инструментам (%1$d)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Права по инструментам (%1$d)</item>
+        <item quantity="few">Права по инструментам (%1$d)</item>
+        <item quantity="many">Права по инструментам (%1$d)</item>
+        <item quantity="other">Права по инструментам (%1$d)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Направьте обратный прокси или туннель на 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">URL конечной точки ретранслятора</string>
     <string name="shell_mcp_relay_status_format">Статус ретранслятора: %1$s</string>

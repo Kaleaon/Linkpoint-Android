@@ -49,7 +49,6 @@
     <string name="bom_layer_error_refresh_cof">تعذر تحديث مجلد الزي الحالي.</string>
     <string name="bom_layer_error_remove">لا يمكن إزالة %1$s</string>
     <string name="bom_layer_error_reorder">تعذر إعادة ترتيب الطبقة</string>
-    <string name="bom_layer_manage_button">إدارة طبقات BoM والملابس</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 مرتبطة بالشبكة · %4$s</string>
     <string name="bom_layer_manager_title">مدير الطبقات المتعددة وBoM</string>
     <string name="bom_layer_mesh_attachments_title">مرفقات الشبكة وHUD (%1$d)</string>
@@ -846,13 +845,41 @@
     <string name="settings_maturity_synced">تمت مزامنة تصنيف نضج الحساب إلى %1$s.</string>
     <string name="settings_maturity_syncing">جارٍ مزامنة تصنيف نضج الحساب مع الشبكة…</string>
     <string name="settings_maturity_title">تصنيف نضج الحساب</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="zero">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="one">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="two">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="few">معطّل · 0 من %1$d أدوات آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="many">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+        <item quantity="other">معطّل · 0 من %1$d أداة آمنة معروضة لوكلاء Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="zero">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="one">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="two">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="few">تمت مزامنة %1$d من %2$d أدوات آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="many">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+        <item quantity="other">تمت مزامنة %1$d من %2$d أداة آمنة مع الوكلاء على الجهاز (لا حاجة لخادم HTTP في المقدمة).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="zero">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+        <item quantity="one">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+        <item quantity="two">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+        <item quantity="few">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أدوات مفعّلة.</item>
+        <item quantity="many">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+        <item quantity="other">متوقف مؤقتًا بواسطة مفتاح الإيقاف الطارئ · 0 من %1$d أداة مفعّلة.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">اعرض أدوات MCP غير التدميرية والروتينات السريعة لـ Gemini ووكلاء نظام Android 17 باستخدام أذونات كل أداة أدناه.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">تفعيل AppFunctions على الجهاز</string>
     <string name="settings_mcp_appfunctions_requires_api36">يتطلب Android 16+ (API 36+) لاكتشاف وكلاء النظام؛ تبقى الأذونات متزامنة وجاهزة.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d أداة متزامنة</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="zero">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="one">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="two">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="few">%1$d / %2$d أدوات متزامنة</item>
+        <item quantity="many">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="other">%1$d / %2$d أداة متزامنة</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">وكلاء الذكاء الاصطناعي على الجهاز (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">التحكم في التطبيق والتنقل</string>
     <string name="settings_mcp_category_creative">الطقس والتصوير</string>
@@ -941,9 +968,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">نشط — يشغّل نغمة رنين متكررة داخل التطبيق وعبر CallStyle في الخلفية ما لم يكن وضع عدم الإزعاج مفعّلاً</string>
     <string name="settings_notify_incoming_voice_calls_title">تنبيهات المكالمات الصوتية الواردة</string>
     <string name="settings_outfit_bom_adds_alongside">يُضاف بجانب الملحقات الحالية في نفس نقطة التثبيت.</string>
-    <string name="settings_outfit_bom_dialogs_close">إغلاق</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">يربط كل أجزاء الجسم الدودة حاليا، وطبقات البولي إم، وربط في ملف جديد في بلدي.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">تحرير في استوديو شكل الجسم</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">الاسم المستعار</string>
     <string name="settings_outfit_bom_dialogs_rebake">إعادة حساب المظهر</string>
     <string name="settings_outfit_bom_dialogs_rebaking">جارٍ إعادة المعالجة…</string>
@@ -956,11 +981,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">انقذوا من جديد</string>
     <string name="settings_outfit_bom_dialogs_shape_name">الاسم الشاحب</string>
     <string name="settings_outfit_bom_dialogs_take_off">ارحلوا</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">بوكس على طبقة ميش</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">قابلة للتعديل</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">عدم تعديل الترخيص</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">جزء الجسم المطلوب - يرتدى بديلا لتغيير هذا المكان.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">الخانة: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">المزمار المزروعة على ميش</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s عناصر قابلة للارتداء (%2$s طبقات BoM) · %3$s خانات كلاسيكية نشطة بـ BoM</string>
     <string name="settings_outfit_bom_replaces_existing">يستبدل الملحقات الحالية في نقطة التثبيت المختارة.</string>
@@ -1152,15 +1172,12 @@
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
     <string name="settings_parcel_admin_parcel_number">القطعة #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">انتقلت إلى قطعة أخرى (%1$s) بينما لديك تعديلات غير محفوظة.</string>
-    <string name="settings_parcel_admin_pass_apply">تطبيق إعدادات التصاريح</string>
-    <string name="settings_parcel_admin_pass_confirmed">تم تحديث إعدادات تصاريح قطعة الأرض (مؤكد من المحاكي).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة موجبة بالساعات (مثلاً 1 أو 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">مدة التصريح (بالساعات)</string>
     <string name="settings_parcel_admin_pass_price_invalid">أدخل عدداً صحيحاً أكبر من 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">سعر التصريح (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
-    <string name="settings_parcel_admin_pass_title">تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
     <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>

@@ -39,7 +39,6 @@
     <string name="bom_layer_error_refresh_cof">无法刷新当前穿搭文件夹。</string>
     <string name="bom_layer_error_remove">无法脱下 %1$s</string>
     <string name="bom_layer_error_reorder">无法调整图层顺序</string>
-    <string name="bom_layer_manage_button">管理 BoM 与服装图层</string>
     <string name="bom_layer_manager_subtitle">%1$s（%2$d 个 BoM）· %3$d/11 已绑定网格 · %4$s</string>
     <string name="bom_layer_manager_title">多图层与 BoM 管理器</string>
     <string name="bom_layer_mesh_attachments_title">网格与 HUD 附着物 (%1$d)</string>
@@ -766,13 +765,21 @@
     <string name="settings_maturity_synced">账号分级已同步为 %1$s。</string>
     <string name="settings_maturity_syncing">正在与网格同步账号分级…</string>
     <string name="settings_maturity_title">账号分级</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">已停用 · 向 Android 17 代理公开了 0 / %1$d 个安全工具。</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">已向设备端代理同步 %1$d / %2$d 个安全工具（无需前台 HTTP 服务器）。</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">已由紧急停止开关暂停 · 已启用 0 / %1$d 个工具。</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="other">已停用 · 向 Android 17 代理公开了 0 / %1$d 个安全工具。</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="other">已向设备端代理同步 %1$d / %2$d 个安全工具（无需前台 HTTP 服务器）。</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="other">已由紧急停止开关暂停 · 已启用 0 / %1$d 个工具。</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">按下方各工具权限向 Gemini 和 Android 17 系统代理公开非破坏性 MCP 工具与快捷例程。</string>
     <string name="settings_mcp_appfunctions_master_switch_title">启用设备端 AppFunctions</string>
     <string name="settings_mcp_appfunctions_requires_api36">系统代理发现需要 Android 16+（API 36+）；权限将保持同步就绪。</string>
-    <string name="settings_mcp_appfunctions_synced_badge">已同步 %1$d / %2$d 个工具</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="other">已同步 %1$d / %2$d 个工具</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">设备端 AI 代理（AppFunctions）</string>
     <string name="settings_mcp_category_app_control">应用控制与导航</string>
     <string name="settings_mcp_category_creative">天气与摄影</string>
@@ -851,9 +858,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">已开启 — 未开启勿扰模式时，应用内循环播放铃声，后台通过 CallStyle 提醒</string>
     <string name="settings_notify_incoming_voice_calls_title">语音来电提醒</string>
     <string name="settings_outfit_bom_adds_alongside">保留所选挂点上的现有附件并额外添加。</string>
-    <string name="settings_outfit_bom_dialogs_close">关闭</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将目前已磨损的肢体部件、可穿戴物、BoM层和附件链接到 My Outfit 中的新文件夹中。</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">在身体形状工作室中编辑</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
     <string name="settings_outfit_bom_dialogs_rebake">复选</string>
     <string name="settings_outfit_bom_dialogs_rebaking">重生时…</string>
@@ -866,11 +871,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">另存为新形状</string>
     <string name="settings_outfit_bom_dialogs_shape_name">形状名称</string>
     <string name="settings_outfit_bom_dialogs_take_off">脱去</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">网状层上的烤箱</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">可修改</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">不修改权限</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">要求的机身部分——穿更换以改变这个槽.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">槽口: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">网格上的可穿戴和烤箱</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s可穿戴(%2$s BOM层) → %3$s 经典插槽 BOM活性</string>
     <string name="settings_outfit_bom_replaces_existing">替换所选挂点上的现有附件。</string>
@@ -1052,15 +1052,12 @@
     <string name="settings_parcel_admin_parcel_name">Parcel 名称</string>
     <string name="settings_parcel_admin_parcel_number">地块 #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">您在保留未保存编辑时移动到了另一个地块（%1$s）。</string>
-    <string name="settings_parcel_admin_pass_apply">应用通行证设置</string>
-    <string name="settings_parcel_admin_pass_confirmed">已更新地块通行证设置（模拟器已确认）。</string>
     <string name="settings_parcel_admin_pass_hours_invalid">请输入大于 0 的小时数（例如 1 或 2.5）。</string>
     <string name="settings_parcel_admin_pass_hours_label">通行证时长（小时）</string>
     <string name="settings_parcel_admin_pass_price_invalid">请输入大于 0 L$ 的整数。</string>
     <string name="settings_parcel_admin_pass_price_label">通行证价格（L$）</string>
     <string name="settings_parcel_admin_pass_sell_summary">允许访客支付入场费以获得此地块的限时访问权限。</string>
     <string name="settings_parcel_admin_pass_sell_switch">出售入场通行证</string>
-    <string name="settings_parcel_admin_pass_title">入场通行证</string>
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
     <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>

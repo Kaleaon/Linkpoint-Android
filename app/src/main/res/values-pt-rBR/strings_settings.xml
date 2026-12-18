@@ -43,7 +43,6 @@
     <string name="bom_layer_error_refresh_cof">Não foi possível atualizar a pasta Visual atual.</string>
     <string name="bom_layer_error_remove">Não é possível remover %1$s</string>
     <string name="bom_layer_error_reorder">Não foi possível reordenar a camada</string>
-    <string name="bom_layer_manage_button">Gerenciar camadas BoM e roupas</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 em malha · %4$s</string>
     <string name="bom_layer_manager_title">Gerenciador multicamada e BoM</string>
     <string name="bom_layer_mesh_attachments_title">Anexos de malha e HUD (%1$d)</string>
@@ -798,13 +797,29 @@
     <string name="settings_maturity_synced">Classificação da conta sincronizada para %1$s.</string>
     <string name="settings_maturity_syncing">Sincronizando a classificação da conta com o grid…</string>
     <string name="settings_maturity_title">Classificação da conta</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Desativado · 0 de %1$d ferramentas seguras expostas aos agentes do Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d de %2$d ferramentas seguras sincronizadas com agentes no dispositivo (sem necessidade de servidor HTTP em primeiro plano).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Pausado pelo botão de emergência · 0 de %1$d ferramentas ativadas.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Desativado · 0 de %1$d ferramenta segura exposta aos agentes do Android 17.</item>
+        <item quantity="many">Desativado · 0 de %1$d ferramentas seguras expostas aos agentes do Android 17.</item>
+        <item quantity="other">Desativado · 0 de %1$d ferramentas seguras expostas aos agentes do Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">%1$d de %2$d ferramenta segura sincronizada com agentes no dispositivo (sem necessidade de servidor HTTP em primeiro plano).</item>
+        <item quantity="many">%1$d de %2$d ferramentas seguras sincronizadas com agentes no dispositivo (sem necessidade de servidor HTTP em primeiro plano).</item>
+        <item quantity="other">%1$d de %2$d ferramentas seguras sincronizadas com agentes no dispositivo (sem necessidade de servidor HTTP em primeiro plano).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Pausado pelo botão de emergência · 0 de %1$d ferramenta ativada.</item>
+        <item quantity="many">Pausado pelo botão de emergência · 0 de %1$d ferramentas ativadas.</item>
+        <item quantity="other">Pausado pelo botão de emergência · 0 de %1$d ferramentas ativadas.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Expõe ferramentas MCP não destrutivas e rotinas rápidas ao Gemini e aos agentes do sistema Android 17 usando as permissões por ferramenta abaixo.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Ativar AppFunctions no dispositivo</string>
     <string name="settings_mcp_appfunctions_requires_api36">O Android 16+ (API 36+) é necessário para a descoberta por agentes do sistema; as permissões permanecem sincronizadas e prontas.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d ferramentas sincronizadas</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d ferramenta sincronizada</item>
+        <item quantity="many">%1$d / %2$d ferramentas sincronizadas</item>
+        <item quantity="other">%1$d / %2$d ferramentas sincronizadas</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">Agentes de IA no dispositivo (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Controle do app e navegação</string>
     <string name="settings_mcp_category_creative">Clima e fotografia</string>
@@ -887,9 +902,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Ativo — toca toque em loop no aplicativo e via CallStyle em segundo plano, salvo se Não Perturbe estiver ativo</string>
     <string name="settings_notify_incoming_voice_calls_title">Alertas de chamadas de voz recebidas</string>
     <string name="settings_outfit_bom_adds_alongside">Adiciona junto aos anexos existentes no ponto escolhido.</string>
-    <string name="settings_outfit_bom_dialogs_close">Fechar</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Liga todas as partes do corpo, roupas, camadas de plástico e acessórios em uma nova pasta em Minhas Roupas.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Editar no estúdio de forma corporal</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Nome da roupa</string>
     <string name="settings_outfit_bom_dialogs_rebake">Reprocessar</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Recalculando aparência…</string>
@@ -902,11 +915,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Salve como nova forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nome da Forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Decolar</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Cozidas na camada de malha</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Modificável</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">Permissão sem modificação.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Parte necessária do corpo - usar um substituto para mudar este slot.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Fenda: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Utensílios e Bakes em Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">Vestiveis %1$s (camadas %2$s BoM) · slot(s) clássico(s) %3$s BoM-active</string>
     <string name="settings_outfit_bom_replaces_existing">Substitui os anexos existentes no ponto escolhido.</string>
@@ -1092,15 +1100,12 @@
     <string name="settings_parcel_admin_parcel_name">Nome do Parcel</string>
     <string name="settings_parcel_admin_parcel_number">Parcela #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Você se moveu para outro terreno (%1$s) com edições não salvas.</string>
-    <string name="settings_parcel_admin_pass_apply">Aplicar configurações de passe</string>
-    <string name="settings_parcel_admin_pass_confirmed">Configurações de passe do terreno atualizadas (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Digite uma duração positiva em horas (ex.: 1 ou 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Duração do passe (horas)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Digite um número inteiro maior que 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">Preço do passe (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Permitir que visitantes paguem uma taxa de entrada para acesso temporário a este terreno.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vender passes de entrada</string>
-    <string name="settings_parcel_admin_pass_title">Passes de entrada</string>
     <string name="settings_parcel_admin_permissions_confirmed">Permissões de encomendas aplicadas (confirmadas pelo simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Somente leitura: apenas o proprietário ou oficiais autorizados podem modificar as configurações dos pacotes ou devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Atualizar</string>
