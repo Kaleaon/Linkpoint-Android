@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -137,6 +135,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1006,7 +1006,7 @@ private fun LocalChat(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(pillShape)
-                            .clickable(
+                            .audioClickable(
                                 role = Role.Button,
                                 onClickLabel = "Switch to ${nextRange.shortLabel} range",
                                 onClick = { range = range.next() },
@@ -2690,7 +2690,7 @@ internal fun ConferenceConversationView(
                                 )
                             },
                             modifier = Modifier
-                                .clickable(role = Role.Button) {
+                                .audioClickable(role = Role.Button) {
                                     showRoster = false
                                     host.openProfile(pid, pname)
                                 }
@@ -4264,7 +4264,7 @@ internal fun TranscriptList(
                                     stateDescription = keywordAlertStateA11y
                                 }
                             }
-                            .combinedClickable(
+                            .audioCombinedClickable(
                                 onClick = openActions,
                                 onLongClick = openActions,
                             )
