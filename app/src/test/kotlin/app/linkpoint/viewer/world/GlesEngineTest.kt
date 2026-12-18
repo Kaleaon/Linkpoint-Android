@@ -526,8 +526,9 @@ class GlesEngineTest {
         assertTrue(
             "WorldScreen must transfer camera and HUD state on engine swap",
             worldScreen.contains("engine.cameraRig.copyFrom(previous.cameraRig)") &&
-                worldScreen.contains("engine.setGlobalHudLayout(") &&
-                worldScreen.contains("engine.hudEditLayoutMode = previous.hudEditLayoutMode"),
+                worldScreen.contains(
+                    Regex("engine\\.setGlobalHudLayout\\([\\s\\S]*engine\\.hudEditLayoutMode = previous\\.hudEditLayoutMode"),
+                ),
         )
         assertTrue(
             "GraphicsSettingsSection must expose RenderEngineBackend radio selector",
