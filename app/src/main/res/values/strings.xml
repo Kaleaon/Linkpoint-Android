@@ -681,12 +681,12 @@
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_count">%1$d items</string>
     <string name="inventory_clipboard_pasted">Pasted \"%1$s\" into %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Pasted link to \"%1$s\" into %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
-    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Pasted links to %1$d items into %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d items</string>
+    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>

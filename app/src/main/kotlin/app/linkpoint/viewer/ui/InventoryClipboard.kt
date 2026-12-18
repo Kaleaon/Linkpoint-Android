@@ -66,7 +66,8 @@ object InventoryClipboardPolicy {
      * included: a link cannot be paste-copied, but Paste as Link unwraps
      * it to the original item.
      */
-    fun canCopyToClipboard(state: InventoryState, item: InventoryItem): Boolean = !state.isItemInTrash(item) && !state.isItemInCurrentOutfit(item)
+    fun canCopyToClipboard(state: InventoryState, item: InventoryItem): Boolean =
+        !state.isItemInTrash(item) && !state.isItemInCurrentOutfit(item)
 
     /**
      * A folder may receive a paste only when it exists and is outside
