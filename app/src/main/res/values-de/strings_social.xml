@@ -95,6 +95,12 @@
         <item quantity="one">Filter, %1$d aktiv</item>
         <item quantity="other">Filter, %1$d aktiv</item>
     </plurals>
+    <string name="inventory_landmark_about_title">Über Landmarke</string>
+    <string name="inventory_landmark_coordinates_label">Koordinaten</string>
+    <string name="inventory_landmark_pinned_notice">\"%1$s\" an Favoriten angeheftet.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl kopiert</string>
+    <string name="inventory_landmark_unpin_from_favorites">Aus Favoriten lösen</string>
+    <string name="inventory_landmark_unpinned_notice">\"%1$s\" aus Favoriten entfernt.</string>
     <string name="inventory_preview_animation_action">Animation vorschauen</string>
     <string name="inventory_preview_animation_action_desc">Lokal oder in der Welt auf deinem Avatar testen</string>
     <string name="inventory_preview_animation_sheet_title">Animations-Wiedergabesteuerung</string>

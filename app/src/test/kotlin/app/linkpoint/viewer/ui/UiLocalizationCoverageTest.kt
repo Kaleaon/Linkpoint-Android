@@ -1604,14 +1604,25 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    private fun readKotlinSourceWithoutComments(file: File): String {
+        val lineCommentRegex = Regex("""//[^\n]*""")
+        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
+        val rawSource = Files.readString(file.toPath())
+        return blockCommentRegex.replace(rawSource) { match ->
+            match.value.replace(Regex("""[^\n]"""), " ")
+        }.let { withoutBlock ->
+            lineCommentRegex.replace(withoutBlock) { match ->
+                " ".repeat(match.value.length)
+            }
+        }
+    }
+
     @Test
     fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
         val scanRoots = listOf(
             "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
             "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
         )
-        val lineCommentRegex = Regex("""//[^\n]*""")
-        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
             "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
@@ -1631,14 +1642,7 @@ class UiLocalizationCoverageTest {
                 .toList()
             for (file in kotlinFiles) {
                 val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
-                val rawSource = Files.readString(file.toPath())
-                val codeOnly = blockCommentRegex.replace(rawSource) { match ->
-                    match.value.replace(Regex("""[^\n]"""), " ")
-                }.let { withoutBlock ->
-                    lineCommentRegex.replace(withoutBlock) { match ->
-                        " ".repeat(match.value.length)
-                    }
-                }
+                val codeOnly = readKotlinSourceWithoutComments(file)
                 for ((ruleName, regex) in forbiddenPatterns) {
                     var match = regex.find(codeOnly)
                     while (match != null) {
@@ -1672,8 +1676,6 @@ class UiLocalizationCoverageTest {
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
         assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
 
-        val lineCommentRegex = Regex("""//[^\n]*""")
-        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
         val forbiddenPatterns = listOf(
             "direct_float_format" to Regex(""""[^"\n]*%[+-]?\d*\.\d+f[^"\n]*"\s*\.format\s*\("""),
             "locale_us" to Regex("""\bLocale\.US\b"""),
@@ -1709,14 +1711,7 @@ class UiLocalizationCoverageTest {
         val violations = mutableListOf<String>()
         for ((relative, file) in scanFiles) {
             val allowedRules = technicalAllowlist[relative].orEmpty()
-            val rawSource = Files.readString(file.toPath())
-            val codeOnly = blockCommentRegex.replace(rawSource) { match ->
-                match.value.replace(Regex("""[^\n]"""), " ")
-            }.let { withoutBlock ->
-                lineCommentRegex.replace(withoutBlock) { match ->
-                    " ".repeat(match.value.length)
-                }
-            }
+            val codeOnly = readKotlinSourceWithoutComments(file)
             for ((ruleName, regex) in forbiddenPatterns) {
                 if (ruleName in allowedRules) continue
                 var match = regex.find(codeOnly)
