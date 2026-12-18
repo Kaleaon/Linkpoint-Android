@@ -168,6 +168,77 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `budget Mali and Adreno GPUs classify 6 GiB and 8 GiB profiles as CONSTRAINED without affecting stronger GPUs`() {
+        val budgetRenderers = listOf(
+            "Mali-T720 MP2",
+            "Mali-G31",
+            "Mali-G51",
+            "Mali-G52 MC2",
+            "Adreno (TM) 308",
+            "Adreno 308",
+            "Adreno (TM) 610",
+            "Adreno 610",
+        )
+        val ramSizesGib = listOf(6L, 8L)
+        for (ramGib in ramSizesGib) {
+            for (renderer in budgetRenderers) {
+                val profile = DeviceHardwareProfile(
+                    totalRamBytes = ramGib * DeviceTierThresholds.BYTES_PER_GIB,
+                    memoryClassMb = 256,
+                    maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                    glesMajor = 3,
+                    glesMinor = 2,
+                    vulkanSupported = true,
+                    vulkanMajor = 1,
+                    vulkanMinor = 1,
+                    gpuRenderer = renderer,
+                )
+                assertTrue("Expected weak GPU match for $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+                assertEquals(
+                    "Expected CONSTRAINED for $renderer with $ramGib GiB RAM",
+                    DeviceTier.CONSTRAINED,
+                    classifyDeviceTier(profile),
+                )
+            }
+        }
+
+        val capableRenderers = listOf(
+            "Adreno (TM) 618",
+            "Adreno (TM) 619",
+            "Adreno 619",
+            "Adreno (TM) 650",
+            "Mali-G57 MC2",
+            "Mali-G68 MC4",
+            "Mali-G76",
+        )
+        for (renderer in capableRenderers) {
+            assertFalse("Expected capable GPU not to match weak list: $renderer", isWeakOrSoftwareGpuRenderer(renderer))
+            val sixGibProfile = DeviceHardwareProfile(
+                totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 256,
+                maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = renderer,
+            )
+            assertEquals(
+                "Expected STANDARD for $renderer with 6 GiB RAM",
+                DeviceTier.STANDARD,
+                classifyDeviceTier(sixGibProfile),
+            )
+            val eightGibProfile = sixGibProfile.copy(totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB)
+            assertEquals(
+                "Expected HIGH_END for $renderer with 8 GiB RAM",
+                DeviceTier.HIGH_END,
+                classifyDeviceTier(eightGibProfile),
+            )
+        }
+    }
+
+    @Test
     fun `unsupported Vulkan classifies non-high-end hardware as CONSTRAINED while preserving high-end`() {
         val midRangeNoVulkan = DeviceHardwareProfile(
             totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,

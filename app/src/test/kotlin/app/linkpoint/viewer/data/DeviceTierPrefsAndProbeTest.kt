@@ -26,10 +26,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.resolveDetectedTierLabelRes
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
+import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -692,5 +696,77 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).recommendedGraphicsPresetKey))
         assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.STANDARD).recommendedGraphicsPresetKey))
         assertEquals(GraphicsPreset.HIGH, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.HIGH_END).recommendedGraphicsPresetKey))
+    }
+
+    @Test
+    fun `Vulkan Auto mode denylists budget Mali and Adreno GPUs while allowing stronger GPUs`() {
+        val budgetRenderers = listOf(
+            "Mali-T720 MP2",
+            "Mali-G31",
+            "Mali-G51",
+            "Mali-G52 MC2",
+            "Adreno (TM) 308",
+            "Adreno 308",
+            "Adreno (TM) 610",
+            "Adreno 610",
+        )
+        for (renderer in budgetRenderers) {
+            val capability = VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = renderer,
+            )
+            assertTrue("Expected Vulkan denylist match for $renderer", RenderBackendProbe.isVulkanDriverDenylisted(capability))
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected OpenGL ES in Auto mode for denylisted $renderer",
+                FilamentBackendApi.OPENGL_ES,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
+
+        val capableRenderers = listOf(
+            "Adreno (TM) 619",
+            "Adreno (TM) 650",
+            "Mali-G68 MC4",
+        )
+        for (renderer in capableRenderers) {
+            val capability = VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = renderer,
+            )
+            assertFalse("Expected $renderer not to be Vulkan-denylisted", RenderBackendProbe.isVulkanDriverDenylisted(capability))
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected Vulkan in Auto mode for capable $renderer",
+                FilamentBackendApi.VULKAN,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
     }
 }

@@ -560,13 +560,21 @@ object DeviceTierThresholds {
         "powervr",
         "rogue",
         "ge8",
+        "mali-t7",
         "mali-t8",
+        "mali-g31",
+        "mali-g51",
+        "mali-g52",
         "mali-g71",
         "mali-g72",
+        "adreno (tm) 3",
         "adreno (tm) 4",
         "adreno (tm) 5",
+        "adreno (tm) 610",
+        "adreno 3",
         "adreno 4",
         "adreno 5",
+        "adreno 610",
     )
 }
 
