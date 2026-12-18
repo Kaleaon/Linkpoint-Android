@@ -1077,12 +1077,15 @@
     <string name="world_highlight_transparent_title">Destacar transparentes</string>
     <string name="world_hud_action_adjust">Ajustar.</string>
     <string name="world_hud_action_detach">Desanexar</string>
+    <string name="world_hud_action_front">Frente</string>
+    <string name="world_hud_action_front_cd">Trazer %1$s para a frente</string>
     <string name="world_hud_action_reattach">Reanexar</string>
     <string name="world_hud_attached_section">Anexados</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desanexados</string>
     <string name="world_hud_empty_attached">Nenhum HUD anexado no momento</string>
     <string name="world_hud_exit_stereo_chip">Sair do estéreo</string>
+    <string name="world_hud_front_badge">Na frente</string>
     <string name="world_hud_hidden_badge">Escondido</string>
     <string name="world_hud_hide_all">Escondam tudo.</string>
     <string name="world_hud_label">HUD</string>

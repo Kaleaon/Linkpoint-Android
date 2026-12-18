@@ -297,6 +297,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun selectHud(id: Long?)
     fun setHudVisible(id: Long, visible: Boolean)
     fun toggleHudVisibility(id: Long)
+    fun bringHudToFront(id: Long): Boolean = false
     fun showAllHuds()
     fun hideAllHuds()
     fun onRlvaRestrictionsChanged() = Unit

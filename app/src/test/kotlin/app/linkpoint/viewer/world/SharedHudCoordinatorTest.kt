@@ -1186,7 +1186,7 @@ class SharedHudCoordinatorTest {
         assertEquals(listOf(710L), endedIds)
 
         controls.restoreTemporaryHudSuppression(snapshot)
-        assertEquals(listOf(710L, 712L), controls.visibleHudIds)
+        assertEquals(listOf(712L, 710L), controls.visibleHudIds)
         assertEquals(710L, controls.displayedHudId)
         assertTrue(invalidations > 0)
     }
@@ -2746,7 +2746,7 @@ class SharedHudCoordinatorTest {
         val mutationsBeforeShowHud = hudStateMutations
         val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
         assertTrue(controls.effectiveVisibleHudIds.isEmpty())
-        assertEquals(listOf(810L, 820L), controls.visibleHudIds)
+        assertEquals(listOf(820L, 810L), controls.visibleHudIds)
         assertTrue(controls.syncRlvaHudRestrictions())
         assertFalse(controls.hudEditLayoutMode)
         assertFalse(controls.isHudEditActive())
@@ -2754,13 +2754,14 @@ class SharedHudCoordinatorTest {
         assertFalse(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
         assertNull(controls.dispatchHudTap(null, 200f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertFalse(controls.activateFocusedHudPrim())
+        assertFalse(controls.bringHudToFront(820L))
         controls.setHudVisible(810L, false)
         controls.toggleHudVisibility(820L)
         controls.hideAllHuds()
         controls.showAllHuds()
         controls.startEditingHud(810L)
         assertFalse(controls.hudEditLayoutMode)
-        assertEquals(listOf(810L, 820L), controls.visibleHudIds)
+        assertEquals(listOf(820L, 810L), controls.visibleHudIds)
         assertEquals(durableRevBeforeShowHud, multiHudState.durableStateRevision)
         assertEquals(mutationsBeforeShowHud, hudStateMutations)
         assertEquals(1, mediaPicks)
@@ -2769,7 +2770,7 @@ class SharedHudCoordinatorTest {
 
         // Lifting @showhud=y restores effectiveVisibleHudIds from preserved MultiHudState
         val _ = rlva.processCommand(controller, "Blindfold", "@showhud=y")
-        assertEquals(listOf(810L, 820L), controls.effectiveVisibleHudIds)
+        assertEquals(listOf(820L, 810L), controls.effectiveVisibleHudIds)
         assertEquals(durableRevBeforeShowHud, multiHudState.durableStateRevision)
         assertEquals(mutationsBeforeShowHud, hudStateMutations)
     }
@@ -2881,6 +2882,136 @@ class SharedHudCoordinatorTest {
         assertEquals(2, coordinator.projectedHoverLabels(visibleIds, { HudLayoutTransform() }, 1000, 1000).size)
         assertTrue(coordinator.activateVirtualPrim(visibleIds, { HudLayoutTransform() }, 840L, betaNode.centerXPx, betaNode.centerYPx, 1000, 1000))
         assertEquals(listOf(840L), clickActions)
+    }
+
+    @Test
+    fun `SharedHudControlCoordinator promotes tapped background HUD on grab, tap, edit, and panel action while respecting edit mode and RLVa`() {
+        val scene = SceneStore()
+        val hudAlphaUuid = UUID.randomUUID()
+        val hudBetaUuid = UUID.randomUUID()
+        val hudAlpha = SimObject(
+            localId = 910L,
+            fullId = hudAlphaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.25f, 0.25f),
+        )
+        val hudBeta = SimObject(
+            localId = 920L,
+            fullId = hudBetaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.25f, 0.25f),
+        )
+        scene.putForTest(hudAlpha)
+        scene.putForTest(hudBeta)
+
+        val multiHudState = MultiHudState()
+        assertTrue(
+            multiHudState.reconcileWornHuds(
+                listOf(
+                    WornHudIdentity(localId = 910L, fullId = hudAlphaUuid),
+                    WornHudIdentity(localId = 920L, fullId = hudBetaUuid),
+                ),
+            ),
+        )
+        assertEquals(listOf(910L, 920L), multiHudState.visibleHudIds)
+
+        var canShow = true
+        var blockedTouchUuid: UUID? = null
+        var invalidations = 0
+        var durableMutations = 0
+        val alphaHit = HudPickHit(
+            hudRootId = 910L,
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!,
+            pick = HudPick(910L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+            position = Vec3.ZERO,
+        )
+        val betaHit = HudPickHit(
+            hudRootId = 920L,
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_RIGHT)!!,
+            pick = HudPick(920L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+            position = Vec3.ZERO,
+        )
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { x, _, _, _ -> if (x < 500f) alphaHit else betaHit },
+            pickHud = { _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> true },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> true },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+            canShowHudProvider = { canShow },
+            canTouchHudProvider = { uuid -> uuid == null || uuid != blockedTouchUuid },
+            onHudStateMutated = { durableMutations++ },
+        )
+
+        val durableRevBefore = multiHudState.durableStateRevision
+
+        // 1. Grab down on background HUD 910 promotes it to front and invalidates virtual nodes.
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
+        assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(1, invalidations)
+        assertEquals(durableRevBefore, multiHudState.durableStateRevision)
+        assertEquals(0, durableMutations)
+        controls.cancelActiveHudGrab()
+
+        // 2. Dispatch tap on background HUD 920 promotes it to front and invalidates virtual nodes.
+        assertEquals(true, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(2, invalidations)
+
+        // 3. RLVa @touchhud blocks touching 910 -> no promotion on grab or tap.
+        blockedTouchUuid = hudAlphaUuid
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
+        assertEquals(false, controls.dispatchHudTap(null, 200f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(2, invalidations)
+        blockedTouchUuid = null
+
+        // 4. Adjust mode suppresses tap/grab promotion, while startEditingHud raises the edited HUD.
+        controls.startEditingHud(910L)
+        assertTrue(controls.hudEditLayoutMode)
+        assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        val invBeforeEditTap = invalidations
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 800f, 500f))
+        assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
+        assertEquals(listOf(920L, 910L), controls.visibleHudIds)
+        assertEquals(invBeforeEditTap, invalidations)
+        controls.hudEditLayoutMode = false
+
+        // 5. Panel bringHudToFront promotes background HUD and is a no-op when already front or hidden by @showhud=n.
+        assertTrue(controls.bringHudToFront(920L))
+        assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(invBeforeEditTap + 1, invalidations)
+        assertFalse(controls.bringHudToFront(920L))
+        assertEquals(invBeforeEditTap + 1, invalidations)
+
+        canShow = false
+        assertFalse(controls.bringHudToFront(910L))
+        assertEquals(listOf(910L, 920L), controls.visibleHudIds)
+        assertEquals(invBeforeEditTap + 1, invalidations)
+        assertEquals(durableRevBefore, multiHudState.durableStateRevision)
+        assertEquals(0, durableMutations)
     }
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {

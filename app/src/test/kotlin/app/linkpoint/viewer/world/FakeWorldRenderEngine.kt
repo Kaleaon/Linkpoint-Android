@@ -98,6 +98,7 @@ open class FakeWorldRenderEngine(
     override fun selectHud(id: Long?) = Unit
     override fun setHudVisible(id: Long, visible: Boolean) = Unit
     override fun toggleHudVisibility(id: Long) = Unit
+    override fun bringHudToFront(id: Long): Boolean = false
     override fun showAllHuds() = Unit
     override fun hideAllHuds() = Unit
     override fun startEditingHud(id: Long) = Unit

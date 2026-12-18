@@ -1077,12 +1077,15 @@
     <string name="world_highlight_transparent_title">Evidenzia trasparenti</string>
     <string name="world_hud_action_adjust">Regola</string>
     <string name="world_hud_action_detach">Stacca</string>
+    <string name="world_hud_action_front">In primo piano</string>
+    <string name="world_hud_action_front_cd">Porta %1$s in primo piano</string>
     <string name="world_hud_action_reattach">Ricollega</string>
     <string name="world_hud_attached_section">Collegati</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Scollegati</string>
     <string name="world_hud_empty_attached">Nessun HUD collegato al momento</string>
     <string name="world_hud_exit_stereo_chip">Esci da stereo</string>
+    <string name="world_hud_front_badge">In primo piano</string>
     <string name="world_hud_hidden_badge">Nascosto</string>
     <string name="world_hud_hide_all">Nascondi tutto</string>
     <string name="world_hud_label">HUD</string>

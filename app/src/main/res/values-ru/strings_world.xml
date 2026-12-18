@@ -1122,12 +1122,15 @@
     <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
     <string name="world_hud_action_adjust">Настроить</string>
     <string name="world_hud_action_detach">Снять</string>
+    <string name="world_hud_action_front">Наверх</string>
+    <string name="world_hud_action_front_cd">Вывести %1$s на передний план</string>
     <string name="world_hud_action_reattach">Прикрепить снова</string>
     <string name="world_hud_attached_section">Прикреплённые</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Откреплённые</string>
     <string name="world_hud_empty_attached">Сейчас нет прикреплённых HUD</string>
     <string name="world_hud_exit_stereo_chip">Выйти из стерео</string>
+    <string name="world_hud_front_badge">Сверху</string>
     <string name="world_hud_hidden_badge">Скрыт</string>
     <string name="world_hud_hide_all">Скрыть все</string>
     <string name="world_hud_label">HUD</string>
