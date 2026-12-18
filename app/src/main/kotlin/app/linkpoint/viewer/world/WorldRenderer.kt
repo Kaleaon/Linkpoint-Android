@@ -10763,6 +10763,13 @@ class WorldRenderer(
         )
         val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
+        val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
+            sunShadowsActive = enabled,
+            deviceTier = deviceTier,
+            batterySaver = effectiveBatterySaver,
+        )
+        environmentRenderer.setWaterReceiveShadows(waterShadows)
+        waterPrimRenderer.setWaterReceiveShadows(waterShadows)
         val l = FloatArray(3)
         val u = FloatArray(3)
         camera.getLeftVector(l)
