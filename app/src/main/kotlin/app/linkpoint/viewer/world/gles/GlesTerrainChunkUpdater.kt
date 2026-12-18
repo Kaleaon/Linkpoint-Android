@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
@@ -91,7 +92,8 @@ internal class GlesTerrainChunkUpdater<T : Any>(
      * Advance dirty terrain chunk rebuilds and composition texture uploads.
      *
      * @return the number of terrain chunks uploaded to the GPU during this call (`0` when no
-     *   geometry changed). Callers must invalidate their shadow cache whenever this is `> 0`.
+     *   geometry changed). Callers must invalidate their shadow cache whenever this is `> 0` or
+     *   whenever [isReady] transitions from `true` to `false` after a zero-patch clear.
      */
     fun update(
         h: Heightmap,
@@ -108,7 +110,12 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         minStep: Int = defaultStep,
     ): Int {
-        if (h.patchCount == 0) return 0
+        if (h.patchCount == 0) {
+            if (hasBuiltAnyChunk || builtChunkCount > 0 || pendingDirtyCount > 0) {
+                clearChunks()
+            }
+            return 0
+        }
         val budget = maxChunksPerFrame.coerceAtLeast(1)
         val hasCamera = camX.isFinite() && camY.isFinite()
         val useDistanceLod = hasCamera && effectiveLodFactor.isFinite()
@@ -244,6 +251,12 @@ internal class GlesTerrainChunkUpdater<T : Any>(
 
     /** Destroy all active GPU chunk buffers and release scratch arrays. */
     fun destroy() {
+        clearChunks()
+        compValues = null
+        compBytes = null
+    }
+
+    private fun clearChunks() {
         for (i in 0 until chunkSlots.size) {
             val chunk = chunkSlots[i]
             if (chunk != null) {
@@ -252,8 +265,6 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             }
         }
         resetState()
-        compValues = null
-        compBytes = null
     }
 
     private fun resetState() {
@@ -515,5 +526,28 @@ internal class GlesTerrainChunkUpdater<T : Any>(
 
     companion object {
         const val DEFAULT_MAX_CHUNKS_PER_FRAME = 8
+        const val BALANCED_MAX_CHUNKS_PER_FRAME = 4
+        const val CONSTRAINED_MAX_CHUNKS_PER_FRAME = 2
+
+        /**
+         * Pure-Kotlin policy resolving the per-frame terrain chunk rebuild budget from hardware
+         * [deviceTier], OpenGL ES capability ([isEs3]), adaptive governor [budgetTier], and
+         * [batterySaverEnabled].
+         */
+        fun resolveMaxChunksPerFrame(
+            deviceTier: DeviceTier,
+            isEs3: Boolean,
+            budgetTier: AdaptiveFrameGovernor.BudgetTier,
+            batterySaverEnabled: Boolean,
+        ): Int = when {
+            !isEs3 ||
+                deviceTier == DeviceTier.CONSTRAINED ||
+                batterySaverEnabled ||
+                budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> CONSTRAINED_MAX_CHUNKS_PER_FRAME
+
+            budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> BALANCED_MAX_CHUNKS_PER_FRAME
+
+            else -> DEFAULT_MAX_CHUNKS_PER_FRAME
+        }
     }
 }

@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -221,6 +220,7 @@ internal fun ContactsScreen(host: ViewerHost) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             val e = editing
             when {
@@ -233,7 +233,7 @@ internal fun ContactsScreen(host: ViewerHost) {
 
                 contacts.isEmpty() -> {
                     LinkpointStateBlock(
-                        message = "Save friends from the People tab to keep them here.",
+                        message = stringResource(R.string.social_contacts_empty_hint),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

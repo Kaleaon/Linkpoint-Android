@@ -127,7 +127,7 @@ object BuyLandModalDefaults {
         ParcelPurchaseValidationResult.BalanceUnavailable -> "Live L$ balance is currently unavailable."
 
         is ParcelPurchaseValidationResult.InsufficientBalance ->
-            "Insufficient L$ balance (short by L$ ${formatWholeNumber(reason.shortfall, locale)})."
+            "Insufficient L$ balance (short by ${LocaleFormatters.formatLinden(reason.shortfall, locale = locale)})."
 
         ParcelPurchaseValidationResult.CovenantNotLoaded -> "Estate covenant has not finished loading."
 
@@ -199,8 +199,10 @@ fun rememberEstateCovenantState(
                 throw e
             } catch (e: Exception) {
                 state = CovenantLoadState.Failed(
-                    e.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.commerce_buy_land_covenant_request_failed),
+                    e.toUserFacingError(
+                        context = context,
+                        fallbackResId = R.string.commerce_buy_land_covenant_request_failed,
+                    ),
                 )
                 return@LaunchedEffect
             }
@@ -222,8 +224,10 @@ fun rememberEstateCovenantState(
             throw e
         } catch (e: Exception) {
             CovenantLoadState.Failed(
-                e.message?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.commerce_buy_land_covenant_request_failed),
+                e.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.commerce_buy_land_covenant_request_failed,
+                ),
             )
         }
     }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -574,6 +575,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_light_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -651,6 +653,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_projector_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -783,6 +786,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_flexible_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -906,6 +910,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_physics_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -967,74 +972,107 @@ internal fun BuildStudioFeaturesTab(
                     }
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                FeaturesNumericFieldsRow(
-                    fields = listOf(
-                        FeaturesNumericFieldSpec(
-                            value = densityText,
-                            onValueChange = {
-                                densityText = it
-                                physicsNumberError = false
-                            },
-                            label = stringResource(R.string.world_build_studio_features_physics_density),
-                            testTag = "features_physics_density",
-                        ),
-                        FeaturesNumericFieldSpec(
-                            value = frictionText,
-                            onValueChange = {
-                                frictionText = it
-                                physicsNumberError = false
-                            },
-                            label = stringResource(R.string.world_build_studio_features_physics_friction),
-                            testTag = "features_physics_friction",
-                        ),
-                    ),
-                    wideBreakpoint = 320.dp,
-                    wideSpacing = 8.dp,
-                    enabled = canEdit,
-                    isError = physicsNumberError,
-                    errorMessage = if (physicsNumberError) invalidNumberMsg else null,
+                BuildStudioPhysicsParamsSection(
+                    densityText = densityText,
+                    onDensityChange = {
+                        densityText = it
+                        physicsNumberError = false
+                    },
+                    frictionText = frictionText,
+                    onFrictionChange = {
+                        frictionText = it
+                        physicsNumberError = false
+                    },
+                    restitutionText = restitutionText,
+                    onRestitutionChange = {
+                        restitutionText = it
+                        physicsNumberError = false
+                    },
+                    gravityMultText = gravityMultText,
+                    onGravityMultChange = {
+                        gravityMultText = it
+                        physicsNumberError = false
+                    },
+                    canEdit = canEdit,
+                    physicsNumberError = physicsNumberError,
+                    invalidNumberMsg = invalidNumberMsg,
                     host = host,
+                    onCommitPhysics = { commitPhysics() },
                 )
-                FeaturesNumericFieldsRow(
-                    fields = listOf(
-                        FeaturesNumericFieldSpec(
-                            value = restitutionText,
-                            onValueChange = {
-                                restitutionText = it
-                                physicsNumberError = false
-                            },
-                            label = stringResource(R.string.world_build_studio_features_physics_restitution),
-                            testTag = "features_physics_restitution",
-                        ),
-                        FeaturesNumericFieldSpec(
-                            value = gravityMultText,
-                            onValueChange = {
-                                gravityMultText = it
-                                physicsNumberError = false
-                            },
-                            label = stringResource(R.string.world_build_studio_features_physics_gravity),
-                            testTag = "features_physics_gravity",
-                        ),
-                    ),
-                    wideBreakpoint = 320.dp,
-                    wideSpacing = 8.dp,
-                    enabled = canEdit,
-                    isError = physicsNumberError,
-                    errorMessage = if (physicsNumberError) invalidNumberMsg else null,
-                    host = host,
-                )
-                ThemedButton(
-                    enabled = canEdit,
-                    onClick = { commitPhysics() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("features_physics_apply"),
-                ) {
-                    Text(stringResource(R.string.world_build_studio_features_physics_apply))
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun BuildStudioPhysicsParamsSection(
+    densityText: String,
+    onDensityChange: (String) -> Unit,
+    frictionText: String,
+    onFrictionChange: (String) -> Unit,
+    restitutionText: String,
+    onRestitutionChange: (String) -> Unit,
+    gravityMultText: String,
+    onGravityMultChange: (String) -> Unit,
+    canEdit: Boolean,
+    physicsNumberError: Boolean,
+    invalidNumberMsg: String,
+    host: ViewerHost,
+    onCommitPhysics: () -> Unit,
+) {
+    FeaturesNumericFieldsRow(
+        fields = listOf(
+            FeaturesNumericFieldSpec(
+                value = densityText,
+                onValueChange = onDensityChange,
+                label = stringResource(R.string.world_build_studio_features_physics_density),
+                testTag = "features_physics_density",
+            ),
+            FeaturesNumericFieldSpec(
+                value = frictionText,
+                onValueChange = onFrictionChange,
+                label = stringResource(R.string.world_build_studio_features_physics_friction),
+                testTag = "features_physics_friction",
+            ),
+        ),
+        wideBreakpoint = 320.dp,
+        wideSpacing = 8.dp,
+        enabled = canEdit,
+        isError = physicsNumberError,
+        errorMessage = if (physicsNumberError) invalidNumberMsg else null,
+        host = host,
+    )
+    FeaturesNumericFieldsRow(
+        fields = listOf(
+            FeaturesNumericFieldSpec(
+                value = restitutionText,
+                onValueChange = onRestitutionChange,
+                label = stringResource(R.string.world_build_studio_features_physics_restitution),
+                testTag = "features_physics_restitution",
+            ),
+            FeaturesNumericFieldSpec(
+                value = gravityMultText,
+                onValueChange = onGravityMultChange,
+                label = stringResource(R.string.world_build_studio_features_physics_gravity),
+                testTag = "features_physics_gravity",
+            ),
+        ),
+        wideBreakpoint = 320.dp,
+        wideSpacing = 8.dp,
+        enabled = canEdit,
+        isError = physicsNumberError,
+        errorMessage = if (physicsNumberError) invalidNumberMsg else null,
+        host = host,
+    )
+    ThemedButton(
+        enabled = canEdit,
+        onClick = onCommitPhysics,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("features_physics_apply"),
+    ) {
+        Text(stringResource(R.string.world_build_studio_features_physics_apply))
     }
 }
 

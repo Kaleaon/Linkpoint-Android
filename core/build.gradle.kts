@@ -218,6 +218,7 @@ if (liveTest != null) {
     tasks.named("check") {
         dependsOn("compileLiveTestKotlin")
     }
+    val liveLatencyReportDir = layout.buildDirectory.dir("reports/live-latency").get().asFile
     tasks.register<Test>("liveTest") {
         description = "Runs live simulator tests against a real OpenSim or Second Life grid."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -229,6 +230,10 @@ if (liveTest != null) {
         // so parallel forks collide with LoginFailure.
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(20))
+        systemProperty("linkpoint.liveLatency.reportDir", liveLatencyReportDir.absolutePath)
+        doFirst {
+            liveLatencyReportDir.mkdirs()
+        }
         testLogging {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
             exceptionFormat = TestExceptionFormat.FULL

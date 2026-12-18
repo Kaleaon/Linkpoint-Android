@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import java.util.UUID
@@ -37,6 +39,7 @@ import java.util.UUID
 @Composable
 internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     Surface(
         shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerHigh.copy(alpha = 0.7f),
@@ -80,8 +83,8 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
             } else {
                 stringResource(
                     R.string.bom_layer_channel_composite_stack,
-                    diag.contributingLayers.joinToString(" → ") { layer ->
-                        layer.name.ifBlank { layer.wearableType.label }
+                    diag.contributingLayers.joinToString(" ${LocaleFormatters.directionalArrow()} ") { layer ->
+                        layer.name.ifBlank { context.getString(layer.wearableType.labelRes()) }
                     },
                 )
             }
@@ -113,11 +116,11 @@ internal fun WearableSlotStackCard(
     val channelCaption = when {
         slot.isBodyPart && stack.targetBakeLabels.isEmpty() -> stringResource(R.string.bom_layer_slot_required_body_part)
 
-        stack.targetBakeLabels.isEmpty() -> slot.category.label
+        stack.targetBakeLabels.isEmpty() -> stringResource(slot.category.labelRes())
 
         else -> stringResource(
             R.string.bom_layer_slot_category_bakes,
-            slot.category.label,
+            stringResource(slot.category.labelRes()),
             stack.targetBakeLabels.joinToString(", "),
         )
     }
@@ -142,7 +145,7 @@ internal fun WearableSlotStackCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = slot.label,
+                            text = stringResource(slot.labelRes()),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -177,7 +180,7 @@ internal fun WearableSlotStackCard(
                     ) {
                         Icon(
                             Icons.Filled.DeleteSweep,
-                            contentDescription = stringResource(R.string.bom_layer_clear_slot_cd, slot.label),
+                            contentDescription = stringResource(R.string.bom_layer_clear_slot_cd, stringResource(slot.labelRes())),
                             tint = cs.error,
                             modifier = Modifier.size(18.dp),
                         )
@@ -222,7 +225,7 @@ internal fun WearableSlotStackCard(
                             )
                         }
                         Text(
-                            text = layer.name.ifBlank { slot.label },
+                            text = layer.name.ifBlank { stringResource(slot.labelRes()) },
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

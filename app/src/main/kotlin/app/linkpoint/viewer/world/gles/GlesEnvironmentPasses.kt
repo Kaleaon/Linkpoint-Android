@@ -564,6 +564,7 @@ internal class GlesEnvironmentPasses(
         nowNanos: Long,
         step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         resolveMaterialBaseColor: ((UUID) -> UUID?)? = null,
+        maxChunksPerFrame: Int = GlesTerrainChunkUpdater.DEFAULT_MAX_CHUNKS_PER_FRAME,
         camX: Float = Float.NaN,
         camY: Float = Float.NaN,
         camZ: Float = Float.NaN,
@@ -590,6 +591,7 @@ internal class GlesEnvironmentPasses(
                 onUnbindTexture = { textures.touch(it) },
             )
         }
+        val hadTerrain = terrainChunkUpdater.isReady
         val uploadedChunks =
             terrainChunkUpdater.update(
                 h = h,
@@ -598,6 +600,7 @@ internal class GlesEnvironmentPasses(
                 gridY = gridY,
                 nowNanos = nowNanos,
                 step = step,
+                maxChunksPerFrame = maxChunksPerFrame,
                 camX = camX,
                 camY = camY,
                 camZ = camZ,
@@ -605,7 +608,7 @@ internal class GlesEnvironmentPasses(
                 budgetTier = budgetTier,
                 minStep = minStep,
             )
-        if (uploadedChunks > 0) {
+        if (uploadedChunks > 0 || (hadTerrain && !terrainChunkUpdater.isReady)) {
             shadowCacheValid = false
         }
     }
@@ -667,6 +670,8 @@ internal class GlesEnvironmentPasses(
         cameraPos: FloatArray,
         aurora: AuroraAtmosphereFrame,
         linearOutput: Boolean = false,
+        frustumCuller: FrustumCuller? = null,
+        maxDrawDistance: Float = Float.POSITIVE_INFINITY,
     ) {
         if (!isTerrainReady || program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -742,8 +747,22 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
             }
         }
+        val camX = if (cameraPos.size >= 3) cameraPos[0] else Float.NaN
+        val camY = if (cameraPos.size >= 3) cameraPos[1] else Float.NaN
+        val camZ = if (cameraPos.size >= 3) cameraPos[2] else Float.NaN
         terrainChunkUpdater.forEachChunk { chunk ->
-            GlesGeometryBuilder.drawMesh(program, chunk)
+            if (isGlesTerrainChunkVisible(
+                    boundsCenter = chunk.boundsCenter,
+                    boundsHalfExtents = chunk.boundsHalfExtents,
+                    cameraX = camX,
+                    cameraY = camY,
+                    cameraZ = camZ,
+                    frustumCuller = frustumCuller,
+                    maxDrawDistance = maxDrawDistance,
+                )
+            ) {
+                GlesGeometryBuilder.drawMesh(program, chunk)
+            }
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
     }
@@ -928,7 +947,14 @@ internal class GlesEnvironmentPasses(
                 GLES20.glUniformMatrix4fv(terrainModelLoc, 1, false, terrainIdentity, 0)
             }
             terrainChunkUpdater.forEachChunk { chunk ->
-                GlesGeometryBuilder.drawMesh(depthProgram, chunk)
+                if (isTerrainChunkInGlesSunShadowVolume(
+                        boundsCenter = chunk.boundsCenter,
+                        boundsHalfExtents = chunk.boundsHalfExtents,
+                        lightView = shadowLightView,
+                    )
+                ) {
+                    GlesGeometryBuilder.drawMesh(depthProgram, chunk)
+                }
             }
         }
 
@@ -2103,6 +2129,7 @@ internal class GlesHudPass(
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+    mediaEnabledProvider: () -> Boolean = { true },
     private val materialFetcher: MaterialFetcher? = null,
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
     private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
@@ -2137,6 +2164,7 @@ internal class GlesHudPass(
         geometrySignature = geometrySignature,
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
+        mediaEnabledProvider = mediaEnabledProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
@@ -3537,6 +3565,122 @@ internal fun <T> isDrawItemInGlesSunShadowVolume(
         centerZ = modelMatrix[14],
         radius = item.worldBoundingRadius,
         isRigged = item.isRigged,
+        halfExtent = halfExtent,
+        near = near,
+        far = far,
+    )
+}
+
+/**
+ * Vertical padding (meters) added to terrain chunk AABBs and bounding spheres so flat chunks at
+ * grazing camera or sun angles never pop out prematurely.
+ */
+internal const val GLES_TERRAIN_CULL_VERTICAL_MARGIN_METERS = 0.5f
+
+/**
+ * Pure-Kotlin frustum and draw-distance visibility check for one world-space GLES terrain chunk.
+ *
+ * Returns `true` conservatively when bounds are non-finite. When [frustumCuller] is `null` (for
+ * example during cubemap reflection captures), frustum culling is skipped.
+ */
+internal fun isGlesTerrainChunkVisible(
+    boundsCenter: Vec3,
+    boundsHalfExtents: Vec3,
+    cameraX: Float,
+    cameraY: Float,
+    cameraZ: Float,
+    frustumCuller: FrustumCuller?,
+    maxDrawDistance: Float = Float.POSITIVE_INFINITY,
+): Boolean {
+    if (!boundsCenter.x.isFinite() ||
+        !boundsCenter.y.isFinite() ||
+        !boundsCenter.z.isFinite() ||
+        !boundsHalfExtents.x.isFinite() ||
+        !boundsHalfExtents.y.isFinite() ||
+        !boundsHalfExtents.z.isFinite() ||
+        boundsHalfExtents.x < 0f ||
+        boundsHalfExtents.y < 0f ||
+        boundsHalfExtents.z < 0f
+    ) {
+        return true
+    }
+    val halfX = boundsHalfExtents.x
+    val halfY = boundsHalfExtents.y
+    val halfZ = boundsHalfExtents.z + GLES_TERRAIN_CULL_VERTICAL_MARGIN_METERS
+    val minX = boundsCenter.x - halfX
+    val minY = boundsCenter.y - halfY
+    val minZ = boundsCenter.z - halfZ
+    val maxX = boundsCenter.x + halfX
+    val maxY = boundsCenter.y + halfY
+    val maxZ = boundsCenter.z + halfZ
+
+    if (maxDrawDistance.isFinite() &&
+        maxDrawDistance >= 0f &&
+        cameraX.isFinite() &&
+        cameraY.isFinite() &&
+        cameraZ.isFinite()
+    ) {
+        val dx = when {
+            cameraX < minX -> minX - cameraX
+            cameraX > maxX -> cameraX - maxX
+            else -> 0f
+        }
+        val dy = when {
+            cameraY < minY -> minY - cameraY
+            cameraY > maxY -> cameraY - maxY
+            else -> 0f
+        }
+        val dz = when {
+            cameraZ < minZ -> minZ - cameraZ
+            cameraZ > maxZ -> cameraZ - maxZ
+            else -> 0f
+        }
+        val maxDistSq = maxDrawDistance * maxDrawDistance
+        if (maxDistSq.isFinite() && dx * dx + dy * dy + dz * dz > maxDistSq) {
+            return false
+        }
+    }
+
+    if (frustumCuller != null &&
+        !frustumCuller.intersectsAabb(minX, minY, minZ, maxX, maxY, maxZ)
+    ) {
+        return false
+    }
+    return true
+}
+
+/**
+ * Pure-Kotlin wrapper testing one world-space GLES terrain chunk's bounding sphere (with vertical
+ * margin for flat chunks) against the directional sun shadow map [lightView].
+ */
+internal fun isTerrainChunkInGlesSunShadowVolume(
+    boundsCenter: Vec3,
+    boundsHalfExtents: Vec3,
+    lightView: FloatArray,
+    halfExtent: Float = GLES_SUN_SHADOW_HALF_EXTENT,
+    near: Float = GLES_SUN_SHADOW_NEAR,
+    far: Float = GLES_SUN_SHADOW_FAR,
+): Boolean {
+    if (!boundsHalfExtents.x.isFinite() ||
+        !boundsHalfExtents.y.isFinite() ||
+        !boundsHalfExtents.z.isFinite() ||
+        boundsHalfExtents.x < 0f ||
+        boundsHalfExtents.y < 0f ||
+        boundsHalfExtents.z < 0f
+    ) {
+        return true
+    }
+    val hx = boundsHalfExtents.x
+    val hy = boundsHalfExtents.y
+    val hz = boundsHalfExtents.z + GLES_TERRAIN_CULL_VERTICAL_MARGIN_METERS
+    val radius = sqrt(hx * hx + hy * hy + hz * hz)
+    return isSphereInGlesSunShadowVolume(
+        lightView = lightView,
+        centerX = boundsCenter.x,
+        centerY = boundsCenter.y,
+        centerZ = boundsCenter.z,
+        radius = radius,
+        isRigged = false,
         halfExtent = halfExtent,
         near = near,
         far = far,

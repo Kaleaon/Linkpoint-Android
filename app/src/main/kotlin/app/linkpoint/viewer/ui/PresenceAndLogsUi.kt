@@ -102,7 +102,9 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -124,6 +126,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -521,6 +524,11 @@ fun PresenceSettingsDialog(
                             stringResource(R.string.social_presence_expand_away_busy_messages)
                         },
                         onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
+                    )
+                    .linkpointExpandableState(
+                        expanded = awayBusyMessagesExpanded,
+                        expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                        collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                     )
                     .testTag("presence_away_busy_messages_toggle"),
             ) {
@@ -1075,7 +1083,7 @@ fun ChatLogHistorySheet(
                     ) {
                         LinkpointLoadingState(
                             layout = LinkpointLoadingLayout.Block,
-                            label = "Loading chat logs…",
+                            label = stringResource(R.string.social_chat_logs_loading),
                         )
                     }
                 }
@@ -1501,7 +1509,7 @@ private fun SavedAccountRow(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = cardShape,
-        color = if (isActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
+        color = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
         border = BorderStroke(borderWidth, if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth(),
     ) {

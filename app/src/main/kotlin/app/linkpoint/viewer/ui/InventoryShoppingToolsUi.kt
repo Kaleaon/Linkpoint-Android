@@ -336,6 +336,20 @@ internal object TexturePreviewAccessibility {
 
     private fun formatPreviewDescription(itemName: String): String = "Texture preview of $itemName"
 
+    data class PreviewSemanticsLabels(
+        val zoomIn: String = "Zoom in",
+        val zoomOut: String = "Zoom out",
+        val panLeft: String = "Pan left",
+        val panRight: String = "Pan right",
+        val panUp: String = "Pan up",
+        val panDown: String = "Pan down",
+        val resetView: String = "Reset view",
+    ) {
+        companion object {
+            val DEFAULT = PreviewSemanticsLabels()
+        }
+    }
+
     fun buildPreviewSemantics(
         itemName: String,
         zoom: Float,
@@ -345,13 +359,14 @@ internal object TexturePreviewAccessibility {
         onPan: (dx: Float, dy: Float) -> Unit,
         onReset: () -> Unit,
         previewDescription: String = formatPreviewDescription(itemName),
+        labels: PreviewSemanticsLabels = PreviewSemanticsLabels.DEFAULT,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = previewDescription
         stateDescription = formatZoomState(zoom, pan)
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
                 add(
-                    CustomAccessibilityAction("Zoom in") {
+                    CustomAccessibilityAction(labels.zoomIn) {
                         onZoomIn()
                         true
                     },
@@ -359,7 +374,7 @@ internal object TexturePreviewAccessibility {
             }
             if (zoom > MIN_ZOOM + 0.01f) {
                 add(
-                    CustomAccessibilityAction("Zoom out") {
+                    CustomAccessibilityAction(labels.zoomOut) {
                         onZoomOut()
                         true
                     },
@@ -367,31 +382,31 @@ internal object TexturePreviewAccessibility {
             }
             if (zoom > 1.01f) {
                 add(
-                    CustomAccessibilityAction("Pan left") {
+                    CustomAccessibilityAction(labels.panLeft) {
                         onPan(PAN_STEP, 0f)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction("Pan right") {
+                    CustomAccessibilityAction(labels.panRight) {
                         onPan(-PAN_STEP, 0f)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction("Pan up") {
+                    CustomAccessibilityAction(labels.panUp) {
                         onPan(0f, PAN_STEP)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction("Pan down") {
+                    CustomAccessibilityAction(labels.panDown) {
                         onPan(0f, -PAN_STEP)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction("Reset view") {
+                    CustomAccessibilityAction(labels.resetView) {
                         onReset()
                         true
                     },
@@ -628,6 +643,15 @@ fun InventoryTexturePreviewDialog(
                             onPan = applyPan,
                             onReset = resetView,
                             previewDescription = stringResource(R.string.commerce_inv_texture_preview_cd, item.name),
+                            labels = TexturePreviewAccessibility.PreviewSemanticsLabels(
+                                zoomIn = stringResource(R.string.world_map_action_zoom_in),
+                                zoomOut = stringResource(R.string.world_map_action_zoom_out),
+                                panLeft = stringResource(R.string.commerce_inv_pan_left_cd),
+                                panRight = stringResource(R.string.commerce_inv_pan_right_cd),
+                                panUp = stringResource(R.string.commerce_inv_pan_up_cd),
+                                panDown = stringResource(R.string.commerce_inv_pan_down_cd),
+                                resetView = stringResource(R.string.commerce_inv_reset_view_cd),
+                            ),
                         ),
                     )
                     .pointerInput(previewBitmap) {
@@ -665,7 +689,7 @@ fun InventoryTexturePreviewDialog(
                         loading -> {
                             LinkpointLoadingState(
                                 layout = LinkpointLoadingLayout.Block,
-                                label = "Decoding J2K texture…",
+                                label = stringResource(R.string.commerce_inv_decoding_j2k_texture),
                             )
                         }
 

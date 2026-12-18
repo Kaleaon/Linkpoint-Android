@@ -123,6 +123,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -130,6 +131,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -642,6 +644,21 @@ internal object RadarAccessibility {
             ?.first
     }
 
+    data class RadarCanvasSemanticsLabels(
+        val nearestObjectFallback: String = "nearest object",
+        val nearestResidentFallback: String = "nearest resident",
+        val formatSelectTarget: (String) -> String = { "Select $it" },
+        val teleportToCenter: String = "Teleport to region center",
+        val walkToCenter: String = "Walk to region center",
+        val objectRadarMode: String = "Object radar mode",
+        val tapModeTeleport: String = "Tap mode: Teleport",
+        val tapModeWalkTo: String = "Tap mode: Walk To",
+    ) {
+        companion object {
+            val DEFAULT = RadarCanvasSemanticsLabels()
+        }
+    }
+
     fun buildRadarCanvasSemantics(
         summary: String,
         nearestAvatar: NearbyAvatar? = null,
@@ -652,14 +669,15 @@ internal object RadarAccessibility {
         onSelectNearest: ((NearbyAvatar) -> Unit)? = null,
         onSelectNearestObject: ((AreaSearchItem) -> Unit)? = null,
         onActivateCenter: (() -> Unit)? = null,
+        labels: RadarCanvasSemanticsLabels = RadarCanvasSemanticsLabels.DEFAULT,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
         val actions = buildList {
             if (isObjectMode) {
                 if (nearestObject != null && onSelectNearestObject != null) {
-                    val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: "nearest object"
+                    val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: labels.nearestObjectFallback
                     add(
-                        CustomAccessibilityAction("Select $objName") {
+                        CustomAccessibilityAction(labels.formatSelectTarget(objName)) {
                             onSelectNearestObject(nearestObject)
                             true
                         },
@@ -668,12 +686,12 @@ internal object RadarAccessibility {
             } else {
                 if (nearestAvatar != null && onSelectNearest != null) {
                     val targetName = if (hideNames) {
-                        "nearest resident"
+                        labels.nearestResidentFallback
                     } else {
-                        nearestAvatar.name?.takeIf { it.isNotBlank() } ?: "nearest resident"
+                        nearestAvatar.name?.takeIf { it.isNotBlank() } ?: labels.nearestResidentFallback
                     }
                     add(
-                        CustomAccessibilityAction("Select $targetName") {
+                        CustomAccessibilityAction(labels.formatSelectTarget(targetName)) {
                             onSelectNearest(nearestAvatar)
                             true
                         },
@@ -681,9 +699,9 @@ internal object RadarAccessibility {
                 }
                 if (onActivateCenter != null) {
                     val centerLabel = if (tapToTeleportMode) {
-                        "Teleport to region center"
+                        labels.teleportToCenter
                     } else {
-                        "Walk to region center"
+                        labels.walkToCenter
                     }
                     add(
                         CustomAccessibilityAction(centerLabel) {
@@ -696,9 +714,9 @@ internal object RadarAccessibility {
         }
         if (actions.isNotEmpty()) {
             stateDescription = when {
-                isObjectMode -> "Object radar mode"
-                tapToTeleportMode -> "Tap mode: Teleport"
-                else -> "Tap mode: Walk To"
+                isObjectMode -> labels.objectRadarMode
+                tapToTeleportMode -> labels.tapModeTeleport
+                else -> labels.tapModeWalkTo
             }
             customActions = actions
         } else {
@@ -764,10 +782,18 @@ fun AutoPilotStatusBanner(
                 Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
                 val label = when (autoPilot) {
                     is AutoPilotState.Following ->
-                        "Following ${autoPilot.targetName} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_following_status,
+                            autoPilot.targetName,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     is AutoPilotState.WalkingTo ->
-                        "Walking to ${autoPilot.label} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_walking_status,
+                            autoPilot.label,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     AutoPilotState.Idle -> ""
                 }
@@ -1469,24 +1495,22 @@ fun FriendsScreen(host: ViewerHost) {
                     )
                 }
                 if (visibleFriends.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        LinkpointStateBlock(
-                            message = when {
-                                searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+                    val emptyFriendsMessage = when {
+                        searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
 
-                                activeSet != null -> stringResource(
-                                    R.string.social_contact_sets_no_friends_in_set,
-                                    activeSet.name,
-                                )
-
-                                activePeopleSubView == "online" -> "No friends online right now."
-
-                                activePeopleSubView == "offline" -> "No offline friends."
-
-                                else -> "The grid sent no friends list."
-                            },
-                            modifier = Modifier.fillMaxSize(),
+                        activeSet != null -> stringResource(
+                            R.string.social_contact_sets_no_friends_in_set,
+                            LocaleFormatters.isolateBidi(activeSet.name),
                         )
+
+                        activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+
+                        activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+
+                        else -> stringResource(R.string.social_people_friends_list_empty)
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LinkpointStateBlock(message = emptyFriendsMessage, modifier = Modifier.fillMaxSize())
                     }
                 } else {
                     val look = LocalLinkpointLook.current
@@ -1521,11 +1545,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         .audioClickable(role = Role.Button) {
                                             if (conferenceSelectMode) {
                                                 if (f.id != host.session.selfId) {
-                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                        selectedConferenceIds - f.id
-                                                    } else {
-                                                        selectedConferenceIds + f.id
-                                                    }
+                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) selectedConferenceIds - f.id else selectedConferenceIds + f.id
                                                 }
                                             } else {
                                                 selectedFriendId = f.id
@@ -1533,10 +1553,11 @@ fun FriendsScreen(host: ViewerHost) {
                                         }
                                         .testTag("friend_row_${f.id}"),
                                     containerColor = when {
-                                        isConferenceSelected -> cs.primaryContainer.copy(alpha = 0.45f)
-                                        isSelected -> cs.secondaryContainer.copy(alpha = 0.35f)
+                                        isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+                                        isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
                                         else -> null
                                     },
+                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     SafeListItem(
                                         headlineContent = {
@@ -1604,7 +1625,7 @@ fun FriendsScreen(host: ViewerHost) {
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(CircleShape)
+                                                            .clip(LocalLinkpointLook.current.badgeShape)
                                                             .background(cs.surfaceContainerHigh),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1948,7 +1969,7 @@ internal fun RadarScreenContent(
         confirmEstateBanTarget?.let { (targetId, targetName) ->
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.radar_estate_ban_confirm_title),
-                message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
                 confirmLabel = stringResource(R.string.radar_action_estate_ban),
                 confirmTestTag = "radar_estate_ban_confirm_btn",
                 dismissTestTag = "radar_estate_ban_dismiss_btn",
@@ -1991,7 +2012,7 @@ internal fun RadarScreenContent(
                     ) { Text(stringResource(R.string.social_info_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname))
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
 
@@ -2789,19 +2810,35 @@ private fun RadarPlotCanvas(
                         },
                     )
                 }
-                .semantics(
-                    properties = RadarAccessibility.buildRadarCanvasSemantics(
-                        summary = radarSummary,
-                        nearestAvatar = nearestAvatar,
-                        nearestObject = nearestObject,
-                        isObjectMode = isObjectMode,
-                        tapToTeleportMode = tapToTeleportMode,
-                        hideNames = hideNames,
-                        onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
-                        onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
-                        onActivateCenter = if (isObjectMode) null else activateRegionCenter,
-                    ),
-                )
+                .let { mod ->
+                    val radarResources = LocalContext.current.resources
+                    val radarSemanticsLabels = RadarAccessibility.RadarCanvasSemanticsLabels(
+                        nearestObjectFallback = stringResource(R.string.social_radar_nearest_object_fallback),
+                        nearestResidentFallback = stringResource(R.string.social_radar_nearest_resident_fallback),
+                        formatSelectTarget = { target ->
+                            radarResources.getString(R.string.social_radar_action_select_target, target)
+                        },
+                        teleportToCenter = stringResource(R.string.social_radar_action_teleport_center),
+                        walkToCenter = stringResource(R.string.social_radar_action_walk_center),
+                        objectRadarMode = stringResource(R.string.social_radar_state_object_mode),
+                        tapModeTeleport = stringResource(R.string.social_radar_state_tap_teleport),
+                        tapModeWalkTo = stringResource(R.string.social_radar_state_tap_walk),
+                    )
+                    mod.semantics(
+                        properties = RadarAccessibility.buildRadarCanvasSemantics(
+                            summary = radarSummary,
+                            nearestAvatar = nearestAvatar,
+                            nearestObject = nearestObject,
+                            isObjectMode = isObjectMode,
+                            tapToTeleportMode = tapToTeleportMode,
+                            hideNames = hideNames,
+                            onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
+                            onSelectNearestObject = { obj -> selectedObjectLocalId = obj.localId },
+                            onActivateCenter = if (isObjectMode) null else activateRegionCenter,
+                            labels = radarSemanticsLabels,
+                        ),
+                    )
+                }
                 .pointerInput(isObjectMode, nearby, nearbyObjects, selfX, selfY, tapToTeleportMode) {
                     detectTapGestures { offset ->
                         val w = size.width.toFloat()
@@ -3769,6 +3806,7 @@ private fun ColumnScope.RadarObjectListSection(
                             width = if (isSelectedObj) 1.5.dp else 1.dp,
                             color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
                         ),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
@@ -4261,6 +4299,7 @@ private fun RadarAvatarCard(
                     else -> cs.outlineVariant
                 },
             ),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SafeListItem(
@@ -4860,7 +4899,7 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_chat_range_title),
@@ -4893,7 +4932,7 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_local_chat_title),
@@ -4976,7 +5015,7 @@ internal fun RadarElevationBadge(
     }
     val containerColor = when {
         hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.surfaceContainerHigh
-        deltaMeters > 0 -> cs.tertiaryContainer.copy(alpha = 0.28f)
+        deltaMeters > 0 -> cs.subtleContainerTint(ContainerTone.TERTIARY)
         else -> lp.warn.copy(alpha = 0.22f)
     }
     val preferredFg = when {

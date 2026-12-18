@@ -13,6 +13,7 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.McpRuntime
+import app.linkpoint.viewer.R
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -29,10 +30,110 @@ internal enum class AppFunctionErrorKind {
     APP_ERROR,
 }
 
+/**
+ * Typed, localizable error reasons emitted by [AppFunctionsDispatcher] and
+ * [LinkpointAppFunctionService]. Call [formatLocalized] with a localized [Context]
+ * to render user-facing error text.
+ */
+internal sealed interface AppFunctionErrorReason {
+    data object Disabled : AppFunctionErrorReason
+    data class UnknownFunction(val functionIdentifier: String) : AppFunctionErrorReason
+    data object KillSwitchEngaged : AppFunctionErrorReason
+    data object RunnerUninitialized : AppFunctionErrorReason
+    data class MissingRoutineSelector(val availableRoutines: String) : AppFunctionErrorReason
+    data class RoutineNotFound(
+        val routineId: String,
+        val routineName: String,
+        val availableRoutines: String,
+    ) : AppFunctionErrorReason
+    data class DisallowedRoutineTool(val routineName: String, val toolName: String) : AppFunctionErrorReason
+    data class RoutineCancelled(
+        val routineName: String,
+        val completedSteps: Int,
+        val totalSteps: Int,
+        val reason: String,
+    ) : AppFunctionErrorReason
+    data class RoutineFailed(
+        val routineName: String,
+        val failedStepIndex: Int,
+        val totalSteps: Int,
+        val failedToolName: String,
+        val errorMessage: String,
+    ) : AppFunctionErrorReason
+    data class RoutineAlreadyRunning(val routineName: String) : AppFunctionErrorReason
+    data class RawToolError(val message: String) : AppFunctionErrorReason
+    data object RuntimeUnavailable : AppFunctionErrorReason
+    data object Cancelled : AppFunctionErrorReason
+    data class Unexpected(val detail: String?) : AppFunctionErrorReason
+
+    fun formatLocalized(context: Context): String = when (this) {
+        Disabled -> context.getString(R.string.app_functions_error_disabled)
+
+        is UnknownFunction -> context.getString(R.string.app_functions_error_unknown_function, functionIdentifier)
+
+        KillSwitchEngaged -> context.getString(R.string.app_functions_error_kill_switch_engaged)
+
+        RunnerUninitialized -> context.getString(R.string.app_functions_error_runner_uninitialized)
+
+        is MissingRoutineSelector -> context.getString(
+            R.string.app_functions_error_missing_routine_selector,
+            availableRoutines,
+        )
+
+        is RoutineNotFound -> context.getString(
+            R.string.app_functions_error_routine_not_found,
+            routineId,
+            routineName,
+            availableRoutines,
+        )
+
+        is DisallowedRoutineTool -> context.getString(
+            R.string.app_functions_error_disallowed_routine_tool,
+            routineName,
+            toolName,
+        )
+
+        is RoutineCancelled -> context.getString(
+            R.string.app_functions_error_routine_cancelled,
+            routineName,
+            completedSteps,
+            totalSteps,
+            reason,
+        )
+
+        is RoutineFailed -> context.getString(
+            R.string.app_functions_error_routine_failed,
+            routineName,
+            failedStepIndex,
+            totalSteps,
+            failedToolName,
+            errorMessage,
+        )
+
+        is RoutineAlreadyRunning -> context.getString(
+            R.string.app_functions_error_routine_already_running,
+            routineName,
+        )
+
+        is RawToolError -> message
+
+        RuntimeUnavailable -> context.getString(R.string.app_functions_error_runtime_unavailable)
+
+        Cancelled -> context.getString(R.string.app_functions_error_cancelled)
+
+        is Unexpected -> detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.app_functions_error_unexpected)
+    }
+}
+
 /** Result of dispatching a single AppFunction request through Linkpoint's MCP governance layer. */
 internal sealed interface AppFunctionDispatchResult {
     data class Success(val executionResult: McpExecutionResult) : AppFunctionDispatchResult
-    data class Error(val kind: AppFunctionErrorKind, val message: String) : AppFunctionDispatchResult
+    data class Error(
+        val kind: AppFunctionErrorKind,
+        val reason: AppFunctionErrorReason,
+    ) : AppFunctionDispatchResult {
+        fun formatMessage(context: Context): String = reason.formatLocalized(context)
+    }
 }
 
 /** Runtime dependencies resolved for an in-process AppFunction invocation. */
@@ -90,14 +191,14 @@ internal object AppFunctionsDispatcher {
         if (!execContext.isAppFunctionsEnabled()) {
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DISABLED,
-                message = "On-device AppFunctions are disabled in Linkpoint's Agent Control Center.",
+                reason = AppFunctionErrorReason.Disabled,
             )
         }
 
         val toolName = McpAppFunctionsSchema.toolNameFromFunctionId(functionIdentifier)
             ?: return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.FUNCTION_NOT_FOUND,
-                message = "Unknown or disallowed AppFunction: '$functionIdentifier'.",
+                reason = AppFunctionErrorReason.UnknownFunction(functionIdentifier),
             )
 
         val clientName = buildClientName(callingPackage)
@@ -138,7 +239,10 @@ internal object AppFunctionsDispatcher {
 
             else -> AppFunctionErrorKind.APP_ERROR
         }
-        return AppFunctionDispatchResult.Error(errorKind, result.text)
+        return AppFunctionDispatchResult.Error(
+            kind = errorKind,
+            reason = AppFunctionErrorReason.RawToolError(result.text),
+        )
     }
 
     private suspend fun dispatchQuickRoutine(
@@ -157,14 +261,14 @@ internal object AppFunctionsDispatcher {
             )
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DENIED,
-                message = "Blocked: Linkpoint Emergency Kill Switch is engaged.",
+                reason = AppFunctionErrorReason.KillSwitchEngaged,
             )
         }
 
         val runner = execContext.quickRoutineRunner
             ?: return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.APP_ERROR,
-                message = "QuickRoutineRunner is not initialized.",
+                reason = AppFunctionErrorReason.RunnerUninitialized,
             )
 
         val routineId = (arguments["routineId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
@@ -174,18 +278,20 @@ internal object AppFunctionsDispatcher {
         if (routineId.isEmpty() && routineName.isEmpty()) {
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.INVALID_ARGUMENT,
-                message = "Provide 'routineId' or 'routineName'. Available routines: ${
-                    routines.joinToString(", ") { "${it.id} (${it.name})" }
-                }",
+                reason = AppFunctionErrorReason.MissingRoutineSelector(
+                    availableRoutines = routines.joinToString(", ") { "${it.id} (${it.name})" },
+                ),
             )
         }
 
         val matched = matchRoutine(routines, routineId, routineName)
             ?: return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.INVALID_ARGUMENT,
-                message = "No saved Quick Routine matched id='$routineId' name='$routineName'. Available routines: ${
-                    routines.joinToString(", ") { "${it.id} (${it.name})" }
-                }",
+                reason = AppFunctionErrorReason.RoutineNotFound(
+                    routineId = routineId,
+                    routineName = routineName,
+                    availableRoutines = routines.joinToString(", ") { "${it.id} (${it.name})" },
+                ),
             )
 
         val disallowedStep = matched.steps.firstOrNull { step ->
@@ -201,7 +307,10 @@ internal object AppFunctionsDispatcher {
             )
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DENIED,
-                message = "Blocked: Quick Routine '${matched.name}' contains tool '${disallowedStep.toolName}' which is not permitted via AppFunctions.",
+                reason = AppFunctionErrorReason.DisallowedRoutineTool(
+                    routineName = matched.name,
+                    toolName = disallowedStep.toolName,
+                ),
             )
         }
 
@@ -231,7 +340,12 @@ internal object AppFunctionsDispatcher {
                 }
                 AppFunctionDispatchResult.Error(
                     kind = kind,
-                    message = "Routine '${status.routineName}' cancelled (${status.completedSteps}/${status.totalSteps} steps): ${status.reason}",
+                    reason = AppFunctionErrorReason.RoutineCancelled(
+                        routineName = status.routineName,
+                        completedSteps = status.completedSteps,
+                        totalSteps = status.totalSteps,
+                        reason = status.reason,
+                    ),
                 )
             }
 
@@ -243,13 +357,19 @@ internal object AppFunctionsDispatcher {
                 }
                 AppFunctionDispatchResult.Error(
                     kind = kind,
-                    message = "Routine '${status.routineName}' failed at step ${status.failedStepIndex}/${status.totalSteps} (${status.failedToolName}): ${status.errorMessage}",
+                    reason = AppFunctionErrorReason.RoutineFailed(
+                        routineName = status.routineName,
+                        failedStepIndex = status.failedStepIndex,
+                        totalSteps = status.totalSteps,
+                        failedToolName = status.failedToolName,
+                        errorMessage = status.errorMessage,
+                    ),
                 )
             }
 
             is QuickRoutineStatus.Running -> AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.APP_ERROR,
-                message = "Another Quick Routine ('${status.routineName}') is already running.",
+                reason = AppFunctionErrorReason.RoutineAlreadyRunning(status.routineName),
             )
 
             QuickRoutineStatus.Idle -> {

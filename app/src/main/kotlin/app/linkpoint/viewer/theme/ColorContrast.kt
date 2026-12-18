@@ -230,6 +230,14 @@ object ColorContrast {
     fun blend(a: Color, b: Color, fraction: Float): Color = lerp(a, b, fraction.coerceIn(0f, 1f)).copy(alpha = 1f)
 
     /**
+     * Composites a translucent [foreground] over an opaque [background] using Porter-Duff SrcOver.
+     */
+    fun compositeOver(foreground: Color, background: Color): Color {
+        val alpha = foreground.alpha.coerceIn(0f, 1f)
+        return lerp(background.copy(alpha = 1f), foreground.copy(alpha = 1f), alpha).copy(alpha = 1f)
+    }
+
+    /**
      * Adjusts [fg] in lightness (blending toward white or black to preserve hue)
      * until its contrast ratio against [bg] is at least [minRatio].
      *

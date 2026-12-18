@@ -67,11 +67,14 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -190,86 +193,11 @@ fun McpControlCenterScreen(
 
         // ---- Emergency Kill Switch Banner / Panic Control ----
         item {
-            ThemedCard(
-                containerColor = if (killEngaged) cs.errorContainer else null,
-                contentColor = if (killEngaged) cs.onErrorContainer else null,
-                border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
-                accentBarColor = if (killEngaged) cs.error else null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
-                            contentDescription = stringResource(
-                                if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
-                            ),
-                            tint = if (killEngaged) cs.error else cs.primary,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(
-                                    if (killEngaged) {
-                                        R.string.shell_mcp_emergency_kill_switch_engaged
-                                    } else {
-                                        R.string.shell_mcp_agent_safety_kill_switch
-                                    },
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(
-                                    if (killEngaged) {
-                                        R.string.shell_mcp_kill_switch_halted_desc
-                                    } else {
-                                        R.string.shell_mcp_kill_switch_ready_desc
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (killEngaged) cs.onErrorContainer else cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (killEngaged) {
-                            ThemedButton(
-                                onClick = { host.resetMcpKillSwitch() },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_rearm_kill_switch_button"),
-                            ) {
-                                Text(stringResource(R.string.settings_mcp_control_center_re_arm_mcp_server))
-                            }
-                        } else {
-                            ThemedButton(
-                                onClick = { host.triggerMcpKillSwitch("Control Center") },
-                                colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = cs.error,
-                                    contentColor = cs.onError,
-                                ),
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_kill_switch_button"),
-                            ) {
-                                Icon(Icons.Filled.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.settings_mcp_control_center_emergency_kill_switch))
-                            }
-                        }
-                    }
-                }
-            }
+            McpKillSwitchCard(
+                killEngaged = killEngaged,
+                onResetKillSwitch = { host.resetMcpKillSwitch() },
+                onTriggerKillSwitch = { host.triggerMcpKillSwitch("Control Center") },
+            )
         }
 
         // ---- Live Pending Approvals (if any) ----
@@ -293,7 +221,6 @@ fun McpControlCenterScreen(
                     .testTag("mcp_quick_routines_card"),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -329,7 +256,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
@@ -347,9 +273,9 @@ fun McpControlCenterScreen(
                                 when (val st = status) {
                                     is McpRuntimeStatus.Running -> {
                                         if (st.scope == McpAccessScope.INTERNET_RELAY) {
-                                            "Running · ${st.scope.label} (${relayState.statusText})"
+                                            "Running · ${stringResource(st.scope.labelRes())} (${relayState.statusText})"
                                         } else {
-                                            "Running · ${st.scope.label}"
+                                            "Running · ${stringResource(st.scope.labelRes())}"
                                         }
                                     }
 
@@ -408,7 +334,7 @@ fun McpControlCenterScreen(
                                         modifier = Modifier.size(16.dp),
                                     )
                                 },
-                                label = { Text(scopeMode.label) },
+                                label = { Text(stringResource(scopeMode.labelRes())) },
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -417,7 +343,7 @@ fun McpControlCenterScreen(
                         }
                     }
                     Text(
-                        text = accessScope.summary,
+                        text = stringResource(accessScope.summaryRes()),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -427,7 +353,7 @@ fun McpControlCenterScreen(
                         accessScope == McpAccessScope.INTERNET_RELAY
                     ) {
                         Surface(
-                            color = cs.tertiaryContainer.copy(alpha = 0.45f),
+                            color = cs.opaqueContainerColors(ContainerTone.TERTIARY).container,
                             shape = look.cardShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -437,7 +363,7 @@ fun McpControlCenterScreen(
                                     R.string.settings_mcp_control_center_internet_security_active_tls_https,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onTertiaryContainer,
+                                color = cs.opaqueContainerColors(ContainerTone.TERTIARY).content,
                                 modifier = Modifier.padding(10.dp),
                             )
                         }
@@ -729,44 +655,18 @@ fun McpControlCenterScreen(
                     var showMcpQrSheet by remember { mutableStateOf(false) }
                     var includeMcpQrSecrets by remember { mutableStateOf(false) }
 
-                    fun buildClientConfigSnippet(): String = if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                        """
-                            {
-                              "mcpServers": {
-                                "linkpoint": {
-                                  "type": "websocket-relay",
-                                  "relayUrl": "$primaryDisplayUrl",
-                                  "headers": {
-                                    "Authorization": "Bearer $relayToken"
-                                  },
-                                  "envelope": {
-                                    "bearerToken": "$token"
-                                  }
-                                }
-                              }
-                            }
-                        """.trimIndent()
-                    } else {
-                        val tlsLine =
-                            running
-                                ?.tlsCertFingerprintSha256
-                                ?.let { fp ->
-                                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
-                                }.orEmpty()
-                        """
-                            {
-                              "mcpServers": {
-                                "linkpoint": {
-                                  "type": "streamable-http",
-                                  "url": "$primaryDisplayUrl"$tlsLine,
-                                  "headers": {
-                                    "Authorization": "Bearer $token"
-                                  }
-                                }
-                              }
-                            }
-                        """.trimIndent()
-                    }
+                    fun buildClientConfigSnippet(): String = buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
+
+                    McpCopyConnectionBlockButton(
+                        accessScope = accessScope,
+                        relayUrlStored = relayUrlStored,
+                        primaryDisplayUrl = primaryDisplayUrl,
+                        token = token,
+                        relayToken = relayToken,
+                        tlsFingerprint = tlsFingerprint,
+                        serverRunning = running != null,
+                        onCopy = { label, text, sensitive -> copyText(label, text, isSensitive = sensitive) },
+                    )
 
                     ThemedFlowActionRow {
                         ThemedButton(
@@ -919,6 +819,7 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -958,6 +859,7 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -978,7 +880,7 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.applyMcpPermissionProfile(profile)
-                                    presetNotice = "Applied preset: ${profile.label}"
+                                    presetNotice = "Applied preset: ${context.getString(profile.labelRes())}"
                                 },
                                 modifier =
                                 Modifier
@@ -986,7 +888,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_profile_${profile.name.lowercase()}"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
-                                Text(profile.label)
+                                Text(stringResource(profile.labelRes()))
                             }
                         }
                     }
@@ -1022,7 +924,7 @@ fun McpControlCenterScreen(
                     ThemedChip(
                         selected = selectedCategory == cat,
                         onClick = { selectedCategory = cat },
-                        label = { Text(cat.label) },
+                        label = { Text(stringResource(cat.labelRes())) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
@@ -1041,7 +943,6 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -1055,7 +956,7 @@ fun McpControlCenterScreen(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = tool.category.label,
+                            text = stringResource(tool.category.labelRes()),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                         )
@@ -1077,7 +978,7 @@ fun McpControlCenterScreen(
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
                             ThemedEntityFilterChip(
-                                label = perm.label,
+                                label = stringResource(perm.labelRes()),
                                 entityName = tool.title,
                                 selected = currentPerm == perm,
                                 enabled = !disabledAllow,
@@ -1168,7 +1069,7 @@ fun McpControlCenterScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = entry.decision.label,
+                                text = stringResource(entry.decision.labelRes()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = toneColor,
                                 fontWeight = FontWeight.SemiBold,
@@ -1234,6 +1135,7 @@ private fun AppFunctionsControlCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_app_functions_card"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1319,6 +1221,212 @@ private fun AppFunctionsControlCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+private fun buildMcpClientConfigSnippet(
+    accessScope: McpAccessScope,
+    primaryDisplayUrl: String,
+    token: String,
+    relayToken: String,
+    tlsFingerprint: String?,
+): String = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+    """
+        {
+          "mcpServers": {
+            "linkpoint": {
+              "type": "websocket-relay",
+              "relayUrl": "$primaryDisplayUrl",
+              "headers": {
+                "Authorization": "Bearer $relayToken"
+              },
+              "envelope": {
+                "bearerToken": "$token"
+              }
+            }
+          }
+        }
+    """.trimIndent()
+} else {
+    val tlsLine =
+        tlsFingerprint
+            ?.let { fp ->
+                ",\n          \"tlsFingerprintSha256\": \"$fp\""
+            }.orEmpty()
+    """
+        {
+          "mcpServers": {
+            "linkpoint": {
+              "type": "streamable-http",
+              "url": "$primaryDisplayUrl"$tlsLine,
+              "headers": {
+                "Authorization": "Bearer $token"
+              }
+            }
+          }
+        }
+    """.trimIndent()
+}
+
+@Composable
+private fun McpCopyConnectionBlockButton(
+    accessScope: McpAccessScope,
+    relayUrlStored: String,
+    primaryDisplayUrl: String,
+    token: String,
+    relayToken: String,
+    tlsFingerprint: String?,
+    serverRunning: Boolean,
+    onCopy: (String, String, Boolean) -> Unit,
+) {
+    ThemedButton(
+        onClick = {
+            // Internet first (Joe, Dec 18, 2026): when a relay URL is
+            // configured the block carries the relay's client address -
+            // reachable from anywhere, phone dials out, no PC/bridge -
+            // even before the relay scope is selected, with the scope
+            // step named as the NOT READY reason until it is.
+            val relayConfigured = relayUrlStored.isNotBlank() &&
+                !McpConnectionBlock.isPlaceholderEndpoint(relayUrlStored)
+            onCopy(
+                "MCP connection block",
+                McpConnectionBlock.build(
+                    transport = if (relayConfigured) {
+                        McpConnectionBlock.TRANSPORT_RELAY
+                    } else {
+                        McpConnectionBlock.TRANSPORT_HTTP
+                    },
+                    endpointUrl = if (relayConfigured) {
+                        McpConnectionBlock.clientRelayEndpoint(relayUrlStored)
+                    } else {
+                        primaryDisplayUrl
+                    },
+                    bearerToken = token,
+                    relayToken = if (relayConfigured) relayToken else null,
+                    tlsFingerprintSha256 = tlsFingerprint,
+                    serverRunning = serverRunning &&
+                        (!relayConfigured || accessScope == McpAccessScope.INTERNET_RELAY),
+                    extraProblem = if (
+                        relayConfigured && accessScope != McpAccessScope.INTERNET_RELAY
+                    ) {
+                        "select the Internet WSS Relay scope in Linkpoint so " +
+                            "the phone connects out to this relay address"
+                    } else {
+                        null
+                    },
+                ),
+                true,
+            )
+        },
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("mcp_copy_connection_block_button"),
+        variant = ThemedButtonVariant.TONAL,
+    ) {
+        Icon(
+            Icons.Filled.ContentCopy,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(
+                R.string.settings_mcp_control_center_copy_connection_block,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun McpKillSwitchCard(
+    killEngaged: Boolean,
+    onResetKillSwitch: () -> Unit,
+    onTriggerKillSwitch: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+    ThemedCard(
+        containerColor = if (killEngaged) errorColors.container else null,
+        contentColor = if (killEngaged) errorColors.content else null,
+        border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
+        accentBarColor = if (killEngaged) cs.error else null,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
+                    contentDescription = stringResource(
+                        if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
+                    ),
+                    tint = if (killEngaged) errorColors.content else cs.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            if (killEngaged) {
+                                R.string.shell_mcp_emergency_kill_switch_engaged
+                            } else {
+                                R.string.shell_mcp_agent_safety_kill_switch
+                            },
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (killEngaged) {
+                                R.string.shell_mcp_kill_switch_halted_desc
+                            } else {
+                                R.string.shell_mcp_kill_switch_ready_desc
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (killEngaged) cs.onErrorContainer else cs.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (killEngaged) {
+                    ThemedButton(
+                        onClick = onResetKillSwitch,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_rearm_kill_switch_button"),
+                    ) {
+                        Text(stringResource(R.string.settings_mcp_control_center_re_arm_mcp_server))
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = onTriggerKillSwitch,
+                        colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = cs.error,
+                            contentColor = cs.onError,
+                        ),
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_kill_switch_button"),
+                    ) {
+                        Icon(Icons.Filled.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_mcp_control_center_emergency_kill_switch))
+                    }
+                }
             }
         }
     }

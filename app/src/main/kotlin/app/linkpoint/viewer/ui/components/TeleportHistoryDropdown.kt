@@ -57,8 +57,10 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.opaqueContainerColors
 
 internal fun formatRecentTeleportAge(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
     if (timestampMs <= 0L) return ""
@@ -125,27 +127,35 @@ fun SearchableTeleportHistoryDropdown(
                 animationSpec = if (effectiveMotion.isMotionCollapsed) snap() else effectiveMotion.toggleSlideSpec(),
                 label = "teleportHistoryChevron",
             )
+            val expandedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
             ThemedClickableSurface(
                 onClick = { setExpanded(!isExpanded) },
                 shape = look.cardShape,
-                color = if (isExpanded) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerHigh.copy(alpha = 0.78f),
-                contentColor = if (isExpanded) cs.onPrimaryContainer else cs.onSurface,
+                color = if (isExpanded) expandedColors.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
+                contentColor = if (isExpanded) expandedColors.content else cs.onSurface,
                 border = BorderStroke(
                     width = 1.dp,
                     color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f),
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .semantics {
-                        contentDescription = if (isExpanded) {
-                            "Collapse recent teleport locations dropdown"
-                        } else {
-                            "Open recent teleport locations dropdown (${entries.size} saved)"
-                        }
+                modifier = run {
+                    val triggerCd = if (isExpanded) {
+                        stringResource(R.string.world_teleport_history_collapse_cd)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.world_teleport_history_open_cd,
+                            entries.size,
+                            entries.size,
+                        )
                     }
-                    .testTag(triggerTag),
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .semantics {
+                            contentDescription = triggerCd
+                        }
+                        .testTag(triggerTag)
+                },
             ) {
                 Row(
                     modifier = Modifier
@@ -157,7 +167,7 @@ fun SearchableTeleportHistoryDropdown(
                     Icon(
                         imageVector = Icons.Filled.History,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = if (isExpanded) expandedColors.content else cs.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {

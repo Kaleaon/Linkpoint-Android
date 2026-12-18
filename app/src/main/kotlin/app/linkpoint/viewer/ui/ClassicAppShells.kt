@@ -637,7 +637,7 @@ internal fun FrutigerAeroShell(
                                 .then(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
-                                            base = cs.primaryContainer.copy(alpha = 0.88f),
+                                            base = cs.primaryContainer.copy(alpha = 0.88f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                             accent = cs.primary,
                                             highlight = lp.specularHighlight,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
@@ -763,7 +763,7 @@ internal fun FrutigerAeroShell(
                                 .then(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
-                                            base = cs.primaryContainer.copy(alpha = 0.86f),
+                                            base = cs.primaryContainer.copy(alpha = 0.86f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                             accent = cs.primary,
                                             highlight = lp.specularHighlight,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
@@ -1160,7 +1160,7 @@ internal fun MacAquaShell(
                                 .then(
                                     if (active) {
                                         Modifier.macAquaGel(
-                                            base = cs.primaryContainer.copy(alpha = 0.92f),
+                                            base = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                             highlight = lp.specularHighlight,
                                             cornerRadius = layout.cornerMedium,
                                         )

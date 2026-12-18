@@ -269,6 +269,45 @@ class RuntimeTierPropagationAppTest {
     }
 
     @Test
+    fun `ViewerHost updates unset pbrMaterialsEnabled on runtime CONSTRAINED reclassification without overwriting explicit user choice`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        configureStandardHardware(app)
+        RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { "Adreno (TM) 740" }
+
+        val unsetSp = freshSharedPreferences("runtime_tier_unset_pbr")
+        val unsetPrefs = Prefs(unsetSp, DeviceTierDefaults.STANDARD)
+        val unsetDispatcher = StandardTestDispatcher()
+        val unsetHost = ViewerHost(app, unsetPrefs, renderBackendProbeDispatcher = unsetDispatcher)
+        unsetDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${unsetHost.renderBackendProbeFailure}",
+            unsetHost.renderBackendProbeFailure,
+        )
+        assertTrue(unsetHost.pbrMaterialsEnabled.value)
+
+        unsetHost.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertFalse(unsetHost.pbrMaterialsEnabled.value)
+        assertFalse(unsetPrefs.pbrMaterialsEnabled)
+        assertFalse("Tier reclassification must not persist pbr_materials_enabled", unsetSp.contains("pbr_materials_enabled"))
+
+        val persistedSp = freshSharedPreferences("runtime_tier_persisted_pbr")
+        val persistedPrefs = Prefs(persistedSp, DeviceTierDefaults.STANDARD)
+        persistedPrefs.pbrMaterialsEnabled = true
+        val persistedDispatcher = StandardTestDispatcher()
+        val persistedHost = ViewerHost(app, persistedPrefs, renderBackendProbeDispatcher = persistedDispatcher)
+        persistedDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${persistedHost.renderBackendProbeFailure}",
+            persistedHost.renderBackendProbeFailure,
+        )
+        assertTrue(persistedHost.pbrMaterialsEnabled.value)
+
+        persistedHost.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertTrue(persistedHost.pbrMaterialsEnabled.value)
+        assertTrue(persistedPrefs.pbrMaterialsEnabled)
+    }
+
+    @Test
     fun `GridWebViewStorageManager updateMaxProfiles lowers cap and evicts excess inactive profiles`() {
         val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
         backend.profiles.addAll(listOf("grid_agni", "grid_aditi", "grid_osgrid", "grid_kitely", "Default"))

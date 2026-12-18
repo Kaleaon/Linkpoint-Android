@@ -365,7 +365,7 @@ internal object TransactionsLogic {
             PaymentDirection.SYSTEM -> if (notice.amount > 0) {
                 LocaleFormatters.formatLinden(notice.amount, locale = locale)
             } else {
-                "L$ —"
+                LocaleFormatters.lindenFallback(locale)
             }
         }
         return buildString {
@@ -501,7 +501,6 @@ fun TransactionsScreen(
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
             .testTag("transactions_screen"),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("transactions_screen_content"),
@@ -581,13 +580,9 @@ fun TransactionsScreen(
                     }
                 }
                 item(key = "balance_card") {
-                    ThemedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
@@ -1080,6 +1075,7 @@ fun TransactionsScreen(
                 ThemedCard(
                     shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
                         text = formattedReceipt,
@@ -1388,6 +1384,7 @@ fun OfflineGridScreen(
                             resetTarget?.let { target ->
                                 ThemedCard(
                                     modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(10.dp),
@@ -1641,7 +1638,7 @@ fun OfflineGridScreen(
                             } else {
                                 buckets.forEach { stat ->
                                     SafeListItem(
-                                        headlineContent = { Text(stat.bucket.label, fontWeight = FontWeight.Medium) },
+                                        headlineContent = { Text(stringResource(stat.bucket.labelRes()), fontWeight = FontWeight.Medium) },
                                         supportingContent = {
                                             Text(
                                                 text = pluralStringResource(
@@ -1750,8 +1747,8 @@ fun OfflineGridScreen(
 
     pendingClearBucket?.let { bucket ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
-            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, stringResource(bucket.labelRes())),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, stringResource(bucket.labelRes())),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
             onConfirm = {
                 pendingClearBucket = null
@@ -1783,35 +1780,52 @@ fun OfflineGridScreen(
     }
 
     pendingClearGrid?.let { target ->
-        val targetLabel = remember(target.gridKey, customGrids, host) {
-            host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
-        }
-        val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
-            message = if (target.isActive) {
-                stringResource(
-                    R.string.settings_cache_settings_clear_current_grid_body,
-                    targetLabel,
-                    formattedSize,
-                )
-            } else {
-                stringResource(
-                    R.string.settings_cache_cached_grids_clear_inactive_body,
-                    targetLabel,
-                    formattedSize,
-                )
-            },
-            confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+        OfflineGridClearGridDialog(
+            target = target,
+            host = host,
+            customGrids = customGrids,
             onConfirm = {
                 pendingClearGrid = null
                 host?.clearGridCache(target.gridKey)
             },
             onDismiss = { pendingClearGrid = null },
-            confirmTestTag = "offline_grid_clear_grid_confirm",
-            dismissTestTag = "offline_grid_clear_grid_dismiss",
         )
     }
+}
+
+@Composable
+private fun OfflineGridClearGridDialog(
+    target: GridCacheSummary,
+    host: ViewerHost?,
+    customGrids: List<Any>,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val targetLabel = remember(target.gridKey, customGrids, host) {
+        host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
+    }
+    val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
+        message = if (target.isActive) {
+            stringResource(
+                R.string.settings_cache_settings_clear_current_grid_body,
+                targetLabel,
+                formattedSize,
+            )
+        } else {
+            stringResource(
+                R.string.settings_cache_cached_grids_clear_inactive_body,
+                targetLabel,
+                formattedSize,
+            )
+        },
+        confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "offline_grid_clear_grid_confirm",
+        dismissTestTag = "offline_grid_clear_grid_dismiss",
+    )
 }
 
 internal enum class GridConsoleSeverity {
@@ -2085,7 +2099,6 @@ fun GridConsoleScreen(
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
             .testTag("grid_console_screen"),
         maxWidth = 760.dp,
     ) {
@@ -2298,6 +2311,7 @@ fun GridConsoleScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 if (filtered.isEmpty()) {
                     val emptyState = GridConsoleLogic.resolveEmptyState(

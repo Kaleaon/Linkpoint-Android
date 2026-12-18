@@ -134,12 +134,15 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.subtleContainerTint
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -408,6 +411,19 @@ object AccessibleControlsDefaults {
             cleanLabel.isNotEmpty() -> cleanLabel
             else -> cleanValue
         }
+        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+    }
+
+    /**
+     * Exposes expanded/collapsed `stateDescription` for expandable triggers such as accordion rows,
+     * panel collapse buttons, and popup menu triggers (WCAG 2.2 SC 4.1.2, Techniques G10 & G135,
+     * avoiding Failure F15).
+     */
+    fun buildExpandableStateSemantics(
+        expanded: Boolean,
+        expandedStateLabel: String = "Expanded",
+        collapsedStateLabel: String = "Collapsed",
+    ): SemanticsPropertyReceiver.() -> Unit = {
         stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
     }
 
@@ -705,7 +721,7 @@ object AccessibleControlsDefaults {
     ): MasterAudioMuteColors {
         val rawContainer = when {
             !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = 0.88f)
-            !muted -> primaryContainer.copy(alpha = 0.25f)
+            !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
             tonalFloating -> surface.copy(alpha = 0.82f)
             else -> surfaceContainer
         }
@@ -1448,6 +1464,25 @@ fun Modifier.accessibleOverlayPane(
 )
 
 /**
+ * Exposes expanded/collapsed `stateDescription` semantics on an expandable trigger such as an
+ * accordion row, panel collapse button, or popup menu trigger (WCAG 2.2 SC 4.1.2, Techniques
+ * G10 & G135, avoiding Failure F15).
+ */
+fun Modifier.linkpointExpandableState(
+    expanded: Boolean,
+    expandedStateLabel: String = "Expanded",
+    collapsedStateLabel: String = "Collapsed",
+    mergeDescendants: Boolean = false,
+): Modifier = semantics(
+    mergeDescendants = mergeDescendants,
+    properties = AccessibleControlsDefaults.buildExpandableStateSemantics(
+        expanded = expanded,
+        expandedStateLabel = expandedStateLabel,
+        collapsedStateLabel = collapsedStateLabel,
+    ),
+)
+
+/**
  * Pure key-event predicate for dismissing a modal overlay hosted in [AccessibleModalOverlayHost]
  * on hardware Escape when dismissal is permitted (WCAG 2.2 SC 2.1.2, Technique G21).
  */
@@ -2065,7 +2100,7 @@ fun ThemedInlineStatusBanner(
     val look = LocalLinkpointLook.current
     val (containerColor, borderColor, contentColor) = when (tone) {
         StatusBadgeTone.ERROR -> Triple(
-            cs.errorContainer.copy(alpha = 0.45f),
+            cs.subtleContainerTint(ContainerTone.ERROR),
             cs.error.copy(alpha = 0.6f),
             cs.error,
         )
@@ -2083,7 +2118,7 @@ fun ThemedInlineStatusBanner(
         )
 
         StatusBadgeTone.PRIMARY -> Triple(
-            cs.primaryContainer.copy(alpha = 0.25f),
+            cs.subtleContainerTint(ContainerTone.PRIMARY),
             cs.primary.copy(alpha = 0.5f),
             cs.primary,
         )

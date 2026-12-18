@@ -70,7 +70,9 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -355,6 +357,7 @@ internal fun LandmarkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -371,7 +374,7 @@ internal fun LandmarkCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(cs.primaryContainer.copy(alpha = 0.35f)),
+                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -475,6 +478,7 @@ internal fun LureCard(
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = cs.secondary,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier

@@ -285,6 +285,7 @@ internal fun ProfileScreen(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("profile_screen"),
         maxWidth = 760.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -326,9 +327,10 @@ internal fun ProfileScreen(
 
             feedbackMessage?.let { msg ->
                 item(key = "profile_feedback") {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.secondaryContainer,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.secondaryContainer,
+                        contentColor = cs.onSecondaryContainer,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -801,6 +803,7 @@ private fun ProfilePickRowCard(
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

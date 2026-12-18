@@ -15,6 +15,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -60,6 +61,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -79,10 +83,10 @@ import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import java.net.URI
 
-enum class GridSplashTab(val label: String) {
-    SPLASH("Splash"),
-    DESTINATIONS("Destinations"),
-    INFO("Grid Info"),
+enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) {
+    SPLASH("Splash", labelRes = R.string.enum_grid_splash_tab_splash),
+    DESTINATIONS("Destinations", labelRes = R.string.enum_grid_splash_tab_destinations),
+    INFO("Grid Info", labelRes = R.string.enum_grid_splash_tab_info),
 }
 
 /** Returns the first candidate URL that is a valid public `https://` URL without userinfo, or empty string. */
@@ -237,7 +241,7 @@ fun GridSplashPanel(
             verticalSpacing = 6.dp,
         ) {
             ThemedHudChip(
-                label = GridSplashTab.SPLASH.label,
+                label = stringResource(GridSplashTab.SPLASH.labelRes),
                 icon = Icons.Filled.Public,
                 active = activeTab == GridSplashTab.SPLASH,
                 selected = activeTab == GridSplashTab.SPLASH,
@@ -246,7 +250,7 @@ fun GridSplashPanel(
                 modifier = Modifier.testTag("grid_splash_tab_splash"),
             )
             ThemedHudChip(
-                label = GridSplashTab.DESTINATIONS.label,
+                label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
                 icon = Icons.Filled.Explore,
                 active = activeTab == GridSplashTab.DESTINATIONS,
                 selected = activeTab == GridSplashTab.DESTINATIONS,
@@ -255,7 +259,7 @@ fun GridSplashPanel(
                 modifier = Modifier.testTag("grid_splash_tab_destinations"),
             )
             ThemedHudChip(
-                label = GridSplashTab.INFO.label,
+                label = stringResource(GridSplashTab.INFO.labelRes),
                 icon = Icons.Filled.Info,
                 active = activeTab == GridSplashTab.INFO,
                 selected = activeTab == GridSplashTab.INFO,
@@ -528,7 +532,7 @@ internal fun GridInfoDetails(
         if (error != null && !loading) {
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.35f),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -576,7 +580,7 @@ internal fun GridInfoDetails(
             for (incident in info.activeIncidents) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.errorContainer.copy(alpha = 0.35f),
+                    color = cs.subtleContainerTint(ContainerTone.ERROR),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -840,7 +844,7 @@ internal fun SlurlWebViewErrorFallback(
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                    color = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()

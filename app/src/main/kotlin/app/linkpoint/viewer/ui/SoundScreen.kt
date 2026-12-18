@@ -992,8 +992,8 @@ fun SoundScreen(host: ViewerHost) {
 
     pendingClearBucket?.let { bucket ->
         ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
-            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, stringResource(bucket.labelRes())),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, stringResource(bucket.labelRes())),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
             onConfirm = {
                 pendingClearBucket = null
@@ -2131,6 +2131,10 @@ internal fun SoundExplorerSection(
                 )
                 val blacklistedLabel = stringResource(R.string.world_sound_explorer_blacklisted)
                 val timeLabel = formatSoundExplorerTime(entry.timestampMs)
+                val distanceLabel = stringResource(
+                    R.string.world_unit_meters_format,
+                    LocaleFormatters.formatDecimal(entry.distanceMeters, decimals = 1),
+                )
                 val metadataLine = buildString {
                     append(categoryLabel)
                     append(" · ")
@@ -2138,7 +2142,7 @@ internal fun SoundExplorerSection(
                     append(" · ")
                     append(playbackTypeLabel)
                     append(" · ")
-                    append("${"%.1f".format(entry.distanceMeters)} m")
+                    append(distanceLabel)
                     append(" · ")
                     append(timeLabel)
                     if (isBlacklisted) {

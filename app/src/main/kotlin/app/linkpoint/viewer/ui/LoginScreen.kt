@@ -116,6 +116,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.ResolvedCredentialIdentity
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -127,6 +128,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1003,7 +1005,7 @@ private fun ColumnScope.LoginBrandHeader(
         LoginHeaderStyle.ORBITAL_BEACON -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     Modifier
@@ -1024,7 +1026,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_pipboy"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1053,7 +1055,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_stargate"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1085,16 +1087,17 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.LIQUID_GLASS_PILL -> {
+            val pillColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
             Surface(
                 shape = look.badgeShape,
-                color = cs.primaryContainer.copy(alpha = 0.52f),
+                color = pillColors.container,
                 border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.18f)),
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
                     text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onPrimaryContainer,
+                    color = pillColors.content,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
@@ -1191,7 +1194,7 @@ private fun ColumnScope.LoginBrandHeader(
                     .fillMaxWidth()
                     .testTag("login_header_psp_xmb"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -1215,7 +1218,7 @@ private fun ColumnScope.LoginBrandHeader(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("login_header_mac_aqua"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 MacAquaTrafficLights()
                 Text(
@@ -1232,7 +1235,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_swiss"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -1318,7 +1321,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Box(
                         modifier = Modifier
@@ -1401,7 +1404,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_metro"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -1424,7 +1427,7 @@ private fun ColumnScope.LoginBrandHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
     ) {
         LinkpointLogo(modifier = Modifier.size(78.dp))
         Column(Modifier.weight(1f)) {
@@ -1487,6 +1490,9 @@ private fun ColumnScope.LoginStatusBanners(
         is PendingInboundUpload.SharedText ->
             stringResource(R.string.inbound_share_login_ready_text)
 
+        is PendingInboundUpload.LocalTexturePromotion ->
+            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
+
         null -> when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
@@ -1533,7 +1539,7 @@ private fun ColumnScope.LoginStatusBanners(
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = when {
@@ -1582,10 +1588,11 @@ private fun ColumnScope.LoginStatusBanners(
 
             else -> stringResource(R.string.login_auto_reconnecting_title)
         }
+        val reconnectColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.secondaryContainer.copy(alpha = 0.6f),
-            contentColor = cs.onSecondaryContainer,
+            containerColor = reconnectColors.container,
+            contentColor = reconnectColors.content,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_auto_reconnect_banner"),
@@ -1593,8 +1600,8 @@ private fun ColumnScope.LoginStatusBanners(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.login_auto_reconnecting_title),
@@ -1636,10 +1643,11 @@ private fun ColumnScope.LoginStatusBanners(
             stringResource(R.string.login_reconnect_generic)
         }
         val disconnectLook = LocalLinkpointLook.current
+        val disconnectColors = cs.opaqueContainerColors(ContainerTone.ERROR)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.errorContainer.copy(alpha = 0.35f),
-            contentColor = cs.onErrorContainer,
+            containerColor = disconnectColors.container,
+            contentColor = disconnectColors.content,
             border = BorderStroke(disconnectLook.controlBorderWidth.coerceAtLeast(1.dp), cs.error.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1648,8 +1656,8 @@ private fun ColumnScope.LoginStatusBanners(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1660,13 +1668,13 @@ private fun ColumnScope.LoginStatusBanners(
                         modifier = Modifier
                             .weight(1f)
                             .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Warning,
                             contentDescription = null,
-                            tint = cs.error,
+                            tint = disconnectColors.content,
                             modifier = Modifier.size(22.dp),
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1680,7 +1688,7 @@ private fun ColumnScope.LoginStatusBanners(
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.error,
+                                color = disconnectColors.content,
                             )
                             Text(
                                 text = notice.typedReason.formatLocalized(notice.regionName),
@@ -2496,7 +2504,7 @@ private fun ColumnScope.LoginStartLocationSection(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedButton(
@@ -2668,7 +2676,7 @@ private fun ColumnScope.LoginRememberAndTosSection(
                 .linkpointPoliteStatus(localStatusText, mergeDescendants = true)
                 .testTag("login_local_grid_status"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when {
                 localGridStatus is LocalGridStatus.Starting ->
@@ -2741,7 +2749,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     if (working) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             ThemedButton(
                 onClick = {},
@@ -2799,7 +2807,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                     .linkpointPoliteStatus(blockerText, mergeDescendants = true)
                     .testTag("login_submit_blocker_reason"),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Info,
@@ -2839,7 +2847,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     if (registerUrl != null || helpUrl != null) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (registerUrl != null) {
@@ -2939,7 +2947,7 @@ private fun LoginTopBar(
         ThemedButton(
             onClick = onOpenLanguagePicker,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = languageButtonCd }
@@ -2964,7 +2972,7 @@ private fun LoginTopBar(
         ThemedButton(
             onClick = onOpenSound,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("login_sound_button"),
@@ -2982,7 +2990,7 @@ private fun LoginTopBar(
     val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
         ThemedButton(
             onClick = onOpenAppearance,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = btnMod
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("login_appearance_button"),
@@ -3002,7 +3010,7 @@ private fun LoginTopBar(
     val settingsButton: @Composable () -> Unit = {
         ThemedButton(
             onClick = onOpenSettings,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("login_settings_button"),
@@ -3022,7 +3030,7 @@ private fun LoginTopBar(
         FlowRow(
             modifier = topBarModifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             masterMuteButton()
             languageButton()
@@ -3399,7 +3407,7 @@ private fun LoginResponsiveLayout(
                 if (supportsGridSplash) {
                     Row(
                         modifier = Modifier.widthIn(max = 1100.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         verticalAlignment = Alignment.Top,
                     ) {
                         loginFormCard(Modifier.weight(0.95f))
@@ -3424,7 +3432,7 @@ private fun LoginResponsiveLayout(
                         .widthIn(max = 520.dp)
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.shell_login_tab_sign_in),
@@ -4147,30 +4155,31 @@ private fun LoginHandoffBanner(
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
     }
+    val handoffColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     Surface(
         shape = LocalLinkpointLook.current.cardShape,
-        color = cs.primaryContainer.copy(alpha = 0.35f),
-        contentColor = cs.onPrimaryContainer,
+        color = handoffColors.container,
+        contentColor = handoffColors.content,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("login_handoff_banner"),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Info,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = handoffColors.content,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = handoffText,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onPrimaryContainer,
+                color = handoffColors.content,
             )
         }
     }
@@ -4194,10 +4203,11 @@ private fun LoginFailedErrorCard(
     val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
     val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
+    val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
     Surface(
         shape = LocalLinkpointLook.current.cardShape,
-        color = cs.errorContainer.copy(alpha = 0.35f),
-        contentColor = cs.onErrorContainer,
+        color = errorColors.container,
+        contentColor = errorColors.content,
         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -4205,17 +4215,17 @@ private fun LoginFailedErrorCard(
             .testTag("login_error_alert"),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = cs.error,
+                    tint = errorColors.content,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .size(20.dp),
@@ -4224,7 +4234,7 @@ private fun LoginFailedErrorCard(
                     Text(
                         text = failed.typedReason?.formatLocalized() ?: failed.message,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onErrorContainer,
+                        color = errorColors.content,
                     )
                     if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
                         Text(
@@ -4239,7 +4249,7 @@ private fun LoginFailedErrorCard(
             if (showAlreadyLoggedInRetry || showResetInError || showHelpInError) {
                 FlowRow(
                     modifier = Modifier.padding(start = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (showAlreadyLoggedInRetry) {
@@ -4299,7 +4309,7 @@ private fun LoginCardShell(
         CardStyle.FLAT -> {
             Column(
                 modifier = modifier.padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 content = formContent,
             )
         }
@@ -4315,7 +4325,7 @@ private fun LoginCardShell(
                 Spacer(Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
@@ -4332,7 +4342,7 @@ private fun LoginCardShell(
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         content = formContent,
                     )
                 }
@@ -4347,7 +4357,7 @@ private fun LoginCardShell(
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         content = formContent,
                     )
                 }
@@ -4370,7 +4380,7 @@ private fun LoginCardShell(
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
@@ -4393,7 +4403,7 @@ private fun LoginCardShell(
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
@@ -4410,7 +4420,7 @@ private fun LoginCardShell(
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }
@@ -4432,7 +4442,7 @@ private fun LoginCardShell(
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
             }

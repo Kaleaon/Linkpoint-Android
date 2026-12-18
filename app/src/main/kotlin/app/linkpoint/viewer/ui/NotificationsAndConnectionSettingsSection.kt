@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -76,13 +77,16 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -95,7 +99,6 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -661,9 +664,10 @@ internal fun NotificationsSettingsPanel(
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
         if (!osNotificationsEnabled) {
+            val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.7f),
+                color = errorColors.container,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -680,14 +684,14 @@ internal fun NotificationsSettingsPanel(
                         Icon(
                             imageVector = Icons.Filled.NotificationsOff,
                             contentDescription = null,
-                            tint = cs.error,
+                            tint = errorColors.content,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = stringResource(R.string.settings_notifications_blocked_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onErrorContainer,
+                            color = errorColors.content,
                         )
                     }
                     Text(
@@ -1143,11 +1147,11 @@ internal fun ConnectionSettingsPanel(
                     )
                 }
             }
-            val sessionMbText = remember(meteredSessionBytes) {
-                String.format(
-                    Locale.ROOT,
-                    "%.1f",
+            val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+            val sessionMbText = remember(meteredSessionBytes, activeLocaleTags) {
+                LocaleFormatters.formatDecimal(
                     CellularDataSaverPolicy.bytesToMegabytes(meteredSessionBytes),
+                    decimals = 1,
                 )
             }
             Row(

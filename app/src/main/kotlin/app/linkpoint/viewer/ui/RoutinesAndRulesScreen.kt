@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -72,6 +73,8 @@ import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -330,6 +333,7 @@ fun RoutinesAndRulesContent(
         modifier = modifier.fillMaxWidth(),
         fillMaxHeight = false,
         contentModifier = Modifier.testTag("routines_rules_screen"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -424,7 +428,7 @@ fun RoutinesAndRulesContent(
 
             if (killSwitchEngaged) {
                 Surface(
-                    color = cs.errorContainer.copy(alpha = 0.45f),
+                    color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                     modifier = Modifier
@@ -451,7 +455,7 @@ fun RoutinesAndRulesContent(
             ) {
                 if (selectedTab == TAB_AUTO_RULES) {
                     if (rules.isEmpty()) {
-                        ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                        ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -509,6 +513,7 @@ fun RoutinesAndRulesContent(
                     }
 
                     // Built-in routines (runnable and duplicatable as custom)
+                    val context = LocalContext.current
                     ThemedSectionTitle(stringResource(R.string.automation_builtin_routines_heading))
                     for (routine in allRoutines.filter { it.isBuiltIn }) {
                         RoutineManageCard(
@@ -522,7 +527,10 @@ fun RoutinesAndRulesContent(
                                 // Duplicate built-in as a new custom routine
                                 editingRoutine = routine.copy(
                                     id = "custom_${UUID.randomUUID().toString().take(8)}",
-                                    name = "${routine.name} Copy",
+                                    name = context.getString(
+                                        R.string.automation_routine_copy_name,
+                                        LocalizedQuickRoutines.localizedName(context, routine),
+                                    ),
                                     isBuiltIn = false,
                                 )
                                 showRoutineBuilder = true
@@ -537,12 +545,18 @@ fun RoutinesAndRulesContent(
 
             // Pinned execution / Undo confirmation banner at bottom (matching Stitch mockup)
             if (running != null) {
+                val bannerContext = LocalContext.current
                 val runningText = stringResource(
                     R.string.quick_routines_running_banner,
-                    running.routineName,
+                    LocalizedQuickRoutines.localizedName(bannerContext, running.routineId, running.routineName),
                     running.stepIndex,
                     running.totalSteps,
-                    running.stepLabel,
+                    LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
+                        context = bannerContext,
+                        routineId = running.routineId,
+                        oneBasedStepIndex = running.stepIndex,
+                        fallbackLabel = running.stepLabel,
+                    ),
                 )
                 Surface(
                     color = cs.primaryContainer.copy(alpha = 0.22f),
@@ -751,14 +765,16 @@ private fun AutomationRuleCard(
     onDelete: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val triggerText = formatTriggerDescription(rule)
-    val stepsSummary = routine?.let { AutomationStepBuilders.summarizeSteps(it.steps) }
+    val stepsSummary = routine?.let { LocalizedQuickRoutines.localizedStepsSummary(context, it) }
         ?: stringResource(R.string.automation_rule_missing_routine)
 
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("automation_rule_card_${rule.id}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -849,6 +865,7 @@ private fun RoutineManageCard(
     onDelete: (() -> Unit)?,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val stepCountLabel = if (isRunning) {
         pluralStringResource(R.plurals.quick_routines_step_count_running, routine.steps.size, routine.steps.size)
     } else {
@@ -859,6 +876,7 @@ private fun RoutineManageCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("automation_routine_card_${routine.id}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -879,14 +897,14 @@ private fun RoutineManageCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = routine.name,
+                        text = routine.localizedName(),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "$stepCountLabel · ${AutomationStepBuilders.summarizeSteps(routine.steps)}",
+                        text = "$stepCountLabel · ${LocalizedQuickRoutines.localizedStepsSummary(context, routine)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 2,
@@ -1548,14 +1566,12 @@ private fun RoutineBuilderSheet(
                             .testTag("routine_step_card_$idx"),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "${idx + 1}. ${step.label}",
+                                text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isEditingThis) cs.primary else cs.onSurface,
@@ -1871,7 +1887,7 @@ private fun AutomationRuleEditorSheet(
                     ThemedChip(
                         selected = selectedRoutineId == routine.id,
                         onClick = { selectedRoutineId = routine.id },
-                        label = { Text(routine.name) },
+                        label = { Text(routine.localizedName()) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rule_routine_pick_${routine.id}"),

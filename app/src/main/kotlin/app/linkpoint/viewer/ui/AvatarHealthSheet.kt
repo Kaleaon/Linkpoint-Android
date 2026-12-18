@@ -62,6 +62,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -91,6 +92,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -144,11 +146,11 @@ fun AvatarHealthSheet(
         scriptsState = ResourceLoadState.Loading
         scope.launch {
             scriptsState = try {
-                host.session.requestAttachmentResources().toResourceLoadState()
+                host.session.requestAttachmentResources().toResourceLoadState(context)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: "Request failed")
+                ResourceLoadState.Error(e.toUserFacingError(context))
             }
         }
     }
@@ -324,7 +326,7 @@ fun AvatarHealthSheet(
 
         // Self Avatar Complexity (ARC) breakdown & one-tap detach
         Surface(
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             color = cs.surfaceContainerLow,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
             modifier = Modifier

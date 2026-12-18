@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.OutcomeReceiver
 import androidx.annotation.RequiresApi
+import app.linkpoint.viewer.LocalizedContextProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,13 +35,14 @@ class LinkpointAppFunctionService : AppFunctionService() {
         callback: OutcomeReceiver<ExecuteAppFunctionResponse, AppFunctionException>,
     ) {
         val job = serviceScope.launch {
+            val localizedContext = LocalizedContextProvider.wrap(applicationContext)
             try {
                 val execContext = AppFunctionsDispatcher.resolveExecutionContext(applicationContext)
                 if (execContext == null) {
                     callback.onError(
                         AppFunctionException(
                             AppFunctionException.ERROR_SYSTEM_ERROR,
-                            "Linkpoint MCP runtime is not available.",
+                            AppFunctionErrorReason.RuntimeUnavailable.formatLocalized(localizedContext),
                         ),
                     )
                     return@launch
@@ -68,7 +70,7 @@ class LinkpointAppFunctionService : AppFunctionService() {
                         callback.onError(
                             AppFunctionException(
                                 mapErrorCode(result.kind),
-                                result.message,
+                                result.formatMessage(localizedContext),
                             ),
                         )
                     }
@@ -77,14 +79,14 @@ class LinkpointAppFunctionService : AppFunctionService() {
                 callback.onError(
                     AppFunctionException(
                         AppFunctionException.ERROR_CANCELLED,
-                        "AppFunction execution was cancelled.",
+                        AppFunctionErrorReason.Cancelled.formatLocalized(localizedContext),
                     ),
                 )
             } catch (t: Throwable) {
                 callback.onError(
                     AppFunctionException(
                         AppFunctionException.ERROR_APP_UNKNOWN_ERROR,
-                        t.message ?: "Unexpected error executing AppFunction.",
+                        AppFunctionErrorReason.Unexpected(t.message).formatLocalized(localizedContext),
                     ),
                 )
             }

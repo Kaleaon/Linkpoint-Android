@@ -107,11 +107,13 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -585,8 +587,8 @@ fun MapScreen(host: ViewerHost) {
     }
     if (worldMapLocked) {
         RlvaLockedScreenPlaceholder(
-            title = "World Map",
-            message = "World Map access is currently restricted by an active RLVa command (@showworldmap).",
+            title = stringResource(R.string.world_rlva_world_map_locked_title),
+            message = stringResource(R.string.world_rlva_world_map_locked_message),
             onEmergencyClear = {
                 host.session.rlva.clearAll()
                 host.session.setRlvaEnabled(rlvaEnabled)
@@ -618,7 +620,7 @@ fun MapScreen(host: ViewerHost) {
     val r = region
     if (r == null || r.handle == 0L) {
         LinkpointStateBlock(
-            message = "Waiting for region data.",
+            message = stringResource(R.string.world_map_waiting_region_data),
             kind = StateBlockKind.LOADING,
             modifier = Modifier.fillMaxSize(),
         )
@@ -626,8 +628,8 @@ fun MapScreen(host: ViewerHost) {
     }
     if (hideLocation) {
         RlvaLockedScreenPlaceholder(
-            title = "Location Hidden",
-            message = "Region location details are currently restricted by an active RLVa command (@showloc).",
+            title = stringResource(R.string.world_rlva_location_locked_title),
+            message = stringResource(R.string.world_rlva_location_locked_message),
             onEmergencyClear = {
                 host.session.rlva.clearAll()
                 host.session.setRlvaEnabled(rlvaEnabled)
@@ -830,7 +832,7 @@ fun MapScreen(host: ViewerHost) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        searchError = e.message ?: "Region search failed"
+                        searchError = e.toUserFacingError(context)
                         searchResults = emptyList()
                     } finally {
                         isSearching = false
@@ -997,6 +999,12 @@ fun MapScreen(host: ViewerHost) {
                     disconnectedMessage = disconnectedMsg,
                     fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
                     onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                    errorMapper = { err ->
+                        err.toUserFacingError(
+                            context = context,
+                            fallbackResId = R.string.world_map_teleport_failed,
+                        )
+                    },
                 )
             }
         }
@@ -1141,6 +1149,7 @@ internal suspend fun handleMapTeleportRequest(
     disconnectedMessage: String,
     fallbackErrorMessage: String,
     onDisconnected: (String) -> Unit,
+    errorMapper: (Throwable) -> String = { fallbackErrorMessage },
     performTeleport: suspend (SlurlDestination) -> Unit = { target ->
         session.teleport(
             target.region,
@@ -1162,7 +1171,7 @@ internal suspend fun handleMapTeleportRequest(
         throw e
     } catch (e: Exception) {
         if (session.teleportSession.value == null) {
-            val reason = e.message?.takeIf { it.isNotBlank() } ?: fallbackErrorMessage
+            val reason = errorMapper(e).takeIf { it.isNotBlank() } ?: fallbackErrorMessage
             val attempt = session.startTeleportSession(
                 dest.region,
                 TeleportPresentationMode.BANNER_REMOTE,
@@ -1917,7 +1926,7 @@ private fun MapInspectorTeleportHeader(
             val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = if (isUnavailable) cs.errorContainer.copy(alpha = 0.45f) else cs.tertiaryContainer.copy(alpha = 0.35f),
+                color = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
                 border = BorderStroke(1.dp, if (isUnavailable) cs.error else cs.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3113,7 +3122,12 @@ private fun MapScreenDialogs(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                snack.showSnackbar(e.message?.takeIf { it.isNotBlank() } ?: landmarkUpdateFailedMsg)
+                                snack.showSnackbar(
+                                    e.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = landmarkUpdateFailedMsg,
+                                    ),
+                                )
                             } finally {
                                 isMutatingLandmark = false
                             }
@@ -3155,7 +3169,12 @@ private fun MapScreenDialogs(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                snack.showSnackbar(e.message?.takeIf { it.isNotBlank() } ?: landmarkDeleteFailedMsg)
+                                snack.showSnackbar(
+                                    e.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = landmarkDeleteFailedMsg,
+                                    ),
+                                )
                             } finally {
                                 isMutatingLandmark = false
                             }
@@ -3491,7 +3510,7 @@ internal fun WorldMapTile(
             .audioClickable(
                 enabled = isOnline,
                 role = Role.Button,
-                onClickLabel = "Select region center for teleport",
+                onClickLabel = stringResource(R.string.world_map_select_region_center_teleport_action),
             ) {
                 selectTileCoords(128f, 128f)
             }

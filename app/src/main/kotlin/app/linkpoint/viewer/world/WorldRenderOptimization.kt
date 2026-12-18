@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import androidx.annotation.StringRes
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
@@ -18,6 +19,7 @@ import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,11 +33,13 @@ enum class AntiAliasingMode(
     val key: String,
     val label: String,
     val shortLabel: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val shortLabelRes: Int,
 ) {
-    NONE(key = "none", label = "Off", shortLabel = "Off"),
-    FXAA(key = "fxaa", label = "FXAA", shortLabel = "FXAA"),
-    TAA(key = "taa", label = "TAA", shortLabel = "TAA"),
-    MSAA_4X(key = "msaa_4x", label = "MSAA 4x", shortLabel = "MSAA 4x"),
+    NONE(key = "none", label = "Off", shortLabel = "Off", labelRes = R.string.enum_anti_aliasing_mode_none, shortLabelRes = R.string.enum_anti_aliasing_mode_none_short_label),
+    FXAA(key = "fxaa", label = "FXAA", shortLabel = "FXAA", labelRes = R.string.enum_anti_aliasing_mode_fxaa, shortLabelRes = R.string.enum_anti_aliasing_mode_fxaa_short_label),
+    TAA(key = "taa", label = "TAA", shortLabel = "TAA", labelRes = R.string.enum_anti_aliasing_mode_taa, shortLabelRes = R.string.enum_anti_aliasing_mode_taa_short_label),
+    MSAA_4X(key = "msaa_4x", label = "MSAA 4x", shortLabel = "MSAA 4x", labelRes = R.string.enum_anti_aliasing_mode_msaa_4x, shortLabelRes = R.string.enum_anti_aliasing_mode_msaa_4x_short_label),
     ;
 
     companion object {
@@ -53,11 +57,13 @@ enum class SsaoQuality(
     val key: String,
     val label: String,
     val shortLabel: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val shortLabelRes: Int,
 ) {
-    OFF(key = "off", label = "Off", shortLabel = "Off"),
-    LOW(key = "low", label = "Low", shortLabel = "Low"),
-    MEDIUM(key = "medium", label = "Medium", shortLabel = "Med"),
-    HIGH(key = "high", label = "High", shortLabel = "High"),
+    OFF(key = "off", label = "Off", shortLabel = "Off", labelRes = R.string.enum_ssao_quality_off, shortLabelRes = R.string.enum_ssao_quality_off_short_label),
+    LOW(key = "low", label = "Low", shortLabel = "Low", labelRes = R.string.enum_ssao_quality_low, shortLabelRes = R.string.enum_ssao_quality_low_short_label),
+    MEDIUM(key = "medium", label = "Medium", shortLabel = "Med", labelRes = R.string.enum_ssao_quality_medium, shortLabelRes = R.string.enum_ssao_quality_medium_short_label),
+    HIGH(key = "high", label = "High", shortLabel = "High", labelRes = R.string.enum_ssao_quality_high, shortLabelRes = R.string.enum_ssao_quality_high_short_label),
     ;
 
     companion object {
@@ -110,6 +116,10 @@ enum class GraphicsPreset(
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val shortLabelRes: Int,
+    @param:StringRes val summaryRes: Int,
 ) {
     LOW(
         level = 0,
@@ -144,6 +154,10 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = false,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        pbrMaterialsEnabled = false,
+        labelRes = R.string.enum_graphics_preset_low,
+        shortLabelRes = R.string.enum_graphics_preset_low_short_label,
+        summaryRes = R.string.enum_graphics_preset_low_summary,
     ),
     LOW_MID(
         level = 1,
@@ -178,6 +192,9 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = true,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        labelRes = R.string.enum_graphics_preset_low_mid,
+        shortLabelRes = R.string.enum_graphics_preset_low_mid_short_label,
+        summaryRes = R.string.enum_graphics_preset_low_mid_summary,
     ),
     MID(
         level = 2,
@@ -208,6 +225,9 @@ enum class GraphicsPreset(
         maxParticles = 1024,
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
+        labelRes = R.string.enum_graphics_preset_mid,
+        shortLabelRes = R.string.enum_graphics_preset_mid_short_label,
+        summaryRes = R.string.enum_graphics_preset_mid_summary,
     ),
     MID_HIGH(
         level = 3,
@@ -238,6 +258,9 @@ enum class GraphicsPreset(
         maxParticles = 1280,
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
+        labelRes = R.string.enum_graphics_preset_mid_high,
+        shortLabelRes = R.string.enum_graphics_preset_mid_high_short_label,
+        summaryRes = R.string.enum_graphics_preset_mid_high_summary,
     ),
     HIGH(
         level = 4,
@@ -269,6 +292,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        labelRes = R.string.enum_graphics_preset_high,
+        shortLabelRes = R.string.enum_graphics_preset_high_short_label,
+        summaryRes = R.string.enum_graphics_preset_high_summary,
     ),
     HIGH_ULTRA(
         level = 5,
@@ -300,6 +326,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        labelRes = R.string.enum_graphics_preset_high_ultra,
+        shortLabelRes = R.string.enum_graphics_preset_high_ultra_short_label,
+        summaryRes = R.string.enum_graphics_preset_high_ultra_summary,
     ),
     ULTRA(
         level = 6,
@@ -331,6 +360,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
         terrainTriplanarEnabled = true,
+        labelRes = R.string.enum_graphics_preset_ultra,
+        shortLabelRes = R.string.enum_graphics_preset_ultra_short_label,
+        summaryRes = R.string.enum_graphics_preset_ultra_summary,
     ),
     ;
 
@@ -356,6 +388,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = predictiveTexturePreloading,
         auroraGodRaysEnabled = auroraGodRaysEnabled,
         auroraSkyEnabled = auroraSkyEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled,
     )
 
     companion object {
@@ -396,6 +429,7 @@ data class GraphicsQualitySnapshot(
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceMeters),
@@ -429,7 +463,8 @@ data class GraphicsQualitySnapshot(
         keepWorldSceneInBackground == other.keepWorldSceneInBackground &&
         predictiveTexturePreloading == other.predictiveTexturePreloading &&
         auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
-        auroraSkyEnabled == other.auroraSkyEnabled
+        auroraSkyEnabled == other.auroraSkyEnabled &&
+        pbrMaterialsEnabled == other.pbrMaterialsEnabled
 }
 
 /**
@@ -475,6 +510,7 @@ object SavedGraphicsPresetCodec {
                 .put("preloadTex", s.predictiveTexturePreloading)
                 .put("auroraGodRays", s.auroraGodRaysEnabled)
                 .put("auroraSky", s.auroraSkyEnabled)
+                .put("pbrMaterials", s.pbrMaterialsEnabled)
             arr.put(obj)
         }
         return arr.toString()
@@ -511,6 +547,7 @@ object SavedGraphicsPresetCodec {
                     predictiveTexturePreloading = obj.optBoolean("preloadTex", true),
                     auroraGodRaysEnabled = obj.optBoolean("auroraGodRays", true),
                     auroraSkyEnabled = obj.optBoolean("auroraSky", true),
+                    pbrMaterialsEnabled = obj.optBoolean("pbrMaterials", true),
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
@@ -798,6 +835,13 @@ object WorldRenderOptimization {
     const val SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED = 3.0f
     const val SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE = 3.0f
     const val SCREEN_SIZE_CULL_MIN_PX_THROTTLED = 4.0f
+    const val AVATAR_SKIN_BASE_CPU_DISTANCE_METERS = 48f
+    const val AVATAR_SKIN_BASE_GPU_DISTANCE_METERS = 96f
+    const val AVATAR_SKIN_MIN_CPU_DISTANCE_METERS = 16f
+    const val AVATAR_SKIN_MIN_GPU_DISTANCE_METERS = 24f
+    const val AVATAR_SKIN_CONSTRAINED_SCALE = 0.75f
+    const val AVATAR_SKIN_CONSERVE_SCALE = 0.75f
+    const val AVATAR_SKIN_BATTERY_SAVER_SCALE = 0.65f
     const val STREAMING_SYNC_INTERVAL_NS = 120_000_000L
     const val IDLE_SYNC_INTERVAL_NS = 500_000_000L
     const val PRIORITY_AVATAR_RANGE_METERS = 32f
@@ -1176,6 +1220,74 @@ object WorldRenderOptimization {
             ThermalHeadroomTier.PRE_THROTTLE -> maxOf(tierBase, SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE)
             else -> tierBase
         }
+    }
+
+    /** Resolved CPU and GPU avatar skinning cutoff distances for the active device, budget, and power state. */
+    data class AvatarSkinDistances(
+        val cpuDistanceMeters: Float,
+        val gpuDistanceMeters: Float,
+    ) {
+        val cpuDistanceSq: Float
+            get() = cpuDistanceMeters * cpuDistanceMeters
+
+        val gpuDistanceSq: Float
+            get() = gpuDistanceMeters * gpuDistanceMeters
+
+        fun activeDistanceMeters(gpuSkinningEnabled: Boolean): Float = if (gpuSkinningEnabled) gpuDistanceMeters else cpuDistanceMeters
+    }
+
+    /**
+     * Resolve effective CPU and GPU avatar skinning distance limits from hardware tier, adaptive
+     * frame governor budget tier, Battery Saver state, and active draw distance.
+     *
+     * - Normal `STANDARD` and `HIGH_END` sessions without `BudgetTier.CONSERVE` or Battery Saver
+     *   retain the full 48 m CPU and 96 m GPU limits when draw distance permits.
+     * - `DeviceTier.CONSTRAINED`, `BudgetTier.CONSERVE`, and `batterySaverEnabled` scale both
+     *   limits down while preserving minimum floors (16 m CPU / 24 m GPU, bounded by
+     *   [drawDistanceMeters]) so nearby avatars stay animated.
+     * - Both resolved distances are clamped to [drawDistanceMeters].
+     */
+    fun resolveAvatarSkinDistances(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        batterySaverEnabled: Boolean = false,
+        drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
+        baseCpuDistanceMeters: Float = AVATAR_SKIN_BASE_CPU_DISTANCE_METERS,
+        baseGpuDistanceMeters: Float = AVATAR_SKIN_BASE_GPU_DISTANCE_METERS,
+    ): AvatarSkinDistances {
+        val safeBaseCpu = if (baseCpuDistanceMeters.isFinite()) {
+            baseCpuDistanceMeters.coerceAtLeast(0f)
+        } else {
+            AVATAR_SKIN_BASE_CPU_DISTANCE_METERS
+        }
+        val safeBaseGpu = if (baseGpuDistanceMeters.isFinite()) {
+            baseGpuDistanceMeters.coerceAtLeast(safeBaseCpu)
+        } else {
+            maxOf(AVATAR_SKIN_BASE_GPU_DISTANCE_METERS, safeBaseCpu)
+        }
+        val safeDrawDistance = if (drawDistanceMeters.isFinite()) {
+            drawDistanceMeters.coerceAtLeast(0f)
+        } else {
+            safeBaseGpu
+        }
+        var scale = 1.0f
+        if (deviceTier == DeviceTier.CONSTRAINED) {
+            scale *= AVATAR_SKIN_CONSTRAINED_SCALE
+        }
+        if (budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE) {
+            scale *= AVATAR_SKIN_CONSERVE_SCALE
+        }
+        if (batterySaverEnabled) {
+            scale *= AVATAR_SKIN_BATTERY_SAVER_SCALE
+        }
+        val cpuFloor = minOf(AVATAR_SKIN_MIN_CPU_DISTANCE_METERS, safeBaseCpu, safeDrawDistance)
+        val gpuFloor = minOf(AVATAR_SKIN_MIN_GPU_DISTANCE_METERS, safeBaseGpu, safeDrawDistance)
+        val cpu = (safeBaseCpu * scale).coerceAtLeast(cpuFloor).coerceAtMost(safeDrawDistance)
+        val gpu = (safeBaseGpu * scale).coerceAtLeast(gpuFloor).coerceAtMost(safeDrawDistance)
+        return AvatarSkinDistances(
+            cpuDistanceMeters = cpu,
+            gpuDistanceMeters = maxOf(gpu, cpu),
+        )
     }
 
     /**

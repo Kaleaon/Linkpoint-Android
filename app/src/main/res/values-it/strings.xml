@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Compresso</string>
+    <string name="a11y_state_expanded">Espanso</string>
     <string name="action_cancel">Annulla</string>
     <string name="action_retry">Riprova</string>
     <string name="appearance_grid_hover_max">+2,00 m</string>
@@ -44,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">Disconnesso dal simulatore: %1$s</string>
     <string name="core_disconnect_kicked_generic">Sei stato disconnesso dal simulatore</string>
     <string name="core_disconnect_simulator_unresponsive">Connessione al simulatore persa (nessuna risposta)</string>
+    <string name="core_error_capability_unavailable">Questa funzione non è attualmente disponibile in questa regione.</string>
+    <string name="core_error_generic">Si è verificato un errore. Riprova.</string>
+    <string name="core_error_offline">Impossibile raggiungere il server. Controlla la connessione Internet e riprova.</string>
+    <string name="core_error_server_request_failed">Il server non è riuscito a completare questa richiesta. Riprova.</string>
+    <string name="core_error_timeout">Richiesta scaduta. Riprova.</string>
     <string name="core_login_account_disabled">L\'account è sospeso o disabilitato</string>
     <string name="core_login_already_logged_in">L\'account sta ancora chiudendo un\'altra sessione. Attendi un momento e riprova.</string>
     <string name="core_login_bad_credentials">Nome utente o password errati</string>
@@ -84,6 +91,7 @@
     <string name="core_notice_cannot_create_in_cof">Impossibile creare elementi in Outfit attuale.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossibile creare cartelle nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossibile creare gesti nella Libreria.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Impossibile salvare i segnaposto nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossibile creare note nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossibile creare script nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossibile caricare elementi nella Libreria.</string>
@@ -300,6 +308,10 @@
     <string name="error_recovery_reconnecting_attempt">Riconnessione (tentativo %1$d di %2$d)…</string>
     <string name="error_recovery_retrying">Nuovo tentativo delle richieste non riuscite…</string>
     <string name="error_recovery_waiting_network">In attesa della rete per riconnettersi…</string>
+    <string name="form_discard_changes_body">Hai modifiche non salvate. Chiudendo ora verranno eliminate.</string>
+    <string name="form_discard_changes_confirm">Elimina modifiche</string>
+    <string name="form_discard_changes_keep_editing">Continua a modificare</string>
+    <string name="form_discard_changes_title">Eliminare le modifiche non salvate?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -695,8 +707,12 @@
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_count">%1$d elementi</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Collegamenti a %1$d elementi incollati in %2$s.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
@@ -887,7 +903,9 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="link_manager_hide_error_details">Nascondi dettagli</string>
     <string name="link_manager_jump">Vai</string>
+    <string name="link_manager_picker_cap_notice">Visualizzazione dei primi %1$d di %2$d elementi corrispondenti. Affina la ricerca per restringere i risultati.</string>
     <string name="link_manager_picker_empty">Nessun elemento corrispondente trovato.</string>
     <string name="link_manager_picker_replacement_title">Seleziona elemento sostitutivo</string>
     <string name="link_manager_picker_search_hint">Cerca elementi…</string>
@@ -907,9 +925,14 @@
     </plurals>
     <string name="link_manager_replace_source">Sostituisci sorgente</string>
     <string name="link_manager_replacement_item">Elemento sostitutivo</string>
+    <string name="link_manager_retry_failed">Riprova falliti</string>
     <string name="link_manager_scan_remaining_folders">Analizza cartelle rimanenti</string>
     <string name="link_manager_scope_all_inventory">Tutto l’inventario</string>
     <string name="link_manager_scope_my_outfits">I miei outfit</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostra dettagli (%1$d)</item>
+        <item quantity="other">Mostra dettagli (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Sorgente di collegamento interrotto · %1$d collegamento trovato</item>
         <item quantity="many">Sorgente di collegamento interrotto · %1$d collegamenti trovati</item>
@@ -1075,6 +1098,17 @@
     <string name="outfits_action_unsupported_item">Questo tipo di elemento non può essere indossato, allegato o rezzato.</string>
     <string name="outfits_action_wear_count">Indossa (%1$d)</string>
     <string name="outfits_active_badge">Attivo</string>
+    <string name="outfits_arc_above_limit">Oltre il limite di %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Limite %1$s · %2$s triangoli</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s oltre il limite · %2$s triangoli</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Ordina per ARC</string>
+    <string name="outfits_arc_sort_cd">Ordina gli oggetti indossati per complessità avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triangoli</string>
+    <string name="outfits_arc_unavailable">La complessità avatar non è disponibile finché la scena della regione non viene caricata.</string>
+    <string name="outfits_arc_unlimited">Illimitato</string>
+    <string name="outfits_arc_within_limit">Entro il limite di %1$s</string>
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>
@@ -1113,6 +1147,8 @@
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Fermo immagine</string>
+    <string name="phototools_action_freeze_frame_on">Fermo immagine (Attivo)</string>
     <string name="phototools_action_full_eep_studio">Studio EEP completo</string>
     <string name="phototools_action_hide_hud">Nascondi HUD</string>
     <string name="phototools_action_locked_rlva">Bloccato (RLVa)</string>
@@ -1227,6 +1263,11 @@
     <string name="qs_tile_voice_mic_live">Mic attivo</string>
     <string name="qs_tile_voice_mute_label">Voce Linkpoint</string>
     <string name="qs_tile_voice_off">Voce spenta</string>
+    <string name="quick_reply_dismiss">Ignora</string>
+    <string name="quick_reply_hint">Rispondi…</string>
+    <string name="quick_reply_new_messages">%1$d nuovi messaggi</string>
+    <string name="quick_reply_open">Apri</string>
+    <string name="quick_reply_send">Invia</string>
     <string name="radar_alert_anonymous_resident">Qualcuno</string>
     <string name="radar_alert_background_desc">Disattivato per impostazione predefinita</string>
     <string name="radar_alert_background_title">Notifiche in background</string>
@@ -1266,6 +1307,8 @@
     <string name="service_action_unmute_readout">Riattiva lettura</string>
     <string name="service_channel">Connessione</string>
     <string name="service_title">Linkpoint è connesso</string>
+    <string name="settings_backup_auto_backup_summary">Includi le preferenze non segrete del viewer nel backup automatico crittografato di Android e nel trasferimento del dispositivo. Disattiva per mantenere le impostazioni locali conservando l\'esportazione manuale.</string>
+    <string name="settings_backup_auto_backup_title">Backup automatico impostazioni Android</string>
     <string name="settings_backup_cancel">Annulla</string>
     <string name="settings_backup_cat_advanced_storage">Avanzate e archiviazione</string>
     <string name="settings_backup_cat_advanced_storage_summary">Limiti cache e selettori bucket, modalità sviluppatore, segnalazione bug e impostazioni server MCP</string>
@@ -1339,6 +1382,9 @@
     <string name="shortcut_teleport_landmark_long">Teletrasporta a %1$s</string>
     <string name="shortcut_upload_texture_long">Carica texture</string>
     <string name="shortcut_upload_texture_short">Carica texture</string>
+    <string name="snapshot_preview_animated_webp_failed">Impossibile esportare il loop WebP animato</string>
+    <string name="snapshot_preview_animated_webp_label">Loop WebP animato</string>
+    <string name="snapshot_preview_animated_webp_summary">Esporta un WebP in loop a 15 fps (max 3 s, 5 MB) per Discord e messaggistica</string>
     <string name="snapshot_preview_capturing">Acquisizione vista…</string>
     <string name="snapshot_preview_close_cd">Chiudi anteprima istantanea</string>
     <string name="snapshot_preview_confirm_upload_fee">Conferma caricamento (L$%1$d)</string>
@@ -1352,6 +1398,8 @@
     <string name="snapshot_preview_fee_paid">Pagato: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Costo: Preventivo al caricamento</string>
     <string name="snapshot_preview_fee_quoted">Costo: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Fermo immagine</string>
+    <string name="snapshot_preview_freeze_frame_summary">Metti in pausa avatar locali, particelle, acqua e meteo durante l\'inquadratura</string>
     <string name="snapshot_preview_hide_hud_label">Nascondi HUD prima dello scatto</string>
     <string name="snapshot_preview_hide_hud_summary">Nasconde temporaneamente gli overlay quando riscatti una foto</string>
     <string name="snapshot_preview_image_cd">Anteprima congelata della vista 3D</string>
@@ -1359,6 +1407,10 @@
     <string name="snapshot_preview_include_location_summary">Incorpora regione, parcella e SLURL nei metadati e nella didascalia</string>
     <string name="snapshot_preview_include_photographer_label">Includi nome del fotografo</string>
     <string name="snapshot_preview_include_photographer_summary">Aggiungi il nome del tuo avatar ai metadati e alla cornice cartolina</string>
+    <string name="snapshot_preview_loop_badge">Loop</string>
+    <string name="snapshot_preview_motion_badge">Movimento</string>
+    <string name="snapshot_preview_motion_photo_label">Foto in movimento</string>
+    <string name="snapshot_preview_motion_photo_summary">Allega la clip di replay recente per Google Foto e la galleria</string>
     <string name="snapshot_preview_name_label">Nome istantanea</string>
     <string name="snapshot_preview_postcard_label">Cornice cartolina</string>
     <string name="snapshot_preview_postcard_summary">Aggiungi un discreto piè di foto con regione, parcella e SLURL</string>
@@ -1435,6 +1487,14 @@
     <string name="system_dialog_unblock_object">Sblocca oggetto</string>
     <string name="system_dialog_unblock_owner">Sblocca proprietario</string>
     <string name="system_dialog_unknown_fallback">Sconosciuto</string>
+    <string name="thumbnail_clear_confirm_action">Rimuovi miniatura</string>
+    <string name="thumbnail_clear_confirm_body">Rimuovere la miniatura attuale di %1$s? Questa operazione non può essere annullata.</string>
+    <string name="thumbnail_clear_confirm_title">Rimuovere la miniatura?</string>
+    <string name="thumbnail_error_invalid_target">Questo elemento o cartella non può essere aggiornato al momento.</string>
+    <string name="thumbnail_error_network">Si è verificato un errore di rete o del server. Riprova.</string>
+    <string name="thumbnail_error_quote_expired">Il preventivo di caricamento è scaduto. Cattura o seleziona nuovamente l\'immagine.</string>
+    <string name="thumbnail_error_unavailable">Il servizio miniature non è al momento disponibile. Riprova più tardi.</string>
+    <string name="thumbnail_error_unknown">Si è verificato un errore. Riprova.</string>
     <string name="thumbnail_picker_dialog_title">Scegli texture miniatura</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione miniature AISv3 non disponibile su questa griglia · Solo anteprima locale</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tariffa di caricamento L$10</string>
@@ -1583,6 +1643,9 @@
     <string name="world_eep_editor_load_from_inventory">Carica dall\'inventario</string>
     <string name="world_fire_button">Fuoco</string>
     <string name="world_fire_button_cd">Tieni premuto per fare fuoco</string>
+    <string name="world_frozen_banner_label">Mondo bloccato</string>
+    <string name="world_frozen_banner_resume">Riprendi</string>
+    <string name="world_frozen_banner_resume_cd">Riprendi il movimento del mondo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lettura vocale in movimento</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>

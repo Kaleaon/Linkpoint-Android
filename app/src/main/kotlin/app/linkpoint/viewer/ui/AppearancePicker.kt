@@ -57,6 +57,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -917,7 +919,7 @@ internal fun AppearanceStudioLauncherCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SettingsAccentBadge(text = activeGroup.label, accent = cs.secondary)
+                    SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
                     SettingsAccentBadge(
                         text = crtLabel,
                         accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
@@ -1144,7 +1146,7 @@ private fun LiveDesignPreviewCard(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
+                                        SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = cs.secondary)
                                         if (LayoutPacks.isCanonical(activeLayout.key)) {
                                             SettingsAccentBadge(text = "Canonical", accent = cs.primary)
                                         }
@@ -1250,7 +1252,7 @@ private fun LiveDesignPreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.settings_appearance_corners_value, activeLayout.cornerProfile.label),
+                    text = stringResource(R.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1260,7 +1262,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = stringResource(R.string.settings_appearance_density_value, activeLayout.densityProfile.label),
+                    text = stringResource(R.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1270,7 +1272,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = stringResource(R.string.settings_appearance_motion_value, activeLayout.motionProfile.label),
+                    text = stringResource(R.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1305,7 +1307,7 @@ private fun FeaturedDesignCombosStrip(
                 val shape = SettingsThemeStyle.buttonShape(layout)
                 Surface(
                     shape = shape,
-                    color = if (isSelected) cs.primaryContainer.copy(alpha = 0.65f) else cs.surfaceContainerLow,
+                    color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = if (isSelected) cs.primary else cs.outlineVariant,
@@ -1601,7 +1603,7 @@ private fun AppearanceColourPackSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, activeGroup.label),
+                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, stringResource(activeGroup.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1616,7 +1618,7 @@ private fun AppearanceColourPackSection(
         ) {
             for (fam in PaletteFamily.entries) {
                 ThemedHudChip(
-                    label = fam.label,
+                    label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
                     accent = SettingsThemeStyle.presetGroupAccent(fam, cs, lp),
                     role = Role.RadioButton,
@@ -1661,6 +1663,17 @@ private fun AppearanceColourPackSection(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
+                        val groupLabel = stringResource(group.labelRes)
+                        val groupClickLabel = if (isExpanded) {
+                            stringResource(R.string.settings_appearance_minimize_group_action, groupLabel)
+                        } else {
+                            stringResource(R.string.settings_appearance_expand_group_action, groupLabel)
+                        }
+                        val groupStateDescription = if (isExpanded) {
+                            stringResource(R.string.settings_panel_state_expanded)
+                        } else {
+                            stringResource(R.string.settings_panel_state_minimized)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1668,7 +1681,7 @@ private fun AppearanceColourPackSection(
                                 .defaultMinSize(minHeight = 56.dp)
                                 .clickable(
                                     role = Role.Button,
-                                    onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
+                                    onClickLabel = groupClickLabel,
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     val nextExpanded = !isExpanded
@@ -1680,7 +1693,7 @@ private fun AppearanceColourPackSection(
                                     LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
                                 }
                                 .semantics {
-                                    stateDescription = if (isExpanded) "Expanded" else "Minimized"
+                                    stateDescription = groupStateDescription
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),
@@ -1738,8 +1751,7 @@ private fun LayoutPackTile(
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val containerColor = when {
-        selected && activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.primaryContainer.copy(alpha = 0.45f)
-        selected -> cs.primaryContainer.copy(alpha = 0.35f)
+        selected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
@@ -2040,7 +2052,7 @@ private fun PaletteRow(
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) groupAccent else cs.outlineVariant
-    val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.30f) else cs.surfaceContainerLow
+    val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,

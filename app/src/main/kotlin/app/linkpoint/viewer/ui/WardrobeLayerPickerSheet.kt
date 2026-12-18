@@ -49,6 +49,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -144,7 +146,7 @@ fun WardrobeLayerPickerSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = selectedSlot?.let { slot ->
-                            stringResource(R.string.bom_wardrobe_picker_add_slot, slot.label)
+                            stringResource(R.string.bom_wardrobe_picker_add_slot, stringResource(slot.labelRes()))
                         } ?: stringResource(R.string.bom_wardrobe_picker_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -206,7 +208,7 @@ fun WardrobeLayerPickerSheet(
                 }
                 items(BomLayerManagerLogic.displaySlotOrder(), key = { "slot_${it.name}" }) { slot ->
                     ThemedHudChip(
-                        label = slot.label,
+                        label = stringResource(slot.labelRes()),
                         selected = selectedSlot == slot,
                         onClick = {
                             if (selectedSlot == slot) {
@@ -224,7 +226,7 @@ fun WardrobeLayerPickerSheet(
             if (unloadedFolders.isNotEmpty()) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.secondaryContainer.copy(alpha = 0.45f),
+                    color = cs.subtleContainerTint(ContainerTone.SECONDARY),
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                 ) {
                     Row(
@@ -344,7 +346,7 @@ private fun WardrobeCandidateRow(
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = if (candidate.isAlreadyWorn) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
+        color = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = BorderStroke(
             width = 1.dp,
             color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.45f),

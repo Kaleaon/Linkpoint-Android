@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -51,7 +50,9 @@ import app.linkpoint.viewer.ConversationBubblePolicy
 import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -315,9 +316,9 @@ internal fun InboundShareDestinationSheetContent(
                         val isGroup = dest is ShareConversationDestination.GroupChat
                         val initials = ConversationBubblePolicy.initialsFor(dest.displayName)
                         val badgeBg = if (isGroup) {
-                            cs.primaryContainer.copy(alpha = 0.24f)
+                            cs.subtleContainerTint(ContainerTone.PRIMARY)
                         } else {
-                            cs.secondaryContainer.copy(alpha = 0.28f)
+                            cs.subtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
                             cs.primary.copy(alpha = 0.45f)
@@ -413,9 +414,9 @@ private fun ShareDestinationRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(look.badgeShape)
                 .background(badgeBackground)
-                .border(1.dp, badgeBorder, CircleShape),
+                .border(1.dp, badgeBorder, look.badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             badgeContent()
