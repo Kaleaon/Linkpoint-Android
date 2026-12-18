@@ -372,6 +372,10 @@ fun ProfileExtrasDialog(
         },
         modifier = Modifier.testTag("profile_dialog"),
     ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "profile_reconnecting_banner")
+        }
+
         // Tab bar
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -1584,16 +1588,10 @@ fun ProfileExtrasDialog(
                                     stringResource(ClassifiedCategory.fromId(d.category).labelRes),
                                     d.priceForListing,
                                 )
-                                val autoRenewSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) {
-                                    stringResource(R.string.social_profile_classified_auto_renew_suffix)
-                                } else {
-                                    ""
-                                }
-                                val matureSuffix = if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) {
-                                    stringResource(R.string.social_profile_classified_mature_suffix)
-                                } else {
-                                    ""
-                                }
+                                val autoRenewSuffix =
+                                    if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) stringResource(R.string.social_profile_classified_auto_renew_suffix) else ""
+                                val matureSuffix =
+                                    if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) stringResource(R.string.social_profile_classified_mature_suffix) else ""
                                 Text(
                                     buildString {
                                         append(classifiedMetaBase)

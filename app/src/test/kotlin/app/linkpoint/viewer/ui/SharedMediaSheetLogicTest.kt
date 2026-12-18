@@ -112,6 +112,35 @@ class SharedMediaSheetLogicTest {
     }
 
     @Test
+    fun shouldFocusSharedMediaOnFirstClickHandlesTwoTapTransitionsAndMediaOff() {
+        val firstClickEntry = MediaEntry(homeUrl = "https://example.com/kiosk", firstClickInteract = true)
+        val nonFirstClickEntry = MediaEntry(homeUrl = "https://example.com/board", firstClickInteract = false)
+        val obj = SimObject(
+            localId = 51L,
+            fullId = UUID(2, 51),
+            mediaEntries = listOf(firstClickEntry, nonFirstClickEntry, null),
+        )
+
+        // Unfocused firstClickInteract = false face should focus on first tap when media is enabled
+        val focusCandidate = SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 1, mediaImpl = null, settingAllows = true)
+        assertNotNull(focusCandidate)
+        assertEquals(1, focusCandidate!!.faceIndex)
+
+        // When media is disabled, first tap must not focus
+        assertNull(SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 1, mediaImpl = null, settingAllows = false))
+
+        // Already focused face opens instead of re-focusing
+        val focusedImpl = ObjectMediaPlayback.focus(ObjectMediaPlayback.newImpl(UUID(2, 51), 1, UUID(9, 2), nonFirstClickEntry))
+        assertNull(SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 1, mediaImpl = focusedImpl, settingAllows = true))
+
+        // firstClickInteract = true face opens immediately rather than focusing
+        assertNull(SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 0, mediaImpl = null, settingAllows = true))
+
+        // Non-media face never focuses
+        assertNull(SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(obj, 2, mediaImpl = null, settingAllows = true))
+    }
+
+    @Test
     fun evaluateMediaTapHandlesMediaDisabledAndTwoTapFocusTransitions() {
         val firstClickEntry = MediaEntry(homeUrl = "https://example.com/kiosk", firstClickInteract = true)
         val manualEntry = MediaEntry(homeUrl = "https://example.com/board", firstClickInteract = false)

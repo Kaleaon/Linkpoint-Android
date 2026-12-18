@@ -66,8 +66,7 @@ object InventoryClipboardPolicy {
      * included: a link cannot be paste-copied, but Paste as Link unwraps
      * it to the original item.
      */
-    fun canCopyToClipboard(state: InventoryState, item: InventoryItem): Boolean =
-        !state.isItemInTrash(item) && !state.isItemInCurrentOutfit(item)
+    fun canCopyToClipboard(state: InventoryState, item: InventoryItem): Boolean = !state.isItemInTrash(item) && !state.isItemInCurrentOutfit(item)
 
     /**
      * A folder may receive a paste only when it exists and is outside
@@ -217,12 +216,11 @@ object InventoryClipboardPolicy {
         state: InventoryState,
         folderId: UUID,
         clipboard: List<InventoryClipboardItem>,
-    ): List<InventoryClipboardItem> =
-        if (!canReceivePaste(state, folderId)) {
-            emptyList()
-        } else {
-            clipboard.filter { it.canPasteCopy }
-        }
+    ): List<InventoryClipboardItem> = if (!canReceivePaste(state, folderId)) {
+        emptyList()
+    } else {
+        clipboard.filter { it.canPasteCopy }
+    }
 
     /** True when at least one clipboard entry may paste as a link into [folderId]. */
     fun canPasteAsLinkAny(
@@ -242,14 +240,13 @@ object InventoryClipboardPolicy {
         state: InventoryState,
         folderId: UUID,
         clipboard: List<InventoryClipboardItem>,
-    ): List<InventoryPasteLinkPayload> =
-        if (!canReceivePaste(state, folderId)) {
-            emptyList()
-        } else {
-            clipboard
-                .mapNotNull { resolvePasteLinkTarget(state, it) }
-                .distinctBy { it.targetId }
-        }
+    ): List<InventoryPasteLinkPayload> = if (!canReceivePaste(state, folderId)) {
+        emptyList()
+    } else {
+        clipboard
+            .mapNotNull { resolvePasteLinkTarget(state, it) }
+            .distinctBy { it.targetId }
+    }
 
     /**
      * Clipboard after [deletedItemIds] are deleted: only the deleted
@@ -259,8 +256,7 @@ object InventoryClipboardPolicy {
     fun pruneOnItemsDeleted(
         clipboard: List<InventoryClipboardItem>,
         deletedItemIds: Collection<UUID>,
-    ): List<InventoryClipboardItem> =
-        clipboard.filterNot { it.itemId in deletedItemIds }
+    ): List<InventoryClipboardItem> = clipboard.filterNot { it.itemId in deletedItemIds }
 
     /**
      * Clipboard after [deletedFolderId] is deleted: entries whose item
@@ -271,6 +267,5 @@ object InventoryClipboardPolicy {
         state: InventoryState,
         clipboard: List<InventoryClipboardItem>,
         deletedFolderId: UUID,
-    ): List<InventoryClipboardItem> =
-        clipboard.filterNot { shouldClearOnFolderDeleted(state, it, deletedFolderId) }
+    ): List<InventoryClipboardItem> = clipboard.filterNot { shouldClearOnFolderDeleted(state, it, deletedFolderId) }
 }
