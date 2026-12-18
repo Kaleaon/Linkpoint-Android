@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetSocketAddress
@@ -274,6 +276,39 @@ class StreamingCacheSqliteCleanupRobolectricTest {
             server.stop(0)
             httpClient.dispatcher.executorService.shutdown()
             httpClient.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun simpleCacheDeleteFailureLogsWarningAndFallsBackToFileDeletion() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val cacheRoot = File(tempRoot, "delete-failure-log").apply { val _ = mkdirs() }
+        val activeStreamingDir = File(cacheRoot, "streaming").apply { val _ = mkdirs() }
+        val activeFile = File(activeStreamingDir, "active.exo").apply { writeBytes(ByteArray(128) { 0x11 }) }
+        val inactiveStreamingDir = File(tempRoot, "inactive-failure-log/streaming").apply { val _ = mkdirs() }
+        val inactiveFile = File(inactiveStreamingDir, "inactive.exo").apply { writeBytes(ByteArray(128) { 0x22 }) }
+
+        val controller = newController(context, cacheRoot)
+        try {
+            controller.simpleCacheDeleteAction = { dir ->
+                throw IllegalStateException("Simulated SQLite lock failure for ${dir.name}")
+            }
+
+            ShadowLog.clear()
+            controller.clearStreamingCache()
+            assertFalse("Fallback must still delete active file", activeFile.exists())
+            val clearWarnings = ShadowLog.getLogsForTag("StreamingCacheCtrl")
+                .filter { it.type == Log.WARN && it.msg.contains("SimpleCache.delete failed") }
+            assertEquals("Expected one Log.w for clearStreamingCache failure", 1, clearWarnings.size)
+
+            ShadowLog.clear()
+            controller.deleteStreamingDirectory(inactiveStreamingDir)
+            assertFalse("Fallback must still delete inactive file", inactiveFile.exists())
+            val deleteWarnings = ShadowLog.getLogsForTag("StreamingCacheCtrl")
+                .filter { it.type == Log.WARN && it.msg.contains("SimpleCache.delete failed") }
+            assertEquals("Expected one Log.w for deleteStreamingDirectory failure", 1, deleteWarnings.size)
+        } finally {
+            controller.release()
         }
     }
 

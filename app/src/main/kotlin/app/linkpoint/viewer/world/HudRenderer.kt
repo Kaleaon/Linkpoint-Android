@@ -60,6 +60,7 @@ class HudRenderer(
     meshes: MeshFetcher,
     sculpts: SculptFetcher,
     private val host: WorldRenderer,
+    private val mediaEnabledProvider: () -> Boolean = { host.sharedMediaEnabled },
 ) {
     private class HudSlot(
         val hudId: Long,
@@ -83,6 +84,7 @@ class HudRenderer(
         geometrySignature = { host.signature(it) },
         onHudMediaPickProvider = { host.onHudMediaPick },
         onHudClickActionProvider = { host.onHudClickAction },
+        mediaEnabledProvider = mediaEnabledProvider,
     )
     private val syncGate = HudSyncGate()
     private val hudScene: Scene = engine.createScene()

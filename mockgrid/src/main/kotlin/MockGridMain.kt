@@ -9,11 +9,15 @@ import app.linkpoint.core.mock.MockMultiRegionCatalog
  *
  * Login URL: http://<host>:9000/login   Any avatar name and password are accepted.
  */
-internal fun resolveAdvertisedHost(args: Array<String>): String = args.firstOrNull { !it.startsWith("--") && it.isNotBlank() } ?: "127.0.0.1"
+internal fun resolveAdvertisedHost(args: Array<String>): String = args
+    .firstOrNull { !it.startsWith("--") && it.isNotBlank() }
+    ?.trim()
+    ?: "127.0.0.1"
 
 internal fun resolveRegionCount(args: Array<String>): Int {
     val flagValue = args.firstOrNull { it.startsWith("--regions=") }
         ?.substringAfter("--regions=")
+        ?.trim()
         ?.toIntOrNull()
     return (flagValue ?: MockMultiRegionCatalog.DEFAULT_REGION_COUNT).coerceAtLeast(1)
 }

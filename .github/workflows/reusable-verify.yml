@@ -636,6 +636,7 @@ jobs:
           name: app-instrumentation-pss-soak-reports-${{ github.run_attempt }}
           path: |
             app/build/outputs/managed_device_android_test_additional_output/debugAndroidTest/pixel6Api34Atd/**
+            app/build/outputs/managed_device_android_test_additional_output/**/*.json
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
 

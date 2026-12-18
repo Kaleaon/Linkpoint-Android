@@ -664,4 +664,93 @@ class GlesTerrainChunkUpdaterTest {
         assertEquals(TerrainLodPolicy.STEP_MEDIUM, es2Updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(0, 0)))
         assertEquals(TerrainLodPolicy.STEP_COARSE, es2Updater.appliedStepForChunk(TerrainChunkGrid.chunkIndex(7, 7)))
     }
+
+    @Test
+    fun clearingPopulatedHeightmapDestroysChunksOnceResetsReadinessAndRebuildsNewRegion() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            )
+
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
+        assertTrue(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+
+        // Clearing heightmap destroys all chunk VBOs once and transitions isReady true -> false.
+        h.clear()
+        sink.resetFrameCounters()
+        val hadTerrain = updater.isReady
+        assertEquals(0, updater.update(h, info, gridX = 1001, gridY = 1000, nowNanos = 16_000_000L))
+        assertTrue("Shadow cache invalidation requires hadTerrain && !isReady transition", hadTerrain && !updater.isReady)
+        assertEquals(0, updater.activeChunkCount)
+        assertEquals(0, updater.pendingChunkCount)
+        assertTrue(sink.liveHandles.isEmpty())
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.destroyedHandles.size)
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            assertEquals(0, updater.appliedStepForChunk(idx))
+        }
+
+        // Repeated empty frames must stay no-ops without additional chunk destructions.
+        val hadTerrainBeforeRepeat = updater.isReady
+        assertEquals(0, updater.update(h, info, gridX = 1001, gridY = 1000, nowNanos = 32_000_000L))
+        assertFalse(hadTerrainBeforeRepeat)
+        assertFalse(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.destroyedHandles.size)
+
+        // Incoming patches from the new region rebuild immediately with a full composition upload.
+        // Heightmap.clear() marks all patches dirty, so the full grid rebuilds cleanly on the next region.
+        h.put(TerrainPatch(0, 0, FloatArray(256) { 30f }))
+        sink.resetFrameCounters()
+        val rebuilt = updater.update(h, info, gridX = 1001, gridY = 1000, nowNanos = 48_000_000L)
+        assertEquals("New region must rebuild cleanly after clear", TerrainChunkGrid.CHUNK_COUNT, rebuilt)
+        assertTrue(updater.isReady)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveHandles.size)
+        assertEquals(1, sink.compositionUploads.size)
+        assertTrue("First upload after zero-patch clear must be a full composition upload", sink.compositionUploads.single().fullUpload)
+    }
+
+    @Test
+    fun clearingHeightmapMidDrainResetsPendingDirtyStateAndThrottle() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingTerrainSink()
+        val budget = 8
+        val updater =
+            GlesTerrainChunkUpdater(
+                sink = sink,
+                throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+                defaultStep = TerrainLodPolicy.STEP_FULL,
+                defaultMaxChunksPerFrame = budget,
+            )
+
+        assertEquals(budget, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
+        assertEquals(budget, updater.activeChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - budget, updater.pendingChunkCount)
+
+        h.clear()
+        assertEquals(0, updater.update(h, info, gridX = 1002, gridY = 1000, nowNanos = 16_000_000L))
+        assertFalse(updater.isReady)
+        assertEquals(0, updater.activeChunkCount)
+        assertEquals(0, updater.pendingChunkCount)
+        assertTrue(sink.liveHandles.isEmpty())
+        assertEquals(budget, sink.destroyedHandles.size)
+
+        // New region patch arrives within the prior cooldown: consume clear's full-dirty mask so only
+        // patch (0, 0) is dirty, proving both throttle reset and absence of stale pending chunks.
+        val _ = h.consumeDirtyPatches()
+        h.put(TerrainPatch(0, 0, FloatArray(256) { 28f }))
+        val rebuilt = updater.update(h, info, gridX = 1002, gridY = 1000, nowNanos = 32_000_000L)
+        assertTrue(rebuilt in 1..4)
+        assertEquals(0, updater.pendingChunkCount)
+        assertEquals(rebuilt, updater.activeChunkCount)
+        assertEquals(rebuilt, sink.liveHandles.size)
+    }
 }
