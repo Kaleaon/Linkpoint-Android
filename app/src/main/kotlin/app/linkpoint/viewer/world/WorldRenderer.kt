@@ -12114,7 +12114,29 @@ class WorldRenderer(
         ) { it.destroy(engine) }
     }
 
+    private val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun evictTextures(ids: Collection<UUID>) {
+        if (destroyed || ids.isEmpty()) return
+        for (id in ids) {
+            val _ = pendingTextureEvictions.add(id)
+        }
+    }
+
+    override fun evictLocalTextures() {
+        if (destroyed) return
+        pendingLocalTextureEviction.set(true)
+    }
+
     private fun drainPendingGpuCacheFlush() {
+        if (pendingLocalTextureEviction.getAndSet(false)) {
+            val _ = gpuTextures.evictLocalTextures()
+        }
+        while (true) {
+            val id = pendingTextureEvictions.poll() ?: break
+            val _ = gpuTextures.evictTexture(id)
+        }
         val request = pendingGpuCacheFlush.consume() ?: return
         if (request.flushTextures) {
             preparedStaticCandidateCache.clear()
