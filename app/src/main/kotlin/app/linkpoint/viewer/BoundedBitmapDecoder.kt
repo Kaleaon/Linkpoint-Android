@@ -1,13 +1,17 @@
 package app.linkpoint.viewer
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * Shared two-pass [BitmapFactory] decoder that reads image bounds with `inJustDecodeBounds = true`,
  * computes a power-of-two [BitmapFactory.Options.inSampleSize] for a requested pixel bound, and
- * decodes from a [ByteArray] or [File] without allocating a full-resolution bitmap.
+ * decodes from a [ByteArray], [File], or [Uri] without allocating a full-resolution bitmap.
  */
 object BoundedBitmapDecoder {
 
@@ -132,5 +136,69 @@ object BoundedBitmapDecoder {
             }
             BitmapFactory.decodeFile(path, decodeOpts)
         }.getOrNull()
+    }
+
+    private inline fun <T> withUriInputStream(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        block: (InputStream) -> T,
+    ): T? = try {
+        contentResolver.openInputStream(uri)?.use(block)
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    /** Two-pass subsampled decode from a content [uri] via [ContentResolver.openInputStream]. */
+    fun decodeUri(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        maxEdgePx: Int,
+        preferredConfig: Bitmap.Config = Bitmap.Config.ARGB_8888,
+        preserveMinimumResolution: Boolean = false,
+    ): Bitmap? = decodeUri(
+        contentResolver = contentResolver,
+        uri = uri,
+        maxWidthPx = maxEdgePx,
+        maxHeightPx = maxEdgePx,
+        preferredConfig = preferredConfig,
+        preserveMinimumResolution = preserveMinimumResolution,
+    )
+
+    /** Two-pass subsampled decode from a content [uri] bounded by [maxWidthPx] x [maxHeightPx]. */
+    fun decodeUri(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        maxWidthPx: Int,
+        maxHeightPx: Int,
+        preferredConfig: Bitmap.Config = Bitmap.Config.ARGB_8888,
+        preserveMinimumResolution: Boolean = false,
+    ): Bitmap? {
+        if (maxWidthPx <= 0 || maxHeightPx <= 0) return null
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsRead = withUriInputStream(contentResolver, uri) { input ->
+            val _ = BitmapFactory.decodeStream(input, null, boundsOpts)
+            true
+        }
+        if (boundsRead != true) return null
+        val srcW = boundsOpts.outWidth
+        val srcH = boundsOpts.outHeight
+        if (srcW <= 0 || srcH <= 0) return null
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(
+                srcWidth = srcW,
+                srcHeight = srcH,
+                maxWidthPx = maxWidthPx,
+                maxHeightPx = maxHeightPx,
+                preserveMinimumResolution = preserveMinimumResolution,
+            )
+            inPreferredConfig = preferredConfig
+        }
+        return withUriInputStream(contentResolver, uri) { input ->
+            BitmapFactory.decodeStream(input, null, decodeOpts)
+        }
     }
 }

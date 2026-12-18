@@ -172,6 +172,22 @@ object BodyShapeEditorLogic {
         R.string.settings_outfits_appearance_showing_female_sliders
     }
 
+    /**
+     * Optional localized summary note for a wearable slider, or `null` when no extra note applies.
+     *
+     * Classic-morph-only shape sliders persist in `LLWearable` assets and 249-byte wire params,
+     * but do not deform the local joint-skinned preview mesh.
+     */
+    @StringRes
+    fun sliderSummaryRes(spec: ShapeSliderSpec): Int? = if (
+        spec.wearableType == WearableType.SHAPE &&
+        !spec.hasLocalVisualEffect
+    ) {
+        R.string.settings_outfits_appearance_classic_morph_no_preview
+    } else {
+        null
+    }
+
     /** True when any editable slider byte differs between [current] and [savedBaseline]. */
     fun hasUnsavedChanges(
         current: ByteArray,

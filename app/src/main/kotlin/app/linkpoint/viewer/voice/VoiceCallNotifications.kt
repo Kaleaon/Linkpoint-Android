@@ -25,6 +25,7 @@ import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.VoiceCallAcceptActivity
 import app.linkpoint.viewer.data.Prefs
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Constants and pure-Kotlin action dispatch for Lumiya-style WebRTC voice call notifications:
@@ -75,6 +76,22 @@ object VoiceCallNotifications {
     private const val REQUEST_CODE_HANG_UP = 4105
     private const val REQUEST_CODE_TOGGLE_SPEAKER = 4106
     private const val REQUEST_CODE_CALL_BACK_BASE = 4200
+
+    internal data class ActiveVoiceCallNotification(
+        val call: IncomingVoiceCall,
+        val channelRevision: Int,
+        val toneUri: String? = null,
+    )
+
+    @Volatile
+    internal var activeIncomingCall: ActiveVoiceCallNotification? = null
+
+    internal val activeMissedCalls = ConcurrentHashMap<String, ActiveVoiceCallNotification>()
+
+    internal fun clearTrackedNotificationsForTest() {
+        activeIncomingCall = null
+        activeMissedCalls.clear()
+    }
 
     fun openVoiceUiIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
         action = ACTION_OPEN_VOICE_UI
@@ -329,9 +346,11 @@ object VoiceCallNotifications {
             importance,
         ).apply {
             if (priorChannel != null) {
-                enableVibration(priorChannel.shouldVibrate())
-                if (priorChannel.vibrationPattern != null) {
-                    vibrationPattern = priorChannel.vibrationPattern
+                val shouldVibrate = priorChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = priorChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
                 }
                 lightColor = priorChannel.lightColor
                 enableLights(priorChannel.shouldShowLights())
@@ -426,6 +445,7 @@ object VoiceCallNotifications {
         context: Context,
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
+        onlyAlertOnce: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
         val activeChannelId = incomingCallChannelId(
@@ -458,10 +478,13 @@ object VoiceCallNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setContentIntent(openVoiceUiPendingIntent(context))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, rejectPending, acceptPending))
             .build()
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        if (!onlyAlertOnce) {
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        }
         return notification
     }
 
@@ -477,17 +500,18 @@ object VoiceCallNotifications {
             channelRevision ?: runCatching { Prefs(context).incomingVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
             ).coerceAtLeast(DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        val resolvedToneUri = if (channelRevision != null) {
+            toneUri
+        } else {
+            toneUri ?: runCatching { Prefs(context).incomingVoiceCallRingtoneUri }.getOrNull()
+        }
         ensureChannels(
             context = context,
             nm = nm,
             incomingRevision = resolvedRevision,
-            incomingToneUri = if (channelRevision != null) {
-                toneUri
-            } else {
-                toneUri ?: runCatching { Prefs(context).incomingVoiceCallRingtoneUri }.getOrNull()
-            },
+            incomingToneUri = resolvedToneUri,
         )
-        return routeIncomingCallNotification(
+        val posted = routeIncomingCallNotification(
             isServiceAvailable = { ViewerService.isRunning && ViewerService.activeInstance != null },
             buildCallStyle = { buildIncomingCallNotification(context, call, channelRevision = resolvedRevision) },
             showInService = { notification -> ViewerService.showIncomingCallNotification(notification) },
@@ -497,9 +521,18 @@ object VoiceCallNotifications {
                 true
             },
         )
+        if (posted) {
+            activeIncomingCall = ActiveVoiceCallNotification(
+                call = call,
+                channelRevision = resolvedRevision,
+                toneUri = resolvedToneUri,
+            )
+        }
+        return posted
     }
 
     fun dismissIncomingCall(context: Context) {
+        activeIncomingCall = null
         val _ = ViewerService.dismissIncomingCallNotification()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
@@ -544,6 +577,7 @@ object VoiceCallNotifications {
         context: Context,
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
+        onlyAlertOnce: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
         val activeChannelId = incomingCallChannelId(
@@ -572,6 +606,7 @@ object VoiceCallNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setContentIntent(openVoiceUiPendingIntent(context))
             .addAction(
                 android.R.drawable.ic_menu_call,
@@ -584,7 +619,9 @@ object VoiceCallNotifications {
                 rejectPending,
             )
             .build()
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        if (!onlyAlertOnce) {
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        }
         return notification
     }
 
@@ -652,6 +689,7 @@ object VoiceCallNotifications {
         context: Context,
         call: IncomingVoiceCall,
         channelRevision: Int? = null,
+        onlyAlertOnce: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
         val activeChannelId = missedCallChannelId(
@@ -671,6 +709,7 @@ object VoiceCallNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(false)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setContentIntent(openVoiceUiPendingIntent(context))
             .addAction(
                 android.R.drawable.ic_menu_call,
@@ -744,27 +783,104 @@ object VoiceCallNotifications {
             channelRevision ?: runCatching { Prefs(context).missedVoiceCallChannelRevision }
                 .getOrDefault(DEFAULT_MISSED_CALL_CHANNEL_REVISION)
             ).coerceAtLeast(DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        val resolvedToneUri = if (channelRevision != null) {
+            toneUri
+        } else {
+            toneUri ?: runCatching { Prefs(context).missedVoiceCallToneUri }.getOrNull()
+        }
         ensureChannels(
             context = context,
             nm = nm,
             missedRevision = resolvedRevision,
-            missedToneUri = if (channelRevision != null) {
-                toneUri
-            } else {
-                toneUri ?: runCatching { Prefs(context).missedVoiceCallToneUri }.getOrNull()
-            },
+            missedToneUri = resolvedToneUri,
         )
         val notification = buildMissedCallNotification(context, call, channelRevision = resolvedRevision)
-        return runCatching {
+        val posted = runCatching {
             nm.notify(missedCallNotificationId(call.sessionId.toString()), notification)
             true
         }.getOrDefault(false)
+        if (posted) {
+            activeMissedCalls[call.sessionId.toString()] = ActiveVoiceCallNotification(
+                call = call,
+                channelRevision = resolvedRevision,
+                toneUri = resolvedToneUri,
+            )
+        }
+        return posted
     }
 
     /** Cancels a posted missed-call notification for [sessionId]. */
     fun dismissMissedCall(context: Context, sessionId: String) {
+        val _ = activeMissedCalls.remove(sessionId)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(missedCallNotificationId(sessionId)) }
+    }
+
+    /**
+     * Silently re-posts any currently active incoming-call or missed-call notifications using
+     * [LocalizedContextProvider.wrap] with `onlyAlertOnce = true` so active alerts update to the
+     * new app locale without ringing, vibrating, or popping a second heads-up banner.
+     */
+    fun refreshActiveNotifications(context: Context) {
+        val trackedIncoming = activeIncomingCall
+        val trackedMissed = activeMissedCalls.entries.toList()
+        if (trackedIncoming == null && trackedMissed.isEmpty()) return
+        if (!canPostNotifications(context)) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val activeIds = try {
+            nm.activeNotifications?.map { it.id }?.toSet()
+        } catch (_: Exception) {
+            // Ignore getActiveNotifications() security or binder failures on restricted OEM ROMs.
+            return
+        } ?: return
+
+        ensureChannels(context, nm)
+
+        if (trackedIncoming != null) {
+            if (NOTIFICATION_ID_INCOMING_CALL !in activeIds) {
+                activeIncomingCall = null
+            } else {
+                val _ = routeIncomingCallNotification(
+                    isServiceAvailable = { ViewerService.isRunning && ViewerService.activeInstance != null },
+                    buildCallStyle = {
+                        buildIncomingCallNotification(
+                            context = context,
+                            call = trackedIncoming.call,
+                            channelRevision = trackedIncoming.channelRevision,
+                            onlyAlertOnce = true,
+                        )
+                    },
+                    showInService = { notification -> ViewerService.showIncomingCallNotification(notification) },
+                    buildFallback = {
+                        buildIncomingCallFallbackNotification(
+                            context = context,
+                            call = trackedIncoming.call,
+                            channelRevision = trackedIncoming.channelRevision,
+                            onlyAlertOnce = true,
+                        )
+                    },
+                    postFallback = { notification ->
+                        nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                        true
+                    },
+                )
+            }
+        }
+
+        for ((sessionId, missed) in trackedMissed) {
+            val notifId = missedCallNotificationId(sessionId)
+            if (notifId !in activeIds) {
+                val _ = activeMissedCalls.remove(sessionId)
+            } else {
+                val notification = buildMissedCallNotification(
+                    context = context,
+                    call = missed.call,
+                    channelRevision = missed.channelRevision,
+                    onlyAlertOnce = true,
+                )
+                val _ = runCatching { nm.notify(notifId, notification) }
+            }
+        }
     }
 
     /** Pure parser for Call Back intent extras so callback routing is deterministically unit-testable. */
