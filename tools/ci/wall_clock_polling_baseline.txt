@@ -32,7 +32,6 @@ core/src/test/kotlin/app/linkpoint/core/PerGridCacheIsolationTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/PredictiveTexturePreloaderTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/ScriptDialogTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/TextureCompressionTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/TextureFetcherConcurrencyTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDeadlineTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ViewerParityTest.kt 1
