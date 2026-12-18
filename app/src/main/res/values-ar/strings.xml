@@ -1174,6 +1174,9 @@
     <string name="outfits_action_unsupported_item">لا يمكن ارتداء نوع العنصر هذا أو إرفاقه أو إنشائه في العالم.</string>
     <string name="outfits_action_wear_count">ارتداء (%1$d)</string>
     <string name="outfits_active_badge">نشط</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_sort">ترتيب حسب ARC</string>
+    <string name="outfits_arc_sort_cd">ترتيب المرفقات المرتداة حسب تعقيد الأفاتار</string>
     <string name="outfits_collapse_contents_cd">إخفاء محتويات الزي</string>
     <string name="outfits_detach_all">فصل الكل</string>
     <string name="outfits_detach_all_confirm_body">يفصل جميع ملحقات الجسم المرتداة في خطوة واحدة. تبقى شاشات HUD والملحقات المقفلة بواسطة RLVa مرتداة.</string>

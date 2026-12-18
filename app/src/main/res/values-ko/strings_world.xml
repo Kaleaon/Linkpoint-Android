@@ -511,6 +511,14 @@
         <item quantity="other">제어 중인 입력</item>
     </plurals>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_complexity_detach">분리</string>
+    <string name="world_avatar_health_complexity_empty">착용 중인 신체 부착물이 감지되지 않았습니다.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s tris</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s tris</string>
+    <string name="world_avatar_health_complexity_show_all">모두 보기 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">상위 5개 보기</string>
+    <string name="world_avatar_health_complexity_title">아바타 복잡도</string>
+    <string name="world_avatar_health_complexity_unavailable">리전 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>
     <string name="world_avatar_health_experiences_subtitle">아바타를 애니메이션하거나 텔레포트하는 허용된 익스피리언스를 확인하거나 취소합니다</string>
     <string name="world_avatar_health_experiences_title">익스피리언스 관리</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>

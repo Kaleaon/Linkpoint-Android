@@ -1009,6 +1009,9 @@
     <string name="outfits_action_unsupported_item">此物品类型无法穿戴、附加或放置到世界中。</string>
     <string name="outfits_action_wear_count">穿戴 (%1$d)</string>
     <string name="outfits_active_badge">当前</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_sort">按 ARC 排序</string>
+    <string name="outfits_arc_sort_cd">按虚拟形象复杂度排序已穿戴附件</string>
     <string name="outfits_collapse_contents_cd">隐藏服装内容</string>
     <string name="outfits_detach_all">全部卸下</string>
     <string name="outfits_detach_all_confirm_body">一步卸下所有已穿戴的身体附件。HUD 和 RLVa 锁定的附件将保持穿戴。</string>

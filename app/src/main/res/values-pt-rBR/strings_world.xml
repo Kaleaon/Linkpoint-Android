@@ -573,6 +573,14 @@
         <item quantity="other">Controles capturados</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Fechar Saúde do avatar</string>
+    <string name="world_avatar_health_complexity_detach">Desanexar</string>
+    <string name="world_avatar_health_complexity_empty">Nenhum anexo corporal vestido detectado.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s tris</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s tris</string>
+    <string name="world_avatar_health_complexity_show_all">Mostrar todos (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Mostrar top 5</string>
+    <string name="world_avatar_health_complexity_title">Complexidade do avatar</string>
+    <string name="world_avatar_health_complexity_unavailable">A complexidade do avatar fica indisponível até que a cena da região seja carregada.</string>
     <string name="world_avatar_health_experiences_subtitle">Revise ou revogue Experiências permitidas que animam ou teleportam seu avatar</string>
     <string name="world_avatar_health_experiences_title">Gerenciar Experiências</string>
     <string name="world_avatar_health_force_appearance_subtitle">Reprocessa camadas Bakes on Mesh e vestíveis clássicos</string>

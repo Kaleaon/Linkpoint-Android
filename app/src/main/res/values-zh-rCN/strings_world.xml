@@ -511,6 +511,14 @@
         <item quantity="other">已接管控制</item>
     </plurals>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
+    <string name="world_avatar_health_complexity_detach">卸下</string>
+    <string name="world_avatar_health_complexity_empty">未检测到已穿戴的身体附件。</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s 三角面</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s 三角面</string>
+    <string name="world_avatar_health_complexity_show_all">显示全部 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">显示前 5 项</string>
+    <string name="world_avatar_health_complexity_title">虚拟形象复杂度</string>
+    <string name="world_avatar_health_complexity_unavailable">区域场景加载完成前无法获取虚拟形象复杂度。</string>
     <string name="world_avatar_health_experiences_subtitle">查看或撤销正在驱动或传送您化身的已允许体验</string>
     <string name="world_avatar_health_experiences_title">管理体验</string>
     <string name="world_avatar_health_force_appearance_subtitle">重新烘焙 Bakes on Mesh 图层和经典穿戴物</string>

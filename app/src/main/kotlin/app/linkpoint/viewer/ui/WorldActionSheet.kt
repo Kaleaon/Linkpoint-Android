@@ -510,7 +510,6 @@ fun WorldActionSheet(
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
-    val context = LocalContext.current
     var trackingUnpack by remember(hit) { mutableStateOf(unpackProgress is UnpackProgressState.Working) }
     LaunchedEffect(unpackProgress, trackingUnpack) {
         if (unpackProgress is UnpackProgressState.Working) {

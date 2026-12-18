@@ -604,6 +604,14 @@
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
+    <string name="world_avatar_health_complexity_detach">Снять</string>
+    <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s треуг.</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s треуг.</string>
+    <string name="world_avatar_health_complexity_show_all">Показать все (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Показать топ-5</string>
+    <string name="world_avatar_health_complexity_title">Сложность аватара</string>
+    <string name="world_avatar_health_complexity_unavailable">Сложность аватара недоступна, пока не загрузится сцена региона.</string>
     <string name="world_avatar_health_experiences_subtitle">Просмотрите или отзовите разрешённые впечатления, анимирующие или телепортирующие ваш аватар</string>
     <string name="world_avatar_health_experiences_title">Управление впечатлениями</string>
     <string name="world_avatar_health_force_appearance_subtitle">Перезапечь слои Bakes on Mesh и классическую одежду</string>

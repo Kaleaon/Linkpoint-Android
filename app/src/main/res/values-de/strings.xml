@@ -1042,6 +1042,9 @@
     <string name="outfits_action_unsupported_item">Dieser Objekttyp kann nicht getragen, angehängt oder gerezzt werden.</string>
     <string name="outfits_action_wear_count">Tragen (%1$d)</string>
     <string name="outfits_active_badge">Aktiv</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_sort">Nach ARC sortieren</string>
+    <string name="outfits_arc_sort_cd">Getragene Anhänge nach Avatar-Komplexität sortieren</string>
     <string name="outfits_collapse_contents_cd">Outfit-Inhalt ausblenden</string>
     <string name="outfits_detach_all">Alle Anhänge abnehmen</string>
     <string name="outfits_detach_all_confirm_body">Nimmt alle getragenen Körperanhänge in einem Schritt ab. HUDs und RLVa-gesperrte Anhänge bleiben angelegt.</string>
