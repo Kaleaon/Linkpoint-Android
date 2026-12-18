@@ -163,6 +163,7 @@ import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
+import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -2783,8 +2784,9 @@ internal fun TopOverlayStack(
     modifier: Modifier = Modifier,
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsState()
+    val quickReplyItems by host.quickReplyToasts.items.collectAsState()
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
-    if (activeAlertToasts.isEmpty() && !showScreenshotBanner) return
+    if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
 
     Column(
         modifier = modifier
@@ -2799,6 +2801,11 @@ internal fun TopOverlayStack(
         AlertToastHost(
             host = host,
             applyTopInsetPadding = false,
+        )
+        QuickReplyToastHost(
+            controller = host.quickReplyToasts,
+            onSend = host::sendQuickReply,
+            onOpen = host::openQuickReply,
         )
         if (showScreenshotBanner) {
             PrivacyShieldScreenshotBanner(

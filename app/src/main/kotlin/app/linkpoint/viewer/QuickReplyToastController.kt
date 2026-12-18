@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 /** One quick-reply toast currently on screen. */
 data class QuickReplyToastItem(
@@ -18,6 +19,8 @@ data class QuickReplyToastItem(
     val expiresAtMs: Long,
     val replyFocused: Boolean = false,
     val draft: String = "",
+    /** Who a quick reply goes to (peer, group, or conference session). */
+    val replyTargetId: UUID? = null,
 ) {
     /**
      * A toast the resident is actively answering never expires or gets
@@ -68,6 +71,7 @@ class QuickReplyToastController {
         title: String,
         text: String,
         context: QuickReplyToastContext,
+        replyTargetId: UUID? = null,
     ): QuickReplyToastOfferResult = synchronized(lock) {
         pruneExpiredLocked(context.nowMs)
         val current = _items.value
@@ -83,7 +87,7 @@ class QuickReplyToastController {
             QuickReplyToastAction.SUPPRESS -> QuickReplyToastOfferResult(decision)
             QuickReplyToastAction.COALESCE_INTO_VISIBLE,
             QuickReplyToastAction.SHOW,
-            -> presentLocked(candidate, title, text, context.nowMs, decision)
+            -> presentLocked(candidate, title, text, context.nowMs, decision, replyTargetId)
         }
     }
 
@@ -93,6 +97,7 @@ class QuickReplyToastController {
         text: String,
         nowMs: Long,
         decision: QuickReplyToastDecision,
+        replyTargetId: UUID?,
     ): QuickReplyToastOfferResult {
         val current = _items.value.toMutableList()
         val existingIndex = current.indexOfFirst { it.coalesceKey == decision.coalesceKey }
@@ -108,6 +113,7 @@ class QuickReplyToastController {
                 messageCount = existing.messageCount + 1,
                 lastShownAtMs = nowMs,
                 expiresAtMs = maxOf(existing.expiresAtMs, decision.expiresAtMs),
+                replyTargetId = replyTargetId ?: existing.replyTargetId,
             )
             current.add(updated)
             lastShownAtByCoalesceKey[decision.coalesceKey] = nowMs
@@ -133,6 +139,7 @@ class QuickReplyToastController {
             firstShownAtMs = nowMs,
             lastShownAtMs = nowMs,
             expiresAtMs = decision.expiresAtMs,
+            replyTargetId = replyTargetId,
         )
         current.add(item)
         lastShownAtByCoalesceKey[decision.coalesceKey] = nowMs
