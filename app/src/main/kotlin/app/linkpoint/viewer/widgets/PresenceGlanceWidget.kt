@@ -419,7 +419,7 @@ class PresenceGlanceWidget : GlanceAppWidget() {
     }
 }
 
-class PresenceGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
+open class PresenceGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PresenceGlanceWidget()
 }
 

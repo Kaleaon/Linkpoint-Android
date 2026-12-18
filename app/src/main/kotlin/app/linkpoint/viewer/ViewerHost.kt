@@ -1732,7 +1732,7 @@ class ViewerHost(
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile
-    private var logoutJob: kotlinx.coroutines.Job? = null
+    internal var logoutJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
 
@@ -3911,30 +3911,30 @@ class ViewerHost(
                     val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
-                    hoverSyncJob?.cancel()
-                    localHoverHeight.value = 0f
-                    appearanceDraft.reset(selfId = null, appearance = null)
-                    pendingTeleportPrompt.value = null
-                    pendingCrossGridReminderTeleport.value = null
-                    pendingMapDestination.value = null
-                    pendingChatCommandPrompt.value = null
-                    groupInspectorJob?.cancel()
-                    groupInspectorState.value = null
-                    parcelInspectorJob?.cancel()
-                    parcelInspectorState.value = null
-                    paymentTarget.value = null
-                    inventoryShareTarget.value = null
-                    pendingChatDropPayload.value = null
-                    inventoryShareFeedback.value = null
-                    abuseReportTarget.value = null
-                    groupTarget.value = null
-                    conferenceTarget.value = null
-                    groupNoticeTarget.value = null
-                    peopleHubTab.value = null
-                    notificationDrawerOpen.value = false
-                    placesDrawerOpen.value = false
-                    pendingMapRegionQuery.value = null
                     if (seenNonDisconnectedState) {
+                        hoverSyncJob?.cancel()
+                        localHoverHeight.value = 0f
+                        appearanceDraft.reset(selfId = null, appearance = null)
+                        pendingTeleportPrompt.value = null
+                        pendingCrossGridReminderTeleport.value = null
+                        pendingMapDestination.value = null
+                        pendingChatCommandPrompt.value = null
+                        groupInspectorJob?.cancel()
+                        groupInspectorState.value = null
+                        parcelInspectorJob?.cancel()
+                        parcelInspectorState.value = null
+                        paymentTarget.value = null
+                        inventoryShareTarget.value = null
+                        pendingChatDropPayload.value = null
+                        inventoryShareFeedback.value = null
+                        abuseReportTarget.value = null
+                        groupTarget.value = null
+                        conferenceTarget.value = null
+                        groupNoticeTarget.value = null
+                        peopleHubTab.value = null
+                        notificationDrawerOpen.value = false
+                        placesDrawerOpen.value = false
+                        pendingMapRegionQuery.value = null
                         mcpPolicy.resetSessionState(
                             reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
                             clearAuditLog = !willAutoReconnect,
@@ -3962,22 +3962,20 @@ class ViewerHost(
                     VoiceCallNotifications.dismissIncomingCall(app)
                     if (seenNonDisconnectedState) {
                         subViews.reset()
-                    }
-                    boxUnpackCoordinator.reset()
-                    miniMapState.update {
-                        it.copy(
-                            activeWaypoint = null,
-                            panOffsetX = 0f,
-                            panOffsetY = 0f,
-                            trackedAvatarId = null,
-                        )
-                    }
-                    if (miniMapTrackingBeaconOwned) {
-                        miniMapTrackingBeaconOwned = false
-                        activeBeacon.value = null
-                    }
-                    clearAccountScopedState()
-                    if (seenNonDisconnectedState) {
+                        boxUnpackCoordinator.reset()
+                        miniMapState.update {
+                            it.copy(
+                                activeWaypoint = null,
+                                panOffsetX = 0f,
+                                panOffsetY = 0f,
+                                trackedAvatarId = null,
+                            )
+                        }
+                        if (miniMapTrackingBeaconOwned) {
+                            miniMapTrackingBeaconOwned = false
+                            activeBeacon.value = null
+                        }
+                        clearAccountScopedState()
                         sharedRenderPool.clear()
                     }
                     if (canStartAutoReconnect) {
@@ -4223,7 +4221,7 @@ class ViewerHost(
         // Persist group chat transcripts into the same per-account app-private log store.
         lindenLedger.bindAccount(activeAccountKey())
         scope.launch {
-            session.paymentNotices.collect { notices ->
+            session.paymentNotices.drop(1).collect { notices ->
                 lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
             }
         }
@@ -5358,15 +5356,28 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
     }
 
+    private val cacheOverviewRefreshGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
     @Volatile
     internal var lastCacheOverviewRefreshJob: kotlinx.coroutines.Job? = null
 
+    internal fun setCacheOverviewForTest(overview: CacheOverview) {
+        cacheOverviewRefreshGeneration.incrementAndGet()
+        lastCacheOverviewRefreshJob?.cancel()
+        cacheOverview.value = overview
+    }
+
     fun refreshCacheOverview() {
+        val generation = cacheOverviewRefreshGeneration.incrementAndGet()
+        lastCacheOverviewRefreshJob?.cancel()
         val job = scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
                 val _ = webViewStorage.refreshStorageSnapshot()
                 val _ = chatTranslationController.refreshStorageSnapshot()
-                cacheOverview.value = caches.overview()
+                val snapshot = caches.overview()
+                if (cacheOverviewRefreshGeneration.get() == generation) {
+                    cacheOverview.value = snapshot
+                }
             }
         }
         lastCacheOverviewRefreshJob = job
