@@ -6159,7 +6159,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { metallic = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.MetallicFactor(metallic)) },
         modifier = Modifier.testTag("build_pbr_metallic"),
     )
@@ -6169,7 +6169,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { roughness = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.RoughnessFactor(roughness)) },
         modifier = Modifier.testTag("build_pbr_roughness"),
     )
@@ -6244,7 +6244,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { alphaCutoff = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.AlphaCutoff(alphaCutoff)) },
         modifier = Modifier.testTag("build_pbr_alpha_cutoff"),
     )

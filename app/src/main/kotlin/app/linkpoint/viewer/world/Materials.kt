@@ -1341,10 +1341,17 @@ class Materials(
         }
     }
 
+    private val initialTierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(activeDeviceTier)
+
     val prim = load("prim")
     val primMask = load("prim_mask")
     val primBlend = load("prim_blend")
-    val primBlend2Pass = load("prim_blend_2pass")
+    var primBlend2Pass: Material? = if (initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)) {
+        load(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)
+    } else {
+        null
+    }
+        private set
 
     /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.81.0 (same flags as prim). */
     val primLit = load("prim_lit")
@@ -1360,10 +1367,20 @@ class Materials(
     val primLitMask = load("prim_lit_mask")
 
     /** Transparent lit variant compiled from materials/prim_lit_blend.mat for AlphaMode.BLEND PBR faces. */
-    val primLitBlend = load("prim_lit_blend")
+    var primLitBlend: Material? = if (initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)) {
+        load(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)
+    } else {
+        null
+    }
+        private set
 
     /** Two-pass double-sided transparent lit variant compiled from materials/prim_lit_blend_2pass.mat. */
-    val primLitBlend2Pass = load("prim_lit_blend_2pass")
+    var primLitBlend2Pass: Material? = if (initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS)) {
+        load(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS)
+    } else {
+        null
+    }
+        private set
     val particle = load("particle")
     val particleAdd = load("particle_add")
     val flat = load("flat")
@@ -1385,8 +1402,6 @@ class Materials(
 
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
     val stars = load("stars")
-
-    private val initialTierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(activeDeviceTier)
 
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
     var beacon: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("beacon")) {
@@ -1460,6 +1475,9 @@ class Materials(
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter != null
             "avatar_silhouette" -> avatarSilhouette != null
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror != null
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass != null
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend != null
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass != null
             else -> return false
         }
         if (alreadyLoaded) return false
@@ -1472,6 +1490,9 @@ class Materials(
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter = mat
             "avatar_silhouette" -> avatarSilhouette = mat
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror = mat
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass = mat
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend = mat
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass = mat
         }
         return true
     }
@@ -1490,6 +1511,9 @@ class Materials(
             if (probeGgxPrefilter != null) add(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)
             if (avatarSilhouette != null) add("avatar_silhouette")
             if (primMirror != null) add(RenderTierPolicy.MATERIAL_PRIM_MIRROR)
+            if (primBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)
+            if (primLitBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)
+            if (primLitBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS)
         }
         return RenderTierPolicy.forTier(tier).missingEnabledMaterials(
             candidateNames = TIER_STAGEABLE_MATERIAL_NAMES,
@@ -1566,6 +1590,9 @@ class Materials(
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter
             "avatar_silhouette" -> avatarSilhouette
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass
             else -> null
         } ?: return false
         return scheduleMaterialWarmup(name, material, ssrEnabled, vsmEnabled, handler, onVariantWarmed)
@@ -1742,6 +1769,7 @@ class Materials(
 
     // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
     private val fogStateCache = WaterFogStateCache()
+    private var lastLighting: Lighting = Lighting()
 
     // Cached amblit state applied automatically to newly created lit/masked instances.
     private var lastAmblitReady: Boolean = false
@@ -2102,7 +2130,8 @@ class Materials(
         val validTex = validBindableTexture(texture)
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val k = khr ?: TextureTransform()
-        val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend
+        val twoPassMaterial = primBlend2Pass
+        val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend && twoPassMaterial != null
         val key = UnlitMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -2121,7 +2150,7 @@ class Materials(
         return instances.getOrPut(key) {
             val baseMaterial = when {
                 masked -> primMask
-                useTwoPass -> primBlend2Pass
+                useTwoPass -> twoPassMaterial
                 blend -> primBlend
                 else -> prim
             }
@@ -2416,6 +2445,27 @@ class Materials(
         allowTwoPassBlend: Boolean = true,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
+        val twoPassMaterial = primLitBlend2Pass
+        val singlePassMaterial = primLitBlend
+        val useTwoPass = resolved.doubleSided && allowTwoPassBlend && twoPassMaterial != null
+        val baseMaterial = if (useTwoPass) twoPassMaterial else singlePassMaterial
+        if (baseMaterial == null) {
+            return face(
+                app = app,
+                texture = texture,
+                blend = true,
+                light = lastLighting,
+                doubleSided = resolved.doubleSided,
+                isolationKey = isolationKey,
+                outputLinear = true,
+                hud = false,
+                pbr = resolved,
+                khr = khr,
+                masked = false,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                allowTwoPassBlend = allowTwoPassBlend,
+            )
+        }
         val validTex = validBindableTexture(texture)
         val validNormal = validBindableTexture(normalTexture)
         val validMr = validBindableTexture(mrTexture)
@@ -2429,7 +2479,6 @@ class Materials(
         val isRg8Normal = validNormal != null && normalMapIsRg8
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
         val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
-        val useTwoPass = resolved.doubleSided && allowTwoPassBlend
         val key = LitMaterialKey.ofBlend(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -2452,7 +2501,6 @@ class Materials(
             twoPassBlend = useTwoPass,
         )
         return litBlendInstances.getOrPut(key) {
-            val baseMaterial = if (useTwoPass) primLitBlend2Pass else primLitBlend
             baseMaterial.createInstance().also { mi ->
                 applyLitParams(
                     mi,
@@ -2603,6 +2651,7 @@ class Materials(
 
     /** Re-apply the lighting to every cached world face instance (when the environment changes). */
     fun relight(l: Lighting) {
+        lastLighting = l
         for ((key, mi) in instances.entries) {
             if (!key.hud) applyLight(mi, l)
         }
@@ -3131,7 +3180,10 @@ class Materials(
         silhouetteParamCapsCache.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
-        for (m in listOf(prim, primMask, primBlend, primBlend2Pass, primLit, primLitMask, primLitBlend, primLitBlend2Pass, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+        primBlend2Pass?.let { engine.destroyMaterial(it) }
+        primLitBlend?.let { engine.destroyMaterial(it) }
+        primLitBlend2Pass?.let { engine.destroyMaterial(it) }
         beacon?.let { engine.destroyMaterial(it) }
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
@@ -3139,6 +3191,9 @@ class Materials(
         primMirror?.let { engine.destroyMaterial(it) }
         probeGgxPrefilter?.let { engine.destroyMaterial(it) }
         avatarSilhouette?.let { engine.destroyMaterial(it) }
+        primBlend2Pass = null
+        primLitBlend = null
+        primLitBlend2Pass = null
         beacon = null
         auroraSky = null
         godRays = null
@@ -3212,7 +3267,21 @@ class Materials(
 
         /** Optional and tier-gated materials eligible for async staging on runtime tier upgrades. */
         val TIER_STAGEABLE_MATERIAL_NAMES: List<String> =
-            OPTIONAL_MATERIAL_NAMES + RenderTierPolicy.MATERIAL_PRIM_MIRROR
+            OPTIONAL_MATERIAL_NAMES + listOf(
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+            )
+
+        /**
+         * Resolve the ordered list of core materials to preload and build at startup for [deviceTier],
+         * omitting disabled blend materials on constrained devices.
+         */
+        fun selectCoreStartupMaterialNames(deviceTier: DeviceTier): List<String> {
+            val policy = RenderTierPolicy.forTier(deviceTier)
+            return CORE_MATERIAL_NAMES.filter(policy::isMaterialEnabled)
+        }
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors

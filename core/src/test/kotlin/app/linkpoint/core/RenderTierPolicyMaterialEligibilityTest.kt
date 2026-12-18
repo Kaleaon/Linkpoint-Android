@@ -16,18 +16,28 @@ class RenderTierPolicyMaterialEligibilityTest {
         RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
     )
 
-    private val allStageableMaterials = allOptionalMaterials + RenderTierPolicy.MATERIAL_PRIM_MIRROR
+    private val allStageableMaterials = allOptionalMaterials + listOf(
+        RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+        RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+    )
 
     @Test
-    fun `CONSTRAINED excludes aurora_sky, god_rays, probe_ggx_prefilter, and prim_mirror while retaining beacon and weather_precip`() {
+    fun `CONSTRAINED excludes aurora_sky, god_rays, probe_ggx_prefilter, prim_mirror, and disabled blend materials while retaining beacon and weather_precip`() {
         val policy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
 
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AURORA_SKY))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_MIRROR))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS))
         assertTrue(policy.isMaterialEnabled("beacon"))
         assertTrue(policy.isMaterialEnabled("weather_precip"))
+        assertTrue(policy.isMaterialEnabled("prim_blend"))
+        assertEquals(0, policy.maxLitBlendMaterialInstances)
 
         assertEquals(
             listOf("beacon", "weather_precip"),
@@ -36,7 +46,7 @@ class RenderTierPolicyMaterialEligibilityTest {
     }
 
     @Test
-    fun `STANDARD and HIGH_END retain all optional materials and prim_mirror`() {
+    fun `STANDARD and HIGH_END retain all optional materials, prim_mirror, and blend materials`() {
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val policy = RenderTierPolicy.forTier(tier)
             for (name in allStageableMaterials) {
@@ -47,11 +57,11 @@ class RenderTierPolicyMaterialEligibilityTest {
     }
 
     @Test
-    fun `filterWarmupMaterialNames omits prim_mirror on CONSTRAINED and two-pass blend variants when disallowed`() {
+    fun `filterWarmupMaterialNames omits prim_mirror and disabled blend materials on CONSTRAINED and two-pass blend variants when disallowed`() {
         val coreWarmups = listOf(
             "prim_lit",
             "prim_lit_mask",
-            "prim_lit_blend",
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
             "prim",
             "prim_mask",
@@ -69,17 +79,17 @@ class RenderTierPolicyMaterialEligibilityTest {
             allowTwoPassBlend = true,
         )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedTwoPassAllowed)
-        assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedTwoPassAllowed)
-        assertTrue(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedTwoPassAllowed)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedTwoPassAllowed)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedTwoPassAllowed)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedTwoPassAllowed)
+        assertEquals(9, constrainedTwoPassAllowed.size)
 
         val constrainedTwoPassDisallowed = RenderTierPolicy.CONSTRAINED.filterWarmupMaterialNames(
             materialNames = coreWarmups,
             allowTwoPassBlend = false,
         )
-        assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedTwoPassDisallowed)
-        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedTwoPassDisallowed)
-        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedTwoPassDisallowed)
-        assertEquals(10, constrainedTwoPassDisallowed.size)
+        assertEquals(constrainedTwoPassAllowed, constrainedTwoPassDisallowed)
+        assertEquals(9, constrainedTwoPassDisallowed.size)
 
         val standardTwoPassAllowed = RenderTierPolicy.STANDARD.filterWarmupMaterialNames(
             materialNames = coreWarmups,
@@ -92,6 +102,7 @@ class RenderTierPolicyMaterialEligibilityTest {
             allowTwoPassBlend = false,
         )
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_MIRROR in standardTwoPassDisallowed)
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in standardTwoPassDisallowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in standardTwoPassDisallowed)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in standardTwoPassDisallowed)
     }
@@ -110,6 +121,9 @@ class RenderTierPolicyMaterialEligibilityTest {
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
             ),
             missingOnStandard,
         )

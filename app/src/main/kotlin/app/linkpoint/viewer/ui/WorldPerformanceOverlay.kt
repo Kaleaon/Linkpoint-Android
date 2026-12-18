@@ -63,6 +63,42 @@ internal fun WorldPerformanceMonitorOverlay(
         "—"
     }
     val fpsText = if (stats.fps > 0) "${stats.fps}" else "—"
+    val hasPacingSamples = stats.frameSampleCount > 0
+    val p50Text = if (hasPacingSamples && stats.p50FrameMs > 0f) {
+        LocaleFormatters.formatMilliseconds(stats.p50FrameMs)
+    } else {
+        "—"
+    }
+    val p95Text = if (hasPacingSamples && stats.p95FrameMs > 0f) {
+        LocaleFormatters.formatMilliseconds(stats.p95FrameMs)
+    } else {
+        "—"
+    }
+    val p99Text = if (hasPacingSamples && stats.p99FrameMs > 0f) {
+        LocaleFormatters.formatMilliseconds(stats.p99FrameMs)
+    } else {
+        "—"
+    }
+    val jankText = if (hasPacingSamples) {
+        "${stats.jankFrames}/${stats.frameSampleCount}"
+    } else {
+        "—"
+    }
+    val hasPhaseSamples = hasPacingSamples ||
+        stats.syncPhaseMs > 0f ||
+        stats.avatarSkinPhaseMs > 0f ||
+        stats.uiPhaseMs > 0f ||
+        stats.swapPhaseMs > 0f
+    val syncPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.syncPhaseMs) else "—"
+    val skinPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.avatarSkinPhaseMs) else "—"
+    val uiPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.uiPhaseMs) else "—"
+    val swapPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.swapPhaseMs) else "—"
+    val hasDrawLoad = hasPacingSamples || stats.drawCalls > 0 || stats.triangleCount > 0
+    val drawCallsText = if (hasDrawLoad) LocaleFormatters.formatInteger(stats.drawCalls) else "—"
+    val kTrisText = if (hasDrawLoad) LocaleFormatters.formatDecimal(stats.triangleCount / 1000f, decimals = 1) else "—"
+    val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
+    val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
+    val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
     val syncLabel = when {
         stats.batterySaverActive -> "Eco ${stats.maxRenderScalePercent}%"
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
@@ -120,6 +156,40 @@ internal fun WorldPerformanceMonitorOverlay(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Text(
+                text = stringResource(
+                    R.string.world_world_performance_pacing_percentiles_jank,
+                    p50Text,
+                    p95Text,
+                    p99Text,
+                    jankText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurface,
+                modifier = Modifier.testTag("world_perf_overlay_pacing_row"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_world_performance_phases_sync_skin_ui_swap,
+                    syncPhaseText,
+                    skinPhaseText,
+                    uiPhaseText,
+                    swapPhaseText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_phases_row"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_world_performance_draw_calls_ktris,
+                    drawCallsText,
+                    kTrisText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurface,
+                modifier = Modifier.testTag("world_perf_overlay_draw_load_row"),
+            )
+            Text(
                 text = stringResource(R.string.world_world_performance_scene_drawn_culled_lights_water, stats.drawn, stats.objectsInRegion, stats.culled, stats.lights, stats.waterPrims),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurface,
@@ -133,8 +203,23 @@ internal fun WorldPerformanceMonitorOverlay(
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
             Text(
                 text = stringResource(
+                    R.string.world_world_performance_memory_gpu_pss,
+                    trackedGpuMb,
+                    vramBudgetMb,
+                    stats.textureMemoryMb,
+                    stats.geometryMemoryMb,
+                    stats.shadowBufferMemoryMb,
+                    nativePssText,
+                    gfxPssText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_memory_row"),
+            )
+            Text(
+                text = stringResource(
                     R.string.world_world_performance_vram_mb_sync_csm_ibl,
-                    stats.vramUsedMb,
+                    trackedGpuMb,
                     vramBudgetMb,
                     syncLabel,
                     if (stats.sunShadowsActive) onLabel else offLabel,

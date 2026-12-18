@@ -238,10 +238,22 @@ object SharedMediaLogic {
         )
     }
 
+    /** Outcome of evaluating a user tap on a prim face for Shared Media interaction. */
+    sealed interface SharedMediaTapDecision {
+        /** Open [SharedMediaSheet] immediately for [face]. */
+        data class OpenSheet(val face: ResolvedMediaFace) : SharedMediaTapDecision
+
+        /** Focus the unfocused `firstClickInteract = false` media face and consume the tap. */
+        data class FocusFace(val faceIndex: Int, val entry: MediaEntry) : SharedMediaTapDecision
+
+        /** Do not handle as Shared Media; clear media focus and fall through to normal click/touch. */
+        data object Fallthrough : SharedMediaTapDecision
+    }
+
     /**
      * Evaluates whether a Quick-Touch tap on [pickedFaceIndex] should open the Shared Media sheet
      * directly via [ObjectMediaPlayback.firstClickShouldInteract]. Only applies when the tapped
-     * face itself carries a [MediaEntry].
+     * face itself carries a [MediaEntry] and [settingAllows] is true.
      */
     fun shouldOpenSharedMediaOnFirstClick(
         obj: SimObject,
@@ -249,6 +261,7 @@ object SharedMediaLogic {
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
     ): ResolvedMediaFace? {
+        if (!settingAllows) return null
         val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
         val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
             focused = mediaImpl?.focused == true,
@@ -263,6 +276,37 @@ object SharedMediaLogic {
             )
         } else {
             null
+        }
+    }
+
+    /**
+     * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
+     * - When [mediaEnabled] is false, always returns [SharedMediaTapDecision.Fallthrough].
+     * - When the face qualifies for immediate interaction (either `firstClickInteract = true` or
+     *   already focused), returns [SharedMediaTapDecision.OpenSheet].
+     * - When [mediaEnabled] is true and the face has an unfocused `firstClickInteract = false`
+     *   [MediaEntry], returns [SharedMediaTapDecision.FocusFace].
+     * - When the face has no [MediaEntry], returns [SharedMediaTapDecision.Fallthrough].
+     */
+    fun evaluateMediaTap(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        mediaEnabled: Boolean,
+    ): SharedMediaTapDecision {
+        if (!mediaEnabled) return SharedMediaTapDecision.Fallthrough
+        val resolved = shouldOpenSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = pickedFaceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = true,
+        )
+        if (resolved != null) return SharedMediaTapDecision.OpenSheet(resolved)
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex)
+        return if (entry != null) {
+            SharedMediaTapDecision.FocusFace(pickedFaceIndex, entry)
+        } else {
+            SharedMediaTapDecision.Fallthrough
         }
     }
 
