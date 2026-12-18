@@ -2844,6 +2844,7 @@ private fun InventoryContextualActionSheetHost(
                     if (when (t) {
                             is InventoryTarget.Item ->
                                 InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+
                             is InventoryTarget.Folder ->
                                 InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
                         }
@@ -3291,6 +3292,7 @@ private fun InventoryOrganizeDialogsHost(
                             if (when (target) {
                                     is InventoryTarget.Item ->
                                         InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+
                                     is InventoryTarget.Folder ->
                                         InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
                                 }
@@ -3648,9 +3650,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -3694,9 +3698,11 @@ private fun InventoryBulkActionDialogsHost(
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
                             val clipboard = host.inventoryClipboard.value
-                            if (clipboard != null && (clipboard.itemId in itemIds || folderIds.any { folderId ->
-                                    InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
-                                })
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
                             ) {
                                 host.inventoryClipboard.value = null
                             }
@@ -5294,6 +5300,35 @@ internal fun InventoryLandmarkInspectorSheet(
     }
 }
 
+@Composable
+private fun InventoryActionSheetWornBadge(layerLabel: String) {
+    Surface(
+        shape = LocalLinkpointLook.current.badgeShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .testTag("inventory_sheet_worn_badge"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
+            )
+            Text(
+                text = stringResource(R.string.social_info_currently_worn_on_layer, layerLabel),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryActionBottomSheet(
@@ -5489,31 +5524,7 @@ internal fun InventoryActionBottomSheet(
                         modifier = Modifier.testTag("inventory_sheet_header_meta"),
                     )
                     if (wornHeaderEntry != null) {
-                        Surface(
-                            shape = LocalLinkpointLook.current.badgeShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .testTag("inventory_sheet_worn_badge"),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
-                                )
-                                Text(
-                                    text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
+                        InventoryActionSheetWornBadge(wornHeaderEntry.wearableType.label)
                     }
                 }
                 ThemedIconButton(
