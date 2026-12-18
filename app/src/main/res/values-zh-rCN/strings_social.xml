@@ -247,9 +247,17 @@
     <string name="radar_sort_friends_first">好友优先</string>
     <string name="radar_sort_name">名称</string>
     <string name="radar_toggle_moderation_action">切换管理操作</string>
+    <string name="region_restart_countdown_cd">距离区域重启还剩 %1$s</string>
     <string name="region_restart_dismiss">分 队</string>
+    <string name="region_restart_evacuate_landmark_label">撤离至已保存的地标</string>
+    <string name="region_restart_from_favorites">来自收藏夹</string>
+    <string name="region_restart_from_my_landmarks">来自我的地标</string>
+    <string name="region_restart_landmark_selector_cd">选择已保存的地标目的地</string>
+    <string name="region_restart_remaining">剩余</string>
     <string name="region_restart_stay">留下来</string>
     <string name="region_restart_teleport_home">托运回家</string>
+    <string name="region_restart_teleport_landmark">传送至地标</string>
+    <string name="region_restart_title_region">%1$s 正在重启</string>
     <string name="social_accounts_grid_active">%1$s · 当前</string>
     <string name="social_accounts_remove_resident_cd">移除 %1$s</string>
     <string name="social_accounts_saved_password_cd">已保存密码</string>

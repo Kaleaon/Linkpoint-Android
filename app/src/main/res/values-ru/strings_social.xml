@@ -289,9 +289,17 @@
     <string name="radar_sort_friends_first">Сначала друзья</string>
     <string name="radar_sort_name">Имя</string>
     <string name="radar_toggle_moderation_action">Переключить действия модерации</string>
+    <string name="region_restart_countdown_cd">До перезапуска региона осталось %1$s</string>
     <string name="region_restart_dismiss">СКРЫТЬ</string>
+    <string name="region_restart_evacuate_landmark_label">Эвакуироваться к сохранённой закладке</string>
+    <string name="region_restart_from_favorites">Из Избранного</string>
+    <string name="region_restart_from_my_landmarks">Из Моих закладок</string>
+    <string name="region_restart_landmark_selector_cd">Выбрать сохранённую закладку назначения</string>
+    <string name="region_restart_remaining">осталось</string>
     <string name="region_restart_stay">ОСТАТЬСЯ</string>
     <string name="region_restart_teleport_home">ТЕЛЕПОРТ ДОМОЙ</string>
+    <string name="region_restart_teleport_landmark">Телепортироваться к закладке</string>
+    <string name="region_restart_title_region">Регион %1$s перезапускается</string>
     <string name="social_accounts_grid_active">%1$s · Активна</string>
     <string name="social_accounts_remove_resident_cd">Удалить %1$s</string>
     <string name="social_accounts_saved_password_cd">Сохранённый пароль</string>

@@ -317,9 +317,17 @@
     <string name="radar_sort_friends_first">الأصدقاء أولاً</string>
     <string name="radar_sort_name">الاسم</string>
     <string name="radar_toggle_moderation_action">تبديل إجراءات الإشراف</string>
+    <string name="region_restart_countdown_cd">متبقٍ %1$s قبل إعادة تشغيل المنطقة</string>
     <string name="region_restart_dismiss">تجاهل</string>
+    <string name="region_restart_evacuate_landmark_label">الإخلاء إلى معلم محفوظ</string>
+    <string name="region_restart_from_favorites">من المفضلة</string>
+    <string name="region_restart_from_my_landmarks">من معالمي</string>
+    <string name="region_restart_landmark_selector_cd">اختيار وجهة معلم محفوظ</string>
+    <string name="region_restart_remaining">متبقٍ</string>
     <string name="region_restart_stay">ابدأي</string>
     <string name="region_restart_teleport_home">انتقال فوري للمنزل</string>
+    <string name="region_restart_teleport_landmark">الانتقال إلى المعلم</string>
+    <string name="region_restart_title_region">تُعاد تشغيل %1$s</string>
     <string name="social_accounts_grid_active">%1$s · نشطة</string>
     <string name="social_accounts_remove_resident_cd">إزالة %1$s</string>
     <string name="social_accounts_saved_password_cd">كلمة مرور محفوظة</string>

@@ -247,9 +247,17 @@
     <string name="radar_sort_friends_first">フレンド優先</string>
     <string name="radar_sort_name">名前</string>
     <string name="radar_toggle_moderation_action">モデレーション操作を切り替え</string>
+    <string name="region_restart_countdown_cd">リージョン再起動まで残り %1$s</string>
     <string name="region_restart_dismiss">ディスミッション</string>
+    <string name="region_restart_evacuate_landmark_label">保存済みランドマークへ避難</string>
+    <string name="region_restart_from_favorites">お気に入りから</string>
+    <string name="region_restart_from_my_landmarks">マイランドマークから</string>
+    <string name="region_restart_landmark_selector_cd">保存済みランドマークの移動先を選択</string>
+    <string name="region_restart_remaining">残り</string>
     <string name="region_restart_stay">泊まる</string>
     <string name="region_restart_teleport_home">交通アクセス</string>
+    <string name="region_restart_teleport_landmark">ランドマークへテレポート</string>
+    <string name="region_restart_title_region">%1$s は再起動中です</string>
     <string name="social_accounts_grid_active">%1$s · 使用中</string>
     <string name="social_accounts_remove_resident_cd">%1$s を削除</string>
     <string name="social_accounts_saved_password_cd">保存済みパスワード</string>

@@ -247,9 +247,17 @@
     <string name="radar_sort_friends_first">친구 우선</string>
     <string name="radar_sort_name">이름</string>
     <string name="radar_toggle_moderation_action">관리 작업 전환</string>
+    <string name="region_restart_countdown_cd">지역 재시작까지 %1$s 남음</string>
     <string name="region_restart_dismiss">공지사항</string>
+    <string name="region_restart_evacuate_landmark_label">저장된 랜드마크로 대피</string>
+    <string name="region_restart_from_favorites">즐겨찾기에서</string>
+    <string name="region_restart_from_my_landmarks">내 랜드마크에서</string>
+    <string name="region_restart_landmark_selector_cd">저장된 랜드마크 목적지 선택</string>
+    <string name="region_restart_remaining">남음</string>
     <string name="region_restart_stay">사이트맵</string>
     <string name="region_restart_teleport_home">오시는 길</string>
+    <string name="region_restart_teleport_landmark">랜드마크로 텔레포트</string>
+    <string name="region_restart_title_region">%1$s이(가) 재시작 중입니다</string>
     <string name="social_accounts_grid_active">%1$s · 활성</string>
     <string name="social_accounts_remove_resident_cd">%1$s 제거</string>
     <string name="social_accounts_saved_password_cd">저장된 비밀번호</string>

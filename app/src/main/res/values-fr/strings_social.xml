@@ -275,9 +275,17 @@
     <string name="radar_sort_friends_first">Amis en premier</string>
     <string name="radar_sort_name">Nom</string>
     <string name="radar_toggle_moderation_action">Afficher ou masquer la modération</string>
+    <string name="region_restart_countdown_cd">%1$s restant avant le redémarrage de la région</string>
     <string name="region_restart_dismiss">DISMISSAIRES</string>
+    <string name="region_restart_evacuate_landmark_label">Évacuer vers un repère enregistré</string>
+    <string name="region_restart_from_favorites">Depuis les Favoris</string>
+    <string name="region_restart_from_my_landmarks">Depuis Mes repères</string>
+    <string name="region_restart_landmark_selector_cd">Sélectionner un repère enregistré de destination</string>
+    <string name="region_restart_remaining">restant</string>
     <string name="region_restart_stay">Restez</string>
     <string name="region_restart_teleport_home">ACCUEIL TÉLÉPORT</string>
+    <string name="region_restart_teleport_landmark">Téléporter vers le repère</string>
+    <string name="region_restart_title_region">%1$s redémarre</string>
     <string name="social_accounts_grid_active">%1$s · Actif</string>
     <string name="social_accounts_remove_resident_cd">Supprimer %1$s</string>
     <string name="social_accounts_saved_password_cd">Mot de passe enregistré</string>

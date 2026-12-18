@@ -261,9 +261,17 @@
     <string name="radar_sort_friends_first">Freunde zuerst</string>
     <string name="radar_sort_name">Bezeichnung</string>
     <string name="radar_toggle_moderation_action">Moderationsaktionen umschalten</string>
+    <string name="region_restart_countdown_cd">%1$s verbleibend bis zum Regionsneustart</string>
     <string name="region_restart_dismiss">DISMIS</string>
+    <string name="region_restart_evacuate_landmark_label">Zu einer gespeicherten Landmarke evakuieren</string>
+    <string name="region_restart_from_favorites">Aus Favoriten</string>
+    <string name="region_restart_from_my_landmarks">Aus Meinen Landmarken</string>
+    <string name="region_restart_landmark_selector_cd">Gespeichertes Landmarken-Ziel auswählen</string>
+    <string name="region_restart_remaining">verbleibend</string>
     <string name="region_restart_stay">AUFENTHALT</string>
     <string name="region_restart_teleport_home">FERNSCHAFTSZEICHEN</string>
+    <string name="region_restart_teleport_landmark">Zur Landmarke teleportieren</string>
+    <string name="region_restart_title_region">%1$s wird neu gestartet</string>
     <string name="social_accounts_grid_active">%1$s · Aktiv</string>
     <string name="social_accounts_remove_resident_cd">%1$s entfernen</string>
     <string name="social_accounts_saved_password_cd">Gespeichertes Passwort</string>
