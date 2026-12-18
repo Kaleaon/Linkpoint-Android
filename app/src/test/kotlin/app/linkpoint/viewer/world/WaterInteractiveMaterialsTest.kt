@@ -38,7 +38,7 @@ class WaterInteractiveMaterialsTest {
         assertTrue("uUseRippleMap declared with default 0.0", src.contains("{ type : float,  name : uUseRippleMap, default : 0.0 }"))
         assertTrue("uMeniscusFactor declared with default 0.0", src.contains("{ type : float,  name : uMeniscusFactor, default : 0.0 }"))
         assertTrue("ripple fetch gated on uUseRippleMap", src.contains("if (materialParams.uUseRippleMap > 0.5)"))
-        assertTrue("ripple slope accumulates into wakeSlope", src.contains("wakeSlope += localSlope * materialParams.uRippleBounds.w * edgeFade;"))
+        assertTrue("ripple slope subtracts into wakeSlope", src.contains("wakeSlope -= localSlope * materialParams.uRippleBounds.w * edgeFade;"))
     }
 
     @Test
