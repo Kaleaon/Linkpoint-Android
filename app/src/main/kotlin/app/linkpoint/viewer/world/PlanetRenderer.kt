@@ -21,6 +21,7 @@ import app.linkpoint.core.worlds.Vec3d
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
@@ -441,6 +442,7 @@ class PlanetRenderer(
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
     private var indirectLight: IndirectLight? = null
 
     @Volatile
@@ -757,7 +759,15 @@ class PlanetRenderer(
                 decision.vsyncInterval,
             )
             surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
         }
+        val powerState = telemetry.powerState
+        val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+            effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode,
+            powerState = powerState,
+            pictureInPictureMode = pictureInPictureMode,
+        )
+        performanceHintController.setPreferPowerEfficiency(preferPowerEfficiency)
     }
 
     /** Lit opaque PBR instance owned by [materials] (backface culling enabled via `doubleSided = false`). */
@@ -949,6 +959,7 @@ class PlanetRenderer(
         ) {
             return
         }
+        val workStartNs = System.nanoTime()
         val dt = if (lastFrameNs == 0L) 0.0 else (frameTimeNs - lastFrameNs) / 1e9
         lastFrameNs = frameTimeNs
         val _ = session.tick(input(), dt)
@@ -972,6 +983,14 @@ class PlanetRenderer(
             lastRenderedFrameNanos = frameTimeNs
             renderer.render(view)
             renderer.endFrame()
+            val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = workNanos,
+                cpuDurationNanos = workNanos,
+                gpuDurationNanos = 0L,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = currentVSyncDecision.targetFps,
+            )
         }
     }
 
@@ -984,6 +1003,7 @@ class PlanetRenderer(
         meshLoadJob = null
         meshScope.cancel()
         displayPowerMonitor.stop()
+        performanceHintController.close()
         surfaceFrameRateApplier.reset()
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)

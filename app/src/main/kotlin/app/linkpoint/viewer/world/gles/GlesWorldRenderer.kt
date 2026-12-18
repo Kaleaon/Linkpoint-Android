@@ -5210,6 +5210,9 @@ class GlesWorldRenderer(
                 targetFps = syncResult.decision.targetFps.roundToInt(),
             )
         }
+        if (syncResult.preferPowerEfficiencyChanged || syncResult.vsyncDirty) {
+            performanceHintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+        }
     }
 
     private fun applySurfaceFrameRate(
