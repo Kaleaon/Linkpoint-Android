@@ -476,7 +476,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">HTTPS-адрес сборщика отчётов</string>
     <string name="shell_bug_report_capabilities">Возможности (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Собранные отчёты (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Сбор и отправка...</string>
+    <string name="shell_bug_report_capturing_and_sending">Сбор и отправка…</string>
     <string name="shell_bug_report_circuit">Соединение: %1$s</string>
     <string name="shell_bug_report_clear">Очистить</string>
     <string name="shell_bug_report_clear_all">Очистить все</string>
@@ -581,8 +581,8 @@
     <string name="shell_bug_report_send_pending_now">Отправить отчёты из очереди (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Отправить ожидающие отчёты на настроенный сервер логов сейчас</string>
     <string name="shell_bug_report_send_to_endpoint">Отправить на сервер отчётов</string>
-    <string name="shell_bug_report_sending_reports">Отправка отчётов...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Отправка на сервер...</string>
+    <string name="shell_bug_report_sending_reports">Отправка отчётов…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Отправка на сервер…</string>
     <string name="shell_bug_report_session_diag_profile_title">Диагностика сессии · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Диагностика сессии</string>
     <string name="shell_bug_report_shader_error_state">Ошибка шейдера</string>
@@ -636,14 +636,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">Включено — показывает FPS в реальном времени, время кадра (мс), отрисованные/отсечённые объекты, VRAM, скиннинг GPU и мипмапы.</string>
     <string name="shell_dev_perf_overlay_title">Оверлей монитора производительности</string>
     <string name="shell_error_recovery_connection_recovery">Восстановление соединения</string>
-    <string name="shell_error_recovery_hide_technical_details">Скрыть технические подробности</string>
     <string name="shell_error_recovery_issue">Проблема: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Повторить</string>
     <string name="shell_error_recovery_return_to_login">Вернуться ко входу</string>
     <string name="shell_error_recovery_safe_home">Безопасный дом</string>
     <string name="shell_error_recovery_send_report_cd">Отправить отчёт об ошибке восстановления на сервер отчётов</string>
     <string name="shell_error_recovery_share_bug_report">Поделиться отчётом об ошибке</string>
-    <string name="shell_error_recovery_show_technical_details">Показать технические подробности</string>
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>

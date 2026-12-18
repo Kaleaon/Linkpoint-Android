@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="action_cancel">Cancel</string>
     <string name="action_retry">Retry</string>
     <string name="app_name" translatable="false">Linkpoint</string>
@@ -715,8 +715,8 @@
         <item quantity="one">%1$s · %2$d link found</item>
         <item quantity="other">%1$s · %2$d links found</item>
     </plurals>
-    <string name="link_manager_status_cancelled">Cancelled: %1$d succeeded, %2$d skipped, %3$d failed.</string>
-    <string name="link_manager_status_done">Done: %1$d succeeded, %2$d skipped, %3$d failed.</string>
+    <string name="link_manager_status_cancelled" tools:ignore="PluralsCandidate">Cancelled: %1$d succeeded, %2$d skipped, %3$d failed.</string>
+    <string name="link_manager_status_done" tools:ignore="PluralsCandidate">Done: %1$d succeeded, %2$d skipped, %3$d failed.</string>
     <string name="link_manager_tab_broken">Broken Links</string>
     <string name="link_manager_tab_broken_count">Broken Links (%1$d)</string>
     <string name="link_manager_tab_find">Find Links</string>

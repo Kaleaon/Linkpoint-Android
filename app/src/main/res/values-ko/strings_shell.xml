@@ -440,7 +440,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">버팀대 HTTPS 엔드포인트</string>
     <string name="shell_bug_report_capabilities">기능 (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">캡처된 보고서 (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">수집 및 전송 중...</string>
+    <string name="shell_bug_report_capturing_and_sending">수집 및 전송 중…</string>
     <string name="shell_bug_report_circuit">회로: %1$s</string>
     <string name="shell_bug_report_clear">지우기</string>
     <string name="shell_bug_report_clear_all">모든 것</string>
@@ -539,8 +539,8 @@
     <string name="shell_bug_report_send_pending_now">대기 중인 보고서 지금 전송 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">대기 중인 버그 보고서를 설정된 로깅 엔드포인트로 지금 전송</string>
     <string name="shell_bug_report_send_to_endpoint">보고 엔드포인트로 전송</string>
-    <string name="shell_bug_report_sending_reports">보고서 전송 중...</string>
-    <string name="shell_bug_report_sending_to_endpoint">엔드포인트로 전송 중...</string>
+    <string name="shell_bug_report_sending_reports">보고서 전송 중…</string>
+    <string name="shell_bug_report_sending_to_endpoint">엔드포인트로 전송 중…</string>
     <string name="shell_bug_report_session_diag_profile_title">세션 진단 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">세션 진단</string>
     <string name="shell_bug_report_shader_error_state">셰이더 오류</string>
@@ -594,14 +594,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">활성화 — 월드 화면에 실시간 FPS, 프레임 시간(ms), 렌더/컬링 오브젝트 수, VRAM 사용량, GPU 스키닝, 밉맵 선로드를 표시합니다.</string>
     <string name="shell_dev_perf_overlay_title">성능 모니터 오버레이</string>
     <string name="shell_error_recovery_connection_recovery">연결 복구</string>
-    <string name="shell_error_recovery_hide_technical_details">기술 세부 정보 숨기기</string>
     <string name="shell_error_recovery_issue">문제: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">다시 시도</string>
     <string name="shell_error_recovery_return_to_login">로그인하기</string>
     <string name="shell_error_recovery_safe_home">안전 홈</string>
     <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
-    <string name="shell_error_recovery_show_technical_details">기술 세부 정보 표시</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>

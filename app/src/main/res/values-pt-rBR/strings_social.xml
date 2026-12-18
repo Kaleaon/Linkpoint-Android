@@ -450,12 +450,6 @@
     <string name="social_contacts_no_note_or_links">Sem nota ou links</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
     <string name="social_contacts_send_im_cd">Enviar MI para %1$s</string>
-    <string name="social_dialog_block_object">Bloquear objeto</string>
-    <string name="social_dialog_block_owner">Bloquear dono</string>
-    <string name="social_dialog_enrollment_fee_free">Taxa de inscrição: L$0 (Grátis)</string>
-    <string name="social_dialog_enrollment_fee_paid">Taxa de inscrição: L$%1$d (cobrada ao entrar)</string>
-    <string name="social_dialog_unblock_object">Desbloquear objeto</string>
-    <string name="social_dialog_unblock_owner">Desbloquear dono</string>
     <string name="social_display_name_format_display_and_username">Mostrar nome (nome de usuário)</string>
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>
     <string name="social_display_name_format_legacy_only">Só o nome de usuário do legado</string>

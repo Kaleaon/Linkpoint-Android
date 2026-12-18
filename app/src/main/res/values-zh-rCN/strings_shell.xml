@@ -440,7 +440,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">臭虫收集器 HTTPS 端点</string>
     <string name="shell_bug_report_capabilities">能力(%1$s):%2$s</string>
     <string name="shell_bug_report_captured_section">已捕获报告 (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">正在收集并发送...</string>
+    <string name="shell_bug_report_capturing_and_sending">正在收集并发送…</string>
     <string name="shell_bug_report_circuit">电路: %1$s</string>
     <string name="shell_bug_report_clear">清除</string>
     <string name="shell_bug_report_clear_all">全部清除</string>
@@ -539,8 +539,8 @@
     <string name="shell_bug_report_send_pending_now">立即发送待发报告 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">立即将待发送的错误报告发送到已配置的日志端点</string>
     <string name="shell_bug_report_send_to_endpoint">发送至上报端点</string>
-    <string name="shell_bug_report_sending_reports">正在发送报告...</string>
-    <string name="shell_bug_report_sending_to_endpoint">正在发送至端点...</string>
+    <string name="shell_bug_report_sending_reports">正在发送报告…</string>
+    <string name="shell_bug_report_sending_to_endpoint">正在发送至端点…</string>
     <string name="shell_bug_report_session_diag_profile_title">会话诊断 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">会话诊断</string>
     <string name="shell_bug_report_shader_error_state">着色器错误</string>
@@ -594,14 +594,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">已开启 — 在世界视图叠加显示实时 FPS、帧耗时 (ms)、绘制/剔除物体数、VRAM 占用、GPU 蒙皮与 Mipmap 预加载。</string>
     <string name="shell_dev_perf_overlay_title">性能监控浮层</string>
     <string name="shell_error_recovery_connection_recovery">连接恢复</string>
-    <string name="shell_error_recovery_hide_technical_details">隐藏技术详情</string>
     <string name="shell_error_recovery_issue">问题:%1$s(%2$s)</string>
     <string name="shell_error_recovery_retry">重试</string>
     <string name="shell_error_recovery_return_to_login">返回登录</string>
     <string name="shell_error_recovery_safe_home">安全之家</string>
     <string name="shell_error_recovery_send_report_cd">将恢复错误报告发送到报告端点</string>
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
-    <string name="shell_error_recovery_show_technical_details">显示技术详情</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>

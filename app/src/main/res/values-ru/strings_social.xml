@@ -470,12 +470,6 @@
     <string name="social_contacts_no_note_or_links">Нет заметки или ссылок</string>
     <string name="social_contacts_open_profile_cd">Открыть профиль %1$s</string>
     <string name="social_contacts_send_im_cd">Отправить ЛС для %1$s</string>
-    <string name="social_dialog_block_object">Заблокировать объект</string>
-    <string name="social_dialog_block_owner">Заблокировать владельца</string>
-    <string name="social_dialog_enrollment_fee_free">Вступительный взнос: L$0 (Бесплатно)</string>
-    <string name="social_dialog_enrollment_fee_paid">Вступительный взнос: L$%1$d (списывается при вступлении)</string>
-    <string name="social_dialog_unblock_object">Разблокировать объект</string>
-    <string name="social_dialog_unblock_owner">Разблокировать владельца</string>
     <string name="social_display_name_format_display_and_username">Отображаемое имя (логин)</string>
     <string name="social_display_name_format_display_only">Только отображаемое имя</string>
     <string name="social_display_name_format_legacy_only">Только классический логин</string>

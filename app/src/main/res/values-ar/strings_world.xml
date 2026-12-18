@@ -298,7 +298,6 @@
     <string name="world_area_search_action_touch">لمس</string>
     <string name="world_area_search_avatars">الأفاتار</string>
     <string name="world_area_search_back_to_nearby">العودة إلى القريبة</string>
-    <string name="world_area_search_beacon_suffix">" · منارة: %1$s"</string>
     <string name="world_area_search_browse_nearby">تصفّح القريبة</string>
     <string name="world_area_search_build_studio_title">استوديو البناء</string>
     <string name="world_area_search_bulk_action_blacklist">القائمة السوداء</string>
@@ -452,16 +451,12 @@
     <string name="world_area_search_object_inspector_title">فاحص الكائنات</string>
     <string name="world_area_search_objects">الكائنات</string>
     <string name="world_area_search_order_frozen">الترتيب مجمّد</string>
-    <string name="world_area_search_order_frozen_suffix">" · الترتيب مثبت"</string>
     <string name="world_area_search_range_256m">256 م</string>
     <string name="world_area_search_range_512m">512 م</string>
     <string name="world_area_search_range_region">المنطقة</string>
     <string name="world_area_search_scripted">مبرمج</string>
     <string name="world_area_search_search_name_hover_text_owner">ابحثوا عن اسم، ورسالة هوفر، المالك، أويد…</string>
     <string name="world_area_search_search_nearby_objects_avatars">فتشوا الأجسام القريبة من الأرض</string>
-    <string name="world_area_search_select_done">تم</string>
-    <string name="world_area_search_select_mode">تحديد</string>
-    <string name="world_area_search_select_object_to_inspect">اختر جسماً قريباً لفحصه</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="zero">تم تحديد %1$d</item>
         <item quantity="one">تم تحديد %1$d</item>
@@ -477,7 +472,6 @@
     <string name="world_area_search_teleport_blocked_rlva">الانتقال الفوري محظور بواسطة RLVa</string>
     <string name="world_area_search_teleport_disconnected">اتصل بمنطقة قبل الانتقال الفوري</string>
     <string name="world_area_search_teleport_failed">تعذر الانتقال الفوري إلى هذا الموقع</string>
-    <string name="world_area_search_title">بحث المنطقة</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="zero">حركات نشطة</item>
         <item quantity="one">حركة نشطة</item>

@@ -288,7 +288,6 @@
     <string name="world_area_search_action_touch">터치</string>
     <string name="world_area_search_avatars">아바타</string>
     <string name="world_area_search_back_to_nearby">주변으로 돌아가기</string>
-    <string name="world_area_search_beacon_suffix">" · 비콘: %1$s"</string>
     <string name="world_area_search_browse_nearby">주변 찾아보기</string>
     <string name="world_area_search_build_studio_title">빌드 스튜디오</string>
     <string name="world_area_search_bulk_action_blacklist">블랙리스트</string>
@@ -362,16 +361,12 @@
     <string name="world_area_search_object_inspector_title">오브젝트 검사기</string>
     <string name="world_area_search_objects">오브젝트</string>
     <string name="world_area_search_order_frozen">정렬 고정됨</string>
-    <string name="world_area_search_order_frozen_suffix">" · 순서 고정"</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">지역</string>
     <string name="world_area_search_scripted">스크립팅</string>
     <string name="world_area_search_search_name_hover_text_owner">검색 이름, 호버 텍스트, 소유자, UUID …</string>
     <string name="world_area_search_search_nearby_objects_avatars">인근 개체 및 avatars 검색</string>
-    <string name="world_area_search_select_done">완료</string>
-    <string name="world_area_search_select_mode">선택</string>
-    <string name="world_area_search_select_object_to_inspect">주변 목록에서 검사할 오브젝트를 선택하세요</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">%1$d개 선택됨</item>
     </plurals>
@@ -382,7 +377,6 @@
     <string name="world_area_search_teleport_blocked_rlva">RLVa에 의해 텔레포트가 차단되었습니다</string>
     <string name="world_area_search_teleport_disconnected">텔레포트하기 전에 지역에 연결하세요</string>
     <string name="world_area_search_teleport_failed">이 위치로 텔레포트할 수 없습니다</string>
-    <string name="world_area_search_title">영역 검색</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">활성 애니메이션</item>
     </plurals>

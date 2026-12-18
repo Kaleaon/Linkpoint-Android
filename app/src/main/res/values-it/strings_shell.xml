@@ -464,7 +464,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS raccolta bug</string>
     <string name="shell_bug_report_capabilities">Capacità (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Segnalazioni acquisite (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Acquisizione e invio...</string>
+    <string name="shell_bug_report_capturing_and_sending">Acquisizione e invio…</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Cancella</string>
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
@@ -567,8 +567,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Invia segnalazioni in sospeso (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Invia ora le segnalazioni in sospeso all’endpoint di log configurato</string>
     <string name="shell_bug_report_send_to_endpoint">Invia al server di segnalazione</string>
-    <string name="shell_bug_report_sending_reports">Invio segnalazioni...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Invio al server...</string>
+    <string name="shell_bug_report_sending_reports">Invio segnalazioni…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Invio al server…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostica sessione · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnostica sessione</string>
     <string name="shell_bug_report_shader_error_state">Errore shader</string>
@@ -622,14 +622,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Attivato — mostra FPS in tempo reale, tempo frame (ms), oggetti disegnati/scartati, uso VRAM, skinning GPU e precarica mipmap.</string>
     <string name="shell_dev_perf_overlay_title">Overlay monitor prestazioni</string>
     <string name="shell_error_recovery_connection_recovery">Ripristino connessione</string>
-    <string name="shell_error_recovery_hide_technical_details">Nascondi dettagli tecnici</string>
     <string name="shell_error_recovery_issue">Problema: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Riprova</string>
     <string name="shell_error_recovery_return_to_login">Torna all\'accesso</string>
     <string name="shell_error_recovery_safe_home">Casa sicura</string>
     <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
-    <string name="shell_error_recovery_show_technical_details">Mostra dettagli tecnici</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>

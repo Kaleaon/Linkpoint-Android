@@ -410,12 +410,6 @@
     <string name="social_contacts_no_note_or_links">无备注或链接</string>
     <string name="social_contacts_open_profile_cd">打开 %1$s 的个人资料</string>
     <string name="social_contacts_send_im_cd">向 %1$s 发送即时消息</string>
-    <string name="social_dialog_block_object">屏蔽物体</string>
-    <string name="social_dialog_block_owner">屏蔽所有者</string>
-    <string name="social_dialog_enrollment_fee_free">加入费：L$0（免费加入）</string>
-    <string name="social_dialog_enrollment_fee_paid">加入费：L$%1$d（加入时扣除）</string>
-    <string name="social_dialog_unblock_object">取消屏蔽物体</string>
-    <string name="social_dialog_unblock_owner">取消屏蔽所有者</string>
     <string name="social_display_name_format_display_and_username">显示名称( 用户名)</string>
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>

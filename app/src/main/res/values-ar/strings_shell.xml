@@ -500,7 +500,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">نقطة نهاية HTTPS لجامع الأخطاء</string>
     <string name="shell_bug_report_capabilities">القدرات (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">التقارير الملتقطة (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">جارٍ الالتقاط والإرسال...</string>
+    <string name="shell_bug_report_capturing_and_sending">جارٍ الالتقاط والإرسال…</string>
     <string name="shell_bug_report_circuit">الدائرة: %1$s</string>
     <string name="shell_bug_report_clear">خالي</string>
     <string name="shell_bug_report_clear_all">خالي</string>
@@ -609,8 +609,8 @@
     <string name="shell_bug_report_send_pending_now">إرسال التقارير المعلقة الآن (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">إرسال تقارير الأخطاء المعلّقة إلى نقطة نهاية السجلات الآن</string>
     <string name="shell_bug_report_send_to_endpoint">إرسال إلى خادم التقارير</string>
-    <string name="shell_bug_report_sending_reports">جارٍ إرسال التقارير...</string>
-    <string name="shell_bug_report_sending_to_endpoint">جارٍ الإرسال إلى الخادم...</string>
+    <string name="shell_bug_report_sending_reports">جارٍ إرسال التقارير…</string>
+    <string name="shell_bug_report_sending_to_endpoint">جارٍ الإرسال إلى الخادم…</string>
     <string name="shell_bug_report_session_diag_profile_title">تشخيص الجلسة · %1$s</string>
     <string name="shell_bug_report_session_diag_title">تشخيص الجلسة</string>
     <string name="shell_bug_report_shader_error_state">خطأ في المظلّل</string>
@@ -664,14 +664,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">مفعّل — يعرض FPS المباشر وزمن الإطار (مللي ثانية) والأجسام المرسومة واستهلاك VRAM وتحريك GPU وتحميل Mipmap.</string>
     <string name="shell_dev_perf_overlay_title">طبقة مراقبة الأداء</string>
     <string name="shell_error_recovery_connection_recovery">استعادة الثقة</string>
-    <string name="shell_error_recovery_hide_technical_details">إخفاء التفاصيل التقنية</string>
     <string name="shell_error_recovery_issue">المسألة: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">إعادة المحاولة</string>
     <string name="shell_error_recovery_return_to_login">العودة إلى لوجين</string>
     <string name="shell_error_recovery_safe_home">البيت الآمن</string>
     <string name="shell_error_recovery_send_report_cd">إرسال تقرير خطأ الاسترداد إلى نقطة نهاية التقارير</string>
     <string name="shell_error_recovery_share_bug_report">مشاركة تقرير الخطأ</string>
-    <string name="shell_error_recovery_show_technical_details">عرض التفاصيل التقنية</string>
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>

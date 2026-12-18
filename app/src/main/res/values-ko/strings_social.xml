@@ -410,12 +410,6 @@
     <string name="social_contacts_no_note_or_links">메모 또는 링크 없음</string>
     <string name="social_contacts_open_profile_cd">%1$s 프로필 열기</string>
     <string name="social_contacts_send_im_cd">%1$s에게 IM 보내기</string>
-    <string name="social_dialog_block_object">오브젝트 차단</string>
-    <string name="social_dialog_block_owner">소유자 차단</string>
-    <string name="social_dialog_enrollment_fee_free">가입비: L$0 (무료 가입)</string>
-    <string name="social_dialog_enrollment_fee_paid">가입비: L$%1$d (가입 시 결제)</string>
-    <string name="social_dialog_unblock_object">오브젝트 차단 해제</string>
-    <string name="social_dialog_unblock_owner">소유자 차단 해제</string>
     <string name="social_display_name_format_display_and_username">표시 이름 (username)</string>
     <string name="social_display_name_format_display_only">표시 이름 만</string>
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>

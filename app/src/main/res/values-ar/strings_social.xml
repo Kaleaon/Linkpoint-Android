@@ -510,12 +510,6 @@
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>
     <string name="social_contacts_send_im_cd">إرسال رسالة فورية إلى %1$s</string>
-    <string name="social_dialog_block_object">حظر الجسم</string>
-    <string name="social_dialog_block_owner">حظر المالك</string>
-    <string name="social_dialog_enrollment_fee_free">رسوم الانضمام: L$0 (مجاني)</string>
-    <string name="social_dialog_enrollment_fee_paid">رسوم الانضمام: L$%1$d (تُخصم عند الانضمام)</string>
-    <string name="social_dialog_unblock_object">إلغاء حظر الجسم</string>
-    <string name="social_dialog_unblock_owner">إلغاء حظر المالك</string>
     <string name="social_display_name_format_display_and_username">الاسم (الاسم المستخدم)</string>
     <string name="social_display_name_format_display_only">الاسم فقط</string>
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>

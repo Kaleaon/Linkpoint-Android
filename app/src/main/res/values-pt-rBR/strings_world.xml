@@ -292,7 +292,6 @@
     <string name="world_area_search_action_touch">Tocar</string>
     <string name="world_area_search_avatars">Avatares</string>
     <string name="world_area_search_back_to_nearby">Voltar para Próximos</string>
-    <string name="world_area_search_beacon_suffix">" · Sinalizador: %1$s"</string>
     <string name="world_area_search_browse_nearby">Explorar próximos</string>
     <string name="world_area_search_build_studio_title">Estúdio de construção</string>
     <string name="world_area_search_bulk_action_blacklist">Lista negra</string>
@@ -398,16 +397,12 @@
     <string name="world_area_search_object_inspector_title">Inspetor de objetos</string>
     <string name="world_area_search_objects">Objetos</string>
     <string name="world_area_search_order_frozen">Ordem congelada</string>
-    <string name="world_area_search_order_frozen_suffix">" · Ordem fixada"</string>
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Região</string>
     <string name="world_area_search_scripted">Roteiro</string>
     <string name="world_area_search_search_name_hover_text_owner">Nome de busca, texto, proprietário, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Procure objetos e avatares próximos.</string>
-    <string name="world_area_search_select_done">Concluído</string>
-    <string name="world_area_search_select_mode">Selecionar</string>
-    <string name="world_area_search_select_object_to_inspect">Selecione um objeto próximo para inspecionar</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="one">%1$d selecionado</item>
         <item quantity="many">%1$d selecionados</item>
@@ -420,7 +415,6 @@
     <string name="world_area_search_teleport_blocked_rlva">Teleporte bloqueado por RLVa</string>
     <string name="world_area_search_teleport_disconnected">Conecte-se a uma região antes de teleportar</string>
     <string name="world_area_search_teleport_failed">Não foi possível teleportar para este local</string>
-    <string name="world_area_search_title">Busca de área</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Animação ativa</item>
         <item quantity="many">Animações ativas</item>

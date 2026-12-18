@@ -452,7 +452,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpunkt</string>
     <string name="shell_bug_report_capabilities">Kapazitäten (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Erfasste Berichte (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Erfassen &amp; Senden...</string>
+    <string name="shell_bug_report_capturing_and_sending">Erfassen &amp; Senden…</string>
     <string name="shell_bug_report_circuit">Schaltung: %1$s</string>
     <string name="shell_bug_report_clear">klar</string>
     <string name="shell_bug_report_clear_all">Alles klar</string>
@@ -553,8 +553,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Ausstehende Berichte jetzt senden (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Ausstehende Fehlerberichte jetzt an den konfigurierten Protokoll-Endpunkt senden</string>
     <string name="shell_bug_report_send_to_endpoint">An Berichtsendpunkt senden</string>
-    <string name="shell_bug_report_sending_reports">Berichte werden gesendet...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Wird an Endpunkt gesendet...</string>
+    <string name="shell_bug_report_sending_reports">Berichte werden gesendet…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Wird an Endpunkt gesendet…</string>
     <string name="shell_bug_report_session_diag_profile_title">Sitzungsdiagnose · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Sitzungsdiagnose</string>
     <string name="shell_bug_report_shader_error_state">Shader-Fehler</string>
@@ -608,14 +608,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Aktiviert — zeigt Echtzeit-FPS, Frame-Zeit (ms), gezeichnete/gecullte Objekte, VRAM-Nutzung, GPU-Skinning und Mipmap-Vorladen.</string>
     <string name="shell_dev_perf_overlay_title">Leistungsmonitor-Overlay</string>
     <string name="shell_error_recovery_connection_recovery">Verbindungswiederherstellung</string>
-    <string name="shell_error_recovery_hide_technical_details">Technische Details ausblenden</string>
     <string name="shell_error_recovery_issue">Ausgabe: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Erneut versuchen</string>
     <string name="shell_error_recovery_return_to_login">Zurück zu Login</string>
     <string name="shell_error_recovery_safe_home">Sicheres Zuhause</string>
     <string name="shell_error_recovery_send_report_cd">Wiederherstellungs-Fehlerbericht an Melde-Endpunkt senden</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Bericht</string>
-    <string name="shell_error_recovery_show_technical_details">Technische Details anzeigen</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>

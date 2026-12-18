@@ -440,7 +440,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">バグコレクターHTTPSエンドポイント</string>
     <string name="shell_bug_report_capabilities">能力(%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">記録済みレポート (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">記録して送信中...</string>
+    <string name="shell_bug_report_capturing_and_sending">記録して送信中…</string>
     <string name="shell_bug_report_circuit">回路: %1$s</string>
     <string name="shell_bug_report_clear">クリア</string>
     <string name="shell_bug_report_clear_all">全てクリア</string>
@@ -539,8 +539,8 @@
     <string name="shell_bug_report_send_pending_now">保留中のレポートを今すぐ送信 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">未送信のバグレポートを設定済みログエンドポイントへ今すぐ送信</string>
     <string name="shell_bug_report_send_to_endpoint">報告エンドポイントへ送信</string>
-    <string name="shell_bug_report_sending_reports">レポートを送信中...</string>
-    <string name="shell_bug_report_sending_to_endpoint">エンドポイントへ送信中...</string>
+    <string name="shell_bug_report_sending_reports">レポートを送信中…</string>
+    <string name="shell_bug_report_sending_to_endpoint">エンドポイントへ送信中…</string>
     <string name="shell_bug_report_session_diag_profile_title">セッション診断 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">セッション診断</string>
     <string name="shell_bug_report_shader_error_state">シェーダーエラー</string>
@@ -594,14 +594,12 @@
     <string name="shell_dev_perf_overlay_enabled_summary">有効 — リアルタイムFPS、フレーム時間(ms)、描画/カリング数、VRAM使用量、GPUスキニング、ミップ先読みを表示します。</string>
     <string name="shell_dev_perf_overlay_title">パフォーマンスモニターオーバーレイ</string>
     <string name="shell_error_recovery_connection_recovery">接続の回復</string>
-    <string name="shell_error_recovery_hide_technical_details">技術詳細を隠す</string>
     <string name="shell_error_recovery_issue">発行: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">再試行</string>
     <string name="shell_error_recovery_return_to_login">ログインに戻る</string>
     <string name="shell_error_recovery_safe_home">安全な家</string>
     <string name="shell_error_recovery_send_report_cd">リカバリエラーレポートを報告エンドポイントに送信</string>
     <string name="shell_error_recovery_share_bug_report">バグレポートの共有</string>
-    <string name="shell_error_recovery_show_technical_details">技術詳細を表示</string>
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>

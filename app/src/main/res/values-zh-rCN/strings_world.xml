@@ -288,7 +288,6 @@
     <string name="world_area_search_action_touch">触摸</string>
     <string name="world_area_search_avatars">虚拟化身</string>
     <string name="world_area_search_back_to_nearby">返回附近</string>
-    <string name="world_area_search_beacon_suffix">" · 信标：%1$s"</string>
     <string name="world_area_search_browse_nearby">浏览附近</string>
     <string name="world_area_search_build_studio_title">建造工作室</string>
     <string name="world_area_search_bulk_action_blacklist">加入黑名单</string>
@@ -362,16 +361,12 @@
     <string name="world_area_search_object_inspector_title">物体检查器</string>
     <string name="world_area_search_objects">物体</string>
     <string name="world_area_search_order_frozen">排序已锁定</string>
-    <string name="world_area_search_order_frozen_suffix">" · 排序已锁定"</string>
     <string name="world_area_search_range_256m">256 米</string>
     <string name="world_area_search_range_512m">512 米</string>
     <string name="world_area_search_range_region">全区域</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
-    <string name="world_area_search_select_done">完成</string>
-    <string name="world_area_search_select_mode">选择</string>
-    <string name="world_area_search_select_object_to_inspect">从附近列表中选择一个物体以查看详情</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">已选择 %1$d 项</item>
     </plurals>
@@ -382,7 +377,6 @@
     <string name="world_area_search_teleport_blocked_rlva">传送被 RLVa 限制</string>
     <string name="world_area_search_teleport_disconnected">传送前请先连接到区域</string>
     <string name="world_area_search_teleport_failed">无法传送到此位置</string>
-    <string name="world_area_search_title">区域搜索</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">活跃动画</item>
     </plurals>

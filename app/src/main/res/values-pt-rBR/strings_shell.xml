@@ -464,7 +464,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Coletor de Bugs HTTPS Endpoint</string>
     <string name="shell_bug_report_capabilities">Capacidades (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Relatórios capturados (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Capturando e enviando...</string>
+    <string name="shell_bug_report_capturing_and_sending">Capturando e enviando…</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Afastem-se.</string>
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
@@ -567,8 +567,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Enviar relatórios pendentes agora (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Enviar relatórios pendentes para o endpoint de log configurado agora</string>
     <string name="shell_bug_report_send_to_endpoint">Enviar ao servidor de relatórios</string>
-    <string name="shell_bug_report_sending_reports">Enviando relatórios...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Enviando ao servidor...</string>
+    <string name="shell_bug_report_sending_reports">Enviando relatórios…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Enviando ao servidor…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnóstico da sessão · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnóstico da sessão</string>
     <string name="shell_bug_report_shader_error_state">Erro de shader</string>
@@ -622,14 +622,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Ativado — exibe FPS em tempo real, tempo de quadro (ms), objetos desenhados/descartados, uso de VRAM, skinning GPU e pré-carga de mipmaps na visão do Mundo.</string>
     <string name="shell_dev_perf_overlay_title">Sobreposição de monitor de desempenho</string>
     <string name="shell_error_recovery_connection_recovery">Recuperação de conexão</string>
-    <string name="shell_error_recovery_hide_technical_details">Ocultar detalhes técnicos</string>
     <string name="shell_error_recovery_issue">Edição: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Tentar novamente</string>
     <string name="shell_error_recovery_return_to_login">Voltar para o login</string>
     <string name="shell_error_recovery_safe_home">Casa Segura.</string>
     <string name="shell_error_recovery_send_report_cd">Enviar relatório de erro de recuperação para o endpoint de relatórios</string>
     <string name="shell_error_recovery_share_bug_report">Compartilhar relatório de bugs</string>
-    <string name="shell_error_recovery_show_technical_details">Mostrar detalhes técnicos</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_destinations_webview_cd">Guia de destinos de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Socorro!</string>

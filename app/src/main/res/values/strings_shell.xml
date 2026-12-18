@@ -445,7 +445,7 @@
     <string name="shell_bug_report_attach_snapshot_title">Attach Viewport / Photo Snapshot</string>
     <string name="shell_bug_report_auto_capture_summary">Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically.</string>
     <string name="shell_bug_report_auto_capture_title">Automatic Crash, ANR &amp; Error Capture</string>
-    <string name="shell_bug_report_auto_reporting_subtitle">%1$d captured · %2$d pending · %3$d sent · %4$d failed</string>
+    <string name="shell_bug_report_auto_reporting_subtitle" tools:ignore="PluralsCandidate">%1$d captured · %2$d pending · %3$d sent · %4$d failed</string>
     <string name="shell_bug_report_auto_reporting_title">Automatic Bug Reporting</string>
     <string name="shell_bug_report_auto_save_summary">Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Auto-Save Reports to Downloads</string>
@@ -454,7 +454,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpoint</string>
     <string name="shell_bug_report_capabilities">Capabilities (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Captured Reports (%1$d)</string>
-    <string name="shell_bug_report_capturing_and_sending">Capturing &amp; Sending...</string>
+    <string name="shell_bug_report_capturing_and_sending">Capturing &amp; Sending…</string>
     <string name="shell_bug_report_circuit">Circuit: %1$s</string>
     <string name="shell_bug_report_clear">Clear</string>
     <string name="shell_bug_report_clear_all">Clear All</string>
@@ -510,7 +510,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
 • Negative Scaling / Bind-Shape Determinant: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">Asset ID: %1$s
 Scale: (%2$s, %3$s, %4$s)%5$s</string>
-    <string name="shell_bug_report_mesh_face_detail">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · revNormals=%6$s (mismatch=%7$d, inward=%8$d) · invUVs=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
+    <string name="shell_bug_report_mesh_face_detail" tools:ignore="PluralsCandidate">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · revNormals=%6$s (mismatch=%7$d, inward=%8$d) · invUVs=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</string>
     <string name="shell_bug_report_mesh_scanner_title">3D Asset Metadata &amp; Mesh Integrity Scanner</string>
     <string name="shell_bug_report_meshes_only">Meshes Only</string>
     <string name="shell_bug_report_metadata">Metadata</string>
@@ -555,8 +555,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Send Pending Reports Now (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Send pending bug reports to configured logging endpoint now</string>
     <string name="shell_bug_report_send_to_endpoint">Send to Reporting Endpoint</string>
-    <string name="shell_bug_report_sending_reports">Sending Reports...</string>
-    <string name="shell_bug_report_sending_to_endpoint">Sending to Endpoint...</string>
+    <string name="shell_bug_report_sending_reports">Sending Reports…</string>
+    <string name="shell_bug_report_sending_to_endpoint">Sending to Endpoint…</string>
     <string name="shell_bug_report_session_diag_profile_title">Session Diagnostics · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Session Diagnostics</string>
     <string name="shell_bug_report_shader_error_state">Shader error</string>
@@ -599,7 +599,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_auto_export_on">Auto-export ON</string>
     <string name="shell_dev_file_log_disabled_summary">Disabled — logs stay in app-private storage unless you export them manually below.</string>
     <string name="shell_dev_file_log_enabled_summary">Enabled — automatically writes sanitized Markdown logs &amp; crash reports to Downloads/%1$s (zero storage permissions needed).</string>
-    <string name="shell_dev_file_log_export_subtitle">%1$d stored report(s) · %2$s</string>
+    <string name="shell_dev_file_log_export_subtitle" tools:ignore="PluralsCandidate">%1$d stored report(s) · %2$s</string>
     <string name="shell_dev_file_log_export_title">File Log Export</string>
     <string name="shell_dev_manual_export">Manual export</string>
     <string name="shell_dev_overlays_logging_subtitle">Activate 3D scene diagnostics, file log export, and live performance telemetry</string>
@@ -610,14 +610,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_perf_overlay_enabled_summary">Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view.</string>
     <string name="shell_dev_perf_overlay_title">Performance Monitor Overlay</string>
     <string name="shell_error_recovery_connection_recovery">Connection Recovery</string>
-    <string name="shell_error_recovery_hide_technical_details">Hide technical details</string>
     <string name="shell_error_recovery_issue">Issue: %1$s (%2$s)</string>
     <string name="shell_error_recovery_retry">Retry</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
     <string name="shell_error_recovery_safe_home">Safe Home</string>
     <string name="shell_error_recovery_send_report_cd">Send recovery error bug report to reporting endpoint</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
-    <string name="shell_error_recovery_show_technical_details">Show technical details</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
@@ -786,7 +784,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_enable_server_summary">Runs in a foreground service so agents can control &amp; test the entire app (including before login).</string>
     <string name="shell_mcp_endpoint_url">MCP Endpoint URL</string>
     <string name="shell_mcp_hide_token">Hide Token</string>
-    <string name="shell_mcp_hud_queued_countdown">%1$ds · +%2$d queued</string>
+    <string name="shell_mcp_hud_queued_countdown" tools:ignore="PluralsCandidate">%1$ds · +%2$d queued</string>
     <string name="shell_mcp_kill_switch_engaged_cd">Kill Switch Engaged</string>
     <string name="shell_mcp_kill_switch_halted_desc">All MCP tool calls and avatar autopilot are halted. Re-arm when ready.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Instantly halts active MCP tool calls, clears pending prompts, stops movement, and resets mutating tools.</string>
@@ -887,7 +885,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Grid host: %1$s</string>
     <string name="shell_root_group_fee_amount">Fee: L$%1$d</string>
     <string name="shell_root_group_fee_free">Free</string>
-    <string name="shell_root_group_inspector_subtitle">%1$d members · %2$d roles · %3$s · %4$s</string>
+    <string name="shell_root_group_inspector_subtitle" tools:ignore="PluralsCandidate">%1$d members · %2$d roles · %3$s · %4$s</string>
     <string name="shell_root_group_invite_only">Invite only</string>
     <string name="shell_root_group_open_enrollment">Open enrollment</string>
     <string name="shell_root_ignore">Ignore</string>

@@ -7405,7 +7405,7 @@ internal fun RenderFallbackModeBanner(
 }
 
 @Composable
-private fun ContextualFireButton(
+internal fun ContextualFireButton(
     pressed: Boolean,
     onPressedChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,

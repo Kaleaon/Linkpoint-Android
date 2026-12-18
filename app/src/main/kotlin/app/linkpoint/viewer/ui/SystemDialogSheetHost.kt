@@ -623,8 +623,8 @@ private fun RegionRestartSheetContent(
     onTeleportHome: () -> Unit,
     onStay: () -> Unit,
     onDismiss: () -> Unit,
-    onClose: () -> Unit = onDismiss,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit = onDismiss,
 ) {
     RegionRestartEvacuationSheet(
         record = record,
@@ -647,6 +647,7 @@ internal fun RegionRestartEvacuationSheet(
     record: NotificationRecord,
     restartState: RegionRestartState?,
     landmarks: List<RegionRestartLandmarkOption>,
+    modifier: Modifier = Modifier,
     isConnected: Boolean = true,
     reconnectingNotice: String? = null,
     queueSize: Int = 1,
@@ -656,7 +657,6 @@ internal fun RegionRestartEvacuationSheet(
     onDismiss: () -> Unit,
     onClose: () -> Unit = onDismiss,
     nowMsProvider: () -> Long = System::currentTimeMillis,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val regionName = restartState?.regionName?.takeIf { it.isNotBlank() }

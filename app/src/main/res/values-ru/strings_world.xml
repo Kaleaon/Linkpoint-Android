@@ -294,7 +294,6 @@
     <string name="world_area_search_action_touch">Коснуться</string>
     <string name="world_area_search_avatars">Аватары</string>
     <string name="world_area_search_back_to_nearby">Назад к «Рядом»</string>
-    <string name="world_area_search_beacon_suffix">" · Маяк: %1$s"</string>
     <string name="world_area_search_browse_nearby">Обзор рядом</string>
     <string name="world_area_search_build_studio_title">Студия строительства</string>
     <string name="world_area_search_bulk_action_blacklist">В чёрный список</string>
@@ -416,16 +415,12 @@
     <string name="world_area_search_object_inspector_title">Инспектор объектов</string>
     <string name="world_area_search_objects">Объекты</string>
     <string name="world_area_search_order_frozen">Порядок закреплён</string>
-    <string name="world_area_search_order_frozen_suffix">" · Порядок закреплён"</string>
     <string name="world_area_search_range_256m">256 м</string>
     <string name="world_area_search_range_512m">512 м</string>
     <string name="world_area_search_range_region">Регион</string>
     <string name="world_area_search_scripted">Со скриптами</string>
     <string name="world_area_search_search_name_hover_text_owner">Поиск имени, парящего текста, владельца, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Поиск объектов и аватаров рядом</string>
-    <string name="world_area_search_select_done">Готово</string>
-    <string name="world_area_search_select_mode">Выбрать</string>
-    <string name="world_area_search_select_object_to_inspect">Выберите объект рядом для осмотра</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="one">Выбран %1$d</item>
         <item quantity="few">Выбрано %1$d</item>
@@ -439,7 +434,6 @@
     <string name="world_area_search_teleport_blocked_rlva">Телепорт заблокирован RLVa</string>
     <string name="world_area_search_teleport_disconnected">Подключитесь к региону перед телепортом</string>
     <string name="world_area_search_teleport_failed">Не удалось телепортироваться в эту точку</string>
-    <string name="world_area_search_title">Поиск по области</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Активная анимация</item>
         <item quantity="few">Активные анимации</item>
