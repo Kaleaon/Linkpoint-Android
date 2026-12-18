@@ -1264,6 +1264,11 @@ private fun OutfitsAndWornTab(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (!isConnected) {
+            item(key = "outfits_reconnecting_banner") {
+                SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
+            }
+        }
         item(key = "outfits_header") {
             ThemedToolPanel(
                 title = stringResource(R.string.settings_outfits_panel_title),
@@ -3166,7 +3171,6 @@ internal fun AppearanceEditorTab(
                             syncState = syncState,
                             errorMessage = errorMessage,
                             isConnected = isConnected,
-                            disconnectedMessage = disconnectedMessage,
                             selectedSlot = selectedSlot,
                             onSaveAsNewShape = { showSaveAsDialog = true },
                             onRetry = {
@@ -4046,7 +4050,6 @@ private fun AppearanceEditorSyncStatusBanner(
     syncState: AppearanceSyncState,
     errorMessage: String?,
     isConnected: Boolean,
-    disconnectedMessage: String,
     selectedSlot: WearableType,
     onSaveAsNewShape: () -> Unit,
     onRetry: () -> Unit,
@@ -4054,6 +4057,9 @@ private fun AppearanceEditorSyncStatusBanner(
     val cs = MaterialTheme.colorScheme
     val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.message
     val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
+    if (!isConnected) {
+        SimulatorReconnectingBanner(testTag = "appearance_reconnecting_banner")
+    }
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             Surface(
@@ -4145,34 +4151,6 @@ private fun AppearanceEditorSyncStatusBanner(
                             Text(stringResource(R.string.settings_outfits_appearance_retry))
                         }
                     }
-                }
-            }
-        }
-
-        !isConnected -> {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth().testTag("shape_disconnected_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = cs.error,
-                    )
-                    Text(
-                        text = disconnectedMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
                 }
             }
         }
