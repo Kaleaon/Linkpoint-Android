@@ -11226,6 +11226,22 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    internal fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
+        if (destroyed) {
+            return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
+        }
+        val geometryBytes = primCache.totalEstimatedBytes +
+            meshCache.totalEstimatedBytes +
+            riggedMeshCache.totalEstimatedBytes +
+            sculptCache.totalEstimatedBytes
+        return app.linkpoint.viewer.RendererMemoryResidency(
+            gpuTextureBytes = gpuTextures.textureBytesUsed,
+            gpuGeometryBytes = geometryBytes,
+            pendingTrim = pendingTrim.isPending,
+            drawnCount = drawn.size,
+        )
+    }
+
     override fun updateDeviceTier(tier: DeviceTier) {
         if (destroyed) return
         if (tier == deviceTier && !pendingDeviceTier.isPending) return

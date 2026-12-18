@@ -1047,6 +1047,8 @@
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
     <string name="phototools_action_2d_photo">二维相片</string>
     <string name="phototools_action_360_pano">360° 全景</string>
+    <string name="phototools_action_freeze_frame">定格画面</string>
+    <string name="phototools_action_freeze_frame_on">定格画面（已开启）</string>
     <string name="phototools_action_full_eep_studio">完整的 EEP 工作室</string>
     <string name="phototools_action_hide_hud">隐藏 HUD</string>
     <string name="phototools_action_locked_rlva">已锁定( RLVa)</string>
@@ -1278,6 +1280,8 @@
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">收费: 上传时引用</string>
     <string name="snapshot_preview_fee_quoted">收费:%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">定格画面</string>
+    <string name="snapshot_preview_freeze_frame_summary">构图时暂停本地虚拟化身、粒子、水面与天气动态</string>
     <string name="snapshot_preview_hide_hud_label">抓取前隐藏 HUD</string>
     <string name="snapshot_preview_hide_hud_summary">在重新拍摄时暂时隐藏了覆被</string>
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
@@ -1509,6 +1513,9 @@
     <string name="world_eep_editor_load_from_inventory">从物品栏加载</string>
     <string name="world_fire_button">开火</string>
     <string name="world_fire_button_cd">坚持开火</string>
+    <string name="world_frozen_banner_label">世界已定格</string>
+    <string name="world_frozen_banner_resume">恢复</string>
+    <string name="world_frozen_banner_resume_cd">恢复世界动态</string>
     <string name="world_quick_prefs_audio_spoken_readout">通勤语音朗读</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">大声朗读收到的聊天、私聊和提示</string>
     <string name="world_release_keys_cd">发布脚本抓取控制</string>

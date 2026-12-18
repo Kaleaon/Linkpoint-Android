@@ -1052,6 +1052,8 @@
     <string name="settings_panel_expand_cd">Expand %1$s</string>
     <string name="settings_panel_state_collapsed">Collapsed</string>
     <string name="settings_panel_state_expanded">Expanded</string>
+    <string name="settings_parcel_admin_access_gates_apply">Apply Access Settings</string>
+    <string name="settings_parcel_admin_access_gates_title">Account Verification Gates</string>
     <string name="settings_parcel_admin_access_pass_apply">Apply Access &amp; Passes</string>
     <string name="settings_parcel_admin_access_pass_confirmed">Applied parcel access and pass settings (confirmed by simulator).</string>
     <string name="settings_parcel_admin_access_pass_title">Group Access &amp; Passes</string>
@@ -1064,6 +1066,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applies a Second Life ModifyLand terrain brush centered on your avatar\'s current parcel coordinates.</string>
     <string name="settings_parcel_admin_apply_brush_here">Apply %1$s Brush Here</string>
     <string name="settings_parcel_admin_apply_permissions">Apply Permissions</string>
+    <string name="settings_parcel_admin_audio_privacy_title">Audio &amp; Stream Privacy</string>
     <string name="settings_parcel_admin_auto_return_apply">Apply</string>
     <string name="settings_parcel_admin_auto_return_confirmed">Updated parcel auto-return timer (confirmed by simulator).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Enter 0 or a positive number of minutes.</string>
@@ -1097,6 +1100,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Returns all objects on this parcel owned by the selected residents or groups (selected: %1$d) back to their inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Return Selected Owners\' Objects?</string>
     <string name="settings_parcel_admin_conflict_notice">The simulator updated this parcel while you have unsaved edits.</string>
+    <string name="settings_parcel_admin_deny_age_summary">Block accounts without age verification from entering</string>
+    <string name="settings_parcel_admin_deny_age_title">Deny age-unverified residents</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">Require payment info on file to enter this parcel</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">Deny residents without payment info</string>
     <string name="settings_parcel_admin_description">Description</string>
     <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
     <string name="settings_parcel_admin_discard_and_load_new">Discard and load new parcel</string>
@@ -1119,6 +1126,11 @@
     <string name="settings_parcel_admin_not_authorized">You do not have permission to edit this parcel.</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
     <string name="settings_parcel_admin_objects_section_title">Parcel Objects &amp; Auto-Return</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">This region does not support hiding music or media stream URLs.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">Hides the media address from visitors</string>
+    <string name="settings_parcel_admin_obscure_media_title">Hide media URL</string>
+    <string name="settings_parcel_admin_obscure_music_summary">Hides the stream address from visitors</string>
+    <string name="settings_parcel_admin_obscure_music_title">Hide music stream URL</string>
     <string name="settings_parcel_admin_open_shared_media">Open Shared Media</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
@@ -1152,9 +1164,13 @@
     <string name="settings_parcel_admin_saved_confirmed">Saved parcel properties (confirmed by simulator).</string>
     <string name="settings_parcel_admin_saving_changes">Waiting for simulator confirmation…</string>
     <string name="settings_parcel_admin_selected_resident">Selected: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
+    <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parcel Admin</string>
     <string name="settings_parcel_admin_unban">Unban</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">Uses a private parcel voice channel instead of estate voice</string>
+    <string name="settings_parcel_admin_voice_restrict_title">Restrict voice to this parcel</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>
     <string name="settings_parcel_bounds_area">Selected area: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Selected area: —</string>
