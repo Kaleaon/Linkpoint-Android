@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -258,6 +259,7 @@ class GlesPlanetContextRecoveryTest {
         glContext: FakeGlesPlanetContext,
         glOps: RecordingGlOps,
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        performanceHintController: RenderPerformanceHintController? = null,
     ): GlesPlanetRenderer {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val session = LocalWorldSession(PlanetParams(seed = 42L), "Tester")
@@ -269,6 +271,7 @@ class GlesPlanetContextRecoveryTest {
             glContext = glContext,
             glOps = glOps,
             autoLoadMeshes = false,
+            performanceHintController = performanceHintController ?: RenderPerformanceHintController.create(context),
         )
     }
 
@@ -726,5 +729,86 @@ class GlesPlanetContextRecoveryTest {
             surface.release()
             tex.release()
         }
+    }
+
+    @Test
+    fun `GlesPlanetRenderer updates ADPF target FPS and power efficiency, reports frame durations, and closes session on destroy`() {
+        val updatedTargets = mutableListOf<Long>()
+        val preferPowerCalls = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Triple<Long, Long, Long>>()
+        var closeCount = 0
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                reportedWorkDurations += Triple(totalDurationNanos, cpuDurationNanos, gpuDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                updatedTargets += targetDurationNanos
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                preferPowerCalls += enabled
+            }
+
+            override fun close() {
+                closeCount++
+            }
+        }
+        val adpfController = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> fakeSession },
+            tidProvider = { 7001 },
+        )
+        val glContext = FakeGlesPlanetContext().apply { supportsPresentationTime = true }
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(
+            glContext = glContext,
+            glOps = glOps,
+            settings = PlanetRenderSettings(frameRateCap = FrameRateCap.AUTO),
+            performanceHintController = adpfController,
+        )
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            renderer.surfaceCreated(holder)
+            assertTrue("ADPF session should be active after surfaceCreated", adpfController.isActive)
+            assertTrue("Initial normal mode should not enable preferPowerEfficiency", preferPowerCalls.isEmpty())
+
+            // Rendering a frame reports structured CPU + GPU duration to ADPF.
+            renderer.doFrame(1_000_000_000L)
+            assertEquals(1, reportedWorkDurations.size)
+            val (totalNs, cpuNs, gpuNs) = reportedWorkDurations.single()
+            assertTrue("Reported total duration must be positive", totalNs > 0L)
+            assertTrue("Reported CPU duration must be non-negative", cpuNs >= 0L)
+            assertTrue("Reported GPU duration must be non-negative", gpuNs >= 0L)
+
+            // Entering Battery Saver updates target FPS to 30 and enables preferPowerEfficiency.
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = true))
+            renderer.doFrame(1_050_000_000L)
+            assertEquals(listOf(true), preferPowerCalls)
+            assertTrue(
+                "Battery Saver should update ADPF target work duration to 30 FPS",
+                updatedTargets.contains(RenderPerformanceHintController.targetWorkDurationNanosForFps(30f)),
+            )
+
+            // Leaving Battery Saver resets preferPowerEfficiency to false.
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = false))
+            renderer.doFrame(1_100_000_000L)
+            assertEquals(listOf(true, false), preferPowerCalls)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+        assertFalse("ADPF session must be closed after destroy()", adpfController.isActive)
+        assertEquals(1, closeCount)
     }
 }

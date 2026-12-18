@@ -16,6 +16,8 @@ import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.FilamentTaaBoxType
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -1918,6 +1920,7 @@ class FilamentRenderPolicyTest {
             assertEquals(FilamentQualityLevel.LOW, plan.ssaoUpsampling)
             assertFalse(plan.ssaoBentNormals)
             assertFalse(plan.ssaoSsctEnabled)
+            assertEquals(FilamentTaaQualityPlan.DISABLED, plan.taaOptions)
         }
     }
 
@@ -2039,5 +2042,98 @@ class FilamentRenderPolicyTest {
         assertEquals(0.5f, nonFinite.midPoint, 1e-5f)
         assertEquals(0.5f, nonFinite.roundness, 1e-5f)
         assertEquals(0.5f, nonFinite.feather, 1e-5f)
+    }
+
+    @Test
+    fun `resolveViewQuality and resolveTaaQuality apply preset-tiered TAA policy with FSR sharpening exclusion and throttle step-downs`() {
+        // Presets 0..3 (Low..Mid-High) do not enable TAA by default.
+        for (preset in 0..3) {
+            val plan = FilamentRenderPolicy.resolveViewQuality(presetLevel = preset, deviceTier = DeviceTier.HIGH_END)
+            assertEquals("Preset $preset must keep TAA disabled", FilamentTaaQualityPlan.DISABLED, plan.taaOptions)
+        }
+
+        // Unthrottled High (4), High-Ultra (5), Ultra (6) on STANDARD and HIGH_END tiers.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val high = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = tier).taaOptions
+            assertTrue("High on $tier must enable TAA", high.enabled)
+            assertTrue("High on $tier must enable preventFlickering", high.preventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, high.boxType)
+            assertEquals(FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA, high.varianceGamma, 1e-4f)
+            assertTrue(
+                "varianceGamma must stay within Filament [0.6, 1.25] bounds",
+                high.varianceGamma in FilamentRenderPolicy.MIN_TAA_VARIANCE_GAMMA..FilamentRenderPolicy.MAX_TAA_VARIANCE_GAMMA,
+            )
+            assertFalse("High must keep depthDisocclusion disabled", high.depthDisocclusion)
+            assertEquals(FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS, high.feedback, 1e-4f)
+            assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, high.upscaling, 1e-4f)
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, high.sharpness, 1e-4f)
+
+            val highUltra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, deviceTier = tier).taaOptions
+            assertTrue(highUltra.enabled)
+            assertTrue(highUltra.preventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, highUltra.boxType)
+            assertEquals(FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA, highUltra.varianceGamma, 1e-4f)
+            assertTrue("High-Ultra on $tier must enable depthDisocclusion", highUltra.depthDisocclusion)
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highUltra.sharpness, 1e-4f)
+
+            val ultra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = tier).taaOptions
+            assertTrue(ultra.enabled)
+            assertTrue(ultra.preventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, ultra.boxType)
+            assertEquals(FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA, ultra.varianceGamma, 1e-4f)
+            assertTrue("Ultra on $tier must enable depthDisocclusion", ultra.depthDisocclusion)
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, ultra.sharpness, 1e-4f)
+        }
+
+        // Dynamic resolution without FSR 1.0 enables 1.25f TAA upscaling and stronger post-TAA sharpness.
+        val taaUpscaling = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            deviceTier = DeviceTier.HIGH_END,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = false,
+        ).taaOptions
+        assertTrue(taaUpscaling.enabled)
+        assertEquals(FilamentRenderPolicy.DEFAULT_TAA_UPSCALING_FACTOR, taaUpscaling.upscaling, 1e-4f)
+        assertEquals(FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS, taaUpscaling.sharpness, 1e-4f)
+        assertTrue(taaUpscaling.sharpness > FilamentRenderPolicy.TAA_NATIVE_SHARPNESS)
+
+        // FSR 1.0 ULTRA upscaling disables TAA upscaling AND forces TAA sharpness to 0.0f to avoid double sharpening.
+        val fsrActive = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            deviceTier = DeviceTier.HIGH_END,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = true,
+        ).taaOptions
+        assertTrue(fsrActive.enabled)
+        assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, fsrActive.upscaling, 1e-4f)
+        assertEquals(0.0f, fsrActive.sharpness, 1e-4f)
+        assertTrue(fsrActive.preventFlickering)
+        assertEquals(FilamentTaaBoxType.AABB_VARIANCE, fsrActive.boxType)
+        assertTrue(fsrActive.depthDisocclusion)
+
+        // Without motion vectors, feedback falls back to 0.12f and varianceGamma tightens within [0.6, 1.25].
+        val noMotionVectors = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            deviceTier = DeviceTier.HIGH_END,
+            motionVectorsSupported = false,
+        ).taaOptions
+        assertTrue(noMotionVectors.enabled)
+        assertEquals(FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS, noMotionVectors.feedback, 1e-4f)
+        assertEquals(FilamentRenderPolicy.NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA, noMotionVectors.varianceGamma, 1e-4f)
+
+        // DeviceTier.CONSTRAINED disables TAA across all presets.
+        for (preset in 4..6) {
+            val constrained = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = preset,
+                deviceTier = DeviceTier.CONSTRAINED,
+                dynamicResolutionActive = true,
+            ).taaOptions
+            assertEquals(FilamentTaaQualityPlan.DISABLED, constrained)
+        }
+
+        // shouldUpdateTaaOptions skips redundant updates when resolved TAA plans are equal.
+        assertTrue(FilamentRenderPolicy.shouldUpdateTaaOptions(null, taaUpscaling))
+        assertFalse(FilamentRenderPolicy.shouldUpdateTaaOptions(taaUpscaling, taaUpscaling.copy()))
+        assertTrue(FilamentRenderPolicy.shouldUpdateTaaOptions(taaUpscaling, fsrActive))
     }
 }
