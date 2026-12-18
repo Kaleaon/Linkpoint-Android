@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
@@ -44,6 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,9 +127,177 @@ private enum class LinkManagerPickerMode {
     REPLACEMENT,
 }
 
-private data class PendingLinkDeleteConfirmation(
-    val links: List<InventoryItem>,
+private enum class LinkBulkAttemptMode {
+    DELETE,
+    REPLACE,
+}
+
+private data class LinkBulkAttempt(
+    val mode: LinkBulkAttemptMode,
+    val linkIds: List<UUID>,
+    val replacementTargetId: UUID? = null,
 )
+
+private data class PickerScanResult(
+    val items: List<Pair<InventoryItem, String>> = emptyList(),
+    val totalMatchCount: Int = 0,
+)
+
+private const val PICKER_MAX_RESULTS: Int = 200
+
+private val LinkManagerUuidSetSaver = listSaver<Set<UUID>, String>(
+    save = { set -> set.map(UUID::toString) },
+    restore = { saved -> saved.mapNotNullTo(LinkedHashSet()) { runCatching { UUID.fromString(it) }.getOrNull() } },
+)
+
+private val LinkManagerNullableUuidSaver: Saver<UUID?, Any> = Saver(
+    save = { uuid -> uuid?.toString() ?: "" },
+    restore = { saved ->
+        (saved as? String)?.takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { UUID.fromString(raw) }.getOrNull()
+        }
+    },
+)
+
+private val LinkManagerNullableUuidListSaver: Saver<List<UUID>?, Any> = Saver(
+    save = { list -> list?.map(UUID::toString) ?: false },
+    restore = { saved ->
+        val rawList = saved as? List<*> ?: return@Saver null
+        rawList.mapNotNull { entry ->
+            (entry as? String)?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
+        }
+    },
+)
+
+internal val LinkManagerSourceSaver: Saver<LinkManagerSource?, Any> = Saver(
+    save = { src ->
+        if (src == null) {
+            emptyList<Any>()
+        } else {
+            listOf(
+                src.targetId.toString(),
+                src.displayName,
+                src.folderBreadcrumb,
+                src.isFolder,
+                src.isBrokenSource,
+                src.assetType,
+            )
+        }
+    },
+    restore = { saved ->
+        val list = saved as? List<*> ?: return@Saver null
+        if (list.size < 6) return@Saver null
+        val targetIdStr = list[0] as? String ?: return@Saver null
+        val targetId = runCatching { UUID.fromString(targetIdStr) }.getOrNull() ?: return@Saver null
+        val displayName = list[1] as? String ?: return@Saver null
+        val folderBreadcrumb = list[2] as? String ?: return@Saver null
+        val isFolder = list[3] as? Boolean ?: return@Saver null
+        val isBrokenSource = list[4] as? Boolean ?: return@Saver null
+        val assetType = (list[5] as? Number)?.toInt() ?: return@Saver null
+        LinkManagerSource(
+            targetId = targetId,
+            displayName = displayName,
+            folderBreadcrumb = folderBreadcrumb,
+            isFolder = isFolder,
+            isBrokenSource = isBrokenSource,
+            assetType = assetType,
+        )
+    },
+)
+
+internal val LinkManagerLaunchRequestSaver: Saver<LinkManagerLaunchRequest?, Any> = Saver(
+    save = { req ->
+        if (req == null) {
+            emptyList<Any>()
+        } else {
+            val out = ArrayList<Any>(9)
+            out.add(req.initialTab.name)
+            out.add(req.initialBrokenScope.name)
+            val src = req.source
+            if (src == null) {
+                out.add(false)
+            } else {
+                out.add(true)
+                out.add(src.targetId.toString())
+                out.add(src.displayName)
+                out.add(src.folderBreadcrumb)
+                out.add(src.isFolder)
+                out.add(src.isBrokenSource)
+                out.add(src.assetType)
+            }
+            out
+        }
+    },
+    restore = { saved ->
+        val list = saved as? List<*> ?: return@Saver null
+        if (list.size < 3) return@Saver null
+        val tabName = list[0] as? String ?: return@Saver null
+        val scopeName = list[1] as? String ?: return@Saver null
+        val hasSource = list[2] as? Boolean ?: return@Saver null
+        val initialTab = runCatching { LinkManagerTab.valueOf(tabName) }.getOrNull() ?: return@Saver null
+        val initialBrokenScope = runCatching { BrokenLinkScope.valueOf(scopeName) }.getOrNull() ?: return@Saver null
+        val source = if (hasSource) {
+            if (list.size < 9) return@Saver null
+            val targetIdStr = list[3] as? String ?: return@Saver null
+            val targetId = runCatching { UUID.fromString(targetIdStr) }.getOrNull() ?: return@Saver null
+            val displayName = list[4] as? String ?: return@Saver null
+            val folderBreadcrumb = list[5] as? String ?: return@Saver null
+            val isFolder = list[6] as? Boolean ?: return@Saver null
+            val isBrokenSource = list[7] as? Boolean ?: return@Saver null
+            val assetType = (list[8] as? Number)?.toInt() ?: return@Saver null
+            LinkManagerSource(
+                targetId = targetId,
+                displayName = displayName,
+                folderBreadcrumb = folderBreadcrumb,
+                isFolder = isFolder,
+                isBrokenSource = isBrokenSource,
+                assetType = assetType,
+            )
+        } else {
+            null
+        }
+        LinkManagerLaunchRequest(
+            initialTab = initialTab,
+            source = source,
+            initialBrokenScope = initialBrokenScope,
+        )
+    },
+)
+
+private fun computeRetryableLinks(
+    inv: InventoryState,
+    attempt: LinkBulkAttempt,
+): Pair<List<InventoryItem>, InventoryItem?> = when (attempt.mode) {
+    LinkBulkAttemptMode.DELETE -> {
+        val remaining = attempt.linkIds.mapNotNull { id ->
+            val item = inv.findItem(id) ?: return@mapNotNull null
+            if (!item.isLink || inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item) || inv.isLibraryItem(item)) {
+                return@mapNotNull null
+            }
+            item
+        }
+        remaining to null
+    }
+
+    LinkBulkAttemptMode.REPLACE -> {
+        val target = attempt.replacementTargetId?.let(inv::findItem)?.takeIf { !it.isLink }
+        if (target == null) {
+            emptyList<InventoryItem>() to null
+        } else {
+            val remaining = attempt.linkIds.mapNotNull { id ->
+                val item = inv.findItem(id) ?: return@mapNotNull null
+                if (!item.isLink || inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item) || inv.isLibraryItem(item)) {
+                    return@mapNotNull null
+                }
+                if (inv.linkTargetId(item) == target.id) {
+                    return@mapNotNull null
+                }
+                item
+            }
+            remaining to target
+        }
+    }
+}
 
 /** Build a [LinkManagerSource] from an inventory item or link in [state]. */
 internal fun linkManagerSourceForItem(state: InventoryState, item: InventoryItem): LinkManagerSource {
@@ -241,23 +414,30 @@ internal fun InventoryLinkManagerSheetContent(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
 
-    var activeTab by remember(request) { mutableStateOf(request.initialTab) }
-    var source by remember(request) { mutableStateOf(request.source) }
-    var replacementItem by remember(request) { mutableStateOf<InventoryItem?>(null) }
-    var deleteLinksOnly by remember(request) { mutableStateOf(false) }
-    var brokenScope by remember(request) { mutableStateOf(request.initialBrokenScope) }
+    var activeTab by rememberSaveable(request) { mutableStateOf(request.initialTab) }
+    var source by rememberSaveable(request, stateSaver = LinkManagerSourceSaver) { mutableStateOf(request.source) }
+    var replacementItemId by rememberSaveable(request, stateSaver = LinkManagerNullableUuidSaver) { mutableStateOf<UUID?>(null) }
+    val replacementItem = remember(inv, replacementItemId) { replacementItemId?.let(inv::findItem) }
+    var deleteLinksOnly by rememberSaveable(request) { mutableStateOf(false) }
+    var brokenScope by rememberSaveable(request) { mutableStateOf(request.initialBrokenScope) }
 
     var linkMatches by remember { mutableStateOf<List<LinkMatch>>(emptyList()) }
     var brokenLinks by remember { mutableStateOf<List<BrokenLinkEntry>>(emptyList()) }
-    var selectedFindLinkIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
-    var selectedReplaceLinkIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
-    var selectedBrokenLinkIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var selectedFindLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var selectedReplaceLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var selectedBrokenLinkIds by rememberSaveable(stateSaver = LinkManagerUuidSetSaver) { mutableStateOf<Set<UUID>>(emptySet()) }
 
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var bulkProgress by remember { mutableStateOf<LinkBulkProgress?>(null) }
     var lastResult by remember { mutableStateOf<LinkBulkOperationResult?>(null) }
-    var pendingDeleteConfirm by remember { mutableStateOf<PendingLinkDeleteConfirmation?>(null) }
-    var pickerMode by remember { mutableStateOf<LinkManagerPickerMode?>(null) }
+    var lastAttempt by remember(request) { mutableStateOf<LinkBulkAttempt?>(null) }
+    var pendingDeleteConfirmIds by rememberSaveable(stateSaver = LinkManagerNullableUuidListSaver) {
+        mutableStateOf<List<UUID>?>(null)
+    }
+    val pendingDeleteConfirmLinks = remember(inv, pendingDeleteConfirmIds) {
+        pendingDeleteConfirmIds?.mapNotNull(inv::findItem)?.takeIf { it.isNotEmpty() }
+    }
+    var pickerMode by rememberSaveable { mutableStateOf<LinkManagerPickerMode?>(null) }
 
     val isRunning = activeJob?.isActive == true
     val isCrawlComplete = !crawlProgress.isCrawling &&
@@ -296,6 +476,10 @@ internal fun InventoryLinkManagerSheetContent(
 
     fun launchDelete(links: List<InventoryItem>) {
         if (isRunning || links.isEmpty()) return
+        lastAttempt = LinkBulkAttempt(
+            mode = LinkBulkAttemptMode.DELETE,
+            linkIds = links.map { it.id },
+        )
         lastResult = null
         bulkProgress = LinkBulkProgress(
             completedFolders = 0,
@@ -343,6 +527,11 @@ internal fun InventoryLinkManagerSheetContent(
 
     fun launchReplace(links: List<InventoryItem>, target: InventoryItem) {
         if (isRunning || links.isEmpty()) return
+        lastAttempt = LinkBulkAttempt(
+            mode = LinkBulkAttemptMode.REPLACE,
+            linkIds = links.map { it.id },
+            replacementTargetId = target.id,
+        )
         lastResult = null
         bulkProgress = LinkBulkProgress(
             completedFolders = 0,
@@ -466,8 +655,32 @@ internal fun InventoryLinkManagerSheetContent(
         }
         if (bulkProgress == null) {
             lastResult?.let { result ->
+                val retryPlan = remember(inv, lastAttempt, result) {
+                    val attempt = lastAttempt
+                    if (attempt != null && (result.failedCount > 0 || result.cancelled)) {
+                        computeRetryableLinks(inv, attempt)
+                    } else {
+                        emptyList<InventoryItem>() to null
+                    }
+                }
+                val retryLinks = retryPlan.first
+                val retryTarget = retryPlan.second
+                val retryAction: (() -> Unit)? = when {
+                    isRunning || retryLinks.isEmpty() -> null
+
+                    lastAttempt?.mode == LinkBulkAttemptMode.DELETE -> {
+                        { launchDelete(retryLinks) }
+                    }
+
+                    lastAttempt?.mode == LinkBulkAttemptMode.REPLACE && retryTarget != null -> {
+                        { launchReplace(retryLinks, retryTarget) }
+                    }
+
+                    else -> null
+                }
                 LinkManagerResultBanner(
                     result = result,
+                    onRetryFailed = retryAction,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -547,7 +760,7 @@ internal fun InventoryLinkManagerSheetContent(
                 if (selectedFindLinks.isNotEmpty()) {
                     StickySheetFooter {
                         ThemedButton(
-                            onClick = { pendingDeleteConfirm = PendingLinkDeleteConfirmation(selectedFindLinks) },
+                            onClick = { pendingDeleteConfirmIds = selectedFindLinks.map { it.id } },
                             enabled = !isRunning,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.error,
@@ -586,7 +799,7 @@ internal fun InventoryLinkManagerSheetContent(
                             selectedReplaceLinkIds + linkId
                         }
                     },
-                    onRequestDelete = { pendingDeleteConfirm = PendingLinkDeleteConfirmation(it) },
+                    onRequestDelete = { links -> pendingDeleteConfirmIds = links.map { it.id } },
                     onLaunchReplace = { links, target -> launchReplace(links, target) },
                 )
             }
@@ -611,30 +824,29 @@ internal fun InventoryLinkManagerSheetContent(
                         deleteLinksOnly = false
                         activeTab = LinkManagerTab.REPLACE
                     },
-                    onRequestDelete = { pendingDeleteConfirm = PendingLinkDeleteConfirmation(it) },
+                    onRequestDelete = { links -> pendingDeleteConfirmIds = links.map { it.id } },
                 )
             }
         }
     }
 
     // Explicit destructive confirmation dialog for Delete links only & Broken Links bulk delete
-    pendingDeleteConfirm?.let { pending ->
+    pendingDeleteConfirmLinks?.let { pendingLinks ->
         ConfirmDestructiveDialog(
             title = stringResource(R.string.link_manager_confirm_delete_title),
             message = pluralStringResource(
                 R.plurals.link_manager_confirm_delete_body,
-                pending.links.size,
-                pending.links.size,
+                pendingLinks.size,
+                pendingLinks.size,
             ),
             confirmLabel = stringResource(R.string.link_manager_confirm_delete_action),
             confirmTestTag = "link_manager_confirm_delete_ok",
             dismissTestTag = "link_manager_confirm_delete_cancel",
             onConfirm = {
-                val linksToDelete = pending.links
-                pendingDeleteConfirm = null
-                launchDelete(linksToDelete)
+                pendingDeleteConfirmIds = null
+                launchDelete(pendingLinks)
             },
-            onDismiss = { pendingDeleteConfirm = null },
+            onDismiss = { pendingDeleteConfirmIds = null },
         )
     }
 
@@ -654,7 +866,7 @@ internal fun InventoryLinkManagerSheetContent(
                 if (mode == LinkManagerPickerMode.SOURCE) {
                     source = linkManagerSourceForItem(inv, item)
                 } else {
-                    replacementItem = item
+                    replacementItemId = item.id
                 }
                 pickerMode = null
             },
@@ -696,7 +908,8 @@ private fun ColumnScope.LinkManagerReplaceTab(
             .fillMaxWidth()
             .weight(1f, fill = false)
             .heightIn(max = 420.dp)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .testTag("link_manager_replace_list"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Source item card
@@ -1240,10 +1453,19 @@ private fun LinkManagerProgressBanner(
 @Composable
 private fun LinkManagerResultBanner(
     result: LinkBulkOperationResult,
+    onRetryFailed: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val isError = result.failedCount > 0 || result.cancelled
+    var detailsExpanded by rememberSaveable(
+        result.succeededCount,
+        result.skippedCount,
+        result.failedCount,
+        result.cancelled,
+        result.errors.size,
+    ) { mutableStateOf(false) }
+
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (isError) cs.errorContainer.copy(alpha = 0.35f) else cs.primaryContainer.copy(alpha = 0.2f),
@@ -1257,7 +1479,7 @@ private fun LinkManagerResultBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = if (result.cancelled) {
@@ -1280,12 +1502,76 @@ private fun LinkManagerResultBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
-            result.errors.firstOrNull()?.let { firstError ->
-                Text(
-                    text = firstError.formatLocalized(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
-                )
+
+            if (result.errors.isNotEmpty() || onRetryFailed != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (result.errors.isNotEmpty()) {
+                        ThemedButton(
+                            onClick = { detailsExpanded = !detailsExpanded },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("link_manager_result_details_toggle"),
+                        ) {
+                            Text(
+                                text = if (detailsExpanded) {
+                                    stringResource(R.string.link_manager_hide_error_details)
+                                } else {
+                                    pluralStringResource(
+                                        R.plurals.link_manager_show_error_details,
+                                        result.errors.size,
+                                        result.errors.size,
+                                    )
+                                },
+                            )
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Icon(
+                                imageVector = if (detailsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    if (onRetryFailed != null) {
+                        ThemedButton(
+                            onClick = onRetryFailed,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("link_manager_retry_failed"),
+                        ) {
+                            Text(text = stringResource(R.string.link_manager_retry_failed))
+                        }
+                    }
+                }
+            }
+
+            if (detailsExpanded && result.errors.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("link_manager_result_errors_list"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    result.errors.forEachIndexed { index, error ->
+                        val localized = error.formatLocalized()
+                        val detail = error.detail?.trim()?.takeIf { it.isNotEmpty() && it != localized }
+                        val line = if (detail != null) "$localized ($detail)" else localized
+                        Text(
+                            text = "• $line",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("link_manager_result_error_$index"),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1637,30 +1923,34 @@ private fun LinkManagerItemPickerSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var query by remember { mutableStateOf("") }
-    var candidates by remember { mutableStateOf<List<Pair<InventoryItem, String>>>(emptyList()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var scanResult by remember { mutableStateOf(PickerScanResult()) }
 
     LaunchedEffect(inv, query, allowLinks, excludeItemId) {
         val q = query.trim().lowercase()
-        candidates = withContext(scanDispatcher) {
-            val breadcrumbCache = HashMap<UUID, String>()
-            val out = ArrayList<Pair<InventoryItem, String>>()
+        scanResult = withContext(scanDispatcher) {
+            val matched = ArrayList<InventoryItem>()
             for ((_, items) in inv.items) {
                 for (item in items) {
                     if (!allowLinks && item.isLink) continue
                     if (excludeItemId != null && item.id == excludeItemId) continue
                     if (inv.isItemInTrash(item) || inv.isItemInCurrentOutfit(item)) continue
                     if (q.isNotEmpty() && !item.name.lowercase().contains(q)) continue
-                    val crumb = breadcrumbCache.getOrPut(item.parentId) {
-                        InventoryLinkScanner.folderBreadcrumb(inv, item.parentId)
-                    }
-                    out += item to crumb
-                    if (out.size >= 200) break
+                    matched += item
                 }
-                if (out.size >= 200) break
             }
-            out.sortBy { it.first.name.lowercase() }
-            out
+            matched.sortWith(
+                compareBy<InventoryItem>({ it.name.lowercase() }, { it.id.toString() }),
+            )
+            val totalMatches = matched.size
+            val breadcrumbCache = HashMap<UUID, String>()
+            val topItems = matched.take(PICKER_MAX_RESULTS).map { item ->
+                val crumb = breadcrumbCache.getOrPut(item.parentId) {
+                    InventoryLinkScanner.folderBreadcrumb(inv, item.parentId)
+                }
+                item to crumb
+            }
+            PickerScanResult(items = topItems, totalMatchCount = totalMatches)
         }
     }
 
@@ -1721,12 +2011,50 @@ private fun LinkManagerItemPickerSheet(
                     .heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (candidates.isEmpty()) {
+                if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {
                         EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
                     }
                 } else {
-                    items(items = candidates, key = { it.first.id }) { (item, breadcrumb) ->
+                    if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
+                        item(key = "picker_cap_notice") {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = cs.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics(mergeDescendants = true) {}
+                                    .linkpointPoliteStatus()
+                                    .testTag("link_manager_picker_cap_notice"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Info,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.link_manager_picker_cap_notice,
+                                            scanResult.items.size,
+                                            scanResult.totalMatchCount,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = cs.surfaceContainerLow,

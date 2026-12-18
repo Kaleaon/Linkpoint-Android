@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
@@ -61,12 +59,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -409,23 +407,13 @@ fun EepEditorDialog(
         closeTestTag = "eep_close_button",
         showBody = !collapsed,
         headerActions = {
-            ThemedIconButton(
-                onClick = toggleCollapsed,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("eep_peek_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = stringResource(
-                        if (collapsed) {
-                            R.string.world_eep_editor_peek_expand
-                        } else {
-                            R.string.world_eep_editor_peek_collapse
-                        },
-                    ),
-                )
-            }
+            ThemedToolPanelCollapseButton(
+                collapsed = collapsed,
+                onToggle = toggleCollapsed,
+                testTag = "eep_peek_toggle",
+                expandContentDescription = stringResource(R.string.world_eep_editor_peek_expand),
+                collapseContentDescription = stringResource(R.string.world_eep_editor_peek_collapse),
+            )
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
