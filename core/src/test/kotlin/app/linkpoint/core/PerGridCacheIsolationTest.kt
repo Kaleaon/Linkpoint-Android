@@ -27,9 +27,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -64,6 +64,22 @@ class PerGridCacheIsolationTest {
     @After
     fun tearDown() {
         tempRoot.deleteRecursively()
+    }
+
+    // SoundFetcher.fetch() joins (or starts) the in-flight download and suspends on
+    // its result Deferred, so the wakeup is download completion itself, not an
+    // isReady/delay poll. The withTimeout is only the same 5_000ms deadlock guard
+    // the polls used, now labelled and carrying fetcher.failure(id).
+    private suspend fun awaitSoundReady(
+        fetcher: SoundFetcher,
+        id: UUID,
+        label: String,
+    ) {
+        try {
+            val _ = withTimeout(5_000L) { fetcher.fetch(id).getOrThrow() }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$label did not complete for $id (failure=${fetcher.failure(id)})", e)
+        }
     }
 
     @Test
@@ -356,8 +372,7 @@ class PerGridCacheIsolationTest {
             // Fetch on Agni.
             val a1 = animFetcher.request(sharedId)!!.await().getOrThrow()
             assertEquals(1.5f, a1.duration, 0.01f)
-            soundFetcher.request(sharedId)
-            withTimeout(5_000) { while (!soundFetcher.isReady(sharedId)) delay(10) }
+            awaitSoundReady(soundFetcher, sharedId, "Agni sound fetch")
             assertEquals(44_100, soundFetcher.peek(sharedId)!!.info.sampleRate)
             val m1 = matFetcher.request(sharedId)!!.await().getOrThrow()
             assertEquals(0.2f, m1.metallicFactor, 0.001f)
@@ -371,8 +386,7 @@ class PerGridCacheIsolationTest {
 
             val a2 = animFetcher.request(sharedId)!!.await().getOrThrow()
             assertEquals(4.25f, a2.duration, 0.01f)
-            soundFetcher.request(sharedId)
-            withTimeout(5_000) { while (!soundFetcher.isReady(sharedId)) delay(10) }
+            awaitSoundReady(soundFetcher, sharedId, "LocalGrid sound fetch")
             assertEquals(22_050, soundFetcher.peek(sharedId)!!.info.sampleRate)
             val m2 = matFetcher.request(sharedId)!!.await().getOrThrow()
             assertEquals(0.8f, m2.metallicFactor, 0.001f)
@@ -1104,7 +1118,9 @@ class PerGridCacheIsolationTest {
             val _ = soundRelease.complete(Unit)
 
             assertEquals(2.0f, withTimeout(5_000) { animDeferred.await().getOrThrow().duration }, 0.01f)
-            withTimeout(5_000) { while (!soundFetcher.isReady(soundId)) delay(10) }
+            // fetch() joins the pre-clear in-flight download (it does not start a new
+            // one), so the no-write-after-clear assertions below still cover that job.
+            awaitSoundReady(soundFetcher, soundId, "pre-clear sound fetch")
 
             assertNull(
                 "Pre-clear animation download must not write to cleared meshesAssets bucket",
