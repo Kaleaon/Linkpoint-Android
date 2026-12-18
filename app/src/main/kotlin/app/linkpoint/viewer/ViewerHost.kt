@@ -9986,6 +9986,7 @@ class ViewerHost(
         animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
+        lastCapturedSnapshot.value = null
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         activeExoPlayerRegistry.dispatchTrimMemory(tier)
@@ -10445,9 +10446,12 @@ class ViewerHost(
         }
         val snapshot = liveSnap ?: lastCapturedSnapshot.value ?: return null
         return withContext(Dispatchers.Default) {
-            val decoded = runCatching {
-                android.graphics.BitmapFactory.decodeByteArray(snapshot.jpegBytes, 0, snapshot.jpegBytes.size)
-            }.getOrNull() ?: return@withContext null
+            val decoded = BoundedBitmapDecoder.decodeByteArray(
+                bytes = snapshot.jpegBytes,
+                maxWidthPx = OutfitLookbookStore.MAX_THUMB_WIDTH,
+                maxHeightPx = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+                preserveMinimumResolution = true,
+            ) ?: return@withContext null
             val scaled = OutfitLookbookStore.downscaleThumbnail(decoded)
             if (scaled !== decoded && !decoded.isRecycled) {
                 decoded.recycle()
