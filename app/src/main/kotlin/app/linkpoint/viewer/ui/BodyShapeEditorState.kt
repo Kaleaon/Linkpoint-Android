@@ -966,9 +966,9 @@ internal data class BodyShapeEditorState(
 }
 
 /**
- * Push live shape slider preview params (and Hover `id=11001` preview `hoverHeight`) to [SceneStore]
- * so all three shape editors update the live 3D avatar consistently while preserving any active
- * non-zero Grid Hover Offset (`AgentPreferences`) during Discard, Reset Neutral, and Undo.
+ * Push live shape slider preview params (including Hover `id=11001` via `visualParams[IDX_HOVER]`)
+ * to [SceneStore] so all three shape editors update the live 3D avatar consistently while keeping
+ * `SceneStore.hoverHeight` as pure Grid Hover Offset (`AgentPreferences`).
  */
 internal fun applyShapePreviewToScene(
     host: ViewerHost,
