@@ -121,6 +121,7 @@ fun ThemedCommerceConfirmationDialog(
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
+    dismissOnBackPress: Boolean = canDismiss,
     onDismissBlocked: (() -> Unit)? = null,
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
@@ -133,7 +134,7 @@ fun ThemedCommerceConfirmationDialog(
     val cs = MaterialTheme.colorScheme
     val windowWidthDp = rememberWindowWidthDp()
     val adaptiveMaxWidth = CommerceConfirmationDialogDefaults.adaptiveMaxWidth(windowWidthDp)
-    val properties = CommerceConfirmationDialogDefaults.dialogProperties(canDismiss = canDismiss)
+    val properties = CommerceConfirmationDialogDefaults.dialogProperties(canDismiss = dismissOnBackPress)
 
     ThemedDialog(
         title = title,

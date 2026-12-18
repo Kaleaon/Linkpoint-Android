@@ -300,6 +300,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconectando (tentativa %1$d de %2$d)…</string>
     <string name="error_recovery_retrying">Tentando novamente pedidos fracassados…</string>
     <string name="error_recovery_waiting_network">Esperando a rede se reconectar…</string>
+    <string name="form_discard_changes_body">Você tem alterações não salvas. Fechar agora irá descartá-las.</string>
+    <string name="form_discard_changes_confirm">Descartar alterações</string>
+    <string name="form_discard_changes_keep_editing">Continuar editando</string>
+    <string name="form_discard_changes_title">Descartar alterações não salvas?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>

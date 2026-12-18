@@ -300,6 +300,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconnecter (en utilisant %1$d de %2$d)</string>
     <string name="error_recovery_retrying">Réessayer les requêtes ratées…</string>
     <string name="error_recovery_waiting_network">Attendre que le réseau se reconnecte…</string>
+    <string name="form_discard_changes_body">Vous avez des modifications non enregistrées. Fermer maintenant les annulera.</string>
+    <string name="form_discard_changes_confirm">Abandonner</string>
+    <string name="form_discard_changes_keep_editing">Continuer la modification</string>
+    <string name="form_discard_changes_title">Abandonner les modifications non enregistrées ?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>

@@ -295,6 +295,10 @@
     <string name="error_recovery_reconnecting_attempt">Wiederverbindung (Versuch %1$d von %2$d)…</string>
     <string name="error_recovery_retrying">Wiederholen fehlgeschlagener Anfragen…</string>
     <string name="error_recovery_waiting_network">Warten auf die Wiederverbindung des Netzwerks…</string>
+    <string name="form_discard_changes_body">Sie haben ungespeicherte Änderungen. Wenn Sie jetzt schließen, werden sie verworfen.</string>
+    <string name="form_discard_changes_confirm">Änderungen verwerfen</string>
+    <string name="form_discard_changes_keep_editing">Weiter bearbeiten</string>
+    <string name="form_discard_changes_title">Ungespeicherte Änderungen verwerfen?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
