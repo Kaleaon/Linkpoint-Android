@@ -39,6 +39,7 @@ import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1432,7 +1433,12 @@ object SnapshotCapture {
         maxDimension: Int = 512,
     ): SnapshotJ2kPayload? = withContext(Dispatchers.Default) {
         if (jpegBytes.isEmpty()) return@withContext null
-        val bmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: return@withContext null
+        val bmp = BoundedBitmapDecoder.decodeByteArray(
+            bytes = jpegBytes,
+            maxEdgePx = maxDimension.coerceAtLeast(1),
+            preferredConfig = Bitmap.Config.ARGB_8888,
+            preserveMinimumResolution = true,
+        ) ?: return@withContext null
         try {
             encodeBitmapToJ2c(
                 bitmap = bmp,
@@ -1643,10 +1649,13 @@ object SnapshotCapture {
         val srcW = bounds.outWidth
         val srcH = bounds.outHeight
         if (srcW <= 0 || srcH <= 0) return@withContext null
-        var sampleSize = 1
-        while (maxOf(srcW / sampleSize, srcH / sampleSize) > maxEdgePx * 2) {
-            sampleSize *= 2
-        }
+        val sampleSize = BoundedBitmapDecoder.computeInSampleSize(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            maxWidthPx = maxEdgePx,
+            maxHeightPx = maxEdgePx,
+            preserveMinimumResolution = true,
+        )
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888

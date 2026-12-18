@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 
 /**
  * Robolectric JVM test [android.app.Application] override that skips native Filament and
@@ -26,5 +27,21 @@ class TestLinkpointApp : LinkpointApp() {
 
     override fun onHostCreated(host: ViewerHost) {
         host.toneRotationDispatcher = Dispatchers.Unconfined
+    }
+
+    override fun onTerminate() {
+        hostOrNull?.let { initializedHost ->
+            try {
+                initializedHost.scope.cancel()
+            } catch (_: Throwable) {
+                // Best-effort cleanup during Robolectric teardown.
+            }
+            try {
+                initializedHost.sharedRenderPool.shutdown()
+            } catch (_: Throwable) {
+                // Best-effort cleanup during Robolectric teardown.
+            }
+        }
+        super.onTerminate()
     }
 }

@@ -363,10 +363,12 @@ class WaterMaterialDriver(
         timeSeconds: Float,
         waterHeight: Float = frameState.waterHeight,
         wantUnderwater: Boolean,
-        meniscusFactor: Float = 0f,
+        meniscusFactor: Float? = null,
     ) {
         if (!frameState.hasParams) return
-        setMeniscusFactor(meniscusFactor)
+        if (meniscusFactor != null) {
+            setMeniscusFactor(meniscusFactor)
+        }
         frameState.applyFrame(
             cameraZ = camera[2],
             timeSeconds = timeSeconds,

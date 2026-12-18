@@ -489,6 +489,10 @@ sealed class ViewerNotice {
         /** Raw English diagnostic message preserved for telemetry logs and bug reports. */
         val debugMessage: String get() = text
     }
+
+    companion object {
+        const val REASON_BROKEN_OUTFIT_LINKS: String = "BROKEN_OUTFIT_LINKS"
+    }
 }
 
 data class InventoryFolder(

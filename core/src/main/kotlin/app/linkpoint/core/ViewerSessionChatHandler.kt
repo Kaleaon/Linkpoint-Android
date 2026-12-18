@@ -654,14 +654,16 @@ internal class ViewerSessionChatHandler(
             }
 
             val isKnownGroup = sid in _activeGroupSessions.value ||
-                startedGroupSessions.containsKey(sid) ||
-                _groups.value.any { it.id == sid }
+                startedGroupSessions.containsKey(sid)
             if (!isKnownGroup) return
 
-            val unknownIds = ArrayList<UUID>()
+            val maxParticipants = tierDefaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
+            val nameLookupCap = tierDefaults.groupRosterInitialNameLookupCap.coerceAtLeast(1)
+            val selfIdSnapshot = agentIdBacking
+            val unknownIds = LinkedHashSet<UUID>()
             var changed = false
-            _groupSessionRosters.update { cur ->
-                val existingGroup = cur[sid].orEmpty()
+            synchronized(groupSessionRosterLock) {
+                val existingGroup = groupSessionRostersBacking[sid].orEmpty()
                 val updatedGroup = LinkedHashMap<UUID, GroupSessionParticipant>(existingGroup)
                 for ((key, rawInfo) in updatesMap) {
                     val aid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
@@ -690,9 +692,6 @@ internal class ViewerSessionChatHandler(
                         val resolvedName = explicitName
                             ?: existing?.name?.takeIf { it.isNotBlank() && it != "—" }
                             ?: resolveConferenceParticipantName(aid)
-                        if (resolvedName == "—") {
-                            val _ = unknownIds.add(aid)
-                        }
                         val nextParticipant = GroupSessionParticipant(
                             agentId = aid,
                             name = resolvedName,
@@ -704,13 +703,25 @@ internal class ViewerSessionChatHandler(
                             updatedGroup[aid] = nextParticipant
                             changed = true
                         }
+                        if (resolvedName == "—") {
+                            val _ = unknownIds.add(aid)
+                        }
                     }
                 }
-                if (!changed) return@update cur
-                cur + (sid to updatedGroup.toMap())
+                if (updatedGroup.size > maxParticipants) {
+                    trimParticipantsMapToCap(updatedGroup, maxParticipants, selfIdSnapshot)
+                    changed = true
+                }
+                if (changed) {
+                    groupSessionRostersBacking[sid] = updatedGroup.toMap()
+                    _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+                }
+                if (unknownIds.isNotEmpty()) {
+                    val _ = unknownIds.retainAll(updatedGroup.keys)
+                }
             }
             if (unknownIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED) {
-                requestNames(unknownIds.distinct())
+                requestNames(unknownIds.take(nameLookupCap))
             }
         }
     }
@@ -739,7 +750,11 @@ internal class ViewerSessionChatHandler(
             }
             val _ = startedGroupSessions.remove(sid)
             unmarkGroupSessionReady(sid)
-            _groupSessionRosters.update { cur -> if (sid in cur) cur - sid else cur }
+            synchronized(groupSessionRosterLock) {
+                if (groupSessionRostersBacking.remove(sid) != null) {
+                    _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+                }
+            }
         }
     }
 
@@ -991,8 +1006,10 @@ internal class ViewerSessionChatHandler(
                     errorMessage = explicitError ?: "The simulator rejected the group mute update.",
                 )
             }
-            _groupSessionRosters.update { cur ->
-                val groupMap = cur[groupId].orEmpty()
+            val maxParticipants = tierDefaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
+            val selfIdSnapshot = agentIdBacking
+            synchronized(groupSessionRosterLock) {
+                val groupMap = LinkedHashMap<UUID, GroupSessionParticipant>(groupSessionRostersBacking[groupId].orEmpty())
                 val existing = groupMap[targetAgentId]
                 val updatedParticipant = (
                     existing ?: GroupSessionParticipant(
@@ -1003,7 +1020,12 @@ internal class ViewerSessionChatHandler(
                     isTextMuted = muteText,
                     isVoiceMuted = muteVoice,
                 )
-                cur + (groupId to (groupMap + (targetAgentId to updatedParticipant)))
+                groupMap[targetAgentId] = updatedParticipant
+                if (groupMap.size > maxParticipants) {
+                    trimParticipantsMapToCap(groupMap, maxParticipants, selfIdSnapshot)
+                }
+                groupSessionRostersBacking[groupId] = groupMap.toMap()
+                _groupSessionRosters.value = groupSessionRostersBacking.toMap()
             }
             return GroupModerationResult(ok = true)
         }

@@ -767,7 +767,7 @@ class EnvironmentRenderer(
         // Filament's `getWorldCameraPosition()`, so camera movement needs no
         // per-frame fog uniform broadcasts.
         lighting.fogColor = f3(w.fogColor)
-        lighting.fogDensity = transition.effectiveFogDensity
+        lighting.fogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow).toFloat()
         lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
         lighting.waterHeight = waterHeight
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.
