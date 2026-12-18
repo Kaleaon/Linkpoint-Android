@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,8 +13,10 @@ import androidx.compose.ui.test.performScrollToNode
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearPresenceSnapshot
+import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,7 +48,10 @@ class WearCompanionScreenComposeTest {
         composeRule.setContent {
             WearCompanionScreen(
                 snapshot = snapshot,
-                onCommand = { commands += it },
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
             )
         }
 
@@ -58,6 +64,7 @@ class WearCompanionScreenComposeTest {
         composeRule.onNodeWithTag(WearCompanionTestTags.VOICE_MUTE_CHIP)
             .assertIsEnabled()
             .performClick()
+        composeRule.waitForIdle()
         assertEquals(listOf<WearCommand>(WearCommand.ToggleVoiceMute), commands)
 
         // Tap Away chip
@@ -65,6 +72,7 @@ class WearCompanionScreenComposeTest {
             .performScrollToNode(hasTestTag(WearCompanionTestTags.AWAY_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.AWAY_CHIP)
             .performClick()
+        composeRule.waitForIdle()
         assertEquals(WearCommand.SetPresence(PresenceStatus.AWAY), commands.last())
 
         // Tap Teleport Home -> must NOT send command until explicitly confirmed
@@ -86,6 +94,7 @@ class WearCompanionScreenComposeTest {
         composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_HOME_CHIP)
             .performClick()
         composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_CONFIRM_YES).performClick()
+        composeRule.waitForIdle()
         assertEquals(WearCommand.TeleportHome, commands.last())
     }
 
@@ -97,7 +106,10 @@ class WearCompanionScreenComposeTest {
         composeRule.setContent {
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot.OFFLINE,
-                onCommand = { commands += it },
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
             )
         }
 
@@ -107,6 +119,82 @@ class WearCompanionScreenComposeTest {
         composeRule.onNodeWithTag(WearCompanionTestTags.SYNC_CHIP)
             .assertIsDisplayed()
             .performClick()
+        composeRule.waitForIdle()
         assertTrue(commands.contains(WearCommand.RequestSync))
+    }
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun `command tap shows in-flight sending state, failure retry chip, and retries successfully`() {
+        val commands = mutableListOf<WearCommand>()
+        val firstResult = CompletableDeferred<WearCommandResult>()
+        var attempts = 0
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot.OFFLINE,
+                onCommand = { command ->
+                    commands += command
+                    attempts++
+                    if (attempts == 1) {
+                        firstResult.await()
+                    } else {
+                        WearCommandResult.Sent
+                    }
+                },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.SYNC_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.SYNC_CHIP).performClick()
+
+        // While deferred is incomplete, sending feedback is shown.
+        composeRule.onNodeWithTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER).assertIsDisplayed()
+
+        // Complete with NoConnectedPhone -> actionable retry chip is shown.
+        val _ = firstResult.complete(WearCommandResult.NoConnectedPhone)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.COMMAND_RETRY_CHIP).assertIsDisplayed()
+        composeRule.onNodeWithText("No phone connected").assertIsDisplayed()
+        composeRule.onNodeWithText("Tap to retry").assertIsDisplayed()
+
+        // Tapping retry dispatches the same command again and shows Sent feedback.
+        composeRule.onNodeWithTag(WearCompanionTestTags.COMMAND_RETRY_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf<WearCommand>(WearCommand.RequestSync, WearCommand.RequestSync), commands)
+        composeRule.onNodeWithTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithText("Sent to phone").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun `teleport confirmation dialog survives state restoration`() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+            unreadImCount = 0,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+
+        restorationTester.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.TELEPORT_HOME_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_HOME_CHIP).performClick()
+        composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG).assertIsDisplayed()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG).assertIsDisplayed()
     }
 }
