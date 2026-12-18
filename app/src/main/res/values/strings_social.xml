@@ -38,9 +38,25 @@
     <string name="chat_im_compose_title">New message</string>
     <string name="chat_im_compose_uuid_source">Direct UUID</string>
     <string name="chat_im_empty_message">No messages yet. Start a new conversation with a friend, nearby resident, or directory resident.</string>
+    <string name="chat_im_inbox_filter_clear_cd">Clear conversation filter</string>
+    <string name="chat_im_inbox_filter_empty">No conversations match \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_placeholder">Filter conversations…</string>
+    <string name="chat_im_inbox_filter_reset">Clear filter</string>
     <string name="chat_im_inbox_heading">Conversations</string>
     <string name="chat_im_new_message">New message</string>
     <string name="chat_im_new_message_cd">Start a new instant message</string>
+    <string name="chat_inline_search_clear_cd">Clear search query</string>
+    <string name="chat_inline_search_close_cd">Close search</string>
+    <plurals name="chat_inline_search_match_announcement">
+        <item quantity="one">Match %1$d of %2$d</item>
+        <item quantity="other">Match %1$d of %2$d</item>
+    </plurals>
+    <string name="chat_inline_search_next_cd">Next match</string>
+    <string name="chat_inline_search_no_matches_announcement">No matches found</string>
+    <string name="chat_inline_search_older_logs">Search older logs</string>
+    <string name="chat_inline_search_open_cd">Search in conversation</string>
+    <string name="chat_inline_search_placeholder">Search messages…</string>
+    <string name="chat_inline_search_prev_cd">Previous match</string>
     <string name="chat_jump_to_bottom_cd">Jump to latest messages</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d new message</item>
