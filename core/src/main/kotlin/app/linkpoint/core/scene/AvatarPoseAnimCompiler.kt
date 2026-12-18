@@ -26,6 +26,7 @@ data class PoseAnimExportOptions(
         require(handPose in 0 until AvatarExpressionPoses.NUM_HAND_POSES) {
             "Hand pose ID must be in 0..${AvatarExpressionPoses.NUM_HAND_POSES - 1} (was $handPose)"
         }
+        require('\u0000' !in emoteName) { "Emote name must not contain NUL characters" }
     }
 
     companion object {
@@ -77,12 +78,28 @@ object AvatarPoseAnimCompiler {
     /**
      * Build a static [KeyframeAnim] from all non-zero bone rotations and position offsets in [state].
      *
-     * @throws IllegalArgumentException if [state] contains no non-zero bone rotations or position offsets.
+     * @throws IllegalArgumentException if [state] contains no non-zero bone rotations or position
+     * offsets, a non-finite rotation or position offset, or a rotation/position for a name that is
+     * not an animatable skeleton joint (unknown names and attachment points would upload as tracks
+     * the grid cannot play).
      */
     fun toKeyframeAnim(
         state: AvatarPoseState,
         options: PoseAnimExportOptions = PoseAnimExportOptions(),
     ): KeyframeAnim {
+        val nonFiniteRotations = state.rotations.entries
+            .filter { (_, rot) -> !rot.pitchDeg.isFinite() || !rot.yawDeg.isFinite() || !rot.rollDeg.isFinite() }
+            .map { it.key }
+        require(nonFiniteRotations.isEmpty()) {
+            "Cannot compile animation: non-finite rotation for ${nonFiniteRotations.joinToString()}"
+        }
+        val nonFinitePositions = state.positions.entries
+            .filter { (_, pos) -> !pos.x.isFinite() || !pos.y.isFinite() || !pos.z.isFinite() }
+            .map { it.key }
+        require(nonFinitePositions.isEmpty()) {
+            "Cannot compile animation: non-finite position offset for ${nonFinitePositions.joinToString()}"
+        }
+
         val activeRots = state.rotations.entries
             .mapNotNull { (bone, rot) -> rot.clamped().takeIf { !it.isZero }?.let { bone to it } }
             .toMap()
@@ -96,6 +113,12 @@ object AvatarPoseAnimCompiler {
             )
         require(activeBones.isNotEmpty()) {
             "Cannot compile animation: at least one posed bone rotation or position offset is required."
+        }
+
+        val unanimatable = activeBones
+            .filter { it !in AvatarRig.JOINT_INDEX || !it.startsWith("m") }
+        require(unanimatable.isEmpty()) {
+            "Cannot compile animation: not animatable skeleton joints: ${unanimatable.joinToString()}"
         }
 
         val duration = options.durationSec
