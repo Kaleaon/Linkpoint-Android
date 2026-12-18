@@ -41,6 +41,7 @@ import com.google.android.filament.Viewport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -1452,15 +1453,17 @@ class ViewportVideoRecorder internal constructor(
         eosSeen.set(false)
         workerFaulted.set(false)
         pendingAutoStopReason.set(null)
-        _state.value = _state.value.copy(
-            state = VideoRecordingState.STARTING,
-            resolution = effectiveResolution,
-            elapsedMs = 0L,
-            encodedFrames = 0,
-            lastStopReason = null,
-            lastBlockReason = null,
-            errorMessage = null,
-        )
+        _state.update { cur ->
+            cur.copy(
+                state = VideoRecordingState.STARTING,
+                resolution = effectiveResolution,
+                elapsedMs = 0L,
+                encodedFrames = 0,
+                lastStopReason = null,
+                lastBlockReason = null,
+                errorMessage = null,
+            )
+        }
 
         val cacheDir = appContext.cacheDir
         val availableBytes = runCatching { freeDiskBytesProvider(cacheDir) }.getOrDefault(0L)
@@ -1468,11 +1471,13 @@ class ViewportVideoRecorder internal constructor(
             val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
             val message = "Not enough free storage to record video (at least $requiredMb MB free required)"
             stateMachine.markFailed(message, VideoStopReason.LOW_STORAGE)
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = VideoStopReason.LOW_STORAGE,
-                errorMessage = message,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = VideoStopReason.LOW_STORAGE,
+                    errorMessage = message,
+                )
+            }
             return false
         }
 
@@ -1520,13 +1525,15 @@ class ViewportVideoRecorder internal constructor(
                 throw IllegalStateException("Recorder state machine rejected transition to RECORDING")
             }
 
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.RECORDING,
-                resolution = effectiveResolution,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                errorMessage = null,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.RECORDING,
+                    resolution = effectiveResolution,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    errorMessage = null,
+                )
+            }
 
             val capturedResources = resources
             drainFuture = worker.submit {
@@ -1562,11 +1569,13 @@ class ViewportVideoRecorder internal constructor(
             clearActiveWorkerHandles()
             val message = e.message?.takeIf { it.isNotBlank() } ?: "Video encoder initialization failed"
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = VideoStopReason.ENCODER_ERROR,
-                errorMessage = message,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = VideoStopReason.ENCODER_ERROR,
+                    errorMessage = message,
+                )
+            }
             return false
         }
     }
@@ -1611,18 +1620,20 @@ class ViewportVideoRecorder internal constructor(
         eosSeen.set(false)
         workerFaulted.set(false)
         pendingAutoStopReason.set(null)
-        _state.value = _state.value.copy(
-            state = VideoRecordingState.STARTING,
-            resolution = effectiveResolution,
-            elapsedMs = 0L,
-            encodedFrames = 0,
-            lastStopReason = null,
-            lastBlockReason = null,
-            errorMessage = null,
-            replayWindowSeconds = effectiveWindowSeconds,
-            replayBufferedMs = 0L,
-            replayBufferedBytes = 0L,
-        )
+        _state.update { cur ->
+            cur.copy(
+                state = VideoRecordingState.STARTING,
+                resolution = effectiveResolution,
+                elapsedMs = 0L,
+                encodedFrames = 0,
+                lastStopReason = null,
+                lastBlockReason = null,
+                errorMessage = null,
+                replayWindowSeconds = effectiveWindowSeconds,
+                replayBufferedMs = 0L,
+                replayBufferedBytes = 0L,
+            )
+        }
 
         var session: VideoEncoderSession? = null
         var resources: RecordingResources? = null
@@ -1670,16 +1681,18 @@ class ViewportVideoRecorder internal constructor(
                 throw IllegalStateException("Recorder state machine rejected transition to ARMED_REPLAY")
             }
 
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ARMED_REPLAY,
-                resolution = effectiveResolution,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                errorMessage = null,
-                replayWindowSeconds = effectiveWindowSeconds,
-                replayBufferedMs = 0L,
-                replayBufferedBytes = 0L,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ARMED_REPLAY,
+                    resolution = effectiveResolution,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    errorMessage = null,
+                    replayWindowSeconds = effectiveWindowSeconds,
+                    replayBufferedMs = 0L,
+                    replayBufferedBytes = 0L,
+                )
+            }
 
             val capturedResources = resources
             drainFuture = worker.submit {
@@ -1709,11 +1722,13 @@ class ViewportVideoRecorder internal constructor(
             clearActiveWorkerHandles()
             val message = e.message?.takeIf { it.isNotBlank() } ?: "Replay encoder initialization failed"
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = VideoStopReason.ENCODER_ERROR,
-                errorMessage = message,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = VideoStopReason.ENCODER_ERROR,
+                    errorMessage = message,
+                )
+            }
             return false
         }
     }
@@ -1747,16 +1762,18 @@ class ViewportVideoRecorder internal constructor(
         val effectiveMinFreeBytes = maxOf(minFreeDiskBytes, minFreeStorageBytes)
         if (effectiveMinFreeBytes > 0L && availableBytes < effectiveMinFreeBytes) {
             val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
-            _state.value = _state.value.copy(
-                lastBlockReason = VideoPolicyBlockReason.INSUFFICIENT_STORAGE,
-                errorMessage = "Not enough free storage to save replay (at least $requiredMb MB free required)",
-            )
+            _state.update { cur ->
+                cur.copy(
+                    lastBlockReason = VideoPolicyBlockReason.INSUFFICIENT_STORAGE,
+                    errorMessage = "Not enough free storage to save replay (at least $requiredMb MB free required)",
+                )
+            }
             return false
         }
 
         if (!savingReplay.compareAndSet(false, true)) return false
         val resolution = activeResolution
-        _state.value = _state.value.copy(isSavingReplay = true, errorMessage = null)
+        _state.update { cur -> cur.copy(isSavingReplay = true, errorMessage = null) }
 
         val submitResult = runCatching {
             replaySaveWorker.submit {
@@ -1771,10 +1788,12 @@ class ViewportVideoRecorder internal constructor(
         }
         if (submitResult.isFailure) {
             savingReplay.set(false)
-            _state.value = _state.value.copy(
-                isSavingReplay = false,
-                errorMessage = "Replay save worker unavailable",
-            )
+            _state.update { cur ->
+                cur.copy(
+                    isSavingReplay = false,
+                    errorMessage = "Replay save worker unavailable",
+                )
+            }
             return false
         }
         return true
@@ -1856,11 +1875,13 @@ class ViewportVideoRecorder internal constructor(
                 val _ = runCatching { file.delete() }
             }
             savingReplay.set(false)
-            _state.value = _state.value.copy(
-                isSavingReplay = false,
-                lastSavedClip = savedClip ?: _state.value.lastSavedClip,
-                errorMessage = errorMessage,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    isSavingReplay = false,
+                    lastSavedClip = savedClip ?: cur.lastSavedClip,
+                    errorMessage = errorMessage,
+                )
+            }
         }
     }
 
@@ -1973,12 +1994,14 @@ class ViewportVideoRecorder internal constructor(
         val durationMs = framePacer.recordedDurationMs()
         val encodedFrames = framePacer.encodedFrameCount
 
-        _state.value = _state.value.copy(
-            state = VideoRecordingState.STOPPING,
-            elapsedMs = durationMs,
-            encodedFrames = encodedFrames,
-            lastStopReason = reason,
-        )
+        _state.update { cur ->
+            cur.copy(
+                state = VideoRecordingState.STOPPING,
+                elapsedMs = durationMs,
+                encodedFrames = encodedFrames,
+                lastStopReason = reason,
+            )
+        }
 
         resources?.signalEndOfInputStreamIfActive()
         drainShouldStop.set(true)
@@ -2002,13 +2025,15 @@ class ViewportVideoRecorder internal constructor(
                     val _ = runCatching {
                         stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
                     }
-                    _state.value = _state.value.copy(
-                        state = VideoRecordingState.ERROR,
-                        elapsedMs = 0L,
-                        encodedFrames = 0,
-                        lastStopReason = VideoStopReason.ENCODER_ERROR,
-                        errorMessage = message,
-                    )
+                    _state.update { cur ->
+                        cur.copy(
+                            state = VideoRecordingState.ERROR,
+                            elapsedMs = 0L,
+                            encodedFrames = 0,
+                            lastStopReason = VideoStopReason.ENCODER_ERROR,
+                            errorMessage = message,
+                        )
+                    }
                 }
             }
         }
@@ -2021,13 +2046,15 @@ class ViewportVideoRecorder internal constructor(
             val message = submitResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                 ?: "Video encoder worker unavailable"
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ERROR,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                lastStopReason = VideoStopReason.ENCODER_ERROR,
-                errorMessage = message,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    lastStopReason = VideoStopReason.ENCODER_ERROR,
+                    errorMessage = message,
+                )
+            }
         }
     }
 
@@ -2077,19 +2104,32 @@ class ViewportVideoRecorder internal constructor(
         lastUiElapsedUpdateNanos = frameTimeNanos
         val elapsed = framePacer.elapsedMs(frameTimeNanos)
         val count = framePacer.encodedFrameCount
-        val cur = _state.value
-        if (cur.state == VideoRecordingState.RECORDING && (cur.elapsedMs != elapsed || cur.encodedFrames != count)) {
-            _state.value = cur.copy(elapsedMs = elapsed, encodedFrames = count)
-        } else if (cur.state == VideoRecordingState.ARMED_REPLAY) {
-            val ring = activeResources?.replayBuffer
-            val bufferedMs = ring?.bufferedDurationMs ?: 0L
-            val bufferedBytes = ring?.totalBytes ?: 0L
-            if (cur.replayBufferedMs != bufferedMs || cur.replayBufferedBytes != bufferedBytes || cur.encodedFrames != count) {
-                _state.value = cur.copy(
-                    encodedFrames = count,
-                    replayBufferedMs = bufferedMs,
-                    replayBufferedBytes = bufferedBytes,
-                )
+        val ring = activeResources?.replayBuffer
+        val bufferedMs = ring?.bufferedDurationMs ?: 0L
+        val bufferedBytes = ring?.totalBytes ?: 0L
+        _state.update { cur ->
+            when (cur.state) {
+                VideoRecordingState.RECORDING -> {
+                    if (cur.elapsedMs != elapsed || cur.encodedFrames != count) {
+                        cur.copy(elapsedMs = elapsed, encodedFrames = count)
+                    } else {
+                        cur
+                    }
+                }
+
+                VideoRecordingState.ARMED_REPLAY -> {
+                    if (cur.replayBufferedMs != bufferedMs || cur.replayBufferedBytes != bufferedBytes || cur.encodedFrames != count) {
+                        cur.copy(
+                            encodedFrames = count,
+                            replayBufferedMs = bufferedMs,
+                            replayBufferedBytes = bufferedBytes,
+                        )
+                    } else {
+                        cur
+                    }
+                }
+
+                else -> cur
             }
         }
     }
@@ -2164,15 +2204,18 @@ class ViewportVideoRecorder internal constructor(
                     isKeyFrame = isKeyFrame,
                 )
             }
-            val cur = _state.value
-            if (cur.state == VideoRecordingState.ARMED_REPLAY) {
-                val bufferedMs = ringBuffer.bufferedDurationMs
-                val bufferedBytes = ringBuffer.totalBytes
-                if (cur.replayBufferedMs != bufferedMs || cur.replayBufferedBytes != bufferedBytes) {
-                    _state.value = cur.copy(
+            val bufferedMs = ringBuffer.bufferedDurationMs
+            val bufferedBytes = ringBuffer.totalBytes
+            _state.update { cur ->
+                if (cur.state == VideoRecordingState.ARMED_REPLAY &&
+                    (cur.replayBufferedMs != bufferedMs || cur.replayBufferedBytes != bufferedBytes)
+                ) {
+                    cur.copy(
                         replayBufferedMs = bufferedMs,
                         replayBufferedBytes = bufferedBytes,
                     )
+                } else {
+                    cur
                 }
             }
             return false
@@ -2561,13 +2604,15 @@ class ViewportVideoRecorder internal constructor(
         resources.deleteTempFileOnce()
 
         stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
-        _state.value = _state.value.copy(
-            state = VideoRecordingState.ERROR,
-            elapsedMs = 0L,
-            encodedFrames = 0,
-            lastStopReason = VideoStopReason.ENCODER_ERROR,
-            errorMessage = message,
-        )
+        _state.update { cur ->
+            cur.copy(
+                state = VideoRecordingState.ERROR,
+                elapsedMs = 0L,
+                encodedFrames = 0,
+                lastStopReason = VideoStopReason.ENCODER_ERROR,
+                errorMessage = message,
+            )
+        }
     }
 
     private fun finalizeRecordingOnWorker(
@@ -2604,13 +2649,15 @@ class ViewportVideoRecorder internal constructor(
             if (stateMachine.state != VideoRecordingState.ERROR) {
                 stateMachine.markFailed(faultMessage, VideoStopReason.ENCODER_ERROR)
             }
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ERROR,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                lastStopReason = VideoStopReason.ENCODER_ERROR,
-                errorMessage = faultMessage,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    lastStopReason = VideoStopReason.ENCODER_ERROR,
+                    errorMessage = faultMessage,
+                )
+            }
             return
         }
 
@@ -2648,25 +2695,29 @@ class ViewportVideoRecorder internal constructor(
 
         if (errorMessage != null) {
             stateMachine.markFailed(errorMessage, reason)
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.ERROR,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                lastStopReason = reason,
-                errorMessage = errorMessage,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    lastStopReason = reason,
+                    errorMessage = errorMessage,
+                )
+            }
         } else {
             val _ = stateMachine.markStopped()
-            _state.value = _state.value.copy(
-                state = VideoRecordingState.IDLE,
-                elapsedMs = 0L,
-                encodedFrames = 0,
-                replayBufferedMs = 0L,
-                replayBufferedBytes = 0L,
-                lastSavedClip = savedClip ?: _state.value.lastSavedClip,
-                lastStopReason = reason,
-                errorMessage = null,
-            )
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.IDLE,
+                    elapsedMs = 0L,
+                    encodedFrames = 0,
+                    replayBufferedMs = 0L,
+                    replayBufferedBytes = 0L,
+                    lastSavedClip = savedClip ?: cur.lastSavedClip,
+                    lastStopReason = reason,
+                    errorMessage = null,
+                )
+            }
         }
     }
 

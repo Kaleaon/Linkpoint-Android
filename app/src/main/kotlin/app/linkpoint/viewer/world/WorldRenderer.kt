@@ -83,6 +83,7 @@ import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
@@ -999,12 +1000,14 @@ class WorldRenderer(
             val blockReason = decision.blockReason
             val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
             val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
-            _videoRecordingState.value = _videoRecordingState.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = stopReason,
-                lastBlockReason = blockReason,
-                errorMessage = message,
-            )
+            _videoRecordingState.update {
+                it.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = stopReason,
+                    lastBlockReason = blockReason,
+                    errorMessage = message,
+                )
+            }
             return false
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
@@ -1076,12 +1079,14 @@ class WorldRenderer(
             val blockReason = decision.blockReason
             val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
             val message = blockReason?.statusMessage ?: "Instant Replay is currently unavailable"
-            _videoRecordingState.value = _videoRecordingState.value.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = stopReason,
-                lastBlockReason = blockReason,
-                errorMessage = message,
-            )
+            _videoRecordingState.update {
+                it.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = stopReason,
+                    lastBlockReason = blockReason,
+                    errorMessage = message,
+                )
+            }
             return false
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
@@ -4102,9 +4107,11 @@ class WorldRenderer(
                         activeBufferMaxBytes = activeRecorder.activeReplayBufferMaxBytes,
                     )
                     if (trigger != null && liveReplayDecision.blockReason != null) {
-                        _videoRecordingState.value = _videoRecordingState.value.copy(
-                            lastBlockReason = liveReplayDecision.blockReason,
-                        )
+                        _videoRecordingState.update {
+                            it.copy(
+                                lastBlockReason = liveReplayDecision.blockReason,
+                            )
+                        }
                     }
                     trigger
                 } else {
