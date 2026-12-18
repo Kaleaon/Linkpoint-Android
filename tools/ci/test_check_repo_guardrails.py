@@ -492,6 +492,85 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_refresh_compute_job_grants_write_permissions(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "    permissions:\n      contents: read\n"
+        replacement = "    permissions:\n      contents: write\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job compute-refresh", result.stderr)
+        self.assertIn("permissions must be strictly {contents: read}", result.stderr)
+
+    def test_fails_when_refresh_compute_job_references_refresh_token(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "          GH_TOKEN: ${{ github.token }}\n"
+        replacement = "          GH_TOKEN: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job compute-refresh", result.stderr)
+        self.assertIn("must not reference VERIFICATION_REFRESH_TOKEN", result.stderr)
+
+    def test_fails_when_refresh_compute_checkout_persists_credentials(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "          ref: ${{ steps.validate.outputs.head_sha }}\n"
+            "          fetch-depth: 0\n"
+            "          persist-credentials: false\n"
+        )
+        replacement = (
+            "          ref: ${{ steps.validate.outputs.head_sha }}\n"
+            "          fetch-depth: 0\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job compute-refresh", result.stderr)
+        self.assertIn("persist-credentials: false", result.stderr)
+
+    def test_fails_when_refresh_commit_job_omits_compute_needs(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "    needs: [compute-refresh]\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job commit-and-comment", result.stderr)
+        self.assertIn("needs must include compute-refresh", result.stderr)
+
+    def test_fails_when_refresh_commit_job_invokes_gradlew(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = '          git commit -m "chore(deps): refresh gradle/verification-metadata.xml"\n'
+        replacement = (
+            "          ./gradlew :core:test --no-daemon\n"
+            '          git commit -m "chore(deps): refresh gradle/verification-metadata.xml"\n'
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job commit-and-comment", result.stderr)
+        self.assertIn("must not invoke ./gradlew", result.stderr)
+
     def test_fails_when_publish_build_exports_any_job_output(self) -> None:
         for output_key, output_expr in (
             ("artifact_name", "${{ steps.apk.outputs.artifact_name }}"),
