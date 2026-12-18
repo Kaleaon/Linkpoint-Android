@@ -753,6 +753,10 @@
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
     <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
     <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>
+    <string name="inventory_clipboard_copied_many">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</string>
+    <string name="inventory_clipboard_pasted_many">تم لصق %1$d عنصرًا في %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</string>
+    <string name="inventory_clipboard_count">%1$d عنصرًا</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>
@@ -1552,6 +1556,14 @@
     <string name="system_dialog_unblock_object">إلغاء حظر الكائن</string>
     <string name="system_dialog_unblock_owner">إلغاء حظر المالك</string>
     <string name="system_dialog_unknown_fallback">غير معروف</string>
+    <string name="thumbnail_clear_confirm_action">مسح الصورة المصغّرة</string>
+    <string name="thumbnail_clear_confirm_body">هل تريد إزالة الصورة المصغّرة الحالية لـ %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="thumbnail_clear_confirm_title">مسح الصورة المصغّرة؟</string>
+    <string name="thumbnail_error_invalid_target">لا يمكن تحديث هذا العنصر أو المجلد في الوقت الحالي.</string>
+    <string name="thumbnail_error_network">حدث خطأ في الشبكة أو الخادم. يُرجى المحاولة مرة أخرى.</string>
+    <string name="thumbnail_error_quote_expired">انتهت صلاحية عرض سعر الرفع. جرّب التقاط الصورة أو اختيارها مرة أخرى.</string>
+    <string name="thumbnail_error_unavailable">خدمة الصور المصغّرة غير متوفرة حاليًا. يُرجى المحاولة لاحقًا.</string>
+    <string name="thumbnail_error_unknown">حدث خطأ غير متوقع. يُرجى المحاولة مرة أخرى.</string>
     <string name="thumbnail_picker_dialog_title">اختر خامة الصورة المصغّرة</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">مزامنة الصور المصغّرة AISv3 غير متوفرة على هذه الشبكة · معاينة محلية فقط</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">منظور ثلاثي الأبعاد أو صورة من الجهاز · رسوم رفع L$10</string>

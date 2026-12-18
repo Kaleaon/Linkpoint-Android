@@ -663,6 +663,10 @@
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
+    <string name="inventory_clipboard_copied_many">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_pasted_many">%1$d件のアイテムを%2$sに貼り付けました。</string>
+    <string name="inventory_clipboard_pasted_link_many">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</string>
+    <string name="inventory_clipboard_count">%1$d件のアイテム</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -1367,6 +1371,14 @@
     <string name="system_dialog_unblock_object">オブジェクトのブロックを解除</string>
     <string name="system_dialog_unblock_owner">所有者のブロックを解除</string>
     <string name="system_dialog_unknown_fallback">不明</string>
+    <string name="thumbnail_clear_confirm_action">サムネイルをクリア</string>
+    <string name="thumbnail_clear_confirm_body">%1$s の現在のサムネイルを削除しますか？この操作は元に戻せません。</string>
+    <string name="thumbnail_clear_confirm_title">サムネイルをクリアしますか？</string>
+    <string name="thumbnail_error_invalid_target">このアイテムまたはフォルダは現在更新できません。</string>
+    <string name="thumbnail_error_network">ネットワークまたはサーバーのエラーが発生しました。もう一度お試しください。</string>
+    <string name="thumbnail_error_quote_expired">アップロード見積もりの有効期限が切れました。画像をもう一度撮影または選択してください。</string>
+    <string name="thumbnail_error_unavailable">サムネイルサービスは現在利用できません。しばらくしてからもう一度お試しください。</string>
+    <string name="thumbnail_error_unknown">エラーが発生しました。もう一度お試しください。</string>
     <string name="thumbnail_picker_dialog_title">サムネイルテクスチャを選択</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">このグリッドでは AISv3 サムネイル同期を利用できません · ローカルプレビューのみ</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D ビューポートまたは端末の写真 · アップロード手数料 L$10</string>

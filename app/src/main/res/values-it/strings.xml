@@ -699,6 +699,10 @@
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Collegamenti a %1$d elementi incollati in %2$s.</string>
+    <string name="inventory_clipboard_count">%1$d elementi</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
@@ -1441,6 +1445,14 @@
     <string name="system_dialog_unblock_object">Sblocca oggetto</string>
     <string name="system_dialog_unblock_owner">Sblocca proprietario</string>
     <string name="system_dialog_unknown_fallback">Sconosciuto</string>
+    <string name="thumbnail_clear_confirm_action">Rimuovi miniatura</string>
+    <string name="thumbnail_clear_confirm_body">Rimuovere la miniatura attuale di %1$s? Questa operazione non può essere annullata.</string>
+    <string name="thumbnail_clear_confirm_title">Rimuovere la miniatura?</string>
+    <string name="thumbnail_error_invalid_target">Questo elemento o cartella non può essere aggiornato al momento.</string>
+    <string name="thumbnail_error_network">Si è verificato un errore di rete o del server. Riprova.</string>
+    <string name="thumbnail_error_quote_expired">Il preventivo di caricamento è scaduto. Cattura o seleziona nuovamente l\'immagine.</string>
+    <string name="thumbnail_error_unavailable">Il servizio miniature non è al momento disponibile. Riprova più tardi.</string>
+    <string name="thumbnail_error_unknown">Si è verificato un errore. Riprova.</string>
     <string name="thumbnail_picker_dialog_title">Scegli texture miniatura</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione miniature AISv3 non disponibile su questa griglia · Solo anteprima locale</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tariffa di caricamento L$10</string>
