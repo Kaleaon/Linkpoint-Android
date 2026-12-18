@@ -2201,6 +2201,7 @@ object InventoryActionLogic {
             supportsLayering -> SavedOutfitItemPrimaryAction.ADD
             else -> SavedOutfitItemPrimaryAction.WEAR
         }
+        val canEditWearable = isWearableItem && wornWearable != null
         return SavedOutfitItemActionState(
             resolvedName = resolvedName,
             typeLabel = typeLabel,
@@ -2215,6 +2216,8 @@ object InventoryActionLogic {
             canWearReplace = canWearReplace,
             canTakeOffOrDetach = canTakeOffOrDetach,
             canRemoveFromOutfit = item.assetType == ASSET_LINK,
+            canEditWearable = canEditWearable,
+            wornWearable = wornWearable,
         )
     }
 }
@@ -2241,7 +2244,9 @@ data class SavedOutfitItemActionState(
     val canTakeOffOrDetach: Boolean,
     val canRemoveFromOutfit: Boolean,
     val isTargetInTrash: Boolean = false,
+    val canEditWearable: Boolean = false,
+    val wornWearable: WornWearable? = null,
 ) {
     val hasOverflowActions: Boolean
-        get() = canAdd || canWearReplace || isWorn || canRemoveFromOutfit
+        get() = canAdd || canWearReplace || isWorn || canEditWearable || canRemoveFromOutfit
 }

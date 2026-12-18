@@ -3372,6 +3372,8 @@ class InventoryActionLogicTest {
         assertTrue(unwornJacket.canWearReplace)
         assertFalse(unwornJacket.canTakeOffOrDetach)
         assertTrue(unwornJacket.canRemoveFromOutfit)
+        assertFalse(unwornJacket.canEditWearable)
+        assertNull(unwornJacket.wornWearable)
 
         // 2. Worn stackable clothing link -> primary TAKE_OFF, layering overflow options remain available.
         val wornJacket = InventoryActionLogic.resolveSavedOutfitItemActions(
@@ -3394,6 +3396,9 @@ class InventoryActionLogicTest {
         assertTrue(wornJacket.canTakeOffOrDetach)
         assertTrue(wornJacket.canAdd)
         assertTrue(wornJacket.canWearReplace)
+        assertTrue(wornJacket.canEditWearable)
+        assertEquals(WearableType.JACKET, wornJacket.wornWearable?.wearableType)
+        assertEquals(jacketTarget.id, wornJacket.wornWearable?.itemId)
 
         // 3. Unworn mandatory body part -> primary WEAR (single-layer), no Add, cannot Take Off.
         val unwornShape = InventoryActionLogic.resolveSavedOutfitItemActions(
@@ -3409,6 +3414,8 @@ class InventoryActionLogicTest {
         assertFalse(unwornShape.canAdd)
         assertTrue(unwornShape.canWearReplace)
         assertFalse(unwornShape.canTakeOffOrDetach)
+        assertFalse(unwornShape.canEditWearable)
+        assertNull(unwornShape.wornWearable)
 
         // 4. Worn mandatory body parts (SHAPE, SKIN, HAIR, EYES) -> Take Off disabled, Remove from outfit allowed.
         for (mandatoryType in listOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES)) {
@@ -3457,6 +3464,9 @@ class InventoryActionLogicTest {
             assertFalse(wornMandatory.canAdd)
             assertFalse(wornMandatory.canWearReplace)
             assertTrue(wornMandatory.canRemoveFromOutfit)
+            assertTrue("${mandatoryType.label} should allow Edit", wornMandatory.canEditWearable)
+            assertEquals(mandatoryType, wornMandatory.wornWearable?.wearableType)
+            assertEquals(target.id, wornMandatory.wornWearable?.itemId)
         }
 
         // 5. Worn Physics (non-mandatory, single-layer) -> Take Off enabled, no layering.
@@ -3482,6 +3492,9 @@ class InventoryActionLogicTest {
         assertTrue(wornPhysics.canTakeOffOrDetach)
         assertFalse(wornPhysics.canAdd)
         assertFalse(wornPhysics.canWearReplace)
+        assertTrue(wornPhysics.canEditWearable)
+        assertEquals(WearableType.PHYSICS, wornPhysics.wornWearable?.wearableType)
+        assertEquals(physicsTarget.id, wornPhysics.wornWearable?.itemId)
 
         // 6. Unworn attachment link -> primary ADD, supports layering (Add + Wear/Replace).
         val unwornGlasses = InventoryActionLogic.resolveSavedOutfitItemActions(
@@ -3497,6 +3510,8 @@ class InventoryActionLogicTest {
         assertTrue(unwornGlasses.canAdd)
         assertTrue(unwornGlasses.canWearReplace)
         assertFalse(unwornGlasses.canTakeOffOrDetach)
+        assertFalse(unwornGlasses.canEditWearable)
+        assertNull(unwornGlasses.wornWearable)
 
         // 7. Worn attachment link via wornAttachmentIds -> primary DETACH.
         val wornGlassesById = InventoryActionLogic.resolveSavedOutfitItemActions(
@@ -3510,6 +3525,8 @@ class InventoryActionLogicTest {
         assertTrue(wornGlassesById.canTakeOffOrDetach)
         assertTrue(wornGlassesById.canAdd)
         assertTrue(wornGlassesById.canWearReplace)
+        assertFalse(wornGlassesById.canEditWearable)
+        assertNull(wornGlassesById.wornWearable)
 
         // 8. Worn attachment link via COF link -> primary DETACH.
         val stateWithCofAttachment = state.copy(items = state.items + (cofId to listOf(cofGlassesLink)))
@@ -3538,6 +3555,8 @@ class InventoryActionLogicTest {
         assertFalse(unsupported.canTakeOffOrDetach)
         assertTrue(unsupported.canRemoveFromOutfit)
         assertTrue(unsupported.hasOverflowActions)
+        assertFalse(unsupported.canEditWearable)
+        assertNull(unsupported.wornWearable)
 
         // 10. Non-link original wearable placed directly inside an outfit folder -> wearable actions allowed,
         // but canRemoveFromOutfit MUST be false so the original asset cannot be permanently deleted.

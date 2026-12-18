@@ -4637,6 +4637,57 @@ private fun InventoryActionSheetLinkItems(
     }
 }
 
+@Composable
+private fun InventoryWornWearableActions(
+    itemName: String,
+    wornEntry: WornWearable,
+    onEdit: () -> Unit,
+    onTakeOff: () -> Unit,
+) {
+    val editLabel = stringResource(R.string.social_info_edit)
+    val isMandatory = wornEntry.isMandatoryBodyPart
+    SafeListItem(
+        headlineContent = { Text(editLabel) },
+        leadingContent = {
+            Icon(
+                Icons.Filled.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, itemName)
+            }
+            .clickable(role = Role.Button, onClick = onEdit)
+            .testTag("inventory_sheet_edit_wearable"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
+        supportingContent = if (isMandatory) {
+            { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
+        } else {
+            { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+        },
+        leadingContent = {
+            Icon(
+                Icons.Filled.RemoveCircleOutline,
+                contentDescription = null,
+                tint = if (isMandatory) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(enabled = !isMandatory, role = Role.Button, onClick = onTakeOff)
+            .testTag("inventory_sheet_takeoff_item"),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryActionBottomSheet(
@@ -5350,39 +5401,24 @@ internal fun InventoryActionBottomSheet(
                                 }
                             }
                             if (wornEntry != null) {
-                                val isMandatory = wornEntry.isMandatoryBodyPart
                                 val takeOffFailedMsg = stringResource(R.string.inventory_takeoff_failed, item.name)
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
-                                    supportingContent = if (isMandatory) {
-                                        { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
-                                    } else {
-                                        { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+                                InventoryWornWearableActions(
+                                    itemName = item.name,
+                                    wornEntry = wornEntry,
+                                    onEdit = {
+                                        onDismiss()
+                                        host.requestWearableEdit(wornEntry.wearableType, wornEntry.itemId)
                                     },
-                                    leadingContent = {
-                                        Icon(
-                                            Icons.Filled.RemoveCircleOutline,
-                                            contentDescription = null,
-                                            tint = if (isMandatory) {
-                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(enabled = !isMandatory, role = Role.Button) {
-                                            onDismiss()
-                                            val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
-                                            if (res.isSuccess) {
-                                                onOutfitNotice(message)
-                                            } else {
-                                                onOutfitError(message.ifBlank { takeOffFailedMsg })
-                                            }
+                                    onTakeOff = {
+                                        onDismiss()
+                                        val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
+                                        val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
+                                        if (res.isSuccess) {
+                                            onOutfitNotice(message)
+                                        } else {
+                                            onOutfitError(message.ifBlank { takeOffFailedMsg })
                                         }
-                                        .testTag("inventory_sheet_takeoff_item"),
+                                    },
                                 )
                             }
                         }
