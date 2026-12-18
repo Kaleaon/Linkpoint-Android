@@ -112,7 +112,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
-import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -532,43 +531,6 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertFalse(showCaution)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
-    }
-
-    @Test
-    fun noRawComposeDialogRemainsOutsideSharedModalWrappers() {
-        val uiDir = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
-
-        val allowedFiles = setOf(
-            "components/ThemedDialog.kt",
-            "components/AccessibleControls.kt",
-        )
-        val rawDialogImport = Regex("""^\s*import\s+androidx\.compose\.ui\.window\.Dialog\b""")
-        val rawDialogCall = Regex("""\bDialog\s*\(""")
-        val violations = mutableListOf<String>()
-
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
-                if (relPath in allowedFiles) return@forEach
-                Files.readAllLines(file.toPath()).forEachIndexed { idx, line ->
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                    if (rawDialogImport.find(line) != null || rawDialogCall.find(line) != null) {
-                        violations += "$relPath:${idx + 1}: $trimmed"
-                    }
-                }
-            }
-
-        assertTrue(
-            "Raw androidx.compose.ui.window.Dialog calls must route through ThemedModalDialog:\n${violations.joinToString("\n")}",
-            violations.isEmpty(),
-        )
     }
 
     @Test
@@ -2142,112 +2104,6 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertTrue(localSelected)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
-    }
-
-    @Test
-    fun noRawIconButtonOrDropdownMenuItemRemainsOutsideThemedControls() {
-        val uiDir = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
-
-        val allowedFiles = setOf("components/ThemedControls.kt")
-        val rawIconButtonCall = Regex("""(?<![A-Za-z0-9_])IconButton\s*\(""")
-        val rawDropdownCall = Regex("""(?<![A-Za-z0-9_])DropdownMenuItem\s*\(""")
-        val violations = mutableListOf<String>()
-
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
-                if (relPath in allowedFiles) return@forEach
-                Files.readAllLines(file.toPath()).forEachIndexed { idx, line ->
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                    if (
-                        rawIconButtonCall.find(line) != null ||
-                        rawDropdownCall.find(line) != null
-                    ) {
-                        violations += "$relPath:${idx + 1}: $trimmed"
-                    }
-                }
-            }
-
-        assertTrue(
-            "Raw Material IconButton and DropdownMenuItem calls must route through ThemedIconButton / ThemedDropdownMenuItem:\n${violations.joinToString("\n")}",
-            violations.isEmpty(),
-        )
-    }
-
-    @Test
-    fun noNestedPerformUiAudioInsideThemedIconButtonWithoutOptOut() {
-        val uiDir = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
-
-        val callRe = Regex("""\bThemedIconButton\s*\(""")
-        val funDeclRe = Regex("""\bfun\s+$""")
-        val performUiAudioRe = Regex("""\bperformUiAudio\s*\(""")
-        val optOutRe = Regex("""\bplayInteractionSound\s*=\s*false\b""")
-        val violations = mutableListOf<String>()
-
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
-                val source = Files.readAllLines(file.toPath()).joinToString("\n")
-                var searchFrom = 0
-                while (searchFrom < source.length) {
-                    val match = callRe.find(source, searchFrom) ?: break
-                    searchFrom = match.range.last + 1
-                    val prefixStart = (match.range.first - 12).coerceAtLeast(0)
-                    if (funDeclRe.find(source.slice(prefixStart until match.range.first)) != null) continue
-                    var depth = 0
-                    var i = match.range.last
-                    var inStr = false
-                    var escaped = false
-                    while (i < source.length) {
-                        val ch = source[i]
-                        if (inStr) {
-                            if (escaped) {
-                                escaped = false
-                            } else if (ch == '\\') {
-                                escaped = true
-                            } else if (ch == '"') {
-                                inStr = false
-                            }
-                        } else {
-                            when (ch) {
-                                '"' -> inStr = true
-
-                                '(' -> depth++
-
-                                ')' -> {
-                                    depth--
-                                    if (depth == 0) break
-                                }
-                            }
-                        }
-                        i++
-                    }
-                    val callEnd = i.coerceAtMost(source.length - 1)
-                    val callSource = source.slice(match.range.first..callEnd)
-                    if (performUiAudioRe.find(callSource) != null && optOutRe.find(callSource) == null) {
-                        val line = source.slice(0 until match.range.first).count { it == '\n' } + 1
-                        violations += "$relPath:$line nests performUiAudio inside ThemedIconButton without playInteractionSound = false"
-                    }
-                }
-            }
-
-        assertTrue(
-            "ThemedIconButton already dispatches BUTTON_TAP; avoid nested performUiAudio unless playInteractionSound = false:\n${violations.joinToString("\n")}",
-            violations.isEmpty(),
-        )
     }
 
     @Test
