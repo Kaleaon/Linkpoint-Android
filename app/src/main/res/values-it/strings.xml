@@ -300,6 +300,10 @@
     <string name="error_recovery_reconnecting_attempt">Riconnessione (tentativo %1$d di %2$d)…</string>
     <string name="error_recovery_retrying">Nuovo tentativo delle richieste non riuscite…</string>
     <string name="error_recovery_waiting_network">In attesa della rete per riconnettersi…</string>
+    <string name="form_discard_changes_body">Hai modifiche non salvate. Chiudendo ora verranno eliminate.</string>
+    <string name="form_discard_changes_confirm">Elimina modifiche</string>
+    <string name="form_discard_changes_keep_editing">Continua a modificare</string>
+    <string name="form_discard_changes_title">Eliminare le modifiche non salvate?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -695,12 +699,12 @@
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_count">%1$d elementi</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d elementi copiati: apri una cartella e scegli Incolla.</string>
-    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Collegamenti a %1$d elementi incollati in %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d elementi</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementi incollati in %2$s.</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>

@@ -1170,6 +1170,10 @@
     <string name="social_rlva_audit_panel_title">حالة وتدقيق RLVa</string>
     <string name="social_rlva_disable">تعطيل RLVa</string>
     <string name="social_rlva_emergency_clear_all">مسح طارئ لجميع القيود</string>
+    <string name="social_rlva_guard_cam_max">الكاميرا ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">الكاميرا ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">الجلوس ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">اللمس ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">قيد RLVa نشط</string>
     <string name="social_script_perm_deny_cd">رفض %1$s لـ %2$s (المالك: %3$s)</string>
     <string name="social_script_perm_grant_cd">منح %1$s إلى %2$s (المالك: %3$s)</string>

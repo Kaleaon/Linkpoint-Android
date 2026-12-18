@@ -177,6 +177,7 @@ internal object GlesSceneDiagnostics {
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
+        frameTelemetry: app.linkpoint.core.diagnostics.FramePerformanceTelemetry? = null,
     ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
         session = session,
         drawn = toDiagnosticRecords(drawn),
@@ -207,6 +208,7 @@ internal object GlesSceneDiagnostics {
         includeMeshIntegrityCheck = includeMeshIntegrityCheck,
         includeAllRegionObjects = includeAllRegionObjects,
         pipelineTelemetry = pipelineTelemetry,
+        frameTelemetry = frameTelemetry,
     )
 
     fun projectVirtualWorldNodes(
@@ -222,6 +224,8 @@ internal object GlesSceneDiagnostics {
         nearPlane: Float = 0.1f,
         farPlane: Float = 1000f,
         maxDistanceMeters: Float = SharedSceneDiagnostics.DEFAULT_MAX_A11Y_SCENE_DISTANCE,
+        strings: app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings =
+            app.linkpoint.viewer.world.shared.VirtualAccessibilityStrings.DEFAULT,
     ): List<VirtualWorldNode> = SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
         session = session,
         pose = pose,
@@ -235,5 +239,6 @@ internal object GlesSceneDiagnostics {
         viewportOffsetX = viewportOffsetX,
         viewportWidth = viewportWidth,
         maxDistanceMeters = maxDistanceMeters,
+        strings = strings,
     )
 }
