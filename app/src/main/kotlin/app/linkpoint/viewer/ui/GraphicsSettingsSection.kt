@@ -269,20 +269,19 @@ internal fun bindLifecycleStartStop(
  * - Categorized custom tuning (**General**, **Mesh & Avatars**, **Lighting & Shadows**, **Hardware & XR**)
  * Styled automatically for the active Layout Pack and Palette Preset Group.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun predictivePreloadStatsSuffix(totalMipsDecoded: Long, totalMipsUpgraded: Long): String =
-    if (totalMipsDecoded > 0L || totalMipsUpgraded > 0L) {
-        pluralStringResource(
-            R.plurals.settings_graphics_predictive_preload_stats_suffix,
-            totalMipsDecoded.toInt(),
-            totalMipsDecoded,
-            totalMipsUpgraded,
-        )
-    } else {
-        ""
-    }
+private fun predictivePreloadStatsSuffix(totalMipsDecoded: Long, totalMipsUpgraded: Long): String = if (totalMipsDecoded > 0L || totalMipsUpgraded > 0L) {
+    pluralStringResource(
+        R.plurals.settings_graphics_predictive_preload_stats_suffix,
+        totalMipsDecoded.toInt(),
+        totalMipsDecoded,
+        totalMipsUpgraded,
+    )
+} else {
+    ""
+}
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GraphicsSettingsPanel(
     host: ViewerHost,
