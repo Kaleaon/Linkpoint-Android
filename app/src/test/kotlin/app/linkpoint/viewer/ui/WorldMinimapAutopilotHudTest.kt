@@ -7,8 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -17,7 +19,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -659,5 +665,122 @@ class WorldMinimapAutopilotHudTest {
         assertNull(state.trackedAvatarId)
         assertNull(host.miniMapState.value.trackedAvatarId)
         assertNull(host.activeBeacon.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h844dp")
+    fun minimapOverflowMenuPanItemsStepRepeatedlyKeepMenuOpenAndMeet48dpTarget() {
+        var state by mutableStateOf(MiniMapState(visible = true, rotateWithCamera = false))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMinimapOverlay(
+                    state = state,
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = null,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = emptyList(),
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                    onPan = { px, py -> state = state.copy(panOffsetX = px, panOffsetY = py) },
+                    onRecenter = { state = state.copy(panOffsetX = 0f, panOffsetY = 0f) },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("minimap_menu_button").performClick()
+        composeRule.waitForIdle()
+
+        val panTags = listOf(
+            "minimap_menu_pan_north",
+            "minimap_menu_pan_south",
+            "minimap_menu_pan_east",
+            "minimap_menu_pan_west",
+        )
+        for (tag in panTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // Tap Pan north twice without reopening the menu: 2 * (25% of 128m) = +64m Y.
+        val _ = composeRule.onNodeWithTag("minimap_menu_pan_north").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("minimap_overflow_menu").assertIsDisplayed()
+        assertEquals(0f, state.panOffsetX, 1e-3f)
+        assertEquals(32f, state.panOffsetY, 1e-3f)
+
+        val _ = composeRule.onNodeWithTag("minimap_menu_pan_north").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("minimap_overflow_menu").assertIsDisplayed()
+        assertEquals(0f, state.panOffsetX, 1e-3f)
+        assertEquals(64f, state.panOffsetY, 1e-3f)
+
+        // Step East, South, West in sequence while menu remains open.
+        val _ = composeRule.onNodeWithTag("minimap_menu_pan_east").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(32f, state.panOffsetX, 1e-3f)
+        assertEquals(64f, state.panOffsetY, 1e-3f)
+
+        val _ = composeRule.onNodeWithTag("minimap_menu_pan_south").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(32f, state.panOffsetX, 1e-3f)
+        assertEquals(32f, state.panOffsetY, 1e-3f)
+
+        val _ = composeRule.onNodeWithTag("minimap_menu_pan_west").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0f, state.panOffsetX, 1e-3f)
+        assertEquals(32f, state.panOffsetY, 1e-3f)
+        assertTrue(state.isPanned)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w412dp-h844dp")
+    fun minimapCanvasSupportsTalkBackCustomPanActionsAndArrowKeyPanning() {
+        var state by mutableStateOf(MiniMapState(visible = true, rotateWithCamera = true))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMinimapOverlay(
+                    state = state,
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = null,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = emptyList(),
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                    onPan = { px, py -> state = state.copy(panOffsetX = px, panOffsetY = py) },
+                )
+            }
+        }
+
+        // Camera-up facing East (yaw = 0): TalkBack "Pan north" moves screen-up (+32m X).
+        val canvas = composeRule.onNodeWithTag("minimap_canvas")
+        val actions = canvas.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val panNorth = actions.first { it.label == "Pan north" }
+        composeRule.runOnUiThread { val _ = panNorth.action() }
+        composeRule.waitForIdle()
+        assertEquals(32f, state.panOffsetX, 1e-3f)
+        assertEquals(0f, state.panOffsetY, 1e-3f)
+
+        // Arrow-key Right moves screen-right (-32m Y when facing East).
+        val _ = canvas.requestFocus()
+        composeRule.waitForIdle()
+        val _ = canvas.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(32f, state.panOffsetX, 1e-3f)
+        assertEquals(-32f, state.panOffsetY, 1e-3f)
     }
 }

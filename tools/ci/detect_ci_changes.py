@@ -103,6 +103,16 @@ APP_TEST_AND_LINT_RE = re.compile(
     r")"
 )
 
+WEAR_RE = re.compile(
+    r"^("
+    r"wear/"
+    r"|core/src/main/"
+    r"|core/src/testFixtures/"
+    r"|core/build\.gradle"
+    r"|\.github/actions/setup-android-sdk/"
+    r")"
+)
+
 FILAMENT_MATC_RE = re.compile(
     r"^("
     r"materials/"
@@ -135,11 +145,14 @@ APP_BUILD_RE = re.compile(
 APP_INSTRUMENTATION_RE = re.compile(
     r"^("
     r"app/src/androidTest/"
+    r"|app/src/benchmark/"
     r"|app/src/debug/"
+    r"|macrobenchmark/"
     r"|app/src/main/AndroidManifest\.xml$"
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
+    r"|core/src/main/kotlin/app/linkpoint/core/audio/AudioUploadTranscoder\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
@@ -147,10 +160,11 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(notifications|tiles|widgets|voice)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(LoginScreen|AssetUploadLogic)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/(NativeTextureCompressor|NativeJ2kDecoder|BoundedRenderCaches|Geometry)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/gles/(GlesContextManager|GlesGeometryCache)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedRenderResourcePool\.kt$"
@@ -211,6 +225,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "jvm_gradle": True,
     "jvm_tests": True,
     "app": True,
+    "wear": True,
     "filament_matc": True,
     "app_build": True,
     "app_instrumentation": True,
@@ -274,6 +289,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
     app = shared_build or any(APP_TEST_AND_LINT_RE.search(path) for path in non_doc_files)
+    wear = shared_build or any(WEAR_RE.search(path) for path in non_doc_files)
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
@@ -289,6 +305,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "jvm_gradle": spotless or core or mockgrid,
         "jvm_tests": core or mockgrid,
         "app": app,
+        "wear": wear,
         "filament_matc": filament_matc,
         "app_build": app_build,
         "app_instrumentation": app_instrumentation,
@@ -560,6 +577,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
+    elif job == "wear-test-and-lint":
+        if not flags["wear"]:
+            lines.append("No wear, core main, or shared build changes detected; skipping Android SDK and Wear OS Gradle checks.")
+        else:
+            lines.append("Running Android SDK setup, Wear OS unit tests, AAR metadata checks, and lint.")
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
@@ -798,6 +820,7 @@ def main(argv: list[str] | None = None) -> int:
             "app-lint-release",
             "app-build",
             "app-instrumentation",
+            "wear-test-and-lint",
             "import-build-compile",
             "opensim-live",
         ),

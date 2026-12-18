@@ -114,9 +114,38 @@ data class FilamentSoftShadowPlan(
     val maxSearchRadius: Float,
 )
 
+/** Filament `View.TemporalAntiAliasingOptions.BoxType` policy mirror in pure Kotlin. */
+enum class FilamentTaaBoxType {
+    AABB,
+    AABB_VARIANCE,
+}
+
+/**
+ * Resolved Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality configuration.
+ *
+ * Pure Kotlin model in `:core` so unit tests can pin TAA flicker suppression, variance clipping,
+ * depth disocclusion, and FSR-coordinated sharpening independently of Android JNI bindings.
+ */
+data class FilamentTaaQualityPlan(
+    val enabled: Boolean = false,
+    val feedback: Float = FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+    val upscaling: Float = FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR,
+    val preventFlickering: Boolean = false,
+    val boxType: FilamentTaaBoxType = FilamentTaaBoxType.AABB,
+    val varianceGamma: Float = FilamentRenderPolicy.DEFAULT_TAA_VARIANCE_GAMMA,
+    val depthDisocclusion: Boolean = false,
+    val sharpness: Float = 0.0f,
+) {
+    companion object {
+        /** Disabled Filament TAA defaults (no flicker/variance/disocclusion/sharpening overhead). */
+        val DISABLED: FilamentTaaQualityPlan = FilamentTaaQualityPlan()
+    }
+}
+
 /**
  * Resolved Filament 1.81 view-level quality configuration (AA, dithering, MSAA, SSAO, SSR,
- * and shadow filtering) mapped from the active graphics preset tier and runtime throttle state.
+ * shadow filtering, and TAA quality) mapped from the active graphics preset tier and runtime
+ * throttle state.
  */
 data class FilamentViewQualityPlan(
     val antiAliasing: FilamentAntiAliasing,
@@ -140,6 +169,7 @@ data class FilamentViewQualityPlan(
     val ssrStride: Float,
     val shadowType: FilamentShadowType,
     val softShadowOptions: FilamentSoftShadowPlan? = null,
+    val taaOptions: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
 )
 
 /**
@@ -212,6 +242,46 @@ data class FilamentCameraExposure(
     val sensitivity: Float,
 )
 
+/** Filament `View.DepthOfFieldOptions.Filter` policy mirror in pure Kotlin. */
+enum class FilamentDofFilter {
+    NONE,
+    MEDIAN,
+}
+
+/**
+ * Resolved Filament 1.81 `View.DepthOfFieldOptions` plan adapted to [DeviceTier], thermal
+ * headroom, and optional post-FX capping.
+ *
+ * Pure Kotlin model in `:core` so unit tests can verify tier-aware bokeh ring counts, CoC caps,
+ * and median-filter pass elimination independently of Android JNI bindings.
+ */
+data class FilamentDepthOfFieldPlan(
+    val enabled: Boolean,
+    val cocScale: Float,
+    val filter: FilamentDofFilter,
+    val nativeResolution: Boolean,
+    val foregroundRingCount: Int,
+    val backgroundRingCount: Int,
+    val fastGatherRingCount: Int,
+    val maxForegroundCoc: Int,
+    val maxBackgroundCoc: Int,
+)
+
+/**
+ * Resolved Filament 1.81 `View.VignetteOptions` plan applied inside the existing color grading
+ * pass with zero extra render passes.
+ */
+data class FilamentVignettePlan(
+    val enabled: Boolean,
+    val midPoint: Float,
+    val roundness: Float,
+    val feather: Float,
+    val colorR: Float = 0f,
+    val colorG: Float = 0f,
+    val colorB: Float = 0f,
+    val colorA: Float = 1f,
+)
+
 /**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
  * and reversed-Z sky-dome clipping invariants.
@@ -258,6 +328,29 @@ object FilamentRenderPolicy {
 
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
+
+    /** Standard / thermally-throttled DoF gather ring count (3 rings = 5x5 mobile kernel). */
+    const val DOF_STANDARD_RING_COUNT: Int = 3
+
+    /** High-end unthrottled DoF gather ring count (4 rings for smoother bokeh discs). */
+    const val DOF_HIGH_END_RING_COUNT: Int = 4
+
+    /** Standard / thermally-throttled DoF maximum Circle of Confusion radius in pixels. */
+    const val DOF_STANDARD_MAX_COC_PIXELS: Int = 24
+
+    /** High-end unthrottled DoF maximum Circle of Confusion radius in pixels. */
+    const val DOF_HIGH_END_MAX_COC_PIXELS: Int = 32
+
+    /** Safe clamp bounds for Filament `View.VignetteOptions` parameters. */
+    const val MIN_VIGNETTE_MID_POINT: Float = 0.0f
+    const val MAX_VIGNETTE_MID_POINT: Float = 1.0f
+    const val MIN_VIGNETTE_ROUNDNESS: Float = 0.0f
+    const val MAX_VIGNETTE_ROUNDNESS: Float = 1.0f
+    const val MIN_VIGNETTE_FEATHER: Float = 0.05f
+    const val MAX_VIGNETTE_FEATHER: Float = 1.0f
+    const val DEFAULT_VIGNETTE_MID_POINT: Float = 0.5f
+    const val DEFAULT_VIGNETTE_ROUNDNESS: Float = 0.5f
+    const val DEFAULT_VIGNETTE_FEATHER: Float = 0.5f
 
     /** Filament `Camera` default aperture (f/16). */
     const val DEFAULT_CAMERA_APERTURE: Float = 16f
@@ -461,6 +554,116 @@ object FilamentRenderPolicy {
     }
 
     /**
+     * Resolve Filament 1.81 `View.DepthOfFieldOptions` adapted to [deviceTier], [thermalThrottling],
+     * [capOptionalPostFx], and [powerPolicy].
+     *
+     * - Disables DoF on [DeviceTier.CONSTRAINED], when [capOptionalPostFx] is `true`, or when
+     *   [powerPolicy] disallows optional post-FX.
+     * - Uses [FilamentDofFilter.NONE], 3 gather rings, and 24-pixel CoC caps on
+     *   [DeviceTier.STANDARD] or under [thermalThrottling] to avoid Filament's extra median MRT pass.
+     * - Uses [FilamentDofFilter.MEDIAN], 4 gather rings, and 32-pixel CoC caps on
+     *   [DeviceTier.HIGH_END] under normal headroom, always keeping `nativeResolution = false`.
+     */
+    fun resolveDepthOfField(
+        requestedEnabled: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        thermalThrottling: Boolean = false,
+        capOptionalPostFx: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        cocScale: Float = 1.0f,
+    ): FilamentDepthOfFieldPlan {
+        val safeCocScale = if (cocScale.isFinite() && cocScale > 0f) {
+            cocScale.coerceIn(0.1f, 4.0f)
+        } else {
+            1.0f
+        }
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val disabled = !requestedEnabled ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            capOptionalPostFx ||
+            tierPolicy.capOptionalPostFx ||
+            !powerPolicy.allowOptionalPostFx
+        if (disabled) {
+            return FilamentDepthOfFieldPlan(
+                enabled = false,
+                cocScale = safeCocScale,
+                filter = FilamentDofFilter.NONE,
+                nativeResolution = false,
+                foregroundRingCount = DOF_STANDARD_RING_COUNT,
+                backgroundRingCount = DOF_STANDARD_RING_COUNT,
+                fastGatherRingCount = DOF_STANDARD_RING_COUNT,
+                maxForegroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+                maxBackgroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+            )
+        }
+        val useHighQuality = deviceTier == DeviceTier.HIGH_END &&
+            !thermalThrottling &&
+            !powerPolicy.thermalThrottling
+        return if (useHighQuality) {
+            FilamentDepthOfFieldPlan(
+                enabled = true,
+                cocScale = safeCocScale,
+                filter = FilamentDofFilter.MEDIAN,
+                nativeResolution = false,
+                foregroundRingCount = DOF_HIGH_END_RING_COUNT,
+                backgroundRingCount = DOF_HIGH_END_RING_COUNT,
+                fastGatherRingCount = DOF_HIGH_END_RING_COUNT,
+                maxForegroundCoc = DOF_HIGH_END_MAX_COC_PIXELS,
+                maxBackgroundCoc = DOF_HIGH_END_MAX_COC_PIXELS,
+            )
+        } else {
+            FilamentDepthOfFieldPlan(
+                enabled = true,
+                cocScale = safeCocScale,
+                filter = FilamentDofFilter.NONE,
+                nativeResolution = false,
+                foregroundRingCount = DOF_STANDARD_RING_COUNT,
+                backgroundRingCount = DOF_STANDARD_RING_COUNT,
+                fastGatherRingCount = DOF_STANDARD_RING_COUNT,
+                maxForegroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+                maxBackgroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
+            )
+        }
+    }
+
+    /**
+     * Resolve Filament 1.81 `View.VignetteOptions` with finite clamped [midPoint], [roundness],
+     * and [feather] (`>= 0.05f` to prevent hard-edge artifacts) and opaque black border color.
+     */
+    fun resolveVignette(
+        enabled: Boolean,
+        midPoint: Float = DEFAULT_VIGNETTE_MID_POINT,
+        roundness: Float = DEFAULT_VIGNETTE_ROUNDNESS,
+        feather: Float = DEFAULT_VIGNETTE_FEATHER,
+    ): FilamentVignettePlan {
+        val safeMidPoint = if (midPoint.isFinite()) {
+            midPoint.coerceIn(MIN_VIGNETTE_MID_POINT, MAX_VIGNETTE_MID_POINT)
+        } else {
+            DEFAULT_VIGNETTE_MID_POINT
+        }
+        val safeRoundness = if (roundness.isFinite()) {
+            roundness.coerceIn(MIN_VIGNETTE_ROUNDNESS, MAX_VIGNETTE_ROUNDNESS)
+        } else {
+            DEFAULT_VIGNETTE_ROUNDNESS
+        }
+        val safeFeather = if (feather.isFinite()) {
+            feather.coerceIn(MIN_VIGNETTE_FEATHER, MAX_VIGNETTE_FEATHER)
+        } else {
+            DEFAULT_VIGNETTE_FEATHER
+        }
+        return FilamentVignettePlan(
+            enabled = enabled,
+            midPoint = safeMidPoint,
+            roundness = safeRoundness,
+            feather = safeFeather,
+            colorR = 0f,
+            colorG = 0f,
+            colorB = 0f,
+            colorA = 1f,
+        )
+    }
+
+    /**
      * Explicit directional sun angular bulb radius (radians) for Filament PCSS soft shadows.
      *
      * Filament 1.81.1 defaults `DIRECTIONAL` `shadowBulbRadius` to `1.0f` radian (~57 deg), which
@@ -476,6 +679,130 @@ object FilamentRenderPolicy {
 
     /** Safe upper bound on Filament `View.SoftShadowOptions.maxSearchRadius` for mobile PCSS taps. */
     const val MAX_SAFE_PCSS_SEARCH_RADIUS: Float = 0.05f
+
+    /** Filament `TemporalAntiAliasingOptions.feedback` when rigid-object motion vectors are active. */
+    const val DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS: Float = 0.08f
+
+    /** Filament default `TemporalAntiAliasingOptions.feedback` when motion vectors are unavailable. */
+    const val DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS: Float = 0.12f
+
+    /** Default Filament `TemporalAntiAliasingOptions.upscaling` factor when TAA upscales dynamic res. */
+    const val DEFAULT_TAA_UPSCALING_FACTOR: Float = 1.25f
+
+    /** Neutral `TemporalAntiAliasingOptions.upscaling` factor (TAA upscaling disabled). */
+    const val DISABLED_TAA_UPSCALING_FACTOR: Float = 1.0f
+
+    /** Filament 1.81.1 supported `TemporalAntiAliasingOptions.varianceGamma` range (`[0.6, 1.25]`). */
+    const val MIN_TAA_VARIANCE_GAMMA: Float = 0.6f
+    const val MAX_TAA_VARIANCE_GAMMA: Float = 1.25f
+
+    /** Filament 1.81.1 default `TemporalAntiAliasingOptions.varianceGamma`. */
+    const val DEFAULT_TAA_VARIANCE_GAMMA: Float = 0.7f
+
+    /** Calibrated `varianceGamma` when motion vectors are unavailable (tighter to reject ghosting). */
+    const val NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA: Float = 0.80f
+
+    /** Calibrated `varianceGamma` for unthrottled `HIGH` (tier 4, no depth disocclusion). */
+    const val HIGH_TAA_VARIANCE_GAMMA: Float = 0.90f
+
+    /** Calibrated `varianceGamma` for unthrottled `HIGH_ULTRA` (tier 5, with depth disocclusion). */
+    const val HIGH_ULTRA_TAA_VARIANCE_GAMMA: Float = 1.00f
+
+    /** Calibrated `varianceGamma` for unthrottled `ULTRA` (tier 6, with depth disocclusion). */
+    const val ULTRA_TAA_VARIANCE_GAMMA: Float = 1.05f
+
+    /** Post-TAA sharpening when TAA runs at native resolution without FSR 1.0 RCAS. */
+    const val TAA_NATIVE_SHARPNESS: Float = 0.15f
+
+    /** Post-TAA sharpening when TAA runs with `1.25f` upscaling without FSR 1.0 RCAS. */
+    const val TAA_UPSCALING_SHARPNESS: Float = 0.25f
+
+    /**
+     * Resolve Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality parameters from the
+     * 7-step graphics tier (`0` = Low through `6` = Ultra), dynamic-resolution / FSR state,
+     * motion-vector availability, device tier, and power/thermal throttling guards.
+     *
+     * - Disables TAA cleanly whenever [taaRequested] is false, [postProcessingActive] is false,
+     *   [deviceTier] is [DeviceTier.CONSTRAINED], or any power/thermal/GPU/conserve guard is active.
+     * - Enables `preventFlickering` and `AABB_VARIANCE` with calibrated `varianceGamma` inside
+     *   Filament's `[0.6, 1.25]` range on all unthrottled TAA presets (`HIGH`, `HIGH_ULTRA`, `ULTRA`).
+     * - Enables `depthDisocclusion` on unthrottled `HIGH_ULTRA` (5) and `ULTRA` (6) presets on
+     *   non-constrained device tiers.
+     * - Coordinates `sharpness` with FSR 1.0 RCAS so `sharpness` stays `0.0f` whenever
+     *   [fsrUpscalingActive] is true, and applies crispness recovery when TAA runs without FSR 1.0
+     *   (stronger during `1.25f` TAA upscaling).
+     */
+    fun resolveTaaQuality(
+        presetLevel: Int,
+        taaRequested: Boolean = presetLevel >= 4,
+        postProcessingActive: Boolean = true,
+        dynamicResolutionActive: Boolean = false,
+        fsrUpscalingActive: Boolean = false,
+        motionVectorsEnabled: Boolean = true,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+        ),
+    ): FilamentTaaQualityPlan {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val throttled = !powerPolicy.allowHighViewQuality ||
+            batterySaver ||
+            gpuOverloaded ||
+            thermalThrottling ||
+            !tierPolicy.allowHeavyPostAndAa
+        val tier = presetLevel.coerceIn(0, 6)
+        if (throttled || !taaRequested || !postProcessingActive) {
+            return FilamentTaaQualityPlan.DISABLED
+        }
+        val taaUpscalingEnabled = dynamicResolutionActive && !fsrUpscalingActive
+        val upscaling = if (taaUpscalingEnabled) {
+            DEFAULT_TAA_UPSCALING_FACTOR
+        } else {
+            DISABLED_TAA_UPSCALING_FACTOR
+        }
+        val feedback = if (motionVectorsEnabled) {
+            DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS
+        } else {
+            DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+        }
+        val depthDisocclusion = tier >= 5 && deviceTier != DeviceTier.CONSTRAINED
+        val varianceGamma = when {
+            !motionVectorsEnabled -> NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA
+            tier >= 6 -> ULTRA_TAA_VARIANCE_GAMMA
+            tier == 5 -> HIGH_ULTRA_TAA_VARIANCE_GAMMA
+            else -> HIGH_TAA_VARIANCE_GAMMA
+        }.coerceIn(MIN_TAA_VARIANCE_GAMMA, MAX_TAA_VARIANCE_GAMMA)
+        val sharpness = when {
+            fsrUpscalingActive -> 0.0f
+            taaUpscalingEnabled -> TAA_UPSCALING_SHARPNESS
+            else -> TAA_NATIVE_SHARPNESS
+        }
+        return FilamentTaaQualityPlan(
+            enabled = true,
+            feedback = feedback,
+            upscaling = upscaling,
+            preventFlickering = true,
+            boxType = FilamentTaaBoxType.AABB_VARIANCE,
+            varianceGamma = varianceGamma,
+            depthDisocclusion = depthDisocclusion,
+            sharpness = sharpness,
+        )
+    }
+
+    /**
+     * Return `true` only when [next] differs from [previous], preventing redundant
+     * `view.temporalAntiAliasingOptions` assignments (and Filament TAA shader recompilations)
+     * during unrelated SSAO, SSR, bloom, or color-grading updates.
+     */
+    fun shouldUpdateTaaOptions(
+        previous: FilamentTaaQualityPlan?,
+        next: FilamentTaaQualityPlan,
+    ): Boolean = previous != next
 
     /** Resolve the directional sun angular `shadowBulbRadius` (radians). */
     fun resolveSunShadowBulbRadius(): Float = SUN_SHADOW_BULB_RADIUS_RADIANS
@@ -532,6 +859,9 @@ object FilamentRenderPolicy {
             gpuOverloaded = gpuOverloaded,
             thermalThrottling = thermalThrottling,
         ),
+        dynamicResolutionActive: Boolean = false,
+        fsrUpscalingActive: Boolean = false,
+        motionVectorsSupported: Boolean = true,
     ): FilamentViewQualityPlan {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val throttled = !powerPolicy.allowHighViewQuality ||
@@ -563,6 +893,7 @@ object FilamentRenderPolicy {
                 ssrStride = 2.0f,
                 shadowType = FilamentShadowType.PCF,
                 softShadowOptions = null,
+                taaOptions = FilamentTaaQualityPlan.DISABLED,
             )
         }
         val hdrColorBufferQuality = if (
@@ -618,6 +949,19 @@ object FilamentRenderPolicy {
             FilamentShadowType.PCF
         }
         val softShadowOptions = resolveSoftShadowOptions(tier, shadowType)
+        val taaOptions = resolveTaaQuality(
+            presetLevel = tier,
+            taaRequested = tier >= 4,
+            postProcessingActive = true,
+            dynamicResolutionActive = dynamicResolutionActive,
+            fsrUpscalingActive = fsrUpscalingActive,
+            motionVectorsEnabled = motionVectorsSupported,
+            batterySaver = batterySaver,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+            powerPolicy = powerPolicy,
+        )
         return FilamentViewQualityPlan(
             antiAliasing = FilamentAntiAliasing.FXAA,
             dithering = FilamentDithering.TEMPORAL,
@@ -640,6 +984,7 @@ object FilamentRenderPolicy {
             ssrStride = 2.0f,
             shadowType = shadowType,
             softShadowOptions = softShadowOptions,
+            taaOptions = taaOptions,
         )
     }
 

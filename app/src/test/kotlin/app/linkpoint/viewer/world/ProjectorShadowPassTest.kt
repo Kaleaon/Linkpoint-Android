@@ -644,7 +644,7 @@ class ProjectorShadowPassTest {
     @Test
     fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
         val src = worldFile("WorldRenderer.kt")
-        val doFrameBody = src.substringAfter("override fun doFrame(").substringBefore("val cubemap = cubemapPoseOverride")
+        val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("private fun syncMonoOffscreenTargetSize(")
         assertTrue(
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
             doFrameBody.contains("FilamentRenderPolicy.shouldRedrawProjectorShadowPass("),

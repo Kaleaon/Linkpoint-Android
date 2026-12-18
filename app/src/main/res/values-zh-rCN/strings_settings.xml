@@ -160,6 +160,7 @@
     <string name="settings_auto_replace_import_invalid_schema">该文件不是有效的 Firestorm autoreplace.xml LLSD 文档。</string>
     <string name="settings_auto_replace_import_list">导入列表</string>
     <string name="settings_auto_replace_import_malformed">无法解析 LLSD XML：%1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_auto_replace_import_read_error">无法读取文件：%1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -287,6 +288,25 @@
     <string name="settings_cellular_data_saver_title">移动数据节省</string>
     <string name="settings_cellular_data_saver_usage_label">本次会话计费流量：%1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">重置</string>
+    <string name="settings_chat_ai_capability_aicore">设备端 AI (AICore) 已就绪</string>
+    <string name="settings_chat_ai_capability_downloadable">设备端 AI 模型可用（当前使用要点模式）</string>
+    <string name="settings_chat_ai_capability_downloading">正在准备设备端 AI 模型</string>
+    <string name="settings_chat_ai_capability_extractive">通用设备端要点模式已启用</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="other">在 %1$d 个已暂停的聊天中重新启用 AI</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">总结未读私信突发消息、群聊以及断线后保留的聊天记录</string>
+    <string name="settings_chat_ai_digest_title">未读摘要</string>
+    <string name="settings_chat_ai_privacy_note">摘要和智能回复仅在本设备运行，聊天记录绝不发送至外部服务器。</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">关闭时先填入草稿框</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">点击快捷回复立即发送</string>
+    <string name="settings_chat_ai_smart_reply_summary">在输入框和通知中显示最多 3 条快捷回复</string>
+    <string name="settings_chat_ai_smart_reply_title">上下文智能回复</string>
+    <string name="settings_chat_ai_threshold_label">未读消息达到以下数量时显示摘要</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">设备端聊天 AI</string>
+    <string name="settings_chat_ai_wifi_only_summary">等待不计费 Wi-Fi 后再下载可选的设备端 AI 模型</string>
+    <string name="settings_chat_ai_wifi_only_title">仅限 Wi-Fi 下载 AI 模型</string>
     <string name="settings_chat_auto_replace_summary_off">关闭 — 聊天缩写和拼写纠正将按原样发送</string>
     <string name="settings_chat_auto_replace_summary_on">开启 — 在本地聊天、私聊和群组中自动展开已配置的关键词</string>
     <string name="settings_chat_auto_replace_title">聊天关键词自动替换</string>
@@ -888,6 +908,7 @@
     <string name="settings_outfits_appearance_attachment">附录</string>
     <string name="settings_outfits_appearance_body_shape">外观</string>
     <string name="settings_outfits_appearance_body_shape_studio">身体形状工作室</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">会保存到体型；无本地 3D 预览</string>
     <string name="settings_outfits_appearance_clear_texture">清除</string>
     <string name="settings_outfits_appearance_close_sheet">关闭身体形状工作室</string>
     <string name="settings_outfits_appearance_collapse_sheet">折叠形状工作表</string>
@@ -1165,6 +1186,7 @@
     <string name="settings_search_keywords_appearance">外观 主题 布局 调色板 颜色 深色 浅色 样式</string>
     <string name="settings_search_keywords_backup_restore_reset">备份 恢复 重置 导出 导入 默认设置</string>
     <string name="settings_search_keywords_brand_header">概览 版本 频道 调色板 布局 应用信息</string>
+    <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>
     <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
     <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络</string>
     <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写</string>

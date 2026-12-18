@@ -11,10 +11,13 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentAntiAliasing
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentDofFilter
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.FilamentTaaBoxType
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -1917,6 +1920,220 @@ class FilamentRenderPolicyTest {
             assertEquals(FilamentQualityLevel.LOW, plan.ssaoUpsampling)
             assertFalse(plan.ssaoBentNormals)
             assertFalse(plan.ssaoSsctEnabled)
+            assertEquals(FilamentTaaQualityPlan.DISABLED, plan.taaOptions)
         }
+    }
+
+    @Test
+    fun `resolveDepthOfField adapts bokeh filter, ring counts, and CoC caps across device tiers and thermal states`() {
+        val disabledByUser = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = false,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(disabledByUser.enabled)
+        assertEquals(FilamentDofFilter.NONE, disabledByUser.filter)
+        assertFalse(disabledByUser.nativeResolution)
+
+        val constrained = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse("CONSTRAINED tier must disable DoF", constrained.enabled)
+        assertEquals(FilamentDofFilter.NONE, constrained.filter)
+        assertFalse(constrained.nativeResolution)
+
+        val capped = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = true,
+        )
+        assertFalse("capOptionalPostFx must disable DoF", capped.enabled)
+
+        val powerCapped = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
+        )
+        assertFalse("Constrained power policy must disable DoF", powerCapped.enabled)
+
+        val standard = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(standard.enabled)
+        assertEquals(FilamentDofFilter.NONE, standard.filter)
+        assertFalse(standard.nativeResolution)
+        assertEquals(3, standard.foregroundRingCount)
+        assertEquals(3, standard.backgroundRingCount)
+        assertEquals(3, standard.fastGatherRingCount)
+        assertEquals(24, standard.maxForegroundCoc)
+        assertEquals(24, standard.maxBackgroundCoc)
+        assertEquals(1.0f, standard.cocScale, 1e-5f)
+
+        val highEndNormal = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            thermalThrottling = false,
+        )
+        assertTrue(highEndNormal.enabled)
+        assertEquals(FilamentDofFilter.MEDIAN, highEndNormal.filter)
+        assertFalse("nativeResolution must stay false even on HIGH_END", highEndNormal.nativeResolution)
+        assertEquals(4, highEndNormal.foregroundRingCount)
+        assertEquals(4, highEndNormal.backgroundRingCount)
+        assertEquals(4, highEndNormal.fastGatherRingCount)
+        assertEquals(32, highEndNormal.maxForegroundCoc)
+        assertEquals(32, highEndNormal.maxBackgroundCoc)
+
+        val highEndThrottled = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            thermalThrottling = true,
+            capOptionalPostFx = false,
+        )
+        assertTrue(highEndThrottled.enabled)
+        assertEquals(FilamentDofFilter.NONE, highEndThrottled.filter)
+        assertFalse(highEndThrottled.nativeResolution)
+        assertEquals(3, highEndThrottled.foregroundRingCount)
+        assertEquals(3, highEndThrottled.backgroundRingCount)
+        assertEquals(3, highEndThrottled.fastGatherRingCount)
+        assertEquals(24, highEndThrottled.maxForegroundCoc)
+        assertEquals(24, highEndThrottled.maxBackgroundCoc)
+    }
+
+    @Test
+    fun `resolveVignette clamps parameters, guards feather floor, and uses opaque black border`() {
+        val disabled = FilamentRenderPolicy.resolveVignette(enabled = false)
+        assertFalse(disabled.enabled)
+        assertEquals(0.5f, disabled.midPoint, 1e-5f)
+        assertEquals(0.5f, disabled.roundness, 1e-5f)
+        assertEquals(0.5f, disabled.feather, 1e-5f)
+        assertEquals(0f, disabled.colorR, 1e-5f)
+        assertEquals(0f, disabled.colorG, 1e-5f)
+        assertEquals(0f, disabled.colorB, 1e-5f)
+        assertEquals(1f, disabled.colorA, 1e-5f)
+
+        val clampedLow = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = -0.5f,
+            roundness = -1.0f,
+            feather = 0.0f,
+        )
+        assertTrue(clampedLow.enabled)
+        assertEquals(0.0f, clampedLow.midPoint, 1e-5f)
+        assertEquals(0.0f, clampedLow.roundness, 1e-5f)
+        assertEquals(0.05f, clampedLow.feather, 1e-5f)
+
+        val clampedHigh = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 2.5f,
+            roundness = 3.0f,
+            feather = 1.8f,
+        )
+        assertEquals(1.0f, clampedHigh.midPoint, 1e-5f)
+        assertEquals(1.0f, clampedHigh.roundness, 1e-5f)
+        assertEquals(1.0f, clampedHigh.feather, 1e-5f)
+
+        val nonFinite = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = Float.NaN,
+            roundness = Float.POSITIVE_INFINITY,
+            feather = Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(0.5f, nonFinite.midPoint, 1e-5f)
+        assertEquals(0.5f, nonFinite.roundness, 1e-5f)
+        assertEquals(0.5f, nonFinite.feather, 1e-5f)
+    }
+
+    @Test
+    fun `resolveViewQuality and resolveTaaQuality apply preset-tiered TAA policy with FSR sharpening exclusion and throttle step-downs`() {
+        // Presets 0..3 (Low..Mid-High) do not enable TAA by default.
+        for (preset in 0..3) {
+            val plan = FilamentRenderPolicy.resolveViewQuality(presetLevel = preset, deviceTier = DeviceTier.HIGH_END)
+            assertEquals("Preset $preset must keep TAA disabled", FilamentTaaQualityPlan.DISABLED, plan.taaOptions)
+        }
+
+        // Unthrottled High (4), High-Ultra (5), Ultra (6) on STANDARD and HIGH_END tiers.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val high = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = tier).taaOptions
+            assertTrue("High on $tier must enable TAA", high.enabled)
+            assertTrue("High on $tier must enable preventFlickering", high.preventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, high.boxType)
+            assertEquals(FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA, high.varianceGamma, 1e-4f)
+            assertTrue(
+                "varianceGamma must stay within Filament [0.6, 1.25] bounds",
+                high.varianceGamma in FilamentRenderPolicy.MIN_TAA_VARIANCE_GAMMA..FilamentRenderPolicy.MAX_TAA_VARIANCE_GAMMA,
+            )
+            assertFalse("High must keep depthDisocclusion disabled", high.depthDisocclusion)
+            assertEquals(FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS, high.feedback, 1e-4f)
+            assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, high.upscaling, 1e-4f)
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, high.sharpness, 1e-4f)
+
+            val highUltra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, deviceTier = tier).taaOptions
+            assertTrue(highUltra.enabled)
+            assertTrue(highUltra.preventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, highUltra.boxType)
+            assertEquals(FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA, highUltra.varianceGamma, 1e-4f)
+            assertTrue("High-Ultra on $tier must enable depthDisocclusion", highUltra.depthDisocclusion)
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highUltra.sharpness, 1e-4f)
+
+            val ultra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = tier).taaOptions
+            assertTrue(ultra.enabled)
+            assertTrue(ultra.preventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, ultra.boxType)
+            assertEquals(FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA, ultra.varianceGamma, 1e-4f)
+            assertTrue("Ultra on $tier must enable depthDisocclusion", ultra.depthDisocclusion)
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, ultra.sharpness, 1e-4f)
+        }
+
+        // Dynamic resolution without FSR 1.0 enables 1.25f TAA upscaling and stronger post-TAA sharpness.
+        val taaUpscaling = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            deviceTier = DeviceTier.HIGH_END,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = false,
+        ).taaOptions
+        assertTrue(taaUpscaling.enabled)
+        assertEquals(FilamentRenderPolicy.DEFAULT_TAA_UPSCALING_FACTOR, taaUpscaling.upscaling, 1e-4f)
+        assertEquals(FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS, taaUpscaling.sharpness, 1e-4f)
+        assertTrue(taaUpscaling.sharpness > FilamentRenderPolicy.TAA_NATIVE_SHARPNESS)
+
+        // FSR 1.0 ULTRA upscaling disables TAA upscaling AND forces TAA sharpness to 0.0f to avoid double sharpening.
+        val fsrActive = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            deviceTier = DeviceTier.HIGH_END,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = true,
+        ).taaOptions
+        assertTrue(fsrActive.enabled)
+        assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, fsrActive.upscaling, 1e-4f)
+        assertEquals(0.0f, fsrActive.sharpness, 1e-4f)
+        assertTrue(fsrActive.preventFlickering)
+        assertEquals(FilamentTaaBoxType.AABB_VARIANCE, fsrActive.boxType)
+        assertTrue(fsrActive.depthDisocclusion)
+
+        // Without motion vectors, feedback falls back to 0.12f and varianceGamma tightens within [0.6, 1.25].
+        val noMotionVectors = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = 6,
+            deviceTier = DeviceTier.HIGH_END,
+            motionVectorsSupported = false,
+        ).taaOptions
+        assertTrue(noMotionVectors.enabled)
+        assertEquals(FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS, noMotionVectors.feedback, 1e-4f)
+        assertEquals(FilamentRenderPolicy.NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA, noMotionVectors.varianceGamma, 1e-4f)
+
+        // DeviceTier.CONSTRAINED disables TAA across all presets.
+        for (preset in 4..6) {
+            val constrained = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = preset,
+                deviceTier = DeviceTier.CONSTRAINED,
+                dynamicResolutionActive = true,
+            ).taaOptions
+            assertEquals(FilamentTaaQualityPlan.DISABLED, constrained)
+        }
+
+        // shouldUpdateTaaOptions skips redundant updates when resolved TAA plans are equal.
+        assertTrue(FilamentRenderPolicy.shouldUpdateTaaOptions(null, taaUpscaling))
+        assertFalse(FilamentRenderPolicy.shouldUpdateTaaOptions(taaUpscaling, taaUpscaling.copy()))
+        assertTrue(FilamentRenderPolicy.shouldUpdateTaaOptions(taaUpscaling, fsrActive))
     }
 }

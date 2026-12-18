@@ -3,6 +3,29 @@
     <string name="chat_action_back_cd">Para trás</string>
     <string name="chat_action_block">Bloquear</string>
     <string name="chat_action_unblock">Destranque.</string>
+    <string name="chat_ai_digest_collapse_cd">Recolher resumo</string>
+    <string name="chat_ai_digest_dismiss_cd">Dispensar resumo</string>
+    <string name="chat_ai_digest_expand_cd">Expandir resumo</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="one">Resumo (%1$d mensagem)</item>
+        <item quantity="many">Resumo (%1$d mensagens)</item>
+        <item quantity="other">Resumo (%1$d mensagens)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">Resumindo no dispositivo…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="one">%1$d menção</item>
+        <item quantity="many">%1$d menções</item>
+        <item quantity="other">%1$d menções</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="one">%1$d SLURL</item>
+        <item quantity="many">%1$d SLURLs</item>
+        <item quantity="other">%1$d SLURLs</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">Pausar ajuda de IA neste chat</string>
+    <string name="chat_ai_thread_resume">Retomar ajuda de IA neste chat</string>
+    <string name="chat_ai_tier_aicore">Resumo de IA no dispositivo</string>
+    <string name="chat_ai_tier_extractive">Destaques no dispositivo</string>
     <string name="chat_conference_decline">Recusar</string>
     <string name="chat_conference_empty_transcript">Nenhuma mensagem nesta conferência ainda.</string>
     <string name="chat_conference_invite_from">Convidado por %1$s</string>
@@ -101,6 +124,12 @@
         <item quantity="many">Filtros, %1$d ativos</item>
         <item quantity="other">Filtros, %1$d ativos</item>
     </plurals>
+    <string name="inventory_landmark_about_title">Sobre o marco</string>
+    <string name="inventory_landmark_coordinates_label">Coordenadas</string>
+    <string name="inventory_landmark_pinned_notice">\"%1$s\" fixado nos Favoritos.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl copiada</string>
+    <string name="inventory_landmark_unpin_from_favorites">Remover dos Favoritos</string>
+    <string name="inventory_landmark_unpinned_notice">\"%1$s\" removido dos Favoritos.</string>
     <string name="inventory_preview_animation_action">Pré-visualizar animação</string>
     <string name="inventory_preview_animation_action_desc">Visualizar no seu avatar localmente ou no mundo</string>
     <string name="inventory_preview_animation_sheet_title">Controles de reprodução de animação</string>
@@ -133,6 +162,7 @@
     <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
     <string name="notif_action_reply">Responda.</string>
+    <string name="notif_catch_up_sender_label">Resumo rápido</string>
     <string name="notif_channel_group_chat_desc">Mensagens recebidas de chat em grupo e avisos de grupo enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat em grupo e avisos</string>
     <string name="notif_channel_inventory_offers_desc">Itens de inventário, objetos e ofertas de marcos recebidos enquanto o Linkpoint está em segundo plano</string>
@@ -622,6 +652,7 @@
     <string name="social_people_hub_tab_friends">Amigos</string>
     <string name="social_people_hub_tab_groups">Grupos</string>
     <string name="social_people_hub_tab_nearby">Por perto</string>
+    <string name="social_people_hub_tab_recent">Recentes</string>
     <string name="social_people_locate_on_map">Localizar no mapa</string>
     <string name="social_people_look_at">Olhe.</string>
     <string name="social_people_map_location">Localização do Mapa</string>
@@ -843,6 +874,31 @@
     <string name="social_profile_your_resident_profile">Seu perfil de residente.</string>
     <string name="social_radar_freeze_order">Ordem de parada.</string>
     <string name="social_radar_legend_cd">Legenda do radar: losango é amigo, círculo é residente, quadrado cortado é bloqueado, mira é você</string>
+    <string name="social_recent_clear">Limpar</string>
+    <string name="social_recent_clear_confirm_action">Limpar recentes</string>
+    <string name="social_recent_clear_confirm_message">Isso remove todos os residentes encontrados recentemente desta conta neste dispositivo.</string>
+    <string name="social_recent_clear_confirm_title">Limpar residentes recentes?</string>
+    <string name="social_recent_empty">Os residentes encontrados no chat local, MI ou radar próximo aparecerão aqui.</string>
+    <string name="social_recent_filter_all">Todos</string>
+    <string name="social_recent_filter_chat">Chat</string>
+    <string name="social_recent_filter_im">MI</string>
+    <string name="social_recent_filter_nearby">Por perto</string>
+    <string name="social_recent_filtered_empty">Nenhum residente recente corresponde à sua pesquisa ou filtro.</string>
+    <string name="social_recent_search_placeholder">Pesquisar residentes recentes</string>
+    <string name="social_recent_sort_label">Ordenar: %1$s</string>
+    <string name="social_recent_sort_most_recent">Mais recentes</string>
+    <string name="social_recent_sort_name">Nome</string>
+    <string name="social_recent_source_im">MI</string>
+    <string name="social_recent_source_left_region">Saiu da região</string>
+    <string name="social_recent_source_local_chat">Chat local</string>
+    <string name="social_recent_source_nearby">Por perto</string>
+    <string name="social_recent_status_blocked">Bloqueado</string>
+    <string name="social_recent_status_friend">Amigo</string>
+    <string name="social_recent_status_non_friend">Não amigo</string>
+    <string name="social_recent_time_days_ago">há %1$d d</string>
+    <string name="social_recent_time_hours_ago">há %1$d h</string>
+    <string name="social_recent_time_just_now">Agora mesmo</string>
+    <string name="social_recent_time_minutes_ago">há %1$d min</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d restrição ativa</item>
         <item quantity="many">%1$d restrições ativas</item>

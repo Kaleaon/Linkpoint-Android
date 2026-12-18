@@ -581,6 +581,7 @@ class SystemDialogAndCsubTest {
 
         val summary = GridConsoleLogic.summarize(logs)
         assertEquals(3, summary.entries)
+        assertEquals(1, summary.info)
         assertEquals(1, summary.warnings)
         assertEquals(1, summary.errors)
 
@@ -589,6 +590,73 @@ class SystemDialogAndCsubTest {
         assertEquals(listOf(warn), GridConsoleLogic.filterLogs(logs, "all", "handshake"))
         assertEquals(listOf(error), GridConsoleLogic.filterLogs(logs, "errors", "503"))
         assertTrue(GridConsoleLogic.filterLogs(logs, "errors", "handshake").isEmpty())
+
+        // Multi-severity filtering with explicit active level sets.
+        assertEquals(
+            listOf(warn, error),
+            GridConsoleLogic.filterLogs(logs, setOf(GridConsoleSeverity.WARN, GridConsoleSeverity.ERROR), ""),
+        )
+        assertEquals(
+            listOf(info),
+            GridConsoleLogic.filterLogs(logs, setOf(GridConsoleSeverity.INFO), ""),
+        )
+        assertTrue(GridConsoleLogic.filterLogs(logs, emptySet(), "").isEmpty())
+        assertEquals(
+            listOf(warn),
+            GridConsoleLogic.filterLogs(logs, setOf(GridConsoleSeverity.INFO, GridConsoleSeverity.WARN), "UDP"),
+        )
+
+        // Pause snapshot buffered-count tracking (newest-first storage).
+        val newest = TelemetryEntry(
+            timestamp = "12:00:04",
+            category = "NET",
+            code = "PING",
+            message = "Heartbeat",
+        )
+        val newest2 = TelemetryEntry(
+            timestamp = "12:00:05",
+            category = "NET",
+            code = "PONG",
+            message = "Heartbeat ack",
+        )
+        val snapshotNewestFirst = listOf(error, warn, info)
+        assertEquals(0, GridConsoleLogic.countBufferedSincePause(snapshotNewestFirst, snapshotNewestFirst))
+        assertEquals(
+            2,
+            GridConsoleLogic.countBufferedSincePause(listOf(newest2, newest, error, warn, info), snapshotNewestFirst),
+        )
+        assertEquals(
+            2,
+            GridConsoleLogic.countBufferedSincePause(listOf(newest2, newest), emptyList()),
+        )
+        // Evicted head (e.g. >100 entries rolled past buffer cap) reports full live buffer size.
+        assertEquals(
+            2,
+            GridConsoleLogic.countBufferedSincePause(listOf(newest2, newest), snapshotNewestFirst),
+        )
+        assertEquals(0, GridConsoleLogic.countBufferedSincePause(emptyList(), snapshotNewestFirst))
+
+        // Empty-state cause resolution.
+        assertEquals(
+            GridConsoleEmptyState.NO_LOGS,
+            GridConsoleLogic.resolveEmptyState(0, GridConsoleLogic.ALL_SEVERITIES, ""),
+        )
+        assertEquals(
+            GridConsoleEmptyState.ALL_SEVERITIES_OFF,
+            GridConsoleLogic.resolveEmptyState(3, emptySet(), ""),
+        )
+        assertEquals(
+            GridConsoleEmptyState.QUERY_NO_MATCH,
+            GridConsoleLogic.resolveEmptyState(3, GridConsoleLogic.ALL_SEVERITIES, "nomatch"),
+        )
+        assertEquals(
+            GridConsoleEmptyState.FILTER_NO_MATCH,
+            GridConsoleLogic.resolveEmptyState(3, setOf(GridConsoleSeverity.ERROR), ""),
+        )
+        assertEquals(
+            GridConsoleEmptyState.FILTER_NO_MATCH,
+            GridConsoleLogic.resolveEmptyState(3, setOf(GridConsoleSeverity.WARN), "nomatch"),
+        )
 
         val exported = GridConsoleLogic.formatLogsForExport(listOf(info, error))
         assertTrue(exported.contains("[12:00:01] [INFO] [CONNECTED] Circuit established"))

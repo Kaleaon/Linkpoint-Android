@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -160,6 +158,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -176,6 +175,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -631,7 +631,7 @@ fun MoreScreen(
                         .fillMaxWidth()
                         .then(profileDecor)
                         .clip(profileShape)
-                        .clickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
+                        .audioClickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
                         .testTag("more_item_my_profile"),
                 ) {
                     Row(
@@ -750,7 +750,7 @@ fun MoreScreen(
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 96.dp)
                                             .background(liveBg, RectangleShape)
-                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .audioClickable(role = Role.Button) { openItem(tile) }
                                             .padding(12.dp)
                                             .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
@@ -812,7 +812,7 @@ fun MoreScreen(
                                             .defaultMinSize(minHeight = 68.dp)
                                             .then(tileDecor)
                                             .clip(tileShape)
-                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .audioClickable(role = Role.Button) { openItem(tile) }
                                             .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
                                         Row(
@@ -906,7 +906,7 @@ fun MoreScreen(
                                         Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 56.dp)
-                                            .clickable(role = Role.Button) { openItem(m) }
+                                            .audioClickable(role = Role.Button) { openItem(m) }
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
                                             .testTag("more_item_${m.name.lowercase()}"),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1037,7 +1037,7 @@ fun MoreScreen(
 
                 MoreScreen.GESTURES -> GesturesScreen(host)
 
-                MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                MoreScreen.AREA_SEARCH -> ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) { AreaSearchPanel(host = host) }
 
                 MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1114,29 +1114,37 @@ fun MoreScreen(
                     onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
                 )
 
-                MoreScreen.REPORT_ABUSE -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.report_abuse_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        ThemedButton(
-                            onClick = { host.openAbuseReport() },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
-                        ) {
-                            Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.report_abuse_title))
-                        }
-                    }
-                }
+                MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
 
                 MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
                 MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportAbuseMoreRoute(host: ViewerHost) {
+    ResponsiveScreenContainer(
+        contentPadding = PaddingValues(16.dp),
+        contentModifier = Modifier.testTag("report_abuse_screen_content"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.report_abuse_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            ThemedButton(
+                onClick = { host.openAbuseReport() },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
+            ) {
+                Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.report_abuse_title))
             }
         }
     }
@@ -1160,10 +1168,9 @@ fun CacheScreen(
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "prefs"
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("cache_screen"),
+    ResponsiveLazyColumn(
+        modifier = modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("cache_screen"),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
