@@ -982,15 +982,16 @@ object AvatarRig {
         val avgLegZ = -0.5f * (leftLegZ + rightLegZ)
 
         // Now add `.anim` position tracks sparsely on top of the static local offsets.
-        var animControlsPelvisPos = false
+        var animPelvisPosWeight = 0f
         if (useWorkspaceAnim) {
             val animPosCount = workspace.animPosCount
             if (animPosCount > 0) {
                 val animPosJointIndices = workspace.animPosJointIndices
                 val animPos = workspace.animPos
+                val animPosWeights = workspace.animPosWeights
                 for (k in 0 until animPosCount) {
                     val idx = animPosJointIndices[k]
-                    if (idx == IDX_PELVIS) animControlsPelvisPos = true
+                    if (idx == IDX_PELVIS) animPelvisPosWeight = animPosWeights[k].coerceIn(0f, 1f)
                     val i3 = idx * 3
                     val k3 = k * 3
                     val pIdx = parentIndex[idx]
@@ -1009,7 +1010,9 @@ object AvatarRig {
         } else if (blendedPose != null && blendedPose.positions.isNotEmpty()) {
             for ((name, animOff) in blendedPose.positions) {
                 val idx = JOINT_INDEX[name] ?: continue
-                if (idx == IDX_PELVIS) animControlsPelvisPos = true
+                if (idx == IDX_PELVIS) {
+                    animPelvisPosWeight = (blendedPose.positionWeights[name] ?: 1f).coerceIn(0f, 1f)
+                }
                 val i3 = idx * 3
                 val pIdx = parentIndex[idx]
                 if (pIdx < 0) {
@@ -1044,7 +1047,7 @@ object AvatarRig {
         val pelvisBaseZ = groundedSoleZ + effectiveSoleToPelvis + resolvedHover + resolvedPelvisOffsetZ
 
         val proceduralPelvisZ = proceduralPelvisOffsetZ(motion, phaseSeconds, legHeightScale)
-        val effectiveProceduralPelvisZ = if (animControlsPelvisPos) 0f else proceduralPelvisZ
+        val effectiveProceduralPelvisZ = proceduralPelvisZ * (1f - animPelvisPosWeight)
         val pelvisZ = pelvisBaseZ + effectiveProceduralPelvisZ
 
         // Reset local rotations to identity (0, 0, 0, 1) and apply procedural rotations,
@@ -1557,6 +1560,7 @@ class AvatarPoseWorkspace {
     internal val animPosJointIndices = IntArray(jointCount)
     internal var animPosCount: Int = 0
     internal val animPos = FloatArray(jointCount * 3)
+    internal val animPosWeights = FloatArray(jointCount)
     internal val animJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
     internal val animJointWeight = FloatArray(jointCount)
     internal val constraintJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
