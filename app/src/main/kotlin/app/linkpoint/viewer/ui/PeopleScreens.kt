@@ -312,8 +312,7 @@ internal object RadarAccessibility {
         else -> meters.roundToInt()
     }
 
-    fun saturatingRoundedMeters(meters: Float): Int? =
-        saturatingRoundedMeters(meters.toDouble())
+    fun saturatingRoundedMeters(meters: Float): Int? = saturatingRoundedMeters(meters.toDouble())
 
     /**
      * Maps Second Life horizontal offset ([dx] East, [dy] North) to an 8-point compass bearing.
@@ -491,10 +490,9 @@ internal object RadarAccessibility {
      * wire distance is unknown, not "farthest", so an all-unknown list
      * has no nearest instead of reporting a corrupt entry.
      */
-    fun findNearestObject(nearbyObjects: List<AreaSearchItem>): AreaSearchItem? =
-        nearbyObjects
-            .filter { it.distanceMeters.isFinite() && it.distanceMeters >= 0f }
-            .minByOrNull { it.distanceMeters }
+    fun findNearestObject(nearbyObjects: List<AreaSearchItem>): AreaSearchItem? = nearbyObjects
+        .filter { it.distanceMeters.isFinite() && it.distanceMeters >= 0f }
+        .minByOrNull { it.distanceMeters }
 
     fun summarizeRadar(
         nearby: List<NearbyAvatar>,
@@ -4485,8 +4483,7 @@ internal object RadarElevationLogic {
      * (unknown, shown as hidden by the badge). Infinite or overflowing
      * deltas saturate instead of throwing in roundToInt.
      */
-    fun computeElevationDeltaMeters(targetZ: Float, selfZ: Float): Int? =
-        RadarAccessibility.saturatingRoundedMeters(targetZ - selfZ)
+    fun computeElevationDeltaMeters(targetZ: Float, selfZ: Float): Int? = RadarAccessibility.saturatingRoundedMeters(targetZ - selfZ)
 
     fun formatElevationDelta(deltaMeters: Int): String = when {
         deltaMeters > 0 -> "+${deltaMeters}m"

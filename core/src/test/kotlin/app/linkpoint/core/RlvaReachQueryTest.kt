@@ -21,7 +21,7 @@ class RlvaReachQueryTest {
 
     private fun newSessionWithSelfAvatar(avatarPos: Vec3 = Vec3(128f, 128f, 25f)): Pair<ViewerSession, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
             scope = scope,
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
