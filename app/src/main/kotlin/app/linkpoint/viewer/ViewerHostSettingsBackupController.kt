@@ -25,10 +25,8 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VSyncMode
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Cohesive feature controller for categorized settings backup, restore, scoped reset,
@@ -287,8 +285,6 @@ internal class ViewerHostSettingsBackupController(
                             host.reloadAccountScopedPreferencesFromStore()
                         }
                     }
-                    val previousStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
-                    val previousStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
                     host.caches.setTotalLimitMb(targetLimitMb)
                     host.caches.setDiskSpacePolicy(
                         DiskSpacePolicy(
@@ -299,28 +295,23 @@ internal class ViewerHostSettingsBackupController(
                     for ((bucket, enabled) in bucketStates) {
                         host.caches.setBucketEnabled(bucket, enabled)
                     }
+                    val newRoot = host.caches.rootDirectory()
                     val newStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
                     val newStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
-                    val needsStreamReset =
-                        (!newStreamingEnabled && previousStreamingEnabled) ||
-                            newStreamingLimitBytes != previousStreamingLimitBytes ||
-                            host.streamingCache.streamingBytesUsed() > newStreamingLimitBytes
-                    if (needsStreamReset) {
-                        withContext(Dispatchers.Main) { host.parcelAudio.releaseActivePlayersForCacheReset() }
-                    }
-                    try {
+                    val needsStreamReset = host.streamingCache.willResetStreamingCache(
+                        newRootDir = newRoot,
+                        newStreamingLimitBytes = newStreamingLimitBytes,
+                        newStreamingEnabled = newStreamingEnabled,
+                    )
+                    host.withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                         host.streamingCache.reconfigure(
-                            newRootDir = host.caches.rootDirectory(),
+                            newRootDir = newRoot,
                             newStreamingLimitBytes = newStreamingLimitBytes,
                             newDownloadsLimitBytes = host.caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
                             newStreamingEnabled = newStreamingEnabled,
                             newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                         )
                         host.cacheOverview.value = host.caches.overview()
-                    } finally {
-                        if (needsStreamReset) {
-                            withContext(Dispatchers.Main + NonCancellable) { host.parcelAudio.reconnectActiveStreams() }
-                        }
                     }
                 }
             },

@@ -1023,16 +1023,20 @@ fun SoundScreen(host: ViewerHost) {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun ParcelVideoPlayerDialog(
+internal fun ParcelVideoPlayerDialog(
     host: ViewerHost,
     url: String,
     volume: Float,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var errorMessage by remember(url) { mutableStateOf<String?>(null) }
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
+        mutableStateOf<String?>(null)
+    }
     val exo =
-        remember(url) {
+        remember(url, activeGridCacheKey, streamingCacheGeneration) {
             val dsFactory =
                 host.streamingCache.buildMediaDataSourceFactory(
                     "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)",
@@ -1072,8 +1076,11 @@ private fun ParcelVideoPlayerDialog(
         }
     DisposableEffect(exo) {
         onDispose {
-            host.mediaPlayerFactory.unregister(exo)
-            exo.release()
+            if (host.mediaPlayerFactory.unregisterIfActive(exo)) {
+                val _ = runCatching { exo.stop() }
+                val _ = runCatching { exo.clearMediaItems() }
+                val _ = runCatching { exo.release() }
+            }
         }
     }
     ThemedDialog(
@@ -1108,6 +1115,11 @@ private fun ParcelVideoPlayerDialog(
                 PlayerView(context).apply {
                     player = exo
                     useController = true
+                }
+            },
+            update = { view ->
+                if (view.player !== exo) {
+                    view.player = exo
                 }
             },
             modifier =
