@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -34,7 +35,8 @@ class AvatarSilhouetteShaderAndBindingTest {
 
     @Test
     fun `avatar_silhouette mat header, uniforms, and skinning variant contract match Filament requirements`() {
-        val parsed = MatFileParser.parse(readAvatarSilhouetteMat())
+        val matSource = readAvatarSilhouetteMat()
+        val parsed = MatFileParser.parse(matSource)
         assertEquals("avatar_silhouette", parsed.name)
         assertEquals("unlit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
@@ -58,6 +60,14 @@ class AvatarSilhouetteShaderAndBindingTest {
         )
         val actualParams = parsed.parameters.associate { it.name to it.type }
         assertEquals(expectedParams, actualParams)
+        assertTrue(
+            "uSilhouetteColor default must use linear-space RGB with linear alpha",
+            "name : uSilhouetteColor, default : [0.083535, 0.570482, 1.0, 0.90]" in matSource,
+        )
+        assertTrue(
+            "uFillColor default must use linear-space RGB with linear alpha",
+            "name : uFillColor, default : [0.010023, 0.046964, 0.119280, 0.22]" in matSource,
+        )
 
         assertNotNull("avatar_silhouette.mat must define vertex block for normal extrusion", parsed.vertexCode)
         assertTrue(
@@ -97,6 +107,16 @@ class AvatarSilhouetteShaderAndBindingTest {
         )
         assertEquals(7, writtenFloats.size)
         assertEquals(2, writtenFloat4s.size)
+        val silColor = writtenFloat4s[AvatarSilhouetteBindingLogic.PARAM_SILHOUETTE_COLOR]!!
+        assertEquals(DynamicSH.srgbToLinear(AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_R.toDouble()).toFloat(), silColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_G.toDouble()).toFloat(), silColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_B.toDouble()).toFloat(), silColor[2], 1e-6f)
+        assertEquals(AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_A, silColor[3], 1e-6f)
+        val fillColor = writtenFloat4s[AvatarSilhouetteBindingLogic.PARAM_FILL_COLOR]!!
+        assertEquals(DynamicSH.srgbToLinear(AvatarSilhouetteBindingLogic.DEFAULT_FILL_R.toDouble()).toFloat(), fillColor[0], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(AvatarSilhouetteBindingLogic.DEFAULT_FILL_G.toDouble()).toFloat(), fillColor[1], 1e-6f)
+        assertEquals(DynamicSH.srgbToLinear(AvatarSilhouetteBindingLogic.DEFAULT_FILL_B.toDouble()).toFloat(), fillColor[2], 1e-6f)
+        assertEquals(AvatarSilhouetteBindingLogic.DEFAULT_FILL_A, fillColor[3], 1e-6f)
         assertEquals(24.5f, writtenFloats[AvatarSilhouetteBindingLogic.PARAM_REVEAL_HEIGHT]!!, 1e-4f)
         assertEquals(0.0f, writtenFloats[AvatarSilhouetteBindingLogic.PARAM_LIGHTWEIGHT_MODE]!!, 1e-4f)
         assertEquals(0.005f, writtenFloats[AvatarSilhouetteBindingLogic.PARAM_NORMAL_OFFSET]!!, 1e-5f)
@@ -123,9 +143,11 @@ class AvatarSilhouetteShaderAndBindingTest {
         assertFalse(GlesShaderProgramId.AVATAR_SILHOUETTE in GlesShaderLibrary.CORE_PROGRAMS)
 
         val requiredUniforms = GlesShaderCatalog.requiredUniforms(GlesShaderProgramId.AVATAR_SILHOUETTE)
+        val requiredEs3Uniforms = GlesShaderCatalog.requiredEs3Uniforms(GlesShaderProgramId.AVATAR_SILHOUETTE)
         val requiredAttributes = GlesShaderCatalog.requiredAttributes(GlesShaderProgramId.AVATAR_SILHOUETTE)
         assertTrue("requiredUniforms must contain uRevealParams", "uRevealParams" in requiredUniforms)
         assertTrue("requiredUniforms must contain uSilhouetteParams", "uSilhouetteParams" in requiredUniforms)
+        assertTrue("requiredEs3Uniforms must contain uLinearOutput", "uLinearOutput" in requiredEs3Uniforms)
         assertTrue(
             "requiredAttributes must contain aPosition, aNormal, aJoints, aWeights",
             "aPosition" in requiredAttributes &&
@@ -142,6 +164,14 @@ class AvatarSilhouetteShaderAndBindingTest {
             assertTrue("$label FS must clip below uRevealParams.x", "uRevealParams.x" in pair.fragmentSource && "discard" in pair.fragmentSource)
             assertTrue("$label FS must support lightweight fallback via uSilhouetteParams.z", "uSilhouetteParams.z" in pair.fragmentSource)
             assertTrue("$label FS must compute Fresnel rim from uCameraPos and uSilhouetteParams.x", "uCameraPos" in pair.fragmentSource && "uSilhouetteParams.x" in pair.fragmentSource)
+            if (useEs3) {
+                assertTrue("$label FS must declare uLinearOutput", "uniform float uLinearOutput;" in pair.fragmentSource)
+                assertTrue("$label FS must decode uFillColor.rgb via srgbToLinear", "srgbToLinear(uFillColor.rgb)" in pair.fragmentSource)
+                assertTrue("$label FS must decode uSilhouetteColor.rgb via srgbToLinear", "srgbToLinear(uSilhouetteColor.rgb)" in pair.fragmentSource)
+            } else {
+                assertFalse("$label FS must omit uLinearOutput on ES 2.0", "uLinearOutput" in pair.fragmentSource)
+                assertFalse("$label FS must omit srgbToLinear on ES 2.0", "srgbToLinear(" in pair.fragmentSource)
+            }
         }
     }
 

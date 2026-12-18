@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.poser
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,10 +33,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +67,42 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.safeLaunch
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
+private const val DETECTION_ERROR_THROTTLE_MS = 2_000L
+
+/**
+ * Thread-safe, throttled reporter for live camera ML Kit / MediaPipe frame detection errors.
+ * Prevents 30 fps frame failures from spamming state updates while allowing immediate reporting
+ * after [reset] (called when a valid landmark or face frame arrives).
+ */
+internal class ThrottledDetectionErrorReporter(
+    private val fallbackMessage: String,
+    private val throttleMs: Long = DETECTION_ERROR_THROTTLE_MS,
+    private val clockMs: () -> Long = { SystemClock.elapsedRealtime() },
+    private val onReport: (String) -> Unit,
+) {
+    private val lastReportedAtMs = AtomicLong(Long.MIN_VALUE)
+
+    fun report(error: Throwable) {
+        val now = clockMs()
+        while (true) {
+            val prev = lastReportedAtMs.get()
+            if (prev != Long.MIN_VALUE && now - prev < throttleMs) {
+                return
+            }
+            if (lastReportedAtMs.compareAndSet(prev, now)) {
+                val message = error.message?.takeIf { it.isNotBlank() } ?: fallbackMessage
+                onReport(message)
+                return
+            }
+        }
+    }
+
+    fun reset() {
+        lastReportedAtMs.set(Long.MIN_VALUE)
+    }
+}
 
 /** Capture pipeline mode inside [PoseCaptureDialog]. */
 enum class PoseCaptureMode {
@@ -110,27 +149,80 @@ fun PoseCaptureDialog(
     photoFaceDetector: (suspend (Uri) -> Result<FaceCaptureFrame?>)? = null,
     liveFaceFrameOverride: FaceCaptureFrame? = null,
     liveCameraPreviewOverride: (@Composable (PoseCaptureMode, Boolean) -> Unit)? = null,
+    onLiveCaptureCallbacksReady: (
+        (
+            onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+            onDetectionError: (Throwable) -> Unit,
+        ) -> Unit
+    )? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
 
     val hasCameraHardware = hasCameraHardwareOverride ?: remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
     }
 
-    val captureModeState = remember(initialMode) { mutableStateOf(initialMode) }
-    val useFrontCameraState = remember(initialMode) { mutableStateOf(initialMode == PoseCaptureMode.FACE) }
-    val liveCameraActive = remember { mutableStateOf(false) }
+    val captureModeState = rememberSaveable(initialMode) { mutableStateOf(initialMode) }
+    val useFrontCameraState = rememberSaveable(initialMode) { mutableStateOf(initialMode == PoseCaptureMode.FACE) }
+    val liveCameraActive = rememberSaveable { mutableStateOf(false) }
     val processingPhoto = remember { mutableStateOf(false) }
-    val statusMessage = remember { mutableStateOf<String?>(null) }
+    val statusMessage = rememberSaveable { mutableStateOf<String?>(null) }
     val latestLiveLandmarks = remember { mutableStateOf<Map<BodyLandmarkType, BodyLandmark3D>>(emptyMap()) }
     val latestLiveFace = remember(liveFaceFrameOverride) { mutableStateOf(liveFaceFrameOverride) }
 
     val cameraDeniedText = stringResource(R.string.world_poser_capture_camera_denied)
     val cameraUnavailableText = stringResource(R.string.world_poser_capture_camera_unavailable)
+    val detectionFailedText = stringResource(R.string.world_poser_capture_detection_failed)
     val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
     val noFaceText = stringResource(R.string.world_poser_capture_no_face)
     val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
+
+    val detectionErrorReporter = remember(detectionFailedText, mainExecutor) {
+        ThrottledDetectionErrorReporter(
+            fallbackMessage = detectionFailedText,
+            onReport = { message ->
+                mainExecutor.execute {
+                    statusMessage.value = message
+                }
+            },
+        )
+    }
+
+    val handleLiveLandmarks: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit = remember(mainExecutor, detectionErrorReporter) {
+        { landmarks ->
+            mainExecutor.execute {
+                latestLiveLandmarks.value = landmarks
+                if (landmarks.isNotEmpty()) {
+                    detectionErrorReporter.reset()
+                    statusMessage.value = null
+                }
+            }
+        }
+    }
+
+    val handleLiveFace: (FaceCaptureFrame?) -> Unit = remember(mainExecutor, detectionErrorReporter) {
+        { frame ->
+            mainExecutor.execute {
+                latestLiveFace.value = frame
+                if (frame != null && frame.blendshapes.isNotEmpty()) {
+                    detectionErrorReporter.reset()
+                    statusMessage.value = null
+                }
+            }
+        }
+    }
+
+    val handleDetectionError: (Throwable) -> Unit = remember(detectionErrorReporter) {
+        { err -> detectionErrorReporter.report(err) }
+    }
+
+    if (onLiveCaptureCallbacksReady != null) {
+        SideEffect {
+            onLiveCaptureCallbacksReady(handleLiveLandmarks, handleDetectionError)
+        }
+    }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -289,11 +381,12 @@ fun PoseCaptureDialog(
                         LiveCameraCapturePreview(
                             captureMode = captureMode,
                             useFrontCamera = useFrontCamera,
-                            onLandmarksDetected = { latestLiveLandmarks.value = it },
-                            onFaceDetected = { latestLiveFace.value = it },
+                            onLandmarksDetected = handleLiveLandmarks,
+                            onFaceDetected = handleLiveFace,
+                            onDetectionError = handleDetectionError,
                             onCameraError = { err ->
                                 liveCameraActive.value = false
-                                statusMessage.value = err.message ?: cameraUnavailableText
+                                statusMessage.value = err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -538,6 +631,7 @@ private fun LiveCameraCapturePreview(
     useFrontCamera: Boolean,
     onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
     onFaceDetected: (FaceCaptureFrame?) -> Unit,
+    onDetectionError: (Throwable) -> Unit,
     onCameraError: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -593,7 +687,7 @@ private fun LiveCameraCapturePreview(
                                                     detector = bodyDetector,
                                                     imageProxy = imageProxy,
                                                     onLandmarks = onLandmarksDetected,
-                                                    onError = {},
+                                                    onError = onDetectionError,
                                                 )
                                             }
 
@@ -601,7 +695,7 @@ private fun LiveCameraCapturePreview(
                                                 FaceCaptureBridge.processImageProxy(
                                                     landmarker = faceLandmarker,
                                                     imageProxy = imageProxy,
-                                                    onError = {},
+                                                    onError = onDetectionError,
                                                 )
                                             }
 

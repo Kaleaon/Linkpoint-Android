@@ -541,6 +541,14 @@
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
+    <string name="world_avatar_health_complexity_detach">Ablegen</string>
+    <string name="world_avatar_health_complexity_empty">Keine getragenen Körperanhänge erkannt.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s Dreiecke</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s Dreiecke</string>
+    <string name="world_avatar_health_complexity_show_all">Alle anzeigen (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Top 5 anzeigen</string>
+    <string name="world_avatar_health_complexity_title">Avatar-Komplexität</string>
+    <string name="world_avatar_health_complexity_unavailable">Die Avatar-Komplexität ist erst verfügbar, wenn die Regionsszene geladen ist.</string>
     <string name="world_avatar_health_experiences_subtitle">Erlaubte Erlebnisse prüfen oder widerrufen, die deinen Avatar animieren oder teleportieren</string>
     <string name="world_avatar_health_experiences_title">Erlebnisse verwalten</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes-on-Mesh-Ebenen und klassische Kleidung neu backen</string>
@@ -1715,6 +1723,7 @@
     <string name="world_poser_capture_camera_hint">Erfasse den ganzen Körper oder Oberkörper im Bild und tippe dann auf Bild aufnehmen.</string>
     <string name="world_poser_capture_camera_live">Live-Kamera</string>
     <string name="world_poser_capture_camera_unavailable">Kamerahardware ist auf diesem Gerät nicht verfügbar. Wähle stattdessen ein Foto.</string>
+    <string name="world_poser_capture_detection_failed">Posenerkennung fehlgeschlagen. Versuche besseres Licht oder richte die Kamera neu aus.</string>
     <string name="world_poser_capture_dialog_subtitle">Die gesamte Posenerkennung läuft ausschließlich auf dem Gerät. Kamerabilder und Orientierungspunkte werden niemals über das Netzwerk gesendet.</string>
     <string name="world_poser_capture_dialog_title">Pose erfassen</string>
     <string name="world_poser_capture_face_hint">Zentriere dein Gesicht bei gutem Licht, halte den Ausdruck und tippe auf Frame aufnehmen.</string>
@@ -1770,12 +1779,22 @@
     <string name="world_poser_publish_confirm_action">Bestätigen &amp; hochladen (%1$s)</string>
     <string name="world_poser_publish_confirm_body">\"%1$s\" für %2$s in deinen Inventarordner Animationen hochladen?</string>
     <string name="world_poser_publish_confirm_title">Gebühr für Animations-Upload bestätigen</string>
+    <string name="world_poser_publish_default_name">Eigene Pose</string>
     <string name="world_poser_publish_dialog_title">Posen-Animation veröffentlichen</string>
     <string name="world_poser_publish_ease_in_label">Einblenden (s)</string>
     <string name="world_poser_publish_ease_out_label">Ausblenden (s)</string>
     <string name="world_poser_publish_emote_label">Klassischer Emote-Fallback (Optional)</string>
     <string name="world_poser_publish_emote_none">Keine</string>
+    <string name="world_poser_publish_error_compile">.anim-Nutzdaten konnten nicht kompiliert werden.</string>
+    <string name="world_poser_publish_error_quote">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden.</string>
+    <string name="world_poser_publish_error_upload">Hochladen der Animation fehlgeschlagen.</string>
+    <string name="world_poser_publish_hand_pose_fist">Faust</string>
     <string name="world_poser_publish_hand_pose_label">Handpose</string>
+    <string name="world_poser_publish_hand_pose_open_palm">Offene Handfläche</string>
+    <string name="world_poser_publish_hand_pose_peace">Peace</string>
+    <string name="world_poser_publish_hand_pose_point">Zeigen</string>
+    <string name="world_poser_publish_hand_pose_relaxed">Entspannt</string>
+    <string name="world_poser_publish_hand_pose_spread">Gespreizt</string>
     <string name="world_poser_publish_loop_summary">Hält die statische Pose in der Welt dauerhaft aktiv.</string>
     <string name="world_poser_publish_loop_title">Statische Pose wiederholen</string>
     <string name="world_poser_publish_looping">Schleife</string>

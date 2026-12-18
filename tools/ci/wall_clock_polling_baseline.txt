@@ -19,7 +19,6 @@ core/src/test/kotlin/app/linkpoint/core/BackgroundPowerProfileTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/CacheAndCredentialsTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/CacheOverviewOffLockTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/CapabilityAssetCacheTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/EventDrivenIdleAndDozeRecoveryTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/GridCapabilityIsolationTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/GroupAdminControllerTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/HttpResponseCapTest.kt 1

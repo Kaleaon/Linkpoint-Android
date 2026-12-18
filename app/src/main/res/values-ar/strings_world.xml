@@ -665,6 +665,14 @@
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
+    <string name="world_avatar_health_complexity_detach">فصل</string>
+    <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s مثلث</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s مثلث</string>
+    <string name="world_avatar_health_complexity_show_all">عرض الكل (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">عرض أعلى 5</string>
+    <string name="world_avatar_health_complexity_title">تعقيد الأفاتار</string>
+    <string name="world_avatar_health_complexity_unavailable">تعقيد الأفاتار غير متاح حتى يكتمل تحميل مشهد المنطقة.</string>
     <string name="world_avatar_health_experiences_subtitle">مراجعة أو إلغاء التجارب المسموح بها التي تحرك صورتك الرمزية أو تنقلها</string>
     <string name="world_avatar_health_experiences_title">إدارة التجارب</string>
     <string name="world_avatar_health_force_appearance_subtitle">إعادة معالجة طبقات Bakes on Mesh والملابس الكلاسيكية</string>
@@ -1983,6 +1991,7 @@
     <string name="world_poser_capture_camera_hint">اضبط الإطار ليشمل الجسم بالكامل أو الجزء العلوي، ثم اضغط على التقاط إطار.</string>
     <string name="world_poser_capture_camera_live">كاميرا مباشرة</string>
     <string name="world_poser_capture_camera_unavailable">عتاد الكاميرا غير متاح على هذا الجهاز. اختر صورة بدلاً من ذلك.</string>
+    <string name="world_poser_capture_detection_failed">فشل اكتشاف الوضعية. جرّب إضاءة أفضل أو أعد توجيه الكاميرا.</string>
     <string name="world_poser_capture_dialog_subtitle">يعمل كشف الوضعية بالكامل على الجهاز فقط. لا يتم إرسال إطارات الكاميرا أو النقاط المرجعية عبر الشبكة أبداً.</string>
     <string name="world_poser_capture_dialog_title">التقاط وضعية</string>
     <string name="world_poser_capture_face_hint">ضع وجهك في المنتصف بإضاءة جيدة وثبت تعبيرك ثم اضغط التقاط الإطار.</string>
@@ -2058,12 +2067,22 @@
     <string name="world_poser_publish_confirm_action">تأكيد ورفع (%1$s)</string>
     <string name="world_poser_publish_confirm_body">هل تريد رفع \"%1$s\" إلى مجلد حركات المخزون مقابل %2$s؟</string>
     <string name="world_poser_publish_confirm_title">تأكيد رسوم رفع الحركة</string>
+    <string name="world_poser_publish_default_name">وضعية مخصصة</string>
     <string name="world_poser_publish_dialog_title">نشر حركة الوضعية</string>
     <string name="world_poser_publish_ease_in_label">تلاشي الدخول (ث)</string>
     <string name="world_poser_publish_ease_out_label">تلاشي الخروج (ث)</string>
     <string name="world_poser_publish_emote_label">تعبير كلاسيكي بديل (اختياري)</string>
     <string name="world_poser_publish_emote_none">بدون</string>
+    <string name="world_poser_publish_error_compile">فشل تجميع حزمة .anim.</string>
+    <string name="world_poser_publish_error_quote">تعذّر الحصول على عرض رسوم الرفع من الشبكة.</string>
+    <string name="world_poser_publish_error_upload">فشل رفع الحركة.</string>
+    <string name="world_poser_publish_hand_pose_fist">قبضة</string>
     <string name="world_poser_publish_hand_pose_label">وضعية اليد</string>
+    <string name="world_poser_publish_hand_pose_open_palm">كف مفتوحة</string>
+    <string name="world_poser_publish_hand_pose_peace">سلام</string>
+    <string name="world_poser_publish_hand_pose_point">إشارة</string>
+    <string name="world_poser_publish_hand_pose_relaxed">مسترخية</string>
+    <string name="world_poser_publish_hand_pose_spread">ممدودة</string>
     <string name="world_poser_publish_loop_summary">يبقي الوضعية الثابتة نشطة باستمرار داخل العالم.</string>
     <string name="world_poser_publish_loop_title">تكرار الوضعية الثابتة</string>
     <string name="world_poser_publish_looping">متكرر</string>

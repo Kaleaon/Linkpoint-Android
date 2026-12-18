@@ -603,6 +603,14 @@
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
+    <string name="world_avatar_health_complexity_detach">Снять</string>
+    <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s треуг.</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s треуг.</string>
+    <string name="world_avatar_health_complexity_show_all">Показать все (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Показать топ-5</string>
+    <string name="world_avatar_health_complexity_title">Сложность аватара</string>
+    <string name="world_avatar_health_complexity_unavailable">Сложность аватара недоступна, пока не загрузится сцена региона.</string>
     <string name="world_avatar_health_experiences_subtitle">Просмотрите или отзовите разрешённые впечатления, анимирующие или телепортирующие ваш аватар</string>
     <string name="world_avatar_health_experiences_title">Управление впечатлениями</string>
     <string name="world_avatar_health_force_appearance_subtitle">Перезапечь слои Bakes on Mesh и классическую одежду</string>
@@ -1849,6 +1857,7 @@
     <string name="world_poser_capture_camera_hint">Поместите в кадр всю фигуру или верхнюю часть тела, затем нажмите Захватить кадр.</string>
     <string name="world_poser_capture_camera_live">Живая камера</string>
     <string name="world_poser_capture_camera_unavailable">Камера недоступна на этом устройстве. Вместо этого выберите фотографию.</string>
+    <string name="world_poser_capture_detection_failed">Не удалось распознать позу. Попробуйте лучшее освещение или измените положение камеры.</string>
     <string name="world_poser_capture_dialog_subtitle">Распознавание поз выполняется строго на устройстве. Кадры камеры и ключевые точки никогда не передаются по сети.</string>
     <string name="world_poser_capture_dialog_title">Захват позы</string>
     <string name="world_poser_capture_face_hint">Поместите лицо в центр при хорошем освещении, удерживайте мимику и нажмите Захватить кадр.</string>
@@ -1914,12 +1923,22 @@
     <string name="world_poser_publish_confirm_action">Подтвердить и загрузить (%1$s)</string>
     <string name="world_poser_publish_confirm_body">Загрузить \"%1$s\" в папку инвентаря Анимации за %2$s?</string>
     <string name="world_poser_publish_confirm_title">Подтверждение стоимости загрузки</string>
+    <string name="world_poser_publish_default_name">Пользовательская поза</string>
     <string name="world_poser_publish_dialog_title">Опубликовать анимацию позы</string>
     <string name="world_poser_publish_ease_in_label">Плавный вход (с)</string>
     <string name="world_poser_publish_ease_out_label">Плавный выход (с)</string>
     <string name="world_poser_publish_emote_label">Классическая эмоция (необязательно)</string>
     <string name="world_poser_publish_emote_none">Нет</string>
+    <string name="world_poser_publish_error_compile">Не удалось скомпилировать данные .anim.</string>
+    <string name="world_poser_publish_error_quote">Не удалось получить расчёт стоимости загрузки от сетки.</string>
+    <string name="world_poser_publish_error_upload">Не удалось загрузить анимацию.</string>
+    <string name="world_poser_publish_hand_pose_fist">Кулак</string>
     <string name="world_poser_publish_hand_pose_label">Поза кистей</string>
+    <string name="world_poser_publish_hand_pose_open_palm">Открытая ладонь</string>
+    <string name="world_poser_publish_hand_pose_peace">Мир</string>
+    <string name="world_poser_publish_hand_pose_point">Указание</string>
+    <string name="world_poser_publish_hand_pose_relaxed">Расслабленная</string>
+    <string name="world_poser_publish_hand_pose_spread">Раскрытая</string>
     <string name="world_poser_publish_loop_summary">Постоянно удерживает статичную позу активной в мире.</string>
     <string name="world_poser_publish_loop_title">Зациклить статичную позу</string>
     <string name="world_poser_publish_looping">Цикл</string>

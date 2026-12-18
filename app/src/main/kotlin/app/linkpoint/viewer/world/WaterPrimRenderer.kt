@@ -184,6 +184,16 @@ class WaterPrimRenderer(
      */
     private var appliedRefractionMap: Texture? = null
     private var appliedRefractionDepthMap: Texture? = null
+    private var waterReceiveShadows: Boolean = false
+
+    /** Enable or disable directional CSM shadow reception across all live and future water prim surfaces. */
+    fun setWaterReceiveShadows(enabled: Boolean) {
+        if (waterReceiveShadows == enabled) return
+        waterReceiveShadows = enabled
+        for (pw in prims.values) {
+            pw.water.setReceiveShadows(pw.entity, enabled)
+        }
+    }
 
     /**
      * Bind the refraction color and optional sampleable depth textures into every live prim-water
@@ -453,6 +463,9 @@ class WaterPrimRenderer(
             // surface never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, entity)
+        if (waterReceiveShadows) {
+            water.setReceiveShadows(entity, true)
+        }
         scene.addEntity(entity)
         val worldBounds = computeWorldAabb(entry.geometry.positions, entry.plan.waterLevel, entry.walls.positions)
         return PrimWater(
@@ -507,8 +520,11 @@ class WaterPrimRenderer(
     }
 
     private fun buildBuffers(geometry: WaterPrimRender.SurfaceGeometry): Pair<VertexBuffer, IndexBuffer> {
-        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(geometry.indexCount)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
+        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(geometry.indexCount)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.SHORT4, 0, 8)
+            .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+            .build(engine)
         var ib: IndexBuffer? = null
         try {
             val vd = ByteBuffer.allocateDirect(geometry.positions.size * 4).order(ByteOrder.nativeOrder())
@@ -517,6 +533,14 @@ class WaterPrimRenderer(
                     b.flip()
                 }
             vb.setBufferAt(engine, 0, vd)
+            val td = ByteBuffer.allocateDirect(geometry.indexCount * 8).order(ByteOrder.nativeOrder())
+                .also { b ->
+                    repeat(geometry.indexCount) {
+                        b.putShort(0).putShort(0).putShort(0).putShort(Short.MAX_VALUE)
+                    }
+                    b.flip()
+                }
+            vb.setBufferAt(engine, 1, td)
             val builtIb = IndexBuffer.Builder().indexCount(geometry.indexCount).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
             ib = builtIb
             val id = ByteBuffer.allocateDirect(geometry.indexCount * 2).order(ByteOrder.nativeOrder())
