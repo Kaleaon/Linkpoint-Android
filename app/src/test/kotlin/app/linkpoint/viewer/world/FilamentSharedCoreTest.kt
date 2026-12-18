@@ -942,6 +942,102 @@ class FilamentSharedCoreTest {
     }
 
     @Test
+    fun sharedAvatarPoseCoordinatorCombinesGridHoverAndShapeHoverForRemoteAvatarPoseAndEyeOffset() {
+        val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        val scene = SceneStore()
+        val remoteId = UUID.fromString("34343434-5656-7878-9090-121212121212")
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val remoteAvatar = SimObject(
+            localId = 71L,
+            fullId = remoteId,
+            pcode = PCode.AVATAR,
+            position = Vec3(105f, 100f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.80f),
+        )
+        scene.putForTest(remoteAvatar)
+
+        val neutralParams = VisualParams.defaultParams()
+        val _ = scene.applyAvatarAppearance(
+            avatarId = remoteId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = neutralParams,
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3.ZERO,
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+        )
+        val basePelvisZ = coordinator.poseFor(71L)!!.jointPosition("mPelvis").z
+        val baseEyeZ = coordinator.eyeOffsetZ(remoteAvatar, scene)
+
+        // Update only Shape Hover (visualParams[IDX_HOVER]) while Grid Hover remains 0 -> must re-pose immediately.
+        val shapeHoverParams = VisualParams.writeSlider(neutralParams, hoverSpec, 0.75f)
+        val shapeHoverZ = VisualParams.hoverHeightZ(shapeHoverParams)
+        val _ = scene.applyAvatarAppearance(
+            avatarId = remoteId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = shapeHoverParams,
+            appearanceVersion = 2,
+            cofVersion = 2,
+            hoverHeight = Vec3.ZERO,
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0f,
+            nowNanos = 1_001_000_000L,
+            ownAvatarId = null,
+        )
+        assertEquals(2L, coordinator.stateFor(71L)!!.poseRevision)
+        assertEquals(basePelvisZ + shapeHoverZ, coordinator.poseFor(71L)!!.jointPosition("mPelvis").z, 1e-4f)
+        assertEquals(baseEyeZ + shapeHoverZ, coordinator.eyeOffsetZ(remoteAvatar, scene), 1e-4f)
+
+        // Combine Grid Hover (+0.30m) + Shape Hover additively on subsequent update.
+        val _ = scene.applyAvatarAppearance(
+            avatarId = remoteId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = shapeHoverParams,
+            appearanceVersion = 3,
+            cofVersion = 3,
+            hoverHeight = Vec3(0f, 0f, 0.30f),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0f,
+            nowNanos = 1_002_000_000L,
+            ownAvatarId = null,
+        )
+        val combinedHover = VisualParams.effectiveHoverHeightZ(0.30f, shapeHoverZ)
+        assertEquals(basePelvisZ + combinedHover, coordinator.poseFor(71L)!!.jointPosition("mPelvis").z, 1e-4f)
+        assertEquals(baseEyeZ + combinedHover, coordinator.eyeOffsetZ(remoteAvatar, scene), 1e-4f)
+
+        // Verify clamping to +2.0f on initial pose creation for a second remote avatar with large Grid + Shape Hover.
+        val clampedId = UUID.fromString("45454545-6767-8989-0101-232323232323")
+        val clampedAvatar = remoteAvatar.copy(localId = 72L, fullId = clampedId)
+        scene.putForTest(clampedAvatar)
+        val maxShapeParams = VisualParams.writeSlider(neutralParams, hoverSpec, 1.0f)
+        val _ = scene.applyAvatarAppearance(
+            avatarId = clampedId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = maxShapeParams,
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3(0f, 0f, 1.50f),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0f,
+            nowNanos = 1_003_000_000L,
+            ownAvatarId = null,
+        )
+        assertEquals(basePelvisZ + 2.0f, coordinator.poseFor(72L)!!.jointPosition("mPelvis").z, 1e-4f)
+        assertEquals(baseEyeZ + 2.0f, coordinator.eyeOffsetZ(clampedAvatar, scene), 1e-4f)
+    }
+
+    @Test
     fun glesWorldRendererInvalidatesRetainedDrawCacheOnBomHiddenSlotChanges() {
         val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(
