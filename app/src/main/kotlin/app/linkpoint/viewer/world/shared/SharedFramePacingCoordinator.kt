@@ -34,6 +34,8 @@ class SharedFramePacingCoordinator(
         val shadowsDirty: Boolean = false,
         val postProcessingDirty: Boolean = false,
         val budgetTierChanged: Boolean = false,
+        val preferPowerEfficiency: Boolean = false,
+        val preferPowerEfficiencyChanged: Boolean = false,
         val decision: VSyncDecision,
         val budget: AdaptiveFrameGovernor.BudgetSnapshot,
     )
@@ -93,6 +95,13 @@ class SharedFramePacingCoordinator(
      * (`osPowerSaveMode`), and `telemetry.powerState.appBatterySaver`.
      */
     @Volatile var effectiveBatterySaver: Boolean = false
+        private set
+
+    /**
+     * Whether ADPF should prefer power efficiency (API 35+), active during Battery Saver,
+     * Android Game Mode Battery, Picture-in-Picture, or any thermal pressure.
+     */
+    @Volatile var preferPowerEfficiency: Boolean = false
         private set
 
     private var appliedBatterySaverEnabled: Boolean = false
@@ -159,6 +168,7 @@ class SharedFramePacingCoordinator(
         val batteryFlagChanged = batterySaverEnabled != appliedBatterySaverEnabled
         if (!telemetryChanged && !batteryFlagChanged && !forceSync) {
             return TelemetrySyncResult(
+                preferPowerEfficiency = preferPowerEfficiency,
                 decision = currentVSyncDecision,
                 budget = currentBudget,
             )
@@ -169,6 +179,14 @@ class SharedFramePacingCoordinator(
         val effectiveBatterySaverChanged = nextEffectiveBatterySaver != effectiveBatterySaver
         if (effectiveBatterySaverChanged) {
             effectiveBatterySaver = nextEffectiveBatterySaver
+        }
+        val nextPreferPowerEfficiency = resolvePreferPowerEfficiency(
+            effectiveBatterySaver = nextEffectiveBatterySaver,
+            powerState = telemetry.powerState,
+        )
+        val preferPowerEfficiencyChanged = nextPreferPowerEfficiency != preferPowerEfficiency || previousTelemetry == null
+        if (nextPreferPowerEfficiency != preferPowerEfficiency) {
+            preferPowerEfficiency = nextPreferPowerEfficiency
         }
         val powerConstraintChanged =
             previousTelemetry == null ||
@@ -232,6 +250,8 @@ class SharedFramePacingCoordinator(
             shadowsDirty = thermalTierChanged || powerConstraintChanged || budgetTierChanged,
             postProcessingDirty = thermalTierChanged || colorOrPowerChanged || budgetTierChanged,
             budgetTierChanged = budgetTierChanged,
+            preferPowerEfficiency = preferPowerEfficiency,
+            preferPowerEfficiencyChanged = preferPowerEfficiencyChanged,
             decision = currentVSyncDecision,
             budget = currentBudget,
         )
@@ -312,17 +332,14 @@ class SharedFramePacingCoordinator(
 
         val adpfCpuDurationNanos = safeWorkNanos
         val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
-        val baseTotalNanos = maxOf(effectiveFrameDurationNanos, safeWorkNanos + safeGpuWaitNanos)
+        val baseTotalNanos = maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos)
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
             maxOf(baseTotalNanos, backpressureFloorNanos)
         } else {
             baseTotalNanos
         }
-        val adpfGpuDurationNanos = maxOf(
-            safeGpuWaitNanos,
-            (adpfTotalDurationNanos - adpfCpuDurationNanos).coerceAtLeast(0L),
-        )
+        val adpfGpuDurationNanos = countedGpuWaitNanos
 
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.recordFrameTimeNanos(
@@ -375,7 +392,7 @@ class SharedFramePacingCoordinator(
             deadlineThresholdNanos,
             (targetIntervalNanos * 5L) / 4L,
         )
-        val adpfGpuDurationNanos = (adpfTotalDurationNanos - adpfCpuDurationNanos).coerceAtLeast(0L)
+        val adpfGpuDurationNanos = 0L
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
@@ -451,4 +468,22 @@ class SharedFramePacingCoordinator(
         (telemetry?.powerState?.osPowerSaveMode == true) ||
         (telemetry?.powerState?.appBatterySaver == true) ||
         (telemetry?.powerState?.isGameModeBattery == true)
+
+    companion object {
+        /**
+         * Deterministically resolves whether ADPF should prefer power efficiency (API 35+) from
+         * Battery Saver, Android Game Mode Battery, Picture-in-Picture, and thermal pressure.
+         */
+        fun resolvePreferPowerEfficiency(
+            effectiveBatterySaver: Boolean,
+            powerState: DevicePowerState,
+            pictureInPictureMode: Boolean = false,
+        ): Boolean = effectiveBatterySaver ||
+            powerState.osPowerSaveMode ||
+            powerState.appBatterySaver ||
+            powerState.isGameModeBattery ||
+            powerState.inPictureInPicture ||
+            pictureInPictureMode ||
+            powerState.thermalPressure != ThermalPressure.NONE
+    }
 }

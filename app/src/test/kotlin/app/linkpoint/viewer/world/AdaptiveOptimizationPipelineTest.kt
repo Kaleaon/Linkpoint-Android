@@ -2193,6 +2193,116 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
+    fun `prepared static candidate cache forEachValue iterates all cached values and reflects removals`() {
+        val cache = PreparedStaticCandidateCache<List<Long>>()
+        val fp = StaticCandidateInputFingerprint(
+            sig = 77,
+            meshLod = "high",
+            castShadows = true,
+            targetDim = 512,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 256,
+            allowLitBlend = true,
+            allowTwoPassBlend = true,
+            pbrMaterialVersion = 1L,
+            legacyMaterialVersion = 1L,
+        )
+
+        val initialVisited = mutableListOf<List<Long>>()
+        cache.forEachValue { initialVisited.add(it) }
+        assertTrue(initialVisited.isEmpty())
+
+        cache.put(
+            localId = 101L,
+            value = listOf(0x1001L, 0x1002L),
+            fingerprint = fp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+        cache.put(
+            localId = 102L,
+            value = listOf(0x2001L),
+            fingerprint = fp.copy(sig = 78),
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+
+        val handles = HashSet<Long>()
+        cache.forEachValue { cachedHandles ->
+            for (handle in cachedHandles) {
+                if (handle != 0L) handles.add(handle)
+            }
+        }
+        assertEquals(setOf(0x1001L, 0x1002L, 0x2001L), handles)
+
+        assertTrue(cache.remove(101L))
+        val afterRemove = HashSet<Long>()
+        cache.forEachValue { cachedHandles ->
+            for (handle in cachedHandles) {
+                if (handle != 0L) afterRemove.add(handle)
+            }
+        }
+        assertEquals(setOf(0x2001L), afterRemove)
+
+        cache.clear()
+        var afterClearCount = 0
+        cache.forEachValue { afterClearCount++ }
+        assertEquals(0, afterClearCount)
+    }
+
+    @Test
+    fun `prepared static candidate cache getIfValid rejects entries with destroyed material handles`() {
+        data class FakeCachedMaterials(
+            val faces: List<String>,
+            val handles: MutableList<Long>,
+        )
+
+        val cache = PreparedStaticCandidateCache<FakeCachedMaterials>()
+        val fp = StaticCandidateInputFingerprint(
+            sig = 88,
+            meshLod = "high",
+            castShadows = true,
+            targetDim = 512,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 256,
+            allowLitBlend = true,
+            allowTwoPassBlend = true,
+            pbrMaterialVersion = 4L,
+            legacyMaterialVersion = 5L,
+        )
+        val faces = listOf("face0", "face1")
+        val entryValue = FakeCachedMaterials(
+            faces = faces,
+            handles = mutableListOf(0xCAFE_0001L, 0xCAFE_0002L),
+        )
+        cache.put(
+            localId = 201L,
+            value = entryValue,
+            fingerprint = fp,
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+
+        val liveHit = cache.getIfValid(201L, fp) {
+            it.faces == faces && it.handles.all { handle -> handle != 0L }
+        }
+        assertEquals(entryValue, liveHit)
+
+        // Simulate native MaterialInstance destruction zeroing one handle in the cached array.
+        entryValue.handles[1] = 0L
+        val staleHit = cache.getIfValid(201L, fp) {
+            it.faces == faces && it.handles.all { handle -> handle != 0L }
+        }
+        assertNull("Cache entry with destroyed (0L) material handle must be rejected", staleHit)
+    }
+
+    @Test
     fun `static instancing skips transforms on unchanged reused batches and updates when any member moves`() {
         data class MemberPose(
             val id: Long,

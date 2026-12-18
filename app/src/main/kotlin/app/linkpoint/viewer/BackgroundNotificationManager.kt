@@ -2440,6 +2440,7 @@ class BackgroundNotificationManager internal constructor(
 
     fun onIncomingGroupNotice(notice: GroupNotice) {
         if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        if (isGroupMuted(notice.groupId)) return
         val classification = AlertEventClassifier.classifyGroupNotice(notice)
         val strings = stringsProvider()
         val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }

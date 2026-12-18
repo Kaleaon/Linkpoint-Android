@@ -920,6 +920,7 @@
     <string name="settings_outfits_appearance_attachment">Attachment</string>
     <string name="settings_outfits_appearance_body_shape">Appearance</string>
     <string name="settings_outfits_appearance_body_shape_studio">Body Shape Studio</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">Saves to shape; no local 3D preview</string>
     <string name="settings_outfits_appearance_clear_texture">Clear</string>
     <string name="settings_outfits_appearance_close_sheet">Close Body Shape Studio</string>
     <string name="settings_outfits_appearance_collapse_sheet">Collapse shape sheet</string>
