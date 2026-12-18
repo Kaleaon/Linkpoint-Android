@@ -1015,6 +1015,16 @@
     <string name="settings_outfits_revert_shape_undo">ボディシェイプを編集前の状態に戻しました</string>
     <string name="settings_outfits_shape_discard_body">未保存のボディシェイプ編集はまだグリッドに同期されていません。今閉じるとプレビューが元に戻り、変更は破棄されます。</string>
     <string name="settings_outfits_shape_discard_title">未保存のシェイプ変更を破棄しますか？</string>
+    <string name="settings_panel_category_appearance">外観</string>
+    <string name="settings_panel_category_connectivity">接続</string>
+    <string name="settings_panel_category_controls">操作</string>
+    <string name="settings_panel_category_diagnostics">診断</string>
+    <string name="settings_panel_category_graphics">グラフィックス</string>
+    <string name="settings_panel_category_integrations">連携</string>
+    <string name="settings_panel_category_notifications">通知</string>
+    <string name="settings_panel_category_overview">概要</string>
+    <string name="settings_panel_category_security">セキュリティ</string>
+    <string name="settings_panel_category_storage">ストレージ</string>
     <string name="settings_panel_collapse_cd">%1$sを折りたたむ</string>
     <string name="settings_panel_expand_cd">%1$sを展開</string>
     <string name="settings_panel_state_collapsed">折りたたみ済み</string>

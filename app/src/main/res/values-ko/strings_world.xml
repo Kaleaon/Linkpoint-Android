@@ -322,8 +322,8 @@
     <string name="world_action_sheet_blocked_by_rlva">RLVa로 차단됨</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">면 %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">소유자: %1$s · %2$s m · 면 %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">소유자: %1$s · %2$s m · 면 %3$d · 판매가 L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">소유자: %1$s · %2$s m</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">소유자: %1$s · %2$s m · 판매가 L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">거주자 · %1$s m</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">RLVa에 의해 앉기가 차단됨(최대 %1$s)</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">RLVa에 의해 터치가 차단됨(최대 %1$s)</string>
@@ -343,6 +343,7 @@
     <string name="world_action_status_updated_name_desc">이름 및 설명 업데이트됨</string>
     <string name="world_action_take_chip">가져오기</string>
     <string name="world_action_take_copy_chip">사본 가져오기</string>
+    <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
     <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>
@@ -1437,6 +1438,7 @@
     <string name="world_minimap_world_map">월드맵</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
+    <string name="world_nearby_resident">주변 거주자</string>
     <string name="world_notecard_tp_chip">텔레포트: %1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="other">내용물(항목 %1$d개)</item>
@@ -1446,6 +1448,7 @@
     <string name="world_object_buy_error_balance_timeout">L$ 잔액을 확인할 수 없습니다. 시뮬레이터가 10초 내에 응답하지 않았습니다.</string>
     <string name="world_object_buy_error_contents_timeout">오브젝트 내용물을 불러올 수 없습니다. 시뮬레이터가 10초 내에 응답하지 않았습니다.</string>
     <string name="world_object_buy_error_missing_id">오브젝트 내용물을 불러올 수 없습니다. 오브젝트 식별자가 없습니다.</string>
+    <string name="world_object_kind_generic">오브젝트</string>
     <string name="world_object_weights_download">다운로드</string>
     <string name="world_object_weights_error">오브젝트 가중치를 불러오지 못했습니다 (%1$s).</string>
     <string name="world_object_weights_land_impact">랜드 임팩트</string>
@@ -1802,7 +1805,12 @@
     <string name="world_radial_pie_slice_unmute">차단 해제</string>
     <string name="world_radial_pie_state_rlva_blocked">RLVa에 의해 차단됨</string>
     <string name="world_radial_pie_state_unavailable">사용 불가</string>
+    <string name="world_rlva_inventory_locked_message">활성 RLVa 세션으로 인해 현재 인벤토리 접근이 제한되어 있습니다.</string>
+    <string name="world_rlva_location_locked_message">활성 RLVa 세션으로 인해 현재 지역 위치 정보가 숨겨져 있습니다.</string>
+    <string name="world_rlva_location_locked_title">위치 숨겨짐</string>
     <string name="world_rlva_locked_state">RLVa에 의해 잠김</string>
+    <string name="world_rlva_world_map_locked_message">활성 RLVa 세션으로 인해 현재 월드 맵 접근이 제한되어 있습니다.</string>
+    <string name="world_rlva_world_map_locked_title">월드 맵</string>
     <string name="world_screen_banner_focused_on">%1$s에 초점 맞춤</string>
     <string name="world_screen_banner_sitting_on">%1$s에 앉는 중</string>
     <string name="world_screen_banner_touch_blocked_rlva">터치하기에 너무 멈(RLVa 제한: %1$.1f m)</string>
@@ -2060,6 +2068,7 @@
     <string name="world_tp_history_close_recent_cd">최근 텔레포트 기록 닫기</string>
     <string name="world_tp_history_teleport_to_cd">%1$s(으)로 텔레포트</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">이름 없는 오브젝트</string>
     <string name="world_upload_convert_z_up_summary">Collada Z-Up 좌표를 glTF 2.0 오른손 Y-Up 공간으로 회전합니다</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up 변환</string>
     <string name="world_upload_loop_animation_summary">처음부터 끝까지 재생을 계속 반복합니다</string>

@@ -1075,6 +1075,16 @@
     <string name="settings_outfits_revert_shape_undo">Forma corpo ripristinata allo stato precedente</string>
     <string name="settings_outfits_shape_discard_body">Le modifiche alla forma del corpo non sono ancora state sincronizzate con la grid. Chiudendo ora verrà ripristinata l\'anteprima e verranno scartate.</string>
     <string name="settings_outfits_shape_discard_title">Scartare le modifiche forma non salvate?</string>
+    <string name="settings_panel_category_appearance">Aspetto</string>
+    <string name="settings_panel_category_connectivity">Connettività</string>
+    <string name="settings_panel_category_controls">Controlli</string>
+    <string name="settings_panel_category_diagnostics">Diagnostica</string>
+    <string name="settings_panel_category_graphics">Grafica</string>
+    <string name="settings_panel_category_integrations">Integrazioni</string>
+    <string name="settings_panel_category_notifications">Notifiche</string>
+    <string name="settings_panel_category_overview">Panoramica</string>
+    <string name="settings_panel_category_security">Sicurezza</string>
+    <string name="settings_panel_category_storage">Archiviazione</string>
     <string name="settings_panel_collapse_cd">Comprimi %1$s</string>
     <string name="settings_panel_expand_cd">Espandi %1$s</string>
     <string name="settings_panel_state_collapsed">Compresso</string>

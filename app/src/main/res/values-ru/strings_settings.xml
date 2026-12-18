@@ -1105,6 +1105,16 @@
     <string name="settings_outfits_revert_shape_undo">Форма тела возвращена к исходному состоянию</string>
     <string name="settings_outfits_shape_discard_body">Ваши правки формы тела ещё не синхронизированы с сетью. Закрытие сейчас сбросит предпросмотр и отменит их.</string>
     <string name="settings_outfits_shape_discard_title">Отменить несохранённые изменения формы?</string>
+    <string name="settings_panel_category_appearance">Внешний вид</string>
+    <string name="settings_panel_category_connectivity">Подключение</string>
+    <string name="settings_panel_category_controls">Управление</string>
+    <string name="settings_panel_category_diagnostics">Диагностика</string>
+    <string name="settings_panel_category_graphics">Графика</string>
+    <string name="settings_panel_category_integrations">Интеграции</string>
+    <string name="settings_panel_category_notifications">Уведомления</string>
+    <string name="settings_panel_category_overview">Обзор</string>
+    <string name="settings_panel_category_security">Безопасность</string>
+    <string name="settings_panel_category_storage">Хранилище</string>
     <string name="settings_panel_collapse_cd">Свернуть «%1$s»</string>
     <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
     <string name="settings_panel_state_collapsed">Свёрнуто</string>

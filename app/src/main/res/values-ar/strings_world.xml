@@ -377,8 +377,8 @@
     <string name="world_action_sheet_blocked_by_rlva">محظور بواسطة RLVa</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">المالك: %1$s · %2$s م · الوجه %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · الوجه %3$d · للبيع L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">المالك: %1$s · %2$s م</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · للبيع L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">مقيم · %1$s م</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">اللمس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
@@ -398,6 +398,7 @@
     <string name="world_action_status_updated_name_desc">تم تحديث الاسم والوصف</string>
     <string name="world_action_take_chip">أخذ</string>
     <string name="world_action_take_copy_chip">أخذ نسخة</string>
+    <string name="world_action_touched_object">تم لمس الكائن</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
@@ -1752,6 +1753,7 @@
     <string name="world_minimap_world_map">خريطة العالم</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
+    <string name="world_nearby_resident">مقيم قريب</string>
     <string name="world_notecard_tp_chip">انتقال: %1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="zero">المحتويات (%1$d عنصر)</item>
@@ -1766,6 +1768,7 @@
     <string name="world_object_buy_error_balance_timeout">تعذر التحقق من رصيد L$. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_contents_timeout">تعذر تحميل محتويات الكائن. لم يستجب المحاكي خلال 10 ثوانٍ.</string>
     <string name="world_object_buy_error_missing_id">تعذر تحميل محتويات الكائن. معرّف الكائن مفقود.</string>
+    <string name="world_object_kind_generic">كائن</string>
     <string name="world_object_weights_download">التنزيل</string>
     <string name="world_object_weights_error">تعذر تحميل أوزان الكائن (%1$s).</string>
     <string name="world_object_weights_land_impact">تأثير الأرض</string>
@@ -2162,7 +2165,12 @@
     <string name="world_radial_pie_slice_unmute">إلغاء الكتم</string>
     <string name="world_radial_pie_state_rlva_blocked">محظور بواسطة RLVa</string>
     <string name="world_radial_pie_state_unavailable">غير متاح</string>
+    <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
+    <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
+    <string name="world_rlva_location_locked_title">الموقع مخفي</string>
     <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
+    <string name="world_rlva_world_map_locked_message">الوصول إلى خريطة العالم مقيد حالياً بسبب جلسة RLVa نشطة.</string>
+    <string name="world_rlva_world_map_locked_title">خريطة العالم</string>
     <string name="world_screen_banner_focused_on">تم التركيز على %1$s</string>
     <string name="world_screen_banner_sitting_on">الجلوس على %1$s</string>
     <string name="world_screen_banner_touch_blocked_rlva">بعيد جدًا عن اللمس (حد RLVa: %1$.1f م)</string>
@@ -2440,6 +2448,7 @@
     <string name="world_tp_history_close_recent_cd">إغلاق سجل الانتقالات الأخيرة</string>
     <string name="world_tp_history_teleport_to_cd">الانتقال إلى %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">كائن بدون اسم</string>
     <string name="world_upload_convert_z_up_summary">يدور إحداثيات Collada Z-Up إلى فضاء glTF 2.0 الأيمن بنظام Y-Up</string>
     <string name="world_upload_convert_z_up_title">تحويل Z-Up / X-Up ← glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">يكرر التشغيل باستمرار من البداية إلى النهاية</string>

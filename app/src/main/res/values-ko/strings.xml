@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">시뮬레이터에 의해 연결이 끊어졌습니다: %1$s</string>
     <string name="core_disconnect_kicked_generic">시뮬레이터에 의해 연결이 끊어졌습니다</string>
     <string name="core_disconnect_simulator_unresponsive">시뮬레이터와의 연결이 끊어졌습니다 (응답 없음)</string>
+    <string name="core_error_capability_unavailable">이 기능은 현재 이 지역에서 사용할 수 없습니다.</string>
+    <string name="core_error_generic">문제가 발생했습니다. 다시 시도해 주세요.</string>
+    <string name="core_error_offline">서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.</string>
+    <string name="core_error_server_request_failed">서버에서 이 요청을 완료하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="core_error_timeout">요청 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="core_login_account_disabled">계정이 정지되었거나 비활성화되었습니다</string>
     <string name="core_login_already_logged_in">계정이 다른 세션에서 로그아웃 중입니다. 잠시 후 다시 시도하세요.</string>
     <string name="core_login_bad_credentials">사용자 이름 또는 비밀번호가 올바르지 않습니다</string>
