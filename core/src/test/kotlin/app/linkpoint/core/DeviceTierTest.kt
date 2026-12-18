@@ -399,6 +399,20 @@ class DeviceTierTest {
         )
         assertTrue(DeviceTierDefaults.CONSTRAINED.minFreeDiskForModelDownloadMb > DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb)
         assertTrue(DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb > DeviceTierDefaults.HIGH_END.minFreeDiskForModelDownloadMb)
+
+        assertFalse(DeviceTierDefaults.CONSTRAINED.systemSearchIndexingEnabled)
+        assertTrue(DeviceTierDefaults.STANDARD.systemSearchIndexingEnabled)
+        assertTrue(DeviceTierDefaults.HIGH_END.systemSearchIndexingEnabled)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, DeviceTierDefaults.CONSTRAINED.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.STANDARD_APPSEARCH_MAX_LANDMARKS, DeviceTierDefaults.STANDARD.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.HIGH_END_APPSEARCH_MAX_LANDMARKS, DeviceTierDefaults.HIGH_END.appSearchMaxLandmarks)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.appSearchMaxLandmarks < DeviceTierDefaults.STANDARD.appSearchMaxLandmarks)
+        assertTrue(DeviceTierDefaults.STANDARD.appSearchMaxLandmarks < DeviceTierDefaults.HIGH_END.appSearchMaxLandmarks)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, DeviceTierDefaults.CONSTRAINED.appSearchMaxFriends)
+        assertEquals(DeviceTierDefaults.STANDARD_APPSEARCH_MAX_FRIENDS, DeviceTierDefaults.STANDARD.appSearchMaxFriends)
+        assertEquals(DeviceTierDefaults.HIGH_END_APPSEARCH_MAX_FRIENDS, DeviceTierDefaults.HIGH_END.appSearchMaxFriends)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.appSearchMaxFriends < DeviceTierDefaults.STANDARD.appSearchMaxFriends)
+        assertTrue(DeviceTierDefaults.STANDARD.appSearchMaxFriends < DeviceTierDefaults.HIGH_END.appSearchMaxFriends)
     }
 
     @Test

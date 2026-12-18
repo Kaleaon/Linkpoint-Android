@@ -146,14 +146,24 @@ class MapRadarLogoAccessibilityTest {
             NearbyAvatar(UUID(0L, 6L), "Far Resident", x = 200, y = 128, z = 25, distance = 1e30),
         )
         assertEquals(
-            "Region radar: 1 avatar nearby, nearest ${Int.MAX_VALUE} meters East",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, Int.MAX_VALUE, Int.MAX_VALUE),
+                "East",
+            ),
             RadarAccessibility.summarizeRadar(huge, selfPos),
         )
         val unknown = listOf(
             NearbyAvatar(UUID(0L, 7L), "Near Resident", x = 138, y = 128, z = 25, distance = Double.NaN),
         )
         assertEquals(
-            "Region radar: 1 avatar nearby, nearest 10 meters East",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 10, 10),
+                "East",
+            ),
             RadarAccessibility.summarizeRadar(unknown, selfPos),
         )
         assertEquals(
@@ -163,7 +173,10 @@ class MapRadarLogoAccessibilityTest {
         // No usable distance at all: no nearest, count alone.
         assertNull(RadarAccessibility.findNearestAvatar(unknown, selfPosition = null))
         assertEquals(
-            "Region radar: 1 avatar nearby",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_base,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+            ),
             RadarAccessibility.summarizeRadar(unknown, selfPosition = null),
         )
     }
@@ -174,7 +187,7 @@ class MapRadarLogoAccessibilityTest {
 
         // Empty nearby list
         assertEquals(
-            "Region radar: 0 other avatars nearby",
+            UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_empty_avatars),
             RadarAccessibility.summarizeRadar(emptyList(), selfPos),
         )
 
@@ -185,7 +198,12 @@ class MapRadarLogoAccessibilityTest {
             NearbyAvatar(UUID(0L, 3L), "Mid Resident", x = 100, y = 100, z = 25, distance = 39.6),
         )
         assertEquals(
-            "Region radar: 3 avatars nearby, nearest 12 meters North-East",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 3, 3),
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 12, 12),
+                "North-East",
+            ),
             RadarAccessibility.summarizeRadar(avatars, selfPos),
         )
 
@@ -194,7 +212,12 @@ class MapRadarLogoAccessibilityTest {
             NearbyAvatar(UUID(0L, 4L), "Solo Resident", x = 128, y = 127, z = 25, distance = null),
         )
         assertEquals(
-            "Region radar: 1 avatar nearby, nearest 1 meter South",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 1, 1),
+                "South",
+            ),
             RadarAccessibility.summarizeRadar(singleAvatar, selfPos),
         )
 
@@ -203,22 +226,33 @@ class MapRadarLogoAccessibilityTest {
             NearbyAvatar(UUID(0L, 5L), "Skyplatform Resident", x = 128, y = 128, z = 45, distance = 20.0),
         )
         assertEquals(
-            "Region radar: 1 avatar nearby, nearest 20 meters at current position",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest_here,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 20, 20),
+            ),
             RadarAccessibility.summarizeRadar(overheadAvatar, selfPos),
         )
 
         // Unknown self position: never invents a compass bearing (FAKE_DATA_POLICY)
         assertEquals(
-            "Region radar: 3 avatars nearby, nearest 12 meters",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 3, 3),
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_meters, 12, 12),
+            ),
             RadarAccessibility.summarizeRadar(avatars, selfPosition = null),
         )
         assertEquals(
-            "Region radar: 1 avatar nearby",
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_base,
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby, 1, 1),
+            ),
             RadarAccessibility.summarizeRadar(singleAvatar, selfPosition = null),
         )
 
         // Verify interactive radar_canvas semantics: customActions with nearest avatar & center action
-        val summary = RadarAccessibility.summarizeRadar(avatars, selfPos)
+        val summaryText = "Region radar: 3 avatars nearby, nearest 12 meters North-East"
         val nearest = RadarAccessibility.findNearestAvatar(avatars, selfPos)
         assertEquals("Nearest Resident", nearest?.name)
 
@@ -226,14 +260,14 @@ class MapRadarLogoAccessibilityTest {
         var centerActivated = 0
         val interactiveConfig = SemanticsConfiguration().apply(
             RadarAccessibility.buildRadarCanvasSemantics(
-                summary = summary,
+                summary = summaryText,
                 nearestAvatar = nearest,
                 tapToTeleportMode = true,
                 onSelectNearest = { selectedFromAction = it.id },
                 onActivateCenter = { centerActivated++ },
             ),
         )
-        assertEquals(listOf(summary), interactiveConfig[SemanticsProperties.ContentDescription])
+        assertEquals(listOf(summaryText), interactiveConfig[SemanticsProperties.ContentDescription])
         assertEquals("Tap mode: Teleport", interactiveConfig[SemanticsProperties.StateDescription])
         val radarActions = interactiveConfig[SemanticsActions.CustomActions]
         assertEquals(listOf("Select Nearest Resident", "Teleport to region center"), radarActions.map { it.label })
@@ -296,7 +330,16 @@ class MapRadarLogoAccessibilityTest {
             pipCount = pips.size,
             zoomLabel = "128m",
         )
-        assertEquals("Mini-Map at 120, 140, zoom 128m, 2 nearby avatars", descVisible)
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.world_minimap_cd_with_location,
+                120,
+                140,
+                "128m",
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 2, 2),
+            ),
+            descVisible,
+        )
 
         val descRestricted = MinimapAccessibility.formatContentDescription(
             selfPos = selfPos,
@@ -304,9 +347,16 @@ class MapRadarLogoAccessibilityTest {
             pipCount = pips.size,
             zoomLabel = "128m",
         )
-        assertEquals("Mini-Map, zoom 128m, 2 nearby avatars", descRestricted)
-        assertFalse(descRestricted.contains("120"))
-        assertFalse(descRestricted.contains("140"))
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.world_minimap_cd_restricted,
+                "128m",
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 2, 2),
+            ),
+            descRestricted,
+        )
+        assertFalse((descRestricted as UiText.StringResource).args.contains(120))
+        assertFalse(descRestricted.args.contains(140))
 
         val waypoint = WaypointTarget(x = 200f, y = 180f, label = null)
         assertEquals(
@@ -323,7 +373,7 @@ class MapRadarLogoAccessibilityTest {
         var teleportedTo: Pair<Float, Float>? = null
         val withPipsConfig = SemanticsConfiguration().apply(
             MinimapAccessibility.buildMinimapCanvasSemantics(
-                description = descVisible,
+                description = "Mini-Map at 120, 140, zoom 128m, 2 nearby avatars",
                 state = "Camera-up",
                 nearestPip = nearest,
                 onWalkToCenter = { walkedTo = 128f to 128f },
@@ -350,7 +400,7 @@ class MapRadarLogoAccessibilityTest {
         // Empty pips omits nearest-avatar actions
         val emptyPipsConfig = SemanticsConfiguration().apply(
             MinimapAccessibility.buildMinimapCanvasSemantics(
-                description = descRestricted,
+                description = "Mini-Map, zoom 128m, 2 nearby avatars",
                 state = "North-up",
                 nearestPip = null,
                 onWalkToCenter = { walkedTo = 128f to 128f },
@@ -419,7 +469,21 @@ class MapRadarLogoAccessibilityTest {
             friendCount = 1,
             blockedCount = 1,
         )
-        assertEquals("Mini-Map at 120, 140, zoom 128m, 3 nearby avatars, 1 friend, 1 blocked", descWithCounts)
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.world_minimap_cd_with_location_roles,
+                120,
+                140,
+                "128m",
+                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 3, 3),
+                UiText.StringResource(
+                    app.linkpoint.viewer.R.string.social_radar_list_join,
+                    UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_friend_count, 1, 1),
+                    UiText.StringResource(app.linkpoint.viewer.R.string.world_minimap_blocked_count, 1),
+                ),
+            ),
+            descWithCounts,
+        )
 
         assertEquals("Maya Chen", MinimapAccessibility.displayNameForPip(friendPip, rlvaCanShowNames = true))
         assertEquals("A resident", MinimapAccessibility.displayNameForPip(friendPip, rlvaCanShowNames = false))
@@ -427,7 +491,7 @@ class MapRadarLogoAccessibilityTest {
         var inspectedId: UUID? = null
         val maskedConfig = SemanticsConfiguration().apply(
             MinimapAccessibility.buildMinimapCanvasSemantics(
-                description = descWithCounts,
+                description = "Mini-Map at 120, 140, zoom 128m, 3 nearby avatars, 1 friend, 1 blocked",
                 state = "Camera-up",
                 nearestPip = friendPip,
                 onWalkToCenter = {},

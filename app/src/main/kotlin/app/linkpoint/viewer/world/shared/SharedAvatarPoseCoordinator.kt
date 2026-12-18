@@ -122,6 +122,28 @@ class SharedAvatarPoseCoordinator(
             }
         }
 
+    /**
+     * Optional listener invoked whenever the local resident's evaluated [AvatarComplexityReport]
+     * changes (initial creation, structural/mesh-decode/settings updates, or removal/clear).
+     */
+    @Volatile var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)? = null
+
+    private var lastPublishedSelfComplexity: AvatarComplexityReport? = null
+
+    private fun publishSelfComplexity(report: AvatarComplexityReport?) {
+        if (lastPublishedSelfComplexity != report) {
+            lastPublishedSelfComplexity = report
+            onSelfComplexityUpdated?.invoke(report)
+        }
+    }
+
+    private fun clearSelfComplexityIfAbsent() {
+        if (lastPublishedSelfComplexity == null) return
+        if (states.values.none { it.cachedIsSelf }) {
+            publishSelfComplexity(null)
+        }
+    }
+
     /** Live local-avatar bone rotation overrides from the Avatar Poser Studio. */
     @Volatile var selfPoserOverrides: Map<String, Quat> = emptyMap()
         set(value) {
@@ -276,6 +298,7 @@ class SharedAvatarPoseCoordinator(
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
+        nameLookup: ((SimObject) -> String?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -319,6 +342,7 @@ class SharedAvatarPoseCoordinator(
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
+                nameLookup = nameLookup,
             )
         }
 
@@ -342,6 +366,7 @@ class SharedAvatarPoseCoordinator(
         if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
         if (avatarPelvisOffsets.isNotEmpty()) avatarPelvisOffsets.keys.retainAll(seen)
         if (animeshPelvisOffsets.isNotEmpty()) animeshPelvisOffsets.keys.retainAll(seenAnimesh)
+        clearSelfComplexityIfAbsent()
     }
 
     /**
@@ -364,6 +389,7 @@ class SharedAvatarPoseCoordinator(
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
+        nameLookup: ((SimObject) -> String?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -390,6 +416,7 @@ class SharedAvatarPoseCoordinator(
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
+                nameLookup = nameLookup,
             )
         }
 
@@ -415,6 +442,7 @@ class SharedAvatarPoseCoordinator(
         if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
         if (avatarPelvisOffsets.isNotEmpty()) avatarPelvisOffsets.keys.retainAll(seen)
         if (animeshPelvisOffsets.isNotEmpty()) animeshPelvisOffsets.keys.retainAll(seenAnimesh)
+        clearSelfComplexityIfAbsent()
     }
 
     private fun processAnimesh(
@@ -545,6 +573,7 @@ class SharedAvatarPoseCoordinator(
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
+        nameLookup: ((SimObject) -> String?)? = null,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
@@ -585,7 +614,11 @@ class SharedAvatarPoseCoordinator(
                 maxComplexity = maxAvatarComplexity,
                 isSelf = isSelf,
                 override = override,
+                nameLookup = nameLookup,
             )
+            if (isSelf) {
+                publishSelfComplexity(report)
+            }
             val activeAnimIds = appState?.animations.orEmpty()
             val activeAnimSequences = appState?.animationSequences.orEmpty()
             val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
@@ -703,6 +736,7 @@ class SharedAvatarPoseCoordinator(
                         maxComplexity = maxAvatarComplexity,
                         isSelf = isSelf,
                         override = override,
+                        nameLookup = nameLookup,
                     )
                     existing.complexity = report
                     existing.jellyDolled = report.isJellyDoll
@@ -711,6 +745,9 @@ class SharedAvatarPoseCoordinator(
                     existing.cachedComplexitySettingsVersion = settingsVer
                     existing.cachedMeshDecodeVersion = effectiveMeshDecodeVer
                     existing.cachedIsSelf = isSelf
+                    if (isSelf) {
+                        publishSelfComplexity(report)
+                    }
                 }
             }
             val unJellyDolled = wasJellyDolled && !existing.jellyDolled
@@ -887,6 +924,7 @@ class SharedAvatarPoseCoordinator(
     fun isJellyDolled(avatarLocalId: Long): Boolean = states[avatarLocalId]?.jellyDolled == true
     fun jellyDollCount(): Int = states.values.count { it.jellyDolled }
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = states.values.firstOrNull { it.fullId == avatarFullId }?.complexity
+    fun selfComplexityReport(): AvatarComplexityReport? = states.values.firstOrNull { it.cachedIsSelf }?.complexity
 
     fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean {
         val st = states[avatarLocalId] ?: return false
@@ -1268,6 +1306,7 @@ class SharedAvatarPoseCoordinator(
         animeshJointOverrides.clear()
         seen.clear()
         seenAnimesh.clear()
+        publishSelfComplexity(null)
     }
 
     private fun hasAnyMeshAttachment(attachments: List<SimObject>): Boolean {
