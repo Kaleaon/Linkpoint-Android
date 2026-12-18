@@ -713,12 +713,12 @@
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_copied_many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_count">Объектов: %1$d</string>
     <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>
-    <string name="inventory_clipboard_copied_many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</string>
-    <string name="inventory_clipboard_pasted_many">Вставлено объектов: %1$d в %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Вставлено ссылок на объекты: %1$d в %2$s.</string>
-    <string name="inventory_clipboard_count">Объектов: %1$d</string>
+    <string name="inventory_clipboard_pasted_many">Вставлено объектов: %1$d в %2$s.</string>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
     <string name="inventory_empty_library">Эта сеть не предоставила библиотеку.</string>
