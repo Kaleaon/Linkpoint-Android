@@ -1445,16 +1445,26 @@
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">로컬 포즈 적용된 본 %1$d개</item>
     </plurals>
+    <plurals name="world_poser_capture_blendshapes_detected">
+        <item quantity="other">블렌드셰이프 %1$d개 활성. %2$s</item>
+    </plurals>
+    <string name="world_poser_capture_camera_back">후면 카메라</string>
     <string name="world_poser_capture_camera_denied">카메라 권한이 거부되었습니다. 사진에서 포즈를 캡처할 수 있습니다.</string>
+    <string name="world_poser_capture_camera_front">전면 카메라</string>
     <string name="world_poser_capture_camera_hint">전신 또는 상반신을 화면에 맞춘 뒤 프레임 캡처를 누르세요.</string>
     <string name="world_poser_capture_camera_live">실시간 카메라</string>
     <string name="world_poser_capture_camera_unavailable">이 기기에서는 카메라 하드웨어를 사용할 수 없습니다. 대신 사진을 선택하세요.</string>
     <string name="world_poser_capture_dialog_subtitle">모든 포즈 감지는 기기 내에서만 실행됩니다. 카메라 프레임과 랜드마크는 네트워크로 전송되지 않습니다.</string>
     <string name="world_poser_capture_dialog_title">포즈 캡처</string>
+    <string name="world_poser_capture_face_hint">밝은 조명에서 얼굴을 중앙에 맞추고 표정을 유지한 뒤 프레임 캡처를 누르세요.</string>
+    <string name="world_poser_capture_face_processing">얼굴 블렌드셰이프 감지 중…</string>
     <string name="world_poser_capture_frame_action">프레임 캡처</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="other">랜드마크 %1$d개 감지됨 · %2$s</item>
     </plurals>
+    <string name="world_poser_capture_mode_body">신체</string>
+    <string name="world_poser_capture_mode_face">얼굴</string>
+    <string name="world_poser_capture_no_face">얼굴 표정이 감지되지 않았습니다. 조명을 밝게 하고 카메라를 정면으로 보세요.</string>
     <string name="world_poser_capture_no_pose">명확한 신체 포즈가 감지되지 않았습니다. 조명을 밝게 하거나 대상이 더 잘 보이게 조정해 보세요.</string>
     <string name="world_poser_capture_pick_photo">사진 선택</string>
     <string name="world_poser_capture_pose_action">포즈 캡처</string>
@@ -1493,6 +1503,8 @@
     <string name="world_poser_publish_dialog_title">포즈 애니메이션 게시</string>
     <string name="world_poser_publish_ease_in_label">이즈 인 (초)</string>
     <string name="world_poser_publish_ease_out_label">이즈 아웃 (초)</string>
+    <string name="world_poser_publish_emote_label">클래식 이모트 대체 (선택 사항)</string>
+    <string name="world_poser_publish_emote_none">없음</string>
     <string name="world_poser_publish_hand_pose_label">손 포즈</string>
     <string name="world_poser_publish_loop_summary">인월드에서 정지 포즈를 계속 활성 상태로 유지합니다.</string>
     <string name="world_poser_publish_loop_title">정지 포즈 반복</string>

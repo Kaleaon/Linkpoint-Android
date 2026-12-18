@@ -43,6 +43,7 @@ mlkitLanguageId = "17.0.6"
 mlkitTranslate = "17.0.3"
 mlkitPoseDetection = "18.0.0-beta5"
 mlkitTextRecognition = "16.0.1"
+mediapipeTasksVision = "0.10.29"
 camerax = "1.4.1"
 orgJson = "20260814"
 zxingCore = "3.5.3"
@@ -107,6 +108,7 @@ mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "ml
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPoseDetection" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitTextRecognition" }
+mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipeTasksVision" }
 camerax-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

@@ -2069,6 +2069,7 @@ class WorldRenderer(
             if (field != value) {
                 field = value
                 avatarRenderer.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
+                avatarRenderer.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
             }
         }
 
