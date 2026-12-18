@@ -659,8 +659,12 @@
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
     <string name="inventory_clipboard_copied">\"%1$s\" 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
+    <string name="inventory_clipboard_copied_many">%1$d개 항목 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
+    <string name="inventory_clipboard_count">%1$d개 항목</string>
     <string name="inventory_clipboard_pasted">\"%1$s\"을(를) %2$s에 붙여넣었습니다.</string>
     <string name="inventory_clipboard_pasted_link">\"%1$s\" 링크를 %2$s에 붙여넣었습니다.</string>
+    <string name="inventory_clipboard_pasted_link_many">%1$d개 항목 링크를 %2$s에 붙여넣었습니다.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d개 항목을 %2$s에 붙여넣었습니다.</string>
     <string name="inventory_empty_filtered">현재 검색 또는 필터와 일치하는 항목이 없습니다.</string>
     <string name="inventory_empty_inbox">아직 받아진 품목 없음.</string>
     <string name="inventory_empty_library">이 그리드에서는 라이브러리를 제공하지 않습니다.</string>
@@ -1367,6 +1371,14 @@
     <string name="system_dialog_unblock_object">오브젝트 차단 해제</string>
     <string name="system_dialog_unblock_owner">소유자 차단 해제</string>
     <string name="system_dialog_unknown_fallback">알 수 없음</string>
+    <string name="thumbnail_clear_confirm_action">썸네일 지우기</string>
+    <string name="thumbnail_clear_confirm_body">%1$s의 현재 썸네일을 제거할까요? 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="thumbnail_clear_confirm_title">썸네일을 지울까요?</string>
+    <string name="thumbnail_error_invalid_target">지금은 이 항목 또는 폴더를 업데이트할 수 없습니다.</string>
+    <string name="thumbnail_error_network">네트워크 또는 서버 오류가 발생했습니다. 다시 시도해 주세요.</string>
+    <string name="thumbnail_error_quote_expired">업로드 견적이 만료되었습니다. 이미지를 다시 캡처하거나 선택해 주세요.</string>
+    <string name="thumbnail_error_unavailable">현재 썸네일 서비스를 사용할 수 없습니다. 나중에 다시 시도해 주세요.</string>
+    <string name="thumbnail_error_unknown">문제가 발생했습니다. 다시 시도해 주세요.</string>
     <string name="thumbnail_picker_dialog_title">썸네일 텍스처 선택</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">이 그리드에서는 AISv3 썸네일 동기화를 사용할 수 없음 · 로컬 미리보기 전용</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D 뷰포트 또는 기기 사진 · 업로드 수수료 L$10</string>

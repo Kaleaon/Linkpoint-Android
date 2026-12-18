@@ -695,8 +695,12 @@
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementos copiados: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_count">%1$d elementos</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Enlaces a %1$d elementos pegados en %2$s.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementos pegados en %2$s.</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
@@ -1441,6 +1445,14 @@
     <string name="system_dialog_unblock_object">Desbloquear objeto</string>
     <string name="system_dialog_unblock_owner">Desbloquear propietario</string>
     <string name="system_dialog_unknown_fallback">Desconocido</string>
+    <string name="thumbnail_clear_confirm_action">Borrar miniatura</string>
+    <string name="thumbnail_clear_confirm_body">¿Eliminar la miniatura actual de %1$s? Esta acción no se puede deshacer.</string>
+    <string name="thumbnail_clear_confirm_title">¿Borrar miniatura?</string>
+    <string name="thumbnail_error_invalid_target">Este objeto o carpeta no se puede actualizar en este momento.</string>
+    <string name="thumbnail_error_network">Ocurrió un error de red o del servidor. Inténtalo de nuevo.</string>
+    <string name="thumbnail_error_quote_expired">La cotización de subida caducó. Vuelve a capturar o seleccionar la imagen.</string>
+    <string name="thumbnail_error_unavailable">El servicio de miniaturas no está disponible en este momento. Inténtalo más tarde.</string>
+    <string name="thumbnail_error_unknown">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="thumbnail_picker_dialog_title">Elegir textura de miniatura</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Sincronización de miniaturas AISv3 no disponible en esta red · Solo vista previa local</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tarifa de carga de L$10</string>
