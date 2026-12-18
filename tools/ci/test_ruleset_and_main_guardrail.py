@@ -7,6 +7,7 @@ import copy
 import http.server
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -20,6 +21,7 @@ SHARED_RULESET_FILE = REPO_ROOT / ".github/rulesets/shared-branches-protection.j
 SYNC_RULESET_FILE = REPO_ROOT / ".github/rulesets/sync-branches-protection.json"
 APPLY_SCRIPT = REPO_ROOT / "tools/ci/apply_main_ruleset.sh"
 MERGE_CHECK_SCRIPT = REPO_ROOT / "tools/ci/check_main_merge_commit.sh"
+BASELINE_FILE = REPO_ROOT / ".github/main-push-guardrail-baseline.json"
 
 
 class RulesetAndMainGuardrailTest(unittest.TestCase):
@@ -1690,6 +1692,72 @@ exit 2
         self.assertIn("::error title=Invalid baseline file for main push verification::", res_bad_json.stdout)
 
         self.assertEqual(requests, [])
+
+    def test_committed_main_push_guardrail_baseline_file_is_valid_and_ancestor(self) -> None:
+        self.assertTrue(
+            BASELINE_FILE.is_file(),
+            msg=f"Expected audited baseline file at {BASELINE_FILE}",
+        )
+        data = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
+        self.assertIsInstance(data, dict, msg="Baseline file must contain a JSON object")
+
+        baseline_sha = data.get("baseline_sha")
+        self.assertIsInstance(baseline_sha, str, msg="baseline_sha must be a string")
+        assert isinstance(baseline_sha, str)
+        self.assertEqual(
+            baseline_sha,
+            baseline_sha.strip(),
+            msg="baseline_sha must not contain leading or trailing whitespace",
+        )
+        self.assertRegex(
+            baseline_sha,
+            re.compile(r"^[0-9a-f]{40}$"),
+            msg=f"baseline_sha must be a 40-character lowercase hex SHA (got {baseline_sha!r})",
+        )
+        self.assertNotEqual(
+            baseline_sha,
+            "0" * 40,
+            msg="baseline_sha must not be the zero SHA",
+        )
+
+        reason = data.get("reason")
+        self.assertIsInstance(reason, str, msg="reason must be a string")
+        assert isinstance(reason, str)
+        self.assertTrue(reason.strip(), msg="reason must be a non-empty audit note")
+
+        cat_file = subprocess.run(
+            ["git", "cat-file", "-e", f"{baseline_sha}^{{commit}}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if cat_file.returncode != 0:
+            is_shallow = subprocess.run(
+                ["git", "rev-parse", "--is-shallow-repository"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            if is_shallow == "true":
+                return
+            self.fail(
+                f"Committed baseline_sha {baseline_sha} is missing from non-shallow local git history."
+            )
+
+        ancestor = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", baseline_sha, "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            ancestor.returncode,
+            0,
+            msg=f"Committed baseline_sha {baseline_sha} is not an ancestor of HEAD.",
+        )
 
     def test_check_main_merge_commit_workflow_dispatch_checkpoint_recovery_and_workflow_step(self) -> None:
         tmpdir, git_env = self._init_git_repo()

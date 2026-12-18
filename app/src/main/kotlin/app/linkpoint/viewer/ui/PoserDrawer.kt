@@ -519,7 +519,14 @@ private fun PoserPublishAndCaptureSection(
                     .replace(Regex("[^A-Za-z0-9_-]+"), "_")
                     .trim('_')
                     .ifBlank { "custom_pose" }
-                exportAnimLauncher.launch("$baseName.anim")
+                val _ = exportAnimLauncher.safeLaunch("$baseName.anim") {
+                    pendingExportAnim.value = null
+                    if (snack != null) {
+                        scope.launch {
+                            val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                        }
+                    }
+                }
             },
             enabled = hasActiveBones,
             variant = ThemedButtonVariant.OUTLINED,

@@ -101,6 +101,12 @@
         <item quantity="many">Filtres, %1$d actifs</item>
         <item quantity="other">Filtres, %1$d actifs</item>
     </plurals>
+    <string name="inventory_landmark_about_title">À propos du repère</string>
+    <string name="inventory_landmark_coordinates_label">Coordonnées</string>
+    <string name="inventory_landmark_pinned_notice">\"%1$s\" épinglé aux favoris.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl copiée</string>
+    <string name="inventory_landmark_unpin_from_favorites">Retirer des favoris</string>
+    <string name="inventory_landmark_unpinned_notice">\"%1$s\" retiré des favoris.</string>
     <string name="inventory_preview_animation_action">Prévisualiser l\'animation</string>
     <string name="inventory_preview_animation_action_desc">Tester sur votre avatar en local ou dans le monde</string>
     <string name="inventory_preview_animation_sheet_title">Commandes de lecture d\'animation</string>
@@ -622,6 +628,7 @@
     <string name="social_people_hub_tab_friends">Amis</string>
     <string name="social_people_hub_tab_groups">Groupes</string>
     <string name="social_people_hub_tab_nearby">À proximité</string>
+    <string name="social_people_hub_tab_recent">Récents</string>
     <string name="social_people_locate_on_map">Localiser sur la carte</string>
     <string name="social_people_look_at">Regardez.</string>
     <string name="social_people_map_location">Emplacement de la carte</string>
@@ -843,6 +850,31 @@
     <string name="social_profile_your_resident_profile">Votre profil de résident</string>
     <string name="social_radar_freeze_order">Ordre de blocage</string>
     <string name="social_radar_legend_cd">Légende du radar : losange = ami, cercle = résident, carré barré = bloqué, réticule = vous</string>
+    <string name="social_recent_clear">Effacer</string>
+    <string name="social_recent_clear_confirm_action">Effacer les récents</string>
+    <string name="social_recent_clear_confirm_message">Cela supprime tous les résidents rencontrés récemment pour ce compte sur cet appareil.</string>
+    <string name="social_recent_clear_confirm_title">Effacer les résidents récents ?</string>
+    <string name="social_recent_empty">Les résidents rencontrés dans le chat local, par MP ou sur le radar apparaîtront ici.</string>
+    <string name="social_recent_filter_all">Tous</string>
+    <string name="social_recent_filter_chat">Chat</string>
+    <string name="social_recent_filter_im">MP</string>
+    <string name="social_recent_filter_nearby">À proximité</string>
+    <string name="social_recent_filtered_empty">Aucun résident récent ne correspond à votre recherche ou filtre.</string>
+    <string name="social_recent_search_placeholder">Rechercher des résidents récents</string>
+    <string name="social_recent_sort_label">Trier : %1$s</string>
+    <string name="social_recent_sort_most_recent">Plus récents</string>
+    <string name="social_recent_sort_name">Nom</string>
+    <string name="social_recent_source_im">MP</string>
+    <string name="social_recent_source_left_region">A quitté la région</string>
+    <string name="social_recent_source_local_chat">Chat local</string>
+    <string name="social_recent_source_nearby">À proximité</string>
+    <string name="social_recent_status_blocked">Bloqué</string>
+    <string name="social_recent_status_friend">Ami</string>
+    <string name="social_recent_status_non_friend">Non-ami</string>
+    <string name="social_recent_time_days_ago">il y a %1$d j</string>
+    <string name="social_recent_time_hours_ago">il y a %1$d h</string>
+    <string name="social_recent_time_just_now">À l\u0027instant</string>
+    <string name="social_recent_time_minutes_ago">il y a %1$d min</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d restriction active</item>
         <item quantity="many">%1$d restrictions actives</item>
