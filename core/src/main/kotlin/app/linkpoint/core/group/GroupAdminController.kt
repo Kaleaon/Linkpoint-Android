@@ -66,8 +66,11 @@ class GroupAdminController(
     maxCachedGroups: Int = DeviceTierDefaults.DEFAULT_GROUP_ROSTER_CACHE_GROUPS_CAP,
     maxMembersPerGroup: Int = DeviceTierDefaults.DEFAULT_GROUP_ROSTER_MAX_MEMBERS_PER_GROUP,
 ) {
-    private val effectiveMaxCachedGroups: Int = maxCachedGroups.coerceAtLeast(1)
-    private val effectiveMaxMembersPerGroup: Int = maxMembersPerGroup.coerceAtLeast(1)
+    @Volatile
+    private var effectiveMaxCachedGroups: Int = maxCachedGroups.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxMembersPerGroup: Int = maxMembersPerGroup.coerceAtLeast(1)
 
     private class RoleMemberBuffer(
         val groupId: UUID,
@@ -623,6 +626,24 @@ class GroupAdminController(
             current
         }
         val _ = wait?.complete(result)
+    }
+
+    internal val currentMaxCachedGroups: Int get() = groupRoleMembersBacking.capacity
+    internal val currentMaxMembersPerGroup: Int get() = effectiveMaxMembersPerGroup
+
+    /** Update cached group and per-group member caps in place (e.g. after runtime device-tier reclassification). */
+    fun updateLimits(
+        maxCachedGroups: Int,
+        maxMembersPerGroup: Int = effectiveMaxMembersPerGroup,
+    ) {
+        val clampedGroups = maxCachedGroups.coerceAtLeast(1)
+        val clampedMembers = maxMembersPerGroup.coerceAtLeast(1)
+        synchronized(roleMemberPublishLock) {
+            effectiveMaxCachedGroups = clampedGroups
+            effectiveMaxMembersPerGroup = clampedMembers
+            groupRoleMembersBacking.updateMaxEntries(clampedGroups)
+            _groupRoleMembers.value = groupRoleMembersBacking.toMap()
+        }
     }
 
     /**
