@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -335,13 +336,26 @@ object LayoutPacks {
         return (if (resolved != null) byKeyMap[resolved] else null) ?: DEFAULT
     }
 
-    fun shapesFor(pack: LayoutPack): Shapes = Shapes(
-        extraSmall = RoundedCornerShape(pack.cornerSmall),
-        small = RoundedCornerShape(pack.cornerSmall),
-        medium = RoundedCornerShape(pack.cornerMedium),
-        large = RoundedCornerShape(pack.cornerLarge),
-        extraLarge = RoundedCornerShape(pack.cornerLarge),
-    )
+    fun shapesFor(pack: LayoutPack): Shapes = if (pack.look.card == CardStyle.CHAMFER) {
+        val small = pack.cornerSmall.coerceAtLeast(4.dp)
+        val medium = pack.cornerMedium.coerceAtLeast(6.dp)
+        val large = pack.cornerLarge.coerceAtLeast(8.dp)
+        Shapes(
+            extraSmall = CutCornerShape(small),
+            small = CutCornerShape(small),
+            medium = CutCornerShape(medium),
+            large = CutCornerShape(large),
+            extraLarge = CutCornerShape(large),
+        )
+    } else {
+        Shapes(
+            extraSmall = RoundedCornerShape(pack.cornerSmall),
+            small = RoundedCornerShape(pack.cornerSmall),
+            medium = RoundedCornerShape(pack.cornerMedium),
+            large = RoundedCornerShape(pack.cornerLarge),
+            extraLarge = RoundedCornerShape(pack.cornerLarge),
+        )
+    }
 
     fun typographyFor(pack: LayoutPack, largeTypeEnabled: Boolean = false): Typography {
         val base = Typography()

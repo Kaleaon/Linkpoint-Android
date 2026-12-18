@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="other">オンラインのフレンド %1$d 人</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="other">オンラインのフレンド %1$d 人</item>
+    </plurals>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="other">未読 IM %1$d 件</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="other">未読 IM %1$d 件</item>
+    </plurals>
+    <plurals name="wear_friends_count">
+        <item quantity="other">フレンド %1$d 人</item>
+    </plurals>
+    <string name="wear_action_away">離席中</string>
+    <string name="wear_action_busy">取り込み中</string>
+    <string name="wear_action_cancel">キャンセル</string>
+    <string name="wear_action_confirm_tp">テレポート</string>
+    <string name="wear_action_mute">マイクをミュート</string>
+    <string name="wear_action_online">オンライン</string>
+    <string name="wear_action_sync">スマホと同期</string>
+    <string name="wear_action_teleport_home">ホームへテレポート</string>
+    <string name="wear_action_unmute">ミュート解除</string>
+    <string name="wear_complication_friends_title">フレンド</string>
+    <string name="wear_complication_im_short">%1$d IM</string>
+    <string name="wear_complication_im_title">IM</string>
+    <string name="wear_complication_label">Linkpoint ステータス</string>
+    <string name="wear_complication_offline_cd">Linkpoint オフライン</string>
+    <string name="wear_complication_offline_long">Linkpoint オフライン</string>
+    <string name="wear_complication_offline_short">オフ</string>
+    <string name="wear_presence_away">離席中</string>
+    <string name="wear_presence_busy">取り込み中</string>
+    <string name="wear_presence_offline">オフライン</string>
+    <string name="wear_presence_online">オンライン</string>
+    <string name="wear_status_disconnected_hint">スマホで接続してセッションを操作</string>
+    <string name="wear_teleport_confirm_body">現在のリージョンを離れてホームへテレポートしますか？</string>
+    <string name="wear_teleport_confirm_title">ホームへテレポートしますか？</string>
+    <string name="wear_tile_description">Second Life の状態を確認し、ボイスミュートや離席中を切り替えます。</string>
+    <string name="wear_tile_label">Linkpoint プレゼンス</string>
+    <string name="wear_unread_im_count">%1$d IM</string>
+    <string name="wear_voice_live">マイク有効</string>
+    <string name="wear_voice_muted">ミュート中</string>
+    <string name="wear_voice_off">ボイスオフ</string>
+</resources>

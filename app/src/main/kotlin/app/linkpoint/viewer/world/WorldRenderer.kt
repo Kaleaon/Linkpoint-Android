@@ -1039,8 +1039,89 @@ class WorldRenderer(
         return started
     }
 
+    private fun evaluateReplayBufferPolicy(availableStorageBytes: Long? = null): app.linkpoint.core.scene.ReplayBufferDecision {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
+            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
+        return VideoRecordingPolicy.evaluateReplay(
+            deviceTier = deviceTier,
+            graphicsPresetLevel = currentGraphicsPreset().level,
+            powerPolicy = videoPowerPolicy,
+            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            availableStorageBytes = availableStorageBytes,
+        )
+    }
+
     override fun stopVideoRecording(reason: VideoStopReason) {
         videoRecorder?.stop(reason)
+    }
+
+    override fun armReplayBuffer(
+        resolution: VideoResolution,
+        windowSeconds: Int,
+        audioMode: VideoAudioMode,
+    ): Boolean {
+        if (destroyed) return false
+        val decision = evaluateReplayBufferPolicy(
+            availableStorageBytes = ViewportVideoRecorder.defaultAvailableDiskBytes(context, context.cacheDir),
+        )
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Instant Replay is currently unavailable"
+            _videoRecordingState.value = _videoRecordingState.value.copy(
+                state = VideoRecordingState.ERROR,
+                lastStopReason = stopReason,
+                lastBlockReason = blockReason,
+                errorMessage = message,
+            )
+            return false
+        }
+        val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        val requestedCap = tierClampedResolution.toPolicyCap()
+        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
+        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
+            tierClampedResolution
+        } else {
+            policyClampedResolution
+        }
+        val effectiveBitrateBps = minOf(
+            decision.resolveBitrateBps(requestedCap),
+            effectiveResolution.bitrateBps,
+        )
+        val recorder = videoRecorder ?: ViewportVideoRecorder(
+            context = context,
+            engine = engine,
+            deviceTier = deviceTier,
+            _state = _videoRecordingState,
+            audioTapProvider = audioPcmTapProvider,
+        ).also { videoRecorder = it }
+        return recorder.armReplayBuffer(
+            resolution = effectiveResolution,
+            bitrateBps = effectiveBitrateBps,
+            windowSeconds = decision.clampWindowSeconds(windowSeconds),
+            maxBufferBytes = decision.maxBufferBytes,
+            lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+            audioMode = audioMode,
+        )
+    }
+
+    override fun disarmReplayBuffer(reason: VideoStopReason) {
+        videoRecorder?.disarmReplayBuffer(reason)
+    }
+
+    override fun saveReplayClip(metadata: SnapshotMetadata?): Boolean {
+        if (destroyed) return false
+        val recorder = videoRecorder ?: return false
+        val decision = evaluateReplayBufferPolicy()
+        return recorder.saveReplayClip(
+            metadata = metadata,
+            minFreeStorageBytes = decision.minFreeStorageBytes,
+        )
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
@@ -3913,21 +3994,44 @@ class WorldRenderer(
             val activeRecorder = videoRecorder
             val currentVideoState = activeRecorder?.state?.value?.state
             if (activeRecorder != null &&
-                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
+                (
+                    currentVideoState == VideoRecordingState.RECORDING ||
+                        currentVideoState == VideoRecordingState.ARMED_REPLAY ||
+                        currentVideoState == VideoRecordingState.STARTING
+                    )
             ) {
                 val powerState = displayPowerMonitor.telemetry.value.powerState
-                val liveDecision = evaluateVideoRecordingPolicy()
                 val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
-                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
-                    decision = liveDecision,
-                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
-                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
-                    availableStorageBytes = sampledFreeBytes,
-                    isSevereThermal = powerState.isSevereThermal,
-                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
-                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
-                    activeBitrateBps = activeRecorder.activeBitrateBps,
-                )
+                val stopTrigger = if (currentVideoState == VideoRecordingState.ARMED_REPLAY) {
+                    val liveReplayDecision = evaluateReplayBufferPolicy()
+                    val trigger = VideoRecordingPolicy.evaluateActiveReplayDisarmReason(
+                        decision = liveReplayDecision,
+                        availableStorageBytes = sampledFreeBytes,
+                        isSevereThermal = powerState.isSevereThermal,
+                        lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                        activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                        activeBitrateBps = activeRecorder.activeBitrateBps,
+                        activeBufferMaxBytes = activeRecorder.activeReplayBufferMaxBytes,
+                    )
+                    if (trigger != null && liveReplayDecision.blockReason != null) {
+                        _videoRecordingState.value = _videoRecordingState.value.copy(
+                            lastBlockReason = liveReplayDecision.blockReason,
+                        )
+                    }
+                    trigger
+                } else {
+                    val liveDecision = evaluateVideoRecordingPolicy()
+                    VideoRecordingPolicy.evaluateActiveStopReason(
+                        decision = liveDecision,
+                        activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                        elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                        availableStorageBytes = sampledFreeBytes,
+                        isSevereThermal = powerState.isSevereThermal,
+                        lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                        activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                        activeBitrateBps = activeRecorder.activeBitrateBps,
+                    )
+                }
                 if (stopTrigger != null) {
                     activeRecorder.stop(stopTrigger.toVideoStopReason())
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
@@ -4203,6 +4307,7 @@ class WorldRenderer(
             avatarEyeHeight = eyeHeight,
             avatarHeadingRad = avatarHeadingRad,
         )
+        val _ = cameraRig.stepCameraRail(dt)
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
@@ -5644,14 +5749,14 @@ class WorldRenderer(
         )
     }
 
-    /** Push `alt_inverse_bind_matrix` joint position overrides from drawn rigged meshes into [avatarRenderer]. */
+    /** Push `alt_inverse_bind_matrix` joint position overrides and `pelvis_offset` shifts from drawn rigged meshes into [avatarRenderer]. */
     private fun syncAvatarJointOverrides() {
         val avatarSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
             val skin = d.riggedSkin ?: continue
-            if (skin.altInverseBind == null) continue
+            if (!skin.hasSkeletonOverrides) continue
             when {
                 d.isAnimesh -> {
                     val animeshRootId = d.animeshRootLocalId ?: localId
