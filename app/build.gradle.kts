@@ -531,6 +531,16 @@ android {
         generateLocaleConfig = true
     }
     packaging {
+        dex {
+            // Compress unminified classes*.dex inside the APK (saves ~69 MiB
+            // while keeping isMinifyEnabled = false per the no-R8 policy).
+            useLegacyPackaging = true
+        }
+        jniLibs {
+            // Keep native .so libraries uncompressed for 16 KB ELF page alignment
+            // (enforced by tools/ci/verify_apk_native_alignment.py).
+            useLegacyPackaging = false
+        }
         resources {
             excludes +=
                 setOf(
