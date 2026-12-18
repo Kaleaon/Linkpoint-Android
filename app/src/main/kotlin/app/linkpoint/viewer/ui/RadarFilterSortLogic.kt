@@ -71,9 +71,8 @@ internal object RadarFilterSortLogic {
     fun avatarDistanceMeters(avatar: NearbyAvatar, selfX: Float, selfY: Float): Float = avatar.distance?.toFloat()
         ?: hypot((avatar.x - selfX).toDouble(), (avatar.y - selfY).toDouble()).toFloat()
 
-    fun isSameAltitude(targetZ: Float, selfZ: Float): Boolean =
-        RadarElevationLogic.computeElevationDeltaMeters(targetZ, selfZ)
-            ?.let { altitudeSortKey(it) <= SAME_ALTITUDE_THRESHOLD_METERS } == true
+    fun isSameAltitude(targetZ: Float, selfZ: Float): Boolean = RadarElevationLogic.computeElevationDeltaMeters(targetZ, selfZ)
+        ?.let { altitudeSortKey(it) <= SAME_ALTITUDE_THRESHOLD_METERS } == true
 
     /**
      * Altitude sort key: unknown (null) and saturated-extreme deltas sort
