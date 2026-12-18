@@ -89,6 +89,7 @@ internal fun SaveOutfitDialogHost(
     onStatus: (OutfitStatusMessage) -> Unit,
 ) {
     if (!visible) return
+    val context = LocalContext.current
     val pendingThumb = candidateThumbnail
     SaveOutfitDialog(
         host = host,
@@ -107,7 +108,7 @@ internal fun SaveOutfitDialogHost(
                     }
                     onStatus(
                         OutfitStatusMessage(
-                            text = InventoryActionLogic.formatSaveOutfitResult(result),
+                            text = InventoryActionLogic.formatSaveOutfitResult(result).asString(context),
                             isError = !result.isSuccess,
                         ),
                     )

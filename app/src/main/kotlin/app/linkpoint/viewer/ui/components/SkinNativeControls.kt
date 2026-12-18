@@ -72,7 +72,7 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
@@ -618,7 +618,7 @@ fun SkinCheckboxIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
         CheckboxControlStyle.TERMINAL_BOX -> {
@@ -998,7 +998,7 @@ fun SkinRadioIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
@@ -1397,7 +1397,7 @@ fun SkinRadioIndicator(
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
-internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.45f
+internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1415,7 +1415,6 @@ fun SkinSlider(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val disabledAlpha = resolveSkinSliderAlpha(enabled)
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
@@ -1429,7 +1428,7 @@ fun SkinSlider(
             interactionSource = interactionSource,
             modifier = modifier,
             thumb = {
-                Box(modifier = Modifier.alpha(disabledAlpha)) {
+                Box(modifier = Modifier.themedEnabledState(enabled)) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
                             val shape = RoundedCornerShape(1.dp)
@@ -1653,9 +1652,9 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
+                        .themedEnabledState(enabled)
                         .fillMaxWidth()
-                        .height(14.dp)
-                        .alpha(disabledAlpha),
+                        .height(14.dp),
                 ) {
                     val centerY = size.height / 2f
                     val strokePx = 1.dp.toPx()

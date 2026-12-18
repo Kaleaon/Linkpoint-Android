@@ -36,8 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -287,6 +290,7 @@ fun EepEditorDialog(
     var saveTargetIndex by remember { mutableIntStateOf(0) } // 0 = Day Cycle, 1 = Sky, 2 = Water
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
     var showMyEnvironments by remember { mutableStateOf(false) }
+    val eepContext = LocalContext.current
     var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
 
     suspend fun loadSettingsItemIntoEditor(item: InventoryItem) {
@@ -296,7 +300,7 @@ fun EepEditorDialog(
         try {
             val applied = host.applyInventorySettingsLocally(item)
             if (applied == null) {
-                errorText = "Environment changes are restricted by RLVa"
+                errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
             } else {
                 draft = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
                 assetName = item.name.ifBlank { applied.name }.take(63)
@@ -310,7 +314,7 @@ fun EepEditorDialog(
                     is ParsedEnvironmentSettings.WaterSettings -> EepTab.WATER
                     is ParsedEnvironmentSettings.DayCycleSettings -> EepTab.DAY_CYCLE
                 }
-                statusText = "Loaded \"${item.name}\" from Inventory"
+                statusText = eepContext.getString(R.string.world_eep_status_loaded, item.name)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -650,7 +654,7 @@ fun EepEditorDialog(
                                     }
                                     val xml = EnvironmentSerializer.toSettingsAssetXml(map)
                                     val result = host.session.saveSettingsAsset(assetName.ifBlank { "Linkpoint EEP" }, xml)
-                                    statusText = "Saved Settings asset to Inventory (${result.assetId})"
+                                    statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -678,10 +682,22 @@ fun EepEditorDialog(
                 )
             }
             errorText?.let {
-                Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall)
+                ThemedInlineStatusText(
+                    text = it,
+                    color = cs.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("eep_editor_error"),
+                )
             }
             statusText?.let {
-                Text(it, color = cs.primary, style = MaterialTheme.typography.bodySmall)
+                ThemedInlineStatusText(
+                    text = it,
+                    color = cs.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("eep_editor_status"),
+                )
             }
         }
 
@@ -729,7 +745,7 @@ fun EepEditorDialog(
                 onClick = {
                     host.useSharedEnvironment()
                     draft = EepDraftState.fromEnvironment(host.session.environment.value)
-                    statusText = "Reverted to region/parcel sky"
+                    statusText = eepContext.getString(R.string.world_eep_status_reverted)
                     errorText = null
                 },
                 enabled = !working,

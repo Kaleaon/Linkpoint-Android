@@ -197,6 +197,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -210,6 +211,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -958,7 +960,7 @@ private fun launchBulkInventoryOperation(
                     actionPastTense = pastTense,
                     succeeded = result.succeeded,
                     failed = result.failed,
-                )
+                ).asString(ctx)
                 snack.currentSnackbarData?.dismiss()
                 snack.showSnackbar(
                     message = summary,
@@ -1825,6 +1827,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .themedEnabledState(!mutationBusy)
                             .audioClickable(enabled = !mutationBusy, role = Role.Button) {
                                 clearActiveSelection()
                                 if (hasActiveSearch) {
@@ -2126,9 +2129,14 @@ private fun InventorySearchAndStatusSection(
                                 libraryDetail != null -> libraryDetail
 
                                 ok.itemCount > 0 ->
-                                    "Wearing ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.social_info_outfit_wearing_items,
+                                        ok.itemCount,
+                                        ok.itemCount,
+                                        folderName,
+                                    )
 
-                                else -> "No wearable or attachable items found in \"$folderName\"."
+                                else -> ctx.getString(R.string.social_info_outfit_no_wearables, folderName)
                             }
                         }
                     }
@@ -2145,9 +2153,14 @@ private fun InventorySearchAndStatusSection(
                                 libraryDetail != null -> libraryDetail
 
                                 ok.itemCount > 0 ->
-                                    "Added ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"$folderName\"."
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.social_info_outfit_added_items,
+                                        ok.itemCount,
+                                        ok.itemCount,
+                                        folderName,
+                                    )
 
-                                else -> "No wearable or attachable items found in \"$folderName\"."
+                                else -> ctx.getString(R.string.social_info_outfit_no_wearables, folderName)
                             }
                         }
                     }
@@ -2646,11 +2659,19 @@ private fun InventoryContextualActionSheetHost(
                             if (libraryDetail != null) {
                                 libraryDetail
                             } else {
-                                val verb = if (replace) "Wearing" else "Added"
                                 if (ok.itemCount > 0) {
-                                    "$verb ${ok.itemCount} outfit item${if (ok.itemCount == 1) "" else "s"} from \"${folder.name}\"."
+                                    ctx.resources.getQuantityString(
+                                        if (replace) {
+                                            R.plurals.social_info_outfit_wearing_items
+                                        } else {
+                                            R.plurals.social_info_outfit_added_items
+                                        },
+                                        ok.itemCount,
+                                        ok.itemCount,
+                                        folder.name,
+                                    )
                                 } else {
-                                    "No wearable or attachable items found in \"${folder.name}\"."
+                                    ctx.getString(R.string.social_info_outfit_no_wearables, folder.name)
                                 }
                             }
                         }
@@ -2779,7 +2800,7 @@ private fun InventoryContextualActionSheetHost(
                             is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
                         }
                         val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { "My Inventory" } ?: "My Inventory"
-                        outfitNotice = "Restored \"${t.name}\" to $destLabel."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_restored_item, t.name, destLabel)
                     }
                 },
                 onMoveToTrash = { t ->
@@ -2827,7 +2848,7 @@ private fun InventoryContextualActionSheetHost(
                 onOpenSettingsInEepEditor = { item ->
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = "Environment changes are restricted by RLVa."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
                         host.openEepEditorWithSettingsItem(item)
                     }
@@ -2835,10 +2856,10 @@ private fun InventoryContextualActionSheetHost(
                 onUseSharedEnvironment = {
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
-                        outfitNotice = "Environment changes are restricted by RLVa."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     } else {
                         host.useSharedEnvironment()
-                        outfitNotice = "Restored shared region/parcel environment."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
                     }
                 },
                 onChangeThumbnail = { t ->
@@ -2888,15 +2909,19 @@ private fun InventoryOrganizeDialogsHost(
                             val resolved = inv.resolveItem(settingsItem)
                             val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
                             if (targetParcelId == null) {
-                                outfitNotice = "No active parcel found."
+                                outfitNotice = ctx.getString(R.string.social_info_notice_no_active_parcel)
                             } else if (assetId == null) {
-                                outfitNotice = "This Settings item has no valid asset UUID."
+                                outfitNotice = ctx.getString(R.string.social_info_notice_invalid_settings_uuid)
                             } else {
                                 uiScope.launch {
                                     try {
                                         val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
                                         host.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-                                        outfitNotice = "Applied \"${settingsItem.name}\" to $parcelName."
+                                        outfitNotice = ctx.getString(
+                                            R.string.social_info_notice_applied_settings_parcel,
+                                            settingsItem.name,
+                                            parcelName,
+                                        )
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -3173,7 +3198,7 @@ private fun InventoryOrganizeDialogsHost(
                     val destLabel = dest.name.ifBlank { "My Inventory" }
                     runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
-                        outfitNotice = "Copied \"${item.name}\" to $destLabel."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
                     }
                 },
                 onDismiss = { copyingTarget = null },
@@ -3197,7 +3222,7 @@ private fun InventoryOrganizeDialogsHost(
                     val destLabel = dest.name.ifBlank { "My Inventory" }
                     runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
-                        outfitNotice = "Created link to \"${item.name}\" in $destLabel."
+                        outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)
                     }
                 },
                 onDismiss = { linkingTarget = null },
@@ -4953,9 +4978,9 @@ internal fun InventoryLandmarkInspectorSheet(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
+                            CrystalLoader(
+                                size = 16.dp,
+                                variant = CrystalLoaderVariant.Inline,
                             )
                             Text(
                                 text = stringResource(R.string.world_map_landmarks_resolving),
@@ -5762,7 +5787,7 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = {
                                         Text(
-                                            workingUnpack?.stepLabel
+                                            workingUnpack?.stepLabel?.asString()
                                                 ?: stringResource(R.string.social_info_rezzes_box_copies_contents_into),
                                         )
                                     },
@@ -6139,37 +6164,29 @@ internal fun InventoryActionBottomSheet(
 
                         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
                     }
-                    val shareTint = if (caps.canShare) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    }
                     SafeListItem(
                         headlineContent = {
                             Text(
                                 text = stringResource(R.string.inventory_action_share),
-                                color = if (caps.canShare) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                },
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         },
                         supportingContent = {
                             Text(
                                 text = shareSubtitle,
-                                color = shareTint,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         leadingContent = {
                             Icon(
                                 Icons.Filled.PersonAdd,
                                 contentDescription = null,
-                                tint = shareTint,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .themedEnabledState(caps.canShare)
                             .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
                             .testTag("inventory_sheet_share"),
                     )
@@ -8106,25 +8123,17 @@ private fun LazyListScope.groupDetailNoticesItems(
                             )
                         }
                     } else if (isLoading) {
-                        Row(
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = stringResource(R.string.group_notice_loading),
+                            labelStyle = MaterialTheme.typography.bodySmall,
+                            labelColor = cs.onSurfaceVariant,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("group_notice_loading_${n.noticeId}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CrystalLoader(
-                                modifier = Modifier.size(16.dp),
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = stringResource(R.string.group_notice_loading),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        )
                     } else if (noticeError != null) {
                         Column(
                             modifier = Modifier
@@ -8133,10 +8142,12 @@ private fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
+                            ThemedInlineStatusText(
                                 text = noticeError,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.error,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                modifier = Modifier.testTag("group_notice_error_message_${n.noticeId}"),
                             )
                             ThemedButton(
                                 onClick = { requestNoticeBodySafe(n.noticeId) },
@@ -8273,10 +8284,12 @@ private fun LazyListScope.groupDetailMembersItems(
 
     if (modals.ejectError != null) {
         item(key = "grp_eject_error") {
-            Text(
+            ThemedInlineStatusText(
                 text = modals.ejectError.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_eject_error"),
             )
         }
     }
@@ -8672,11 +8685,32 @@ private fun GroupsListAndNoticesView(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
                                 )
+                                val activeTagPrefix = stringResource(R.string.social_info_group_active_tag_prefix)
+                                val noticesStatus = stringResource(
+                                    if (g.acceptNotices) {
+                                        R.string.social_info_group_receives_notices
+                                    } else {
+                                        R.string.social_info_group_notices_off
+                                    },
+                                )
+                                val chatActiveSuffix = stringResource(R.string.social_info_group_chat_active_suffix)
+                                val noticeCountText = if (groupNoticeCount > 0) {
+                                    stringResource(
+                                        R.string.social_info_group_notice_suffix,
+                                        pluralStringResource(
+                                            R.plurals.social_info_group_notice_count,
+                                            groupNoticeCount,
+                                            groupNoticeCount,
+                                        ),
+                                    )
+                                } else {
+                                    ""
+                                }
                                 val sub = buildString {
-                                    if (isTagActive) append("Active Tag · ")
-                                    append(if (g.acceptNotices) "Receives group notices" else "Notices off")
-                                    if (isChatActive) append(" · Chat active")
-                                    if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
+                                    if (isTagActive) append(activeTagPrefix)
+                                    append(noticesStatus)
+                                    if (isChatActive) append(chatActiveSuffix)
+                                    append(noticeCountText)
                                 }
                                 Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
@@ -9599,10 +9633,11 @@ internal fun PostGroupNoticeDialogContent(
                 )
             }
             if (validationError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = validationError.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_error"),
                 )
             }
@@ -9839,10 +9874,11 @@ private fun InviteGroupMemberDialog(
                 }
             }
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_invite_error"),
                 )
             }

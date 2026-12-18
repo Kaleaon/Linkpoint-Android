@@ -164,7 +164,6 @@ class UiSemanticTokenGuardrailTest {
         "ProfileExtrasDialog.kt" to 5,
         "ProfileExtrasSupport.kt" to 1,
         "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 1,
         "ProfileSocialSheets.kt" to 1,
         "QuickRoutinesSection.kt" to 5,
         "RegionRestartEvacuationUi.kt" to 2,
