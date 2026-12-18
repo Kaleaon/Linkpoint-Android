@@ -1,10 +1,12 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
@@ -23,8 +25,15 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.StereoConfig
 import app.linkpoint.core.scene.Vec3
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -900,5 +909,180 @@ class SceneDiagnosticsTest {
         assertEquals("Triangle", clampedScaleHits[0].hitSource)
         assertEquals(0.9995f, clampedScaleHits[0].hitDistanceMeters, 1e-4f)
         assertEquals(5, clampedScaleHits[0].faceIndex)
+    }
+
+    @Test
+    fun `toJson emits deterministic versioned schema with frame pacing, phases, draw load, and memory`() {
+        val snapshot = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Sandbox Telemetry",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(135f, 128f, 24f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 42,
+            inSightTotalCount = 48,
+            regionObjectCount = 210,
+            avatarsCount = 3,
+            attachmentsCount = 9,
+            particlesCount = 1,
+            lightsCount = 4,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            pipelineTelemetry = RenderPipelineTelemetry(
+                backendLabel = "Filament (Vulkan)",
+                postProcessingEnabled = true,
+                toneMapping = "ACES",
+                bloomEnabled = true,
+                bloomStrength = 0.25f,
+                bloomLevels = 5,
+                bloomHighlightClamp = 1.5f,
+                viewFogEnabled = false,
+                viewFogIblColor = false,
+                dynamicResolutionEnabled = true,
+                maxRenderScalePercent = 100,
+                auroraSkyActive = false,
+                godRaysActive = false,
+                godRaysStrength = 0f,
+                refractionPassActive = false,
+                shaderVariantsWarmed = 12,
+                shaderVariantsScheduled = 12,
+            ),
+            frameTelemetry = FramePerformanceTelemetry(
+                fps = 58,
+                targetFps = 60,
+                meanFrameMs = 17.2f,
+                p50FrameMs = 16.4f,
+                p95FrameMs = 21.8f,
+                p99FrameMs = 28.5f,
+                jankFrames = 4,
+                sampleCount = 120,
+                uiToSwapMs = 14.9f,
+                source = FramePerformanceTelemetry.SOURCE_FRAME_METRICS,
+                syncPhaseMs = 2.1f,
+                avatarSkinPhaseMs = 1.4f,
+                uiPhaseMs = 0.8f,
+                swapPhaseMs = 3.6f,
+                drawCalls = 312,
+                triangleCount = 148_500,
+                textureMemoryMb = 96,
+                geometryMemoryMb = 44,
+                shadowBufferMemoryMb = 8,
+                trackedGpuMemoryMb = 148,
+                nativePssMb = 185,
+                graphicsPssMb = 142,
+                totalPssMb = 420,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val jsonFirst = SceneDiagnosticsFormatter.toJson(snapshot)
+        val jsonSecond = SceneDiagnosticsFormatter.toJson(snapshot)
+        assertEquals("JSON export must be deterministic", jsonFirst, jsonSecond)
+
+        val root = Json.parseToJsonElement(jsonFirst).jsonObject
+        assertEquals(SceneDiagnosticsFormatter.JSON_SCHEMA_VERSION, root["schemaVersion"]!!.jsonPrimitive.int)
+        assertEquals("Sandbox Telemetry", root["regionName"]!!.jsonPrimitive.content)
+
+        val counts = root["counts"]!!.jsonObject
+        assertEquals(42, counts["drawn"]!!.jsonPrimitive.int)
+        assertEquals(210, counts["regionObjects"]!!.jsonPrimitive.int)
+
+        val pipeline = root["pipeline"]!!.jsonObject
+        assertEquals("Filament (Vulkan)", pipeline["backendLabel"]!!.jsonPrimitive.content)
+
+        val ft = root["frameTelemetry"]!!.jsonObject
+        assertEquals(58, ft["fps"]!!.jsonPrimitive.int)
+        assertEquals(60, ft["targetFps"]!!.jsonPrimitive.int)
+        assertEquals(4, ft["jankFrames"]!!.jsonPrimitive.int)
+        assertEquals(120, ft["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, ft["source"]!!.jsonPrimitive.content)
+
+        val percentiles = ft["percentiles"]!!.jsonObject
+        assertEquals(16.4f, percentiles["p50Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(21.8f, percentiles["p95Ms"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(28.5f, percentiles["p99Ms"]!!.jsonPrimitive.float, 0.01f)
+
+        val phases = ft["phases"]!!.jsonObject
+        assertEquals(2.1f, phases["syncMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(1.4f, phases["avatarSkinMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(0.8f, phases["uiMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(3.6f, phases["swapMs"]!!.jsonPrimitive.float, 0.01f)
+
+        val drawLoad = ft["drawLoad"]!!.jsonObject
+        assertEquals(312, drawLoad["drawCalls"]!!.jsonPrimitive.int)
+        assertEquals(148_500, drawLoad["triangleCount"]!!.jsonPrimitive.int)
+        assertEquals(148.5f, drawLoad["kTris"]!!.jsonPrimitive.float, 0.01f)
+
+        val memory = ft["memory"]!!.jsonObject
+        assertEquals(96, memory["textureMb"]!!.jsonPrimitive.int)
+        assertEquals(44, memory["geometryMb"]!!.jsonPrimitive.int)
+        assertEquals(8, memory["shadowBufferMb"]!!.jsonPrimitive.int)
+        assertEquals(148, memory["trackedGpuMb"]!!.jsonPrimitive.int)
+        assertEquals(185, memory["nativePssMb"]!!.jsonPrimitive.int)
+        assertEquals(142, memory["graphicsPssMb"]!!.jsonPrimitive.int)
+        assertEquals(420, memory["totalPssMb"]!!.jsonPrimitive.int)
+
+        val markdown = SceneDiagnosticsFormatter.toMarkdown(snapshot)
+        assertTrue(markdown.contains("## Frame Pacing, Phase Splits & Memory Telemetry"))
+        assertTrue(markdown.contains("p95=`21.80 ms`"))
+        assertTrue(markdown.contains("drawCalls=`312`"))
+    }
+
+    @Test
+    fun `toJson serializes unmeasured PSS as null and sanitizes secrets without device identifiers`() {
+        val snapshot = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Region password=supersecret",
+            waterHeight = 20.0f,
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3(0f, 1f, 0f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 64.0f,
+            drawnCount = 0,
+            inSightTotalCount = 0,
+            regionObjectCount = 0,
+            avatarsCount = 0,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = false,
+            waterActive = false,
+            filter = RenderDebugFilter(),
+            frameTelemetry = FramePerformanceTelemetry(
+                nativePssMb = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
+                graphicsPssMb = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
+                totalPssMb = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val json = SceneDiagnosticsFormatter.toJson(snapshot, prettyPrint = false)
+        assertFalse("Secrets must be redacted in JSON export", json.contains("supersecret"))
+
+        val root = Json.parseToJsonElement(json).jsonObject
+        assertNull("Device identifiers must not appear at top level", root["deviceModel"])
+        assertNull("Build fingerprint must not appear at top level", root["fingerprint"])
+
+        val memory = root["frameTelemetry"]!!.jsonObject["memory"]!!.jsonObject
+        assertEquals(JsonNull, memory["nativePssMb"])
+        assertEquals(JsonNull, memory["graphicsPssMb"])
+        assertEquals(JsonNull, memory["totalPssMb"])
+
+        val withoutFrameTelemetry = snapshot.copy(frameTelemetry = null)
+        val mdWithout = SceneDiagnosticsFormatter.toMarkdown(withoutFrameTelemetry)
+        assertFalse(mdWithout.contains("## Frame Pacing, Phase Splits & Memory Telemetry"))
     }
 }

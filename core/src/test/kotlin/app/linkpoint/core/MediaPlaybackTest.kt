@@ -1,10 +1,18 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -294,5 +302,93 @@ class MediaPlaybackTest {
         assertNotNull(updated)
         assertEquals(256, updated!!.textureWidth)
         assertEquals(256, updated.textureHeight)
+    }
+
+    @Test fun focusAndUnfocusHelpersToggleFocusedFlag() {
+        val initial = impl()
+        assertFalse(initial.focused)
+
+        val focused = ObjectMediaPlayback.focus(initial)
+        assertTrue(focused.focused)
+        assertEquals(focused, ObjectMediaPlayback.focus(focused))
+
+        val unfocused = ObjectMediaPlayback.unfocus(focused)
+        assertFalse(unfocused.focused)
+        assertEquals(unfocused, ObjectMediaPlayback.unfocus(unfocused))
+    }
+
+    @Test fun viewerSessionFocusObjectMediaMaintainsSingleFocusAndCreatesMissingImpl() {
+        val dummyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(http = dummyHttp, scope = scope)
+            val objAId = UUID.randomUUID()
+            val objBId = UUID.randomUUID()
+            val entryA0 = MediaEntry(homeUrl = "https://example.invalid/a0", firstClickInteract = false)
+            val entryA1 = MediaEntry(homeUrl = "https://example.invalid/a1", firstClickInteract = false)
+            val entryB0 = MediaEntry(homeUrl = "https://example.invalid/b0", firstClickInteract = false)
+
+            session.scene.putForTest(
+                SimObject(
+                    localId = 101L,
+                    fullId = objAId,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(entryA0, entryA1),
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 102L,
+                    fullId = objBId,
+                    position = Vec3.ZERO,
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                    mediaEntries = listOf(entryB0),
+                ),
+            )
+
+            // Focusing a face with a MediaEntry but no MediaImplState creates and focuses it.
+            assertNull(session.mediaImplFor(objAId, 0))
+            session.focusObjectMedia(objAId, 0)
+            assertTrue(session.mediaImplFor(objAId, 0)?.focused == true)
+
+            // Focusing another face on the same object clears focus on the previous face.
+            session.focusObjectMedia(objAId, 1)
+            assertFalse(session.mediaImplFor(objAId, 0)?.focused == true)
+            assertTrue(session.mediaImplFor(objAId, 1)?.focused == true)
+
+            // Focusing a face on a different object clears focus on the first object.
+            session.focusObjectMedia(objBId, 0)
+            assertFalse(session.mediaImplFor(objAId, 1)?.focused == true)
+            assertTrue(session.mediaImplFor(objBId, 0)?.focused == true)
+
+            // Focusing a face with no MediaEntry clears prior focus without creating a bogus impl.
+            session.focusObjectMedia(objBId, 2)
+            assertFalse(session.mediaImplFor(objBId, 0)?.focused == true)
+            assertNull(session.mediaImplFor(objBId, 2))
+
+            // Refocusing and clearing clears all active focus.
+            session.focusObjectMedia(objBId, 0)
+            assertTrue(session.mediaImplFor(objBId, 0)?.focused == true)
+            session.clearObjectMediaFocus()
+            assertFalse(session.mediaImplFor(objBId, 0)?.focused == true)
+        } finally {
+            scope.cancel()
+        }
     }
 }
