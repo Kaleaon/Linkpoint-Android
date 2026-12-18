@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -1354,11 +1355,7 @@ private fun OutfitsAndWornTab(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
     ) {
-        if (!isConnected) {
-            item(key = "outfits_reconnecting_banner") {
-                SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
-            }
-        }
+        outfitsReconnectingBannerItem(isConnected)
         item(key = "outfits_header") {
             ThemedToolPanel(
                 title = stringResource(R.string.settings_outfits_panel_title),
@@ -4459,6 +4456,14 @@ private fun AppearanceEditorSyncStatusBanner(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun LazyListScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
+    if (!isConnected) {
+        item(key = "outfits_reconnecting_banner") {
+            SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
         }
     }
 }
