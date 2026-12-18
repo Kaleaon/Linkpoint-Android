@@ -57,6 +57,7 @@ class GestureEditorComposeRobolectricTest {
     // through the paused main looper) within the wait budget on a loaded CI
     // runner. That the production default really runs off the main thread is
     // covered by GestureEditorLogicTest's supplied-dispatcher test.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val pickerFilterDispatcher = UnconfinedTestDispatcher()
 
     @Test
