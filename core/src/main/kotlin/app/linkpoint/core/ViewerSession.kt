@@ -1751,13 +1751,11 @@ class ViewerSession(
      * failing with the busy error. Resolved items mutate immediately and
      * keep failing fast while the guard is held.
      */
-    private fun canQueueWearLinkTargetPrefetch(item: InventoryItem): Boolean =
-        hasItemFetchCapability() && needsLinkTargetFetch(item)
+    private fun canQueueWearLinkTargetPrefetch(item: InventoryItem): Boolean = hasItemFetchCapability() && needsLinkTargetFetch(item)
 
     /** Attach counterpart of [canQueueWearLinkTargetPrefetch]. */
-    private fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean =
-        hasItemFetchCapability() &&
-            wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
+    private fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean = hasItemFetchCapability() &&
+        wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
 
     private fun outfitMutationBusyResult(): OutfitActionResult.Failed? {
         if (!outfitMutationMutex.isLocked) return null
