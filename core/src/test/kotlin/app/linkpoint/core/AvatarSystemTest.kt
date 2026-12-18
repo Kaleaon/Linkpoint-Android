@@ -804,6 +804,183 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun proceduralPelvisOffsetCrossFadesDuringEaseInAndEaseOut() {
+        val stand = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val proceduralSit = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.SIT)
+        val standZ = stand.jointPosition("mPelvis").z
+        val proceduralDeltaZ = proceduralSit.jointPosition("mPelvis").z - standZ
+        val animDeltaZ = -0.10f
+
+        val animId = UUID(0L, 42L)
+        val anim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 3,
+            duration = 2.0f,
+            emoteName = "",
+            loopInPoint = 0f,
+            loopOutPoint = 2.0f,
+            loop = true,
+            easeInDuration = 1.0f,
+            easeOutDuration = 1.0f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mPelvis",
+                    priority = 3,
+                    rotations = emptyList(),
+                    positions = listOf(KeyframeAnim.PosKey(0f, Vec3(0f, 0f, animDeltaZ))),
+                ),
+            ),
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { if (it == animId) anim else null }
+        val player = AnimationPlayer()
+        player.syncActive(listOf(animId), nowSec = 0f)
+
+        // Ease-in samples: procedural offset fades out as animation pelvis weight ramps 0 -> 1.
+        for (w in listOf(0.25f, 0.50f, 0.75f, 1.00f)) {
+            val blended = player.evaluate(nowSec = w, resolve = resolve)
+            assertEquals("ease-in positionWeight at w=$w", w, blended.positionWeights["mPelvis"] ?: 0f, 1e-4f)
+            val pose = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.SIT,
+                blendedPose = blended,
+            )
+            val expectedZ = standZ + proceduralDeltaZ * (1f - w) + animDeltaZ * w
+            assertEquals("ease-in pelvis Z at w=$w", expectedZ, pose.jointPosition("mPelvis").z, 1e-3f)
+        }
+
+        // Stop at t=1.0f and verify smooth ease-out back to full procedural sit offset.
+        player.syncActive(emptyList(), nowSec = 1.0f)
+        for ((dt, expectedW) in listOf(0.25f to 0.75f, 0.50f to 0.50f, 0.75f to 0.25f)) {
+            val blended = player.evaluate(nowSec = 1.0f + dt, resolve = resolve)
+            assertEquals("ease-out positionWeight at dt=$dt", expectedW, blended.positionWeights["mPelvis"] ?: 0f, 1e-4f)
+            val pose = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.SIT,
+                blendedPose = blended,
+            )
+            val expectedZ = standZ + proceduralDeltaZ * (1f - expectedW) + animDeltaZ * expectedW
+            assertEquals("ease-out pelvis Z at dt=$dt", expectedZ, pose.jointPosition("mPelvis").z, 1e-3f)
+        }
+
+        // Once expired past ease-out, procedural sit offset is fully restored.
+        val expired = player.evaluate(nowSec = 2.05f, resolve = resolve)
+        assertNull(expired.positionWeights["mPelvis"])
+        val restoredPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            blendedPose = expired,
+        )
+        assertEquals(proceduralSit.jointPosition("mPelvis").z, restoredPose.jointPosition("mPelvis").z, 1e-4f)
+    }
+
+    @Test
+    fun proceduralPelvisOffsetHandlesRotationOnlyAndLayeredCrossFade() {
+        val stand = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val proceduralSit = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.SIT)
+        val standZ = stand.jointPosition("mPelvis").z
+
+        val rotOnlyId = UUID(0L, 43L)
+        val lowPosId = UUID(0L, 44L)
+        val highPosId = UUID(0L, 45L)
+        val anims = mapOf(
+            rotOnlyId to KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 3,
+                duration = 2.0f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 2.0f,
+                loop = true,
+                easeInDuration = 0f,
+                easeOutDuration = 0f,
+                handPose = 0,
+                joints = listOf(
+                    KeyframeAnim.JointTrack(
+                        name = "mPelvis",
+                        priority = 3,
+                        rotations = listOf(KeyframeAnim.RotKey(0f, Quat(0f, 0f, 0.25f, 0.9682f).normalized())),
+                        positions = emptyList(),
+                    ),
+                ),
+            ),
+            lowPosId to KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 2,
+                duration = 2.0f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 2.0f,
+                loop = true,
+                easeInDuration = 0f,
+                easeOutDuration = 0.5f,
+                handPose = 0,
+                joints = listOf(
+                    KeyframeAnim.JointTrack(
+                        name = "mPelvis",
+                        priority = 2,
+                        rotations = emptyList(),
+                        positions = listOf(KeyframeAnim.PosKey(0f, Vec3(0f, 0f, -0.10f))),
+                    ),
+                ),
+            ),
+            highPosId to KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 4,
+                duration = 2.0f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 2.0f,
+                loop = true,
+                easeInDuration = 1.0f,
+                easeOutDuration = 0.5f,
+                handPose = 0,
+                joints = listOf(
+                    KeyframeAnim.JointTrack(
+                        name = "mPelvis",
+                        priority = 4,
+                        rotations = emptyList(),
+                        positions = listOf(KeyframeAnim.PosKey(0f, Vec3(0f, 0f, -0.20f))),
+                    ),
+                ),
+            ),
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { anims[it] }
+
+        // Rotation-only mPelvis track leaves animPelvisPosWeight at 0f -> full procedural sit offset preserved.
+        val rotPlayer = AnimationPlayer()
+        rotPlayer.syncActive(listOf(rotOnlyId), nowSec = 0f)
+        val rotBlended = rotPlayer.evaluate(nowSec = 0.5f, resolve = resolve)
+        assertNull(rotBlended.positionWeights["mPelvis"])
+        val rotPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            blendedPose = rotBlended,
+        )
+        assertEquals(proceduralSit.jointPosition("mPelvis").z, rotPose.jointPosition("mPelvis").z, 1e-4f)
+
+        // Layered pelvis position tracks: low-priority at w=1.0 + high-priority mid-ease-in at w=0.5.
+        // totalApplied sums to 1.0 (0.5 from high + 0.5 remaining from low), so procedural offset does not bleed in.
+        val layeredPlayer = AnimationPlayer()
+        layeredPlayer.syncActive(listOf(lowPosId), nowSec = 0f)
+        val _ = layeredPlayer.evaluate(nowSec = 0f, resolve = resolve)
+        layeredPlayer.syncActive(listOf(lowPosId, highPosId), nowSec = 0.5f)
+        val layeredBlended = layeredPlayer.evaluate(nowSec = 1.0f, resolve = resolve)
+        assertEquals(1f, layeredBlended.positionWeights["mPelvis"] ?: 0f, 1e-4f)
+        val layeredPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            blendedPose = layeredBlended,
+        )
+        // Expected anim delta = 0.5 * (-0.20) + 0.5 * (-0.10) = -0.15m, with 0 procedural offset.
+        assertEquals(standZ - 0.15f, layeredPose.jointPosition("mPelvis").z, 1e-3f)
+    }
+
+    @Test
     fun progressiveBomClassicSlotHidingWaitsForReadyAttachments() {
         val meshHead = SimObject(
             localId = 301L,
@@ -2775,5 +2952,159 @@ class AvatarSystemTest {
         assertNotEquals(stateFalse, stateTrue)
         assertEquals(stateTrue, AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true))
         assertEquals(stateTrue.hashCode(), AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true).hashCode())
+    }
+
+    @Test
+    fun extractPelvisOffsetIsDeterministicClampsAndIgnoresInvalidValues() {
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        fun skinWith(pelvisOffset: Float?, alt: List<FloatArray>? = null) = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis"),
+            bindShape = identity,
+            inverseBind = listOf(identity),
+            altInverseBind = alt,
+            pelvisOffset = pelvisOffset,
+        )
+
+        val sNull = skinWith(null)
+        val sZero = skinWith(0f)
+        val sNegZero = skinWith(-0f)
+        val sNaN = skinWith(Float.NaN)
+        val sPosInf = skinWith(Float.POSITIVE_INFINITY)
+        val sNegInf = skinWith(Float.NEGATIVE_INFINITY)
+        val sA = skinWith(0.12f)
+        val sB = skinWith(0.24f)
+        val sHigh = skinWith(5.5f)
+        val sLow = skinWith(-4.2f)
+        val sAltOnly = skinWith(null, alt = listOf(identity))
+
+        // hasSkeletonOverrides predicate
+        assertFalse(sNull.hasSkeletonOverrides)
+        assertFalse(sZero.hasSkeletonOverrides)
+        assertFalse(sNegZero.hasSkeletonOverrides)
+        assertFalse(sNaN.hasSkeletonOverrides)
+        assertFalse(sPosInf.hasSkeletonOverrides)
+        assertFalse(sNegInf.hasSkeletonOverrides)
+        assertTrue(sA.hasSkeletonOverrides)
+        assertTrue(sAltOnly.hasSkeletonOverrides)
+
+        // Ignoring invalid/zero/null values
+        assertEquals(0f, AvatarRig.extractPelvisOffset(listOf(sNull, sZero, sNegZero, sNaN, sPosInf, sNegInf)), 1e-6f)
+        assertEquals(0.12f, AvatarRig.extractPelvisOffset(listOf(sNull, sA, sZero, sNaN, sPosInf)), 1e-6f)
+
+        // Clamping to [-3.0f, 3.0f]
+        assertEquals(3.0f, AvatarRig.extractPelvisOffset(listOf(sHigh)), 1e-6f)
+        assertEquals(-3.0f, AvatarRig.extractPelvisOffset(listOf(sLow)), 1e-6f)
+        assertEquals(3.0f, AvatarRig.extractPelvisOffset(sHigh), 1e-6f)
+        assertEquals(-3.0f, AvatarRig.extractPelvisOffset(sLow), 1e-6f)
+
+        // Order-independent averaging
+        val ab = AvatarRig.extractPelvisOffset(listOf(sA, sB))
+        val ba = AvatarRig.extractPelvisOffset(listOf(sB, sA))
+        assertEquals(0.18f, ab, 1e-6f)
+        assertEquals(ab, ba, 0f)
+    }
+
+    @Test
+    fun pelvisOffsetAlignsMultiPartMeshesAndRigidAttachmentsInUnscaledMeters() {
+        val restPose = AvatarRig.computePose(AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val mPelvisWorld = restPose.jointMatrix("mPelvis")!!
+        val mHeadWorld = restPose.jointMatrix("mHead")!!
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        fun translationInverseBind(worldMat: FloatArray): FloatArray = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            -worldMat[12], -worldMat[13], -worldMat[14], 1f,
+        )
+
+        val heelsSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis", "mHead"),
+            bindShape = identity,
+            inverseBind = listOf(translationInverseBind(mPelvisWorld), translationInverseBind(mHeadWorld)),
+            altInverseBind = null,
+            pelvisOffset = 0.12f,
+        )
+        val headSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis", "mHead"),
+            bindShape = identity,
+            inverseBind = listOf(translationInverseBind(mPelvisWorld), translationInverseBind(mHeadWorld)),
+            altInverseBind = null,
+            pelvisOffset = null,
+        )
+
+        val aggregatedOffset = AvatarRig.extractPelvisOffset(listOf(heelsSkin, headSkin))
+        assertEquals(0.12f, aggregatedOffset, 1e-6f)
+
+        val basePose = AvatarRig.computePose(AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val liftedPose = AvatarRig.computePose(
+            AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            pelvisOffsetZ = aggregatedOffset,
+        )
+
+        // Both meshes share the exact same Z shift in palette, paletteInto, and skinFace.
+        val heelsBasePalette = MeshSkinner.palette(heelsSkin, basePose)
+        val heelsLiftedPalette = MeshSkinner.palette(heelsSkin, liftedPose)
+        val headLiftedPalette = MeshSkinner.palette(headSkin, liftedPose)
+        val heelsFlat = MeshSkinner.paletteInto(heelsSkin, liftedPose)
+        val headFlat = MeshSkinner.paletteInto(headSkin, liftedPose)
+
+        for (j in heelsSkin.jointNames.indices) {
+            assertEquals(heelsBasePalette[j][14] + 0.12f, heelsLiftedPalette[j][14], 1e-5f)
+            assertEquals(heelsLiftedPalette[j][14], headLiftedPalette[j][14], 1e-6f)
+            assertEquals(heelsFlat[j * 16 + 14], headFlat[j * 16 + 14], 1e-6f)
+        }
+
+        // Unrigged/fallback vertices in skinFace also receive the shared shift without double-applying.
+        val probeFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f),
+            indices = intArrayOf(0, 0, 0),
+            skinJoints = null,
+            skinWeights = null,
+        )
+        val baseSkinned = MeshSkinner.skinFace(probeFace, heelsSkin, basePose)
+        val heelsSkinned = MeshSkinner.skinFace(probeFace, heelsSkin, liftedPose)
+        val headSkinned = MeshSkinner.skinFace(probeFace, headSkin, liftedPose)
+        assertEquals(baseSkinned.positions[2] + 0.12f, heelsSkinned.positions[2], 1e-5f)
+        assertEquals(heelsSkinned.positions[2], headSkinned.positions[2], 1e-6f)
+
+        // Rigid attachments (pointId 2 = Skull) shift by the same unscaled 0.12f meters.
+        val baseAttach = basePose.attachmentTransform(2)
+        val liftedAttach = liftedPose.attachmentTransform(2)
+        assertEquals(baseAttach.first.z + 0.12f, liftedAttach.first.z, 1e-5f)
+
+        // Tall (2.4f) and short (1.2f) avatars shift pelvisZ and eyeOffsetZ by exact unscaled 0.10f meters.
+        for (scaleZ in listOf(2.4f, 1.2f)) {
+            val baseScaledPose = AvatarRig.computePose(scaleZ, motion = AvatarMotionPose.STAND)
+            val shiftedScaledPose = AvatarRig.computePose(scaleZ, motion = AvatarMotionPose.STAND, pelvisOffsetZ = 0.10f)
+            assertEquals(
+                "scaleZ=$scaleZ pose.pelvisZ must shift by unscaled 0.10m",
+                baseScaledPose.pelvisZ + 0.10f,
+                shiftedScaledPose.pelvisZ,
+                1e-5f,
+            )
+
+            val baseEyeZ = AvatarRig.eyeOffsetZ(scaleZ, motion = AvatarMotionPose.STAND)
+            val shiftedEyeZ = AvatarRig.eyeOffsetZ(scaleZ, motion = AvatarMotionPose.STAND, pelvisOffsetZ = 0.10f)
+            assertEquals(
+                "scaleZ=$scaleZ eyeOffsetZ must shift by unscaled 0.10m",
+                baseEyeZ + 0.10f,
+                shiftedEyeZ,
+                1e-5f,
+            )
+        }
     }
 }

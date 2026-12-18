@@ -90,4 +90,54 @@ class BodyShapeEditorStateTest {
         assertEquals(7, afterPreview.cofVersion)
         assertEquals(200.toByte(), afterPreview.visualParams[VisualParams.IDX_HEIGHT])
     }
+
+    @Test
+    fun applyShapePreviewToSceneStoreKeepsGridHoverSeparateFromShapeHoverSliderEdits() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val baseParams = VisualParams.defaultParams()
+
+        assertTrue(
+            scene.applyAvatarAppearance(
+                avatarId = selfId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = baseParams,
+                appearanceVersion = 2,
+                cofVersion = 4,
+                hoverHeight = Vec3(0f, 0f, 0.30f),
+                authoritative = true,
+            ),
+        )
+
+        val raisedParams = VisualParams.writeSlider(baseParams, hoverSpec, 0.75f)
+        val expectedShapeHover = VisualParams.hoverHeightZ(raisedParams)
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = raisedParams,
+            activeGridHoverZ = 0.30f,
+            editedSpec = hoverSpec,
+        )
+
+        val previewState = scene.avatarAppearance(selfId)!!
+        assertEquals(
+            "Live Shape Hover preview must preserve Grid Hover in SceneStore.hoverHeight",
+            0.30f,
+            previewState.hoverHeight.z,
+            1e-5f,
+        )
+        assertEquals(
+            "Live Shape Hover preview must write IDX_HOVER into visualParams",
+            expectedShapeHover,
+            VisualParams.decode(previewState.visualParams).shapeHoverZ,
+            1e-5f,
+        )
+        assertEquals(
+            "Effective hover must combine Grid Hover and previewed Shape Hover",
+            0.30f + expectedShapeHover,
+            VisualParams.effectiveHoverHeightZ(previewState),
+            1e-5f,
+        )
+    }
 }
