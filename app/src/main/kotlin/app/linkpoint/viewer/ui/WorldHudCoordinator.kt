@@ -421,6 +421,7 @@ enum class TopCenterBannerKind {
     RENDER_FALLBACK,
     AUTOPILOT,
     CAPTURE_STATUS,
+    WORLD_FROZEN,
     CAMERA_RESET,
 }
 
@@ -434,6 +435,7 @@ object WorldHudBannerQueue {
         renderFallbackVisible: Boolean = false,
         autopilotActive: Boolean = false,
         captureStatusVisible: Boolean = false,
+        worldFrozen: Boolean = false,
         cameraDecoupled: Boolean = false,
     ): TopCenterBannerKind? = when {
         hudAdjustActive -> TopCenterBannerKind.HUD_ADJUST
@@ -443,6 +445,7 @@ object WorldHudBannerQueue {
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         autopilotActive -> TopCenterBannerKind.AUTOPILOT
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
+        worldFrozen -> TopCenterBannerKind.WORLD_FROZEN
         cameraDecoupled -> TopCenterBannerKind.CAMERA_RESET
         else -> null
     }
