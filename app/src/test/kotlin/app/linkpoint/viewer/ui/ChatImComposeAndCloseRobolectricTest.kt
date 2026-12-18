@@ -184,6 +184,10 @@ class ChatImComposeAndCloseRobolectricTest {
         )
         host.chatDrafts.setDraft(ChatDraftKey.Im(peerA), "Unsent draft to Alice")
         host.chatDrafts.setDraft(ChatDraftKey.Im(peerB), "Unsent draft to Bob")
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.chatTabTarget.value = null
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
 
         composeRule.setContent {

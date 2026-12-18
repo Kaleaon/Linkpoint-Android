@@ -2029,6 +2029,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
     }
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun inventorySharePickerAndInboundShareDestinationRowsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
@@ -2111,7 +2112,8 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.DRAWER_OPEN), captured)
 
         captured.clear()
-        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_confirm").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_confirm")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(1, sharedCount)
         assertTrue(UiInteractionSound.BUTTON_TAP in captured)

@@ -45,6 +45,7 @@ class GestureEditorComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
     @Test
     fun createModeSupportsAddingStepsViaPickersPreviewAndSaving() {
         val folderId = UUID.randomUUID()
@@ -104,6 +105,7 @@ class GestureEditorComposeRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${animItem.id}")
+            .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -115,6 +117,7 @@ class GestureEditorComposeRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_step_picker_item_${soundItem.id}")
+            .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("gesture_step_confirm_button")
             .performSemanticsAction(SemanticsActions.OnClick)
