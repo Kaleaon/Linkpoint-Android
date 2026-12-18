@@ -18,11 +18,12 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -63,6 +64,69 @@ class PredictiveTexturePreloaderTest {
         ),
         faces = emptyMap(),
     )
+
+    // Completion-driven texture waits, same pattern as TextureCompressionTest /
+    // TextureFetcherConcurrencyTest: observeMipAsync/observeFullAsync fire
+    // onReady/onFailed from the cache Deferred's invokeOnCompletion, so the wakeup
+    // is decode completion itself, not a peek/delay poll. Request acceptance (and
+    // the duplicate-preload rejection) is still asserted at each call site before
+    // joining via observe; the withTimeout in awaitObserved is only the same
+    // 5_000ms deadlock guard the polls used, now carrying fetcher.failure(id).
+    private fun observeMipDeferred(
+        fetcher: TextureFetcher,
+        id: UUID,
+        targetMaxDimension: Int,
+        label: String,
+    ): CompletableDeferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        assertTrue(
+            "$label: observeMipAsync must join the request for $id",
+            fetcher.observeMipAsync(
+                id = id,
+                targetMaxDimension = targetMaxDimension,
+                onReady = { val _ = done.complete(Unit) },
+                onFailed = {
+                    val _ = done.completeExceptionally(
+                        AssertionError("$label failed for $id (failure=${fetcher.failure(id)})", it),
+                    )
+                },
+            ),
+        )
+        return done
+    }
+
+    private fun observeFullDeferred(
+        fetcher: TextureFetcher,
+        id: UUID,
+        label: String,
+    ): CompletableDeferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        assertTrue(
+            "$label: observeFullAsync must join the request for $id",
+            fetcher.observeFullAsync(
+                id = id,
+                onReady = { val _ = done.complete(Unit) },
+                onFailed = {
+                    val _ = done.completeExceptionally(
+                        AssertionError("$label failed for $id (failure=${fetcher.failure(id)})", it),
+                    )
+                },
+            ),
+        )
+        return done
+    }
+
+    private suspend fun CompletableDeferred<Unit>.awaitObserved(
+        fetcher: TextureFetcher,
+        id: UUID,
+        label: String,
+    ) {
+        try {
+            withTimeout(5_000L) { await() }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("$label did not complete for $id (failure=${fetcher.failure(id)})", e)
+        }
+    }
 
     @Test
     fun textureFetcherPreloadsLowResMipAndUpgradesWithoutSecondHttpDownload() = runBlocking {
@@ -110,9 +174,8 @@ class PredictiveTexturePreloaderTest {
                 fetcher.requestMip(texId, targetMaxDimension = 32),
             )
 
-            withTimeout(5_000) {
-                while (fetcher.peekMip(texId) == null) delay(10)
-            }
+            observeMipDeferred(fetcher, texId, targetMaxDimension = 32, label = "predictive mip preload")
+                .awaitObserved(fetcher, texId, "predictive mip preload")
             val mip = fetcher.peekMip(texId)!!
             assertTrue("Preview mip should be flagged as isPreviewMip", mip.isPreviewMip)
             assertTrue(
@@ -126,9 +189,8 @@ class PredictiveTexturePreloaderTest {
 
             // 2. Object enters viewport: promote to full resolution reusing cached J2K bytes with zero extra HTTP calls.
             assertTrue(fetcher.request(texId))
-            withTimeout(5_000) {
-                while (fetcher.peek(texId) == null) delay(10)
-            }
+            observeFullDeferred(fetcher, texId, "full-resolution promotion")
+                .awaitObserved(fetcher, texId, "full-resolution promotion")
             val full = fetcher.peek(texId)!!
             assertFalse("Full texture must not be flagged as preview mip", full.isPreviewMip)
             assertEquals(128, full.width)
@@ -175,9 +237,10 @@ class PredictiveTexturePreloaderTest {
             val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
             val texId = UUID.randomUUID()
             assertTrue(fetcher.requestMip(texId, targetMaxDimension = 64))
-            withTimeout(5_000) {
-                while (fetcher.peek(texId) == null) delay(10)
-            }
+            // Small source promotes straight to full inside the mip job; observeMipAsync
+            // joins that job, so completion still means peek() is populated.
+            observeMipDeferred(fetcher, texId, targetMaxDimension = 64, label = "small-image direct promotion")
+                .awaitObserved(fetcher, texId, "small-image direct promotion")
             val direct = fetcher.peek(texId)!!
             assertFalse(
                 "61x37 image already fits 64px target, so it promotes directly to full",
