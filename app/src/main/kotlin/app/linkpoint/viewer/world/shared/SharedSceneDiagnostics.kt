@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.world.shared
 
+import android.content.Context
 import android.graphics.Rect
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldSurfaceView
 import java.util.Locale
@@ -13,6 +16,31 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
+
+/** Localized TalkBack role and template strings for 3D virtual accessibility targets. */
+data class VirtualAccessibilityStrings(
+    val residentRole: String = "Resident",
+    val interactiveObjectRole: String = "Interactive object",
+    val objectRole: String = "Object",
+    val residentFallbackTemplate: String = "Resident #%1\$d",
+    val objectFallbackTemplate: String = "Object #%1\$d",
+    val targetLabelTemplate: String = "%1\$s, %2\$s, %3\$s",
+    val distanceMetersTemplate: String = "%1\$s meters",
+) {
+    companion object {
+        val DEFAULT = VirtualAccessibilityStrings()
+
+        fun fromContext(context: Context): VirtualAccessibilityStrings = VirtualAccessibilityStrings(
+            residentRole = context.getString(R.string.world_a11y_role_resident),
+            interactiveObjectRole = context.getString(R.string.world_a11y_role_interactive_object),
+            objectRole = context.getString(R.string.world_a11y_role_object),
+            residentFallbackTemplate = context.getString(R.string.world_a11y_resident_fallback),
+            objectFallbackTemplate = context.getString(R.string.world_a11y_object_fallback),
+            targetLabelTemplate = context.getString(R.string.world_a11y_target_label),
+            distanceMetersTemplate = context.getString(R.string.world_a11y_distance_meters),
+        )
+    }
+}
 
 /** Backend-agnostic view of a texture's GPU residency state for scene diagnostics. */
 data class DiagnosticTextureInfo(
@@ -124,6 +152,7 @@ object SharedSceneDiagnostics {
         includeAllRegionObjects: Boolean,
         extraFaceBuilder: ((SimObject, DiagnosticDrawnRecord?, Boolean) -> List<DrawnFaceDiagnostics>)? = null,
         pipelineTelemetry: RenderPipelineTelemetry? = null,
+        frameTelemetry: FramePerformanceTelemetry? = null,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
@@ -301,6 +330,7 @@ object SharedSceneDiagnostics {
             objects = results,
             missingNameRequests = missingNameRequests,
             pipelineTelemetry = pipelineTelemetry,
+            frameTelemetry = frameTelemetry,
         )
     }
 
@@ -386,20 +416,31 @@ object SharedSceneDiagnostics {
         worldPos: Vec3,
         worldRot: Quat,
         distMeters: Float,
+        strings: VirtualAccessibilityStrings = VirtualAccessibilityStrings.DEFAULT,
+        locale: Locale = Locale.getDefault(),
     ): Pair<VirtualAccessibilityTarget, Boolean> {
         val knownName = obj.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
         val hoverText = obj.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(48)
-        val formattedDist = String.format(Locale.US, "%.1f", distMeters)
+        val formattedDist = LocaleFormatters.formatDecimal(distMeters, decimals = 1, locale = locale)
+        val distanceLabel = LocaleFormatters.format(strings.distanceMetersTemplate, formattedDist, locale = locale)
 
         if (obj.isAvatar) {
-            val avName = knownName ?: hoverText ?: "Resident #${obj.localId}"
+            val avName = knownName
+                ?: hoverText
+                ?: LocaleFormatters.format(strings.residentFallbackTemplate, obj.localId, locale = locale)
             val target = VirtualAccessibilityTarget(
                 obj = obj,
                 worldPos = worldPos,
                 worldRot = worldRot,
                 distMeters = distMeters,
-                label = "$avName, Resident, $formattedDist meters",
-                roleDescription = "Resident",
+                label = LocaleFormatters.format(
+                    strings.targetLabelTemplate,
+                    avName,
+                    strings.residentRole,
+                    distanceLabel,
+                    locale = locale,
+                ),
+                roleDescription = strings.residentRole,
             )
             return target to true
         }
@@ -407,18 +448,26 @@ object SharedSceneDiagnostics {
         val propsName = session.objectPropertiesFor(obj.localId, obj.fullId)?.name?.trim()?.takeIf { it.isNotEmpty() }
         val objectName = propsName ?: knownName
         val interactive = (obj.updateFlags and FLAG_OBJECT_INTERACTIVE) != 0L
-        val baseName = objectName ?: hoverText ?: "Object #${obj.localId}"
+        val baseName = objectName
+            ?: hoverText
+            ?: LocaleFormatters.format(strings.objectFallbackTemplate, obj.localId, locale = locale)
         val detail = when {
             objectName != null && hoverText != null && !objectName.equals(hoverText, ignoreCase = true) -> "$objectName: $hoverText"
             else -> baseName
         }
-        val roleDesc = if (interactive) "Interactive object" else "Object"
+        val roleDesc = if (interactive) strings.interactiveObjectRole else strings.objectRole
         val target = VirtualAccessibilityTarget(
             obj = obj,
             worldPos = worldPos,
             worldRot = worldRot,
             distMeters = distMeters,
-            label = "$detail, $roleDesc, $formattedDist meters",
+            label = LocaleFormatters.format(
+                strings.targetLabelTemplate,
+                detail,
+                roleDesc,
+                distanceLabel,
+                locale = locale,
+            ),
             roleDescription = roleDesc,
         )
         return target to (interactive || objectName != null || hoverText != null)
@@ -550,6 +599,8 @@ object SharedSceneDiagnostics {
         viewportWidth: Int = width,
         maxDistanceMeters: Float = DEFAULT_MAX_A11Y_SCENE_DISTANCE,
         preselectedTargets: List<VirtualAccessibilityTarget>? = null,
+        strings: VirtualAccessibilityStrings = VirtualAccessibilityStrings.DEFAULT,
+        locale: Locale = Locale.getDefault(),
     ): List<VirtualWorldNode> {
         val clampedOffsetX = viewportOffsetX.coerceAtLeast(0)
         val vpWidth = viewportWidth.coerceAtMost(width - clampedOffsetX).coerceAtLeast(0)
@@ -573,6 +624,8 @@ object SharedSceneDiagnostics {
             farPlane = farPlane,
             selfLocalId = selfLocalId,
             maxDistanceMeters = maxDistanceMeters,
+            strings = strings,
+            locale = locale,
         )
         if (targets.isEmpty()) return emptyList()
 
@@ -619,6 +672,8 @@ object SharedSceneDiagnostics {
         farPlane: Float,
         selfLocalId: Long?,
         maxDistanceMeters: Float,
+        strings: VirtualAccessibilityStrings = VirtualAccessibilityStrings.DEFAULT,
+        locale: Locale = Locale.getDefault(),
     ): List<VirtualAccessibilityTarget> {
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
         data class NearbyCandidate(
@@ -656,6 +711,8 @@ object SharedSceneDiagnostics {
                 worldPos = c.worldPos,
                 worldRot = c.worldRot,
                 distMeters = sqrt(c.distSq),
+                strings = strings,
+                locale = locale,
             )
             if (isPrioritized) {
                 prioritized += target

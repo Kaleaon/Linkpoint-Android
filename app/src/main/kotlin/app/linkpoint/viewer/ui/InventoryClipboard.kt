@@ -184,4 +184,93 @@ object InventoryClipboardPolicy {
         val item = state.findItem(clipboard.itemId) ?: return false
         return state.isInSubtree(item.parentId, deletedFolderId)
     }
+
+    /**
+     * Captures a multi-selection into clipboard entries, in selection
+     * order: items in Trash or Current Outfit are skipped (the same gate
+     * as [canCopyToClipboard]) and duplicate item ids collapse to their
+     * first occurrence, so pasting never duplicates an entry the resident
+     * selected twice through overlapping views. Folders are not clipboard
+     * entries; callers pass only the selected items.
+     */
+    fun captureSelection(
+        state: InventoryState,
+        items: List<InventoryItem>,
+    ): List<InventoryClipboardItem> = items
+        .filter { canCopyToClipboard(state, it) }
+        .distinctBy { it.id }
+        .map { InventoryClipboardItem.from(it) }
+
+    /** True when at least one clipboard entry may paste-copy into [folderId]. */
+    fun canPasteAny(
+        state: InventoryState,
+        folderId: UUID,
+        clipboard: List<InventoryClipboardItem>,
+    ): Boolean = pasteCopyEntries(state, folderId, clipboard).isNotEmpty()
+
+    /**
+     * The entries a Paste into [folderId] would copy: owner-copyable
+     * non-links only, in clipboard order. Empty when the folder cannot
+     * receive a paste at all, so callers can iterate the result directly.
+     */
+    fun pasteCopyEntries(
+        state: InventoryState,
+        folderId: UUID,
+        clipboard: List<InventoryClipboardItem>,
+    ): List<InventoryClipboardItem> =
+        if (!canReceivePaste(state, folderId)) {
+            emptyList()
+        } else {
+            clipboard.filter { it.canPasteCopy }
+        }
+
+    /** True when at least one clipboard entry may paste as a link into [folderId]. */
+    fun canPasteAsLinkAny(
+        state: InventoryState,
+        folderId: UUID,
+        clipboard: List<InventoryClipboardItem>,
+    ): Boolean = pasteLinkPayloads(state, folderId, clipboard).isNotEmpty()
+
+    /**
+     * The link payloads a Paste as Link into [folderId] would create, in
+     * clipboard order. Entries that cannot resolve (folder links,
+     * degenerate targets) are skipped, and payloads dedupe by target id:
+     * copying both an item and a link to it creates one link, not two.
+     * Empty when the folder cannot receive a paste at all.
+     */
+    fun pasteLinkPayloads(
+        state: InventoryState,
+        folderId: UUID,
+        clipboard: List<InventoryClipboardItem>,
+    ): List<InventoryPasteLinkPayload> =
+        if (!canReceivePaste(state, folderId)) {
+            emptyList()
+        } else {
+            clipboard
+                .mapNotNull { resolvePasteLinkTarget(state, it) }
+                .distinctBy { it.targetId }
+        }
+
+    /**
+     * Clipboard after [deletedItemIds] are deleted: only the deleted
+     * entries drop out, the rest stay pasteable (unlike the single-item
+     * clipboard, which cleared outright).
+     */
+    fun pruneOnItemsDeleted(
+        clipboard: List<InventoryClipboardItem>,
+        deletedItemIds: Collection<UUID>,
+    ): List<InventoryClipboardItem> =
+        clipboard.filterNot { it.itemId in deletedItemIds }
+
+    /**
+     * Clipboard after [deletedFolderId] is deleted: entries whose item
+     * lived in that folder's subtree (checked against the pre-delete
+     * [state]) drop out, the rest stay pasteable.
+     */
+    fun pruneOnFolderDeleted(
+        state: InventoryState,
+        clipboard: List<InventoryClipboardItem>,
+        deletedFolderId: UUID,
+    ): List<InventoryClipboardItem> =
+        clipboard.filterNot { shouldClearOnFolderDeleted(state, it, deletedFolderId) }
 }
