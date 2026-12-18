@@ -1743,7 +1743,13 @@ private fun GestureStepEditorDialog(
                         items = candidates,
                         selectedAssetId = selectedAssetId,
                         emptyMessage = stringResource(R.string.world_gesture_editor_anim_empty),
-                        loadState = animationPickerLoadState,
+                        // Candidates start empty and only fill when the first off-main-thread
+                        // filter lands; until then this is loading, not an empty inventory.
+                        // Showing the empty state (with Reload) here misleads residents who
+                        // open the picker before inventory projection/filtering completes.
+                        loadState = animationPickerLoadState.copy(
+                            loading = animationPickerLoadState.loading || !hasFilteredCandidates,
+                        ),
                         hasSearchQuery = searchQuery.isNotBlank(),
                         onReload = onReloadAnimations,
                         onSelect = { item ->
@@ -1872,7 +1878,11 @@ private fun GestureStepEditorDialog(
                         items = candidates,
                         selectedAssetId = selectedAssetId,
                         emptyMessage = stringResource(R.string.world_gesture_editor_sound_empty),
-                        loadState = soundPickerLoadState,
+                        // See the animation picker: empty candidates before the first
+                        // filter lands mean loading, not an empty inventory.
+                        loadState = soundPickerLoadState.copy(
+                            loading = soundPickerLoadState.loading || !hasFilteredCandidates,
+                        ),
                         hasSearchQuery = searchQuery.isNotBlank(),
                         onReload = onReloadSounds,
                         onSelect = { item ->
