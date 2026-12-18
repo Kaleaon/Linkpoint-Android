@@ -1135,12 +1135,15 @@
     <string name="world_highlight_transparent_title">Resaltar transparentes</string>
     <string name="world_hud_action_adjust">Ajuste</string>
     <string name="world_hud_action_detach">Desmontaje</string>
+    <string name="world_hud_action_front">Al frente</string>
     <string name="world_hud_action_reattach">Volver a adjuntar</string>
     <string name="world_hud_attached_section">Adjuntados</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">Desacoplados</string>
     <string name="world_hud_empty_attached">No hay HUDs adjuntados actualmente</string>
     <string name="world_hud_exit_stereo_chip">Salir de estéreo</string>
+    <string name="world_hud_front_badge">Al frente</string>
+    <string name="world_hud_front_cd">Traer %1$s al frente</string>
     <string name="world_hud_hidden_badge">Oculto</string>
     <string name="world_hud_hide_all">Escóndete.</string>
     <string name="world_hud_label">HUD</string>

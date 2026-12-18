@@ -919,6 +919,8 @@ class GlesWorldRenderer(
 
     override fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = hudControls.restoreTemporaryHudSuppression(snapshot)
 
+    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
+
     override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
 
     override fun adjustHudScale(delta: Float) = hudControls.adjustHudScale(delta)

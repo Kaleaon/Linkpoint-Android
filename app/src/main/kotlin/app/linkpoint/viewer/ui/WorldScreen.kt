@@ -8972,6 +8972,13 @@ private fun WorldWornHudSheet(
                     renderer.toggleHudVisibility(option.localId)
                     onSyncHudState()
                 },
+                onBringHudToFront = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (renderer.bringHudToFront(option.localId)) {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onSyncHudState()
+                    }
+                },
                 onOpenHudMedia = { option ->
                     if (!rlvaCanShowHuds || (rlvaEnabled && !host.session.rlva.canTouchHud(option.fullId))) {
                         return@WornHudPanel

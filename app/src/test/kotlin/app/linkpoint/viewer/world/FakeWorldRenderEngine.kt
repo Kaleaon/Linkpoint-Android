@@ -101,6 +101,7 @@ open class FakeWorldRenderEngine(
     override fun toggleHudVisibility(id: Long) = Unit
     override fun showAllHuds() = Unit
     override fun hideAllHuds() = Unit
+    override fun bringHudToFront(id: Long): Boolean = false
     override fun startEditingHud(id: Long) = Unit
     override fun hudTransformFor(id: Long): HudLayoutTransform = HudLayoutTransform()
     override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = emptyMap()

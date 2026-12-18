@@ -2306,6 +2306,8 @@ class WorldRenderer(
 
     override fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = hudControls.restoreTemporaryHudSuppression(snapshot)
 
+    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
+
     override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */

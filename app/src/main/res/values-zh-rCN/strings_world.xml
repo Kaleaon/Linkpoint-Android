@@ -1045,12 +1045,15 @@
     <string name="world_highlight_transparent_title">高亮透明表面</string>
     <string name="world_hud_action_adjust">调整</string>
     <string name="world_hud_action_detach">调试</string>
+    <string name="world_hud_action_front">置顶</string>
     <string name="world_hud_action_reattach">重新佩戴</string>
     <string name="world_hud_attached_section">已佩戴</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
     <string name="world_hud_detached_section">已卸下</string>
     <string name="world_hud_empty_attached">当前未佩戴任何 HUD</string>
     <string name="world_hud_exit_stereo_chip">退出立体模式</string>
+    <string name="world_hud_front_badge">置顶</string>
+    <string name="world_hud_front_cd">将 %1$s 置于最前</string>
     <string name="world_hud_hidden_badge">隐藏</string>
     <string name="world_hud_hide_all">全部隐藏</string>
     <string name="world_hud_label">HUD</string>

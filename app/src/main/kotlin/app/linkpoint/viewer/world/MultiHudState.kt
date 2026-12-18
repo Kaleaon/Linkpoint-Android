@@ -516,20 +516,47 @@ class MultiHudState(
         true
     }
 
-    /** Ensure [id] is visible and select it as the active HUD for Adjust mode. */
-    fun focusForEdit(id: Long) = synchronized(lock) {
+    /**
+     * Promote a visible HUD [id] to the front-most (tail) position of [visibleHudIds].
+     *
+     * Returns `true` if the visible order changed, or `false` without mutating state when [id] is
+     * not visible or is already front-most. Does not modify [durableStateRevision] or
+     * [manuallyHiddenKeys].
+     */
+    fun bringToFront(id: Long): Boolean = synchronized(lock) {
+        if (id !in visible) return false
+        if (visible.lastOrNull() == id) return false
+        visible.remove(id)
+        visible.add(id)
+        visibleHudIds = visible.toList()
+        stateRevision++
+        true
+    }
+
+    /**
+     * Ensure [id] is visible and select it as the active HUD for Adjust mode.
+     * When [bringToFront] is `true`, also promotes [id] to the front-most position of [visibleHudIds].
+     */
+    fun focusForEdit(id: Long, bringToFront: Boolean = false) = synchronized(lock) {
         val key = keyFor(id)
         if (manuallyHiddenKeys.remove(key) && key.isDurable) {
             syncDurableKeyLruLocked(key)
             durableStateRevision++
         }
         val added = visible.add(id)
+        val promoted = if (!added && bringToFront && visible.lastOrNull() != id) {
+            visible.remove(id)
+            visible.add(id)
+            true
+        } else {
+            false
+        }
         val activeChanged = activeEditHudId != id
         activeEditHudId = id
-        if (added) {
+        if (added || promoted) {
             visibleHudIds = visible.toList()
         }
-        if (added || activeChanged) {
+        if (added || promoted || activeChanged) {
             stateRevision++
         }
     }
