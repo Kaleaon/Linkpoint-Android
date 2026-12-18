@@ -1102,6 +1102,7 @@
     <string name="settings_mcp_control_center_approval_timeout_title">승인 프롬프트 제한 시간</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (안드로이드 키스토어)</string>
     <string name="settings_mcp_control_center_copy_client_config">Copy Client 구성</string>
+    <string name="settings_mcp_control_center_copy_connection_block">모든 에이전트용 연결 블록 복사</string>
     <string name="settings_mcp_control_center_copy_relay_token">복사 릴레이 토큰</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">복사 지문</string>
     <string name="settings_mcp_control_center_copy_token">비밀번호</string>
