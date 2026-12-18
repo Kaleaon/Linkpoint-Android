@@ -153,13 +153,13 @@ fun CrashDetectedDialog(
     }
 
     ThemedDialog(
-        title = "Previous Crash Detected",
+        title = stringResource(R.string.shell_bug_report_previous_crash_title),
         subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
         accentColor = cs.error,
         onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) },
         scrollableBody = true,
         maxWidth = 520.dp,
-        paneTitleText = "Previous crash detected",
+        paneTitleText = stringResource(R.string.shell_bug_report_previous_crash_pane_title),
         modifier = Modifier.testTag("crash_detected_dialog"),
     ) {
         Text(
@@ -189,7 +189,11 @@ fun CrashDetectedDialog(
                 .testTag("crash_dialog_toggle_trace"),
             variant = ThemedButtonVariant.TEXT,
         ) {
-            Text(if (showTrace) "Hide Sanitized Stack Trace" else "Inspect Sanitized Stack Trace")
+            Text(
+                stringResource(
+                    if (showTrace) R.string.shell_bug_report_hide_stack_trace else R.string.shell_bug_report_inspect_stack_trace,
+                ),
+            )
         }
         if (showTrace) {
             Surface(
@@ -280,7 +284,9 @@ fun CrashDetectedDialog(
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint",
+                    stringResource(
+                        if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
+                    ),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -404,7 +410,7 @@ fun PostCrashLoginBanner(
     var saveNotice by remember(crashReport.id) { mutableStateOf<String?>(null) }
 
     ThemedToolPanel(
-        title = "Crash Detected — Send Bug Report",
+        title = stringResource(R.string.shell_bug_report_crash_banner_title),
         subtitle = "${crashReport.severity.label} · ${formatReportTime(crashReport.timestampMs)}",
         accentColor = cs.error,
         onClose = { host.bugReporter.dismissCrashPrompt(crashReport.id) },
@@ -500,7 +506,9 @@ fun PostCrashLoginBanner(
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint",
+                    stringResource(
+                        if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
+                    ),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -666,8 +674,12 @@ fun DiagnosticsAndBugReportsContent(
                     else -> null
                 }
                 ThemedToolPanel(
-                    title = if (profileLabel != null) "Session Diagnostics · $profileLabel" else "Session Diagnostics",
-                    subtitle = "${connState.name} · ${region?.name ?: "No region"}",
+                    title = if (profileLabel != null) {
+                        stringResource(R.string.shell_bug_report_session_diag_profile_title, profileLabel)
+                    } else {
+                        stringResource(R.string.shell_bug_report_session_diag_title)
+                    },
+                    subtitle = "${connState.name} · ${region?.name ?: stringResource(R.string.shell_bug_report_no_region)}",
                     modifier = Modifier.testTag(
                         if (gridProfileFilter != null) {
                             "diagnostics_profile_${gridProfileFilter.lowercase()}"
@@ -691,8 +703,13 @@ fun DiagnosticsAndBugReportsContent(
                     Text(stringResource(R.string.shell_bug_report_viewer, app.linkpoint.core.ViewerIdentity.CHANNEL, appVersion.versionName, appVersion.versionCode), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.shell_bug_report_circuit, session.currentCircuit?.remote ?: "—"), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.shell_bug_report_region_handle, region?.name ?: "—", region?.handle ?: "—"), style = MaterialTheme.typography.bodySmall)
+                    val capsSummary = if (caps.isEmpty()) {
+                        stringResource(R.string.shell_bug_report_none_loaded)
+                    } else {
+                        caps.keys.sorted().take(10).joinToString()
+                    }
                     Text(
-                        stringResource(R.string.shell_bug_report_capabilities, caps.size, if (caps.isEmpty()) "none loaded" else caps.keys.sorted().take(10).joinToString()),
+                        stringResource(R.string.shell_bug_report_capabilities, caps.size, capsSummary),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -738,8 +755,8 @@ fun DiagnosticsAndBugReportsContent(
 
             item(key = "mobile_filamat_status") {
                 ThemedToolPanel(
-                    title = "Mobile Filament Shaders (.filamat)",
-                    subtitle = "filamat-android ${MobileMaterialCompiler.FILAMENT_VERSION} · Cache ${cacheBytes / 1024} KB",
+                    title = stringResource(R.string.shell_bug_report_mobile_shaders_title),
+                    subtitle = stringResource(R.string.shell_bug_report_mobile_shaders_subtitle, MobileMaterialCompiler.FILAMENT_VERSION, cacheBytes / 1024),
                     accentColor = cs.secondary,
                 ) {
                     Text(
@@ -771,10 +788,12 @@ fun DiagnosticsAndBugReportsContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ThemedStatusBadge(
-                                        label = if (hasError) "Error" else "OK",
+                                        label = stringResource(if (hasError) R.string.shell_bug_report_status_error else R.string.shell_notification_center_ok),
                                         icon = if (hasError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
                                         tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
-                                        stateDescriptionText = if (hasError) "Shader error" else "Compiled OK",
+                                        stateDescriptionText = stringResource(
+                                            if (hasError) R.string.shell_bug_report_shader_error_state else R.string.shell_bug_report_compiled_ok_state,
+                                        ),
                                     )
                                     Text(
                                         text = rec.name,
@@ -817,8 +836,14 @@ fun DiagnosticsAndBugReportsContent(
 
             item(key = "bug_reporting_settings") {
                 ThemedToolPanel(
-                    title = "Automatic Bug Reporting",
-                    subtitle = "${profileReports.size} captured · $pendingCount pending · $sentCount sent · $failedCount failed",
+                    title = stringResource(R.string.shell_bug_report_auto_reporting_title),
+                    subtitle = stringResource(
+                        R.string.shell_bug_report_auto_reporting_subtitle,
+                        profileReports.size,
+                        pendingCount,
+                        sentCount,
+                        failedCount,
+                    ),
                     accentColor = cs.primary,
                 ) {
                     ThemedSwitchRow(
@@ -845,11 +870,13 @@ fun DiagnosticsAndBugReportsContent(
                         modifier = Modifier.testTag("bug_auto_upload_switch"),
                     )
                     Text(
-                        text = if (host.bugReporter.hasConfiguredAppKey) {
-                            "Ingest key: configured via build config."
-                        } else {
-                            "Ingest key: not configured in this build — reports stay queued safely on device."
-                        },
+                        text = stringResource(
+                            if (host.bugReporter.hasConfiguredAppKey) {
+                                R.string.shell_bug_report_ingest_key_configured
+                            } else {
+                                R.string.shell_bug_report_ingest_key_not_configured
+                            },
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -941,9 +968,9 @@ fun DiagnosticsAndBugReportsContent(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 if (uploadingReports) {
-                                    "Sending Reports..."
+                                    stringResource(R.string.shell_bug_report_sending_reports)
                                 } else {
-                                    "Send Pending Reports Now (${pendingCount + failedCount})"
+                                    stringResource(R.string.shell_bug_report_send_pending_now, pendingCount + failedCount)
                                 },
                             )
                         }
@@ -984,8 +1011,8 @@ fun DiagnosticsAndBugReportsContent(
                     }
                 }
                 ThemedToolPanel(
-                    title = "Report a Bug",
-                    subtitle = "Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads",
+                    title = stringResource(R.string.shell_bug_report_manual_title),
+                    subtitle = stringResource(R.string.shell_bug_report_manual_subtitle),
                 ) {
                     ThemedTextField(
                         value = manualTitle,
@@ -1013,9 +1040,14 @@ fun DiagnosticsAndBugReportsContent(
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_bug_report_attach_snapshot_title),
                         summary = if (activeSnapshot != null) {
-                            "${activeSnapshot.sourceLabel} (${activeSnapshot.width}x${activeSnapshot.height} JPEG)"
+                            stringResource(
+                                R.string.shell_bug_report_snapshot_attached_summary,
+                                activeSnapshot.sourceLabel,
+                                activeSnapshot.width,
+                                activeSnapshot.height,
+                            )
                         } else {
-                            "Pick an image below or capture from 3D World / Phototools."
+                            stringResource(R.string.shell_bug_report_snapshot_empty_summary)
                         },
                         checked = includeSnapshotAttachment,
                         onCheckedChange = { includeSnapshotAttachment = it },
@@ -1041,7 +1073,11 @@ fun DiagnosticsAndBugReportsContent(
                         ) {
                             Icon(Icons.Filled.CameraAlt, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(if (pickedSnapshot != null) "Replace Snapshot" else "Pick Snapshot")
+                            Text(
+                                stringResource(
+                                    if (pickedSnapshot != null) R.string.shell_bug_report_replace_snapshot else R.string.shell_bug_report_pick_snapshot,
+                                ),
+                            )
                         }
                         if (pickedSnapshot != null) {
                             ThemedButton(
@@ -1150,7 +1186,11 @@ fun DiagnosticsAndBugReportsContent(
                         ) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (submittingManualReport) "Capturing & Sending..." else "Send to Reporting Endpoint")
+                            Text(
+                                stringResource(
+                                    if (submittingManualReport) R.string.shell_bug_report_capturing_and_sending else R.string.shell_bug_report_send_to_endpoint,
+                                ),
+                            )
                         }
                     }
                     ThemedButton(
@@ -1713,7 +1753,11 @@ private fun BugReportCard(
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
+                Text(
+                    stringResource(
+                        if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
+                    ),
+                )
             }
         }
         ThemedFlowActionRow(
@@ -1722,33 +1766,35 @@ private fun BugReportCard(
             verticalSpacing = 4.dp,
         ) {
             ThemedEntityActionButton(
-                actionLabel = if (expanded) "Hide Details" else "Details",
+                actionLabel = stringResource(
+                    if (expanded) R.string.shell_bug_report_hide_details else R.string.shell_bug_report_details,
+                ),
                 entityName = report.title,
                 onClick = onToggleExpand,
                 style = EntityActionButtonStyle.TEXT,
             )
             ThemedEntityIconButton(
                 icon = Icons.Filled.Download,
-                actionLabel = "Save report to Downloads",
+                actionLabel = stringResource(R.string.shell_bug_report_save_report_downloads_cd),
                 entityName = report.title,
                 onClick = onSaveToDownloads,
                 modifier = Modifier.testTag("bug_card_save_downloads_${report.fingerprint}"),
             )
             ThemedEntityIconButton(
                 icon = Icons.Filled.ContentCopy,
-                actionLabel = "Copy report",
+                actionLabel = stringResource(R.string.shell_bug_report_copy_report_cd),
                 entityName = report.title,
                 onClick = onCopy,
             )
             ThemedEntityIconButton(
                 icon = Icons.Filled.Share,
-                actionLabel = "Share report",
+                actionLabel = stringResource(R.string.shell_bug_report_share_report_cd),
                 entityName = report.title,
                 onClick = onShare,
             )
             ThemedEntityIconButton(
                 icon = Icons.Filled.Delete,
-                actionLabel = "Delete report",
+                actionLabel = stringResource(R.string.shell_bug_report_delete_report_cd),
                 entityName = report.title,
                 onClick = onDelete,
                 tint = cs.error,
@@ -1790,7 +1836,7 @@ fun MeshAssetIntegrityScannerPanel(
     }
 
     ThemedToolPanel(
-        title = "3D Asset Metadata & Mesh Integrity Scanner",
+        title = stringResource(R.string.shell_bug_report_mesh_scanner_title),
         subtitle = subtitle,
         accentColor = if (summary != null && summary.flaggedCount > 0) cs.error else cs.tertiary,
         modifier = Modifier.fillMaxWidth().testTag("mesh_diag_scanner_panel"),
@@ -1820,10 +1866,16 @@ fun MeshAssetIntegrityScannerPanel(
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text(if (summary == null) "Scan Loaded 3D Meshes" else "Re-Scan 3D Assets")
+                Text(
+                    stringResource(
+                        if (summary == null) R.string.shell_bug_report_scan_loaded_meshes else R.string.shell_bug_report_rescan_3d_assets,
+                    ),
+                )
             }
             ThemedHudChip(
-                label = if (includePrimsAndAvatar) "Prims + Rig: ON" else "Meshes Only",
+                label = stringResource(
+                    if (includePrimsAndAvatar) R.string.shell_bug_report_prims_rig_on else R.string.shell_bug_report_meshes_only,
+                ),
                 checked = includePrimsAndAvatar,
                 onClick = {
                     includePrimsAndAvatar = !includePrimsAndAvatar
@@ -1989,7 +2041,11 @@ fun MeshAssetIntegrityScannerPanel(
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
+                    Text(
+                        stringResource(
+                            if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
+                        ),
+                    )
                 }
             }
         }
@@ -2039,11 +2095,14 @@ private fun MeshAssetReportRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val meshStatusLabel = stringResource(
+                            if (report.isHealthy) R.string.shell_bug_report_status_healthy else R.string.shell_bug_report_status_flagged,
+                        )
                         ThemedStatusBadge(
-                            label = if (report.isHealthy) "Healthy" else "Flagged",
+                            label = meshStatusLabel,
                             icon = if (report.isHealthy) Icons.Filled.Check else Icons.Filled.Warning,
                             tone = if (report.isHealthy) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR,
-                            stateDescriptionText = if (report.isHealthy) "Healthy" else "Flagged",
+                            stateDescriptionText = meshStatusLabel,
                         )
                         Text(
                             text = report.name,
@@ -2061,7 +2120,9 @@ private fun MeshAssetReportRow(
                     )
                 }
                 ThemedEntityActionButton(
-                    actionLabel = if (expanded) "Hide" else "Metadata",
+                    actionLabel = stringResource(
+                        if (expanded) R.string.shell_bug_report_hide_metadata else R.string.shell_bug_report_metadata,
+                    ),
                     entityName = report.name,
                     onClick = onToggleExpand,
                     style = EntityActionButtonStyle.TEXT,
@@ -2086,6 +2147,14 @@ private fun MeshAssetReportRow(
                             ""
                         }
                         )
+                val invertedRepeatSuffix = if (report.negativeTextureRepeatFaces.isNotEmpty()) {
+                    "\n" + stringResource(
+                        R.string.shell_bug_report_inverted_repeat_faces,
+                        report.negativeTextureRepeatFaces.joinToString(),
+                    )
+                } else {
+                    ""
+                }
                 Text(
                     text = stringResource(
                         R.string.shell_bug_report_mesh_asset_detail,
@@ -2094,27 +2163,33 @@ private fun MeshAssetReportRow(
                         String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y),
                         String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z),
                         extraMeshDetail,
-                    ) +
-                        (
-                            if (report.negativeTextureRepeatFaces.isNotEmpty()) {
-                                "\nInverted TextureEntry Repeat Faces: ${report.negativeTextureRepeatFaces.joinToString()}"
-                            } else {
-                                ""
-                            }
-                            ),
+                    ) + invertedRepeatSuffix,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = cs.onSurface,
                 )
                 for (f in report.faceReports) {
                     val faceFlagged = f.hasReversedNormals || f.hasInvertedUvs
+                    val faceStatusPrefix = stringResource(
+                        if (faceFlagged) R.string.shell_bug_report_face_flagged_prefix else R.string.shell_bug_report_face_ok_prefix,
+                    )
                     Text(
-                        text = (if (faceFlagged) "[Flagged] " else "[OK] ") +
-                            "Face ${f.faceIndex}: ${f.vertexCount}v/${f.triangleCount}t (degen=${f.degenerateTriangleCount}) · " +
-                            "revNormals=${String.format(java.util.Locale.ROOT, "%.1f%%", f.reversedNormalRatio * 100f)} " +
-                            "(mismatch=${f.windingMismatchTriangleCount}, inward=${f.inwardCentroidTriangleCount}) · " +
-                            "invUVs=${String.format(java.util.Locale.ROOT, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
-                            "UV=[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[1])}].." +
-                            "[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1])}]",
+                        text = stringResource(
+                            R.string.shell_bug_report_mesh_face_detail,
+                            faceStatusPrefix,
+                            f.faceIndex,
+                            f.vertexCount,
+                            f.triangleCount,
+                            f.degenerateTriangleCount,
+                            String.format(java.util.Locale.ROOT, "%.1f%%", f.reversedNormalRatio * 100f),
+                            f.windingMismatchTriangleCount,
+                            f.inwardCentroidTriangleCount,
+                            String.format(java.util.Locale.ROOT, "%.1f%%", f.invertedUvRatio * 100f),
+                            f.invertedUvTriangleCount,
+                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[0]),
+                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[1]),
+                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0]),
+                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1]),
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
                         ),

@@ -33,10 +33,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
@@ -296,7 +298,7 @@ fun ThemedDialog(
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val resolvedCloseCd = closeContentDescription ?: "Close $title"
+    val resolvedCloseCd = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
     ThemedDialog(
         onDismissRequest = onDismissRequest,
         headerContent = { style, focusRequester, handleDismiss ->

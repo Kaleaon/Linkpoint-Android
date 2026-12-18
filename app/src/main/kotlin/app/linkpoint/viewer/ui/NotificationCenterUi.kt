@@ -794,7 +794,7 @@ fun LoadUrlCautionModal(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(if (linkCopied) "Link Copied" else "Copy Link")
+                        Text(stringResource(if (linkCopied) R.string.shell_action_link_copied else R.string.shell_action_copy_link))
                     }
                 }
             }

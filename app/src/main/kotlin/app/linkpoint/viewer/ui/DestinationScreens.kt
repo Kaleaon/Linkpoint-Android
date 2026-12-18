@@ -596,7 +596,8 @@ fun TransactionsScreen(
                                         color = cs.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —"),
+                                        text = balance?.let { LocaleFormatters.formatLinden(it) }
+                                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                                         style = MaterialTheme.typography.headlineSmall.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
@@ -1350,7 +1351,11 @@ fun OfflineGridScreen(
                                         headlineContent = { Text(acc.fullName, fontWeight = FontWeight.SemiBold) },
                                         supportingContent = {
                                             Text(
-                                                text = if (acc.hasCustomPassword) "Password protected · ${acc.id}" else acc.id.toString(),
+                                                text = if (acc.hasCustomPassword) {
+                                                    stringResource(R.string.world_dest_password_protected_id, acc.id.toString())
+                                                } else {
+                                                    acc.id.toString()
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -2140,10 +2145,11 @@ fun GridConsoleScreen(
                     .weight(1f),
             ) {
                 if (filtered.isEmpty()) {
+                    val isErrorsSubView = activeSubView == "errors"
                     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                         Text(
                             text = stringResource(
-                                if (activeSubView == "errors") {
+                                if (isErrorsSubView) {
                                     R.string.dest_grid_console_errors_empty
                                 } else {
                                     R.string.dest_grid_console_empty

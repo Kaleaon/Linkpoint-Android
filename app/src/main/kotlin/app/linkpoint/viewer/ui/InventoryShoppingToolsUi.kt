@@ -785,7 +785,16 @@ fun InventoryTexturePreviewDialog(
                     }
                 }
                 Text(
-                    text = "$texWidth × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
+                    text = stringResource(
+                        R.string.commerce_texture_dimensions_format,
+                        texWidth,
+                        texHeight,
+                        if (hasAlpha) {
+                            stringResource(R.string.commerce_texture_rgba_alpha)
+                        } else {
+                            stringResource(R.string.commerce_texture_rgb_opaque)
+                        },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
@@ -819,7 +828,13 @@ fun InventoryTexturePreviewDialog(
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (copiedNotice) "Copied" else "Copy UUID")
+                        Text(
+                            if (copiedNotice) {
+                                stringResource(R.string.commerce_upload_copied)
+                            } else {
+                                stringResource(R.string.commerce_upload_copy_uuid)
+                            },
+                        )
                     }
                 }
             }

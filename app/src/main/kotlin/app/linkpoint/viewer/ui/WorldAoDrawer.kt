@@ -226,7 +226,7 @@ fun WorldAoDrawer(
     }
 
     ThemedToolPanel(
-        title = "Animation Overrider",
+        title = stringResource(R.string.world_ao_panel_title),
         subtitle = liveSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
@@ -322,7 +322,11 @@ fun WorldAoDrawer(
                     modifier = Modifier.testTag("ao_next_stand_button"),
                 )
                 ThemedHudChip(
-                    label = if (activeSet.randomizeStands) "Shuffle: On" else "Shuffle: Off",
+                    label = if (activeSet.randomizeStands) {
+                        stringResource(R.string.world_ao_shuffle_on)
+                    } else {
+                        stringResource(R.string.world_ao_shuffle_off)
+                    },
                     checked = activeSet.randomizeStands,
                     onClick = {
                         host.updateAoSetOptions(activeSet.id, randomizeStands = !activeSet.randomizeStands)
@@ -332,7 +336,7 @@ fun WorldAoDrawer(
             }
 
             ThemedLabeledSlider(
-                label = "Stand Cycle Interval",
+                label = stringResource(R.string.world_ao_stand_cycle_interval_label),
                 value = activeSet.standCycleSeconds.toFloat(),
                 onValueChange = { secs ->
                     host.updateAoSetOptions(activeSet.id, standCycleSeconds = secs.toInt())
