@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,6 +41,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -195,6 +195,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -2738,6 +2739,42 @@ private fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     copyingTarget = item
                 },
+                onCopyToClipboard = { item ->
+                    activeSheetTarget = null
+                    host.inventoryClipboard.value = InventoryClipboardItem.from(item)
+                    outfitNotice = ctx.getString(R.string.inventory_clipboard_copied, item.name)
+                },
+                onPasteIntoFolder = { folder ->
+                    activeSheetTarget = null
+                    val clipboard = host.inventoryClipboard.value
+                    if (clipboard != null && InventoryClipboardPolicy.canPaste(inv, folder.id, clipboard)) {
+                        runMutation("paste") {
+                            host.session.copyInventoryItemAsync(clipboard.itemId, folder.id)
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_clipboard_pasted,
+                                clipboard.name,
+                                folder.name.ifBlank { "My Inventory" },
+                            )
+                        }
+                    }
+                },
+                onPasteLinkIntoFolder = { folder ->
+                    activeSheetTarget = null
+                    val payload = InventoryClipboardPolicy.resolvePasteLinkTarget(
+                        inv,
+                        host.inventoryClipboard.value,
+                    )
+                    if (payload != null && InventoryClipboardPolicy.canReceivePaste(inv, folder.id)) {
+                        runMutation("paste as link") {
+                            host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_clipboard_pasted_link,
+                                payload.name,
+                                folder.name.ifBlank { "My Inventory" },
+                            )
+                        }
+                    }
+                },
                 onShare = { t ->
                     activeSheetTarget = null
                     sharingTarget = t
@@ -2802,6 +2839,17 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onMoveToTrash = { t ->
                     activeSheetTarget = null
+                    val clipboard = host.inventoryClipboard.value
+                    if (when (t) {
+                            is InventoryTarget.Item ->
+                                InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, t.item.id)
+
+                            is InventoryTarget.Folder ->
+                                InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, t.folder.id)
+                        }
+                    ) {
+                        host.inventoryClipboard.value = null
+                    }
                     runMutation("move to Trash") {
                         when (t) {
                             is InventoryTarget.Folder -> host.session.trashInventoryFolderAsync(t.folder.id)
@@ -3239,6 +3287,17 @@ private fun InventoryOrganizeDialogsHost(
                         ),
                         onClick = {
                             confirmPermanentDelete = null
+                            val clipboard = host.inventoryClipboard.value
+                            if (when (target) {
+                                    is InventoryTarget.Item ->
+                                        InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, target.item.id)
+
+                                    is InventoryTarget.Folder ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, target.folder.id)
+                                }
+                            ) {
+                                host.inventoryClipboard.value = null
+                            }
                             runMutation("delete") {
                                 when (target) {
                                     is InventoryTarget.Folder -> host.session.removeInventoryFolderAsync(target.folder.id)
@@ -3589,6 +3648,15 @@ private fun InventoryBulkActionDialogsHost(
                             confirmBulkDelete = false
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                            val clipboard = host.inventoryClipboard.value
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
+                            ) {
+                                host.inventoryClipboard.value = null
+                            }
                             runBulkOperation(bulkVerbDeleting, bulkPastTrashed) { onProgress ->
                                 host.session.trashInventoryTargetsBulkAsync(
                                     folderIds = folderIds,
@@ -3628,6 +3696,15 @@ private fun InventoryBulkActionDialogsHost(
                             confirmBulkPermanentDelete = false
                             val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
                             val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                            val clipboard = host.inventoryClipboard.value
+                            if (clipboard != null && (
+                                    clipboard.itemId in itemIds || folderIds.any { folderId ->
+                                        InventoryClipboardPolicy.shouldClearOnFolderDeleted(inv, clipboard, folderId)
+                                    }
+                                    )
+                            ) {
+                                host.inventoryClipboard.value = null
+                            }
                             runBulkOperation(bulkVerbPurging, bulkPastDeleted) { onProgress ->
                                 host.session.deleteInventoryTargetsPermanentlyBulkAsync(
                                     folderIds = folderIds,
@@ -4691,6 +4768,57 @@ private fun InventoryActionSheetLinkItems(
 }
 
 @Composable
+private fun InventoryWornWearableActions(
+    itemName: String,
+    wornEntry: WornWearable,
+    onEdit: () -> Unit,
+    onTakeOff: () -> Unit,
+) {
+    val editLabel = stringResource(R.string.social_info_edit)
+    val isMandatory = wornEntry.isMandatoryBodyPart
+    SafeListItem(
+        headlineContent = { Text(editLabel) },
+        leadingContent = {
+            Icon(
+                Icons.Filled.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, itemName)
+            }
+            .audioClickable(role = Role.Button, onClick = onEdit)
+            .testTag("inventory_sheet_edit_wearable"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
+        supportingContent = if (isMandatory) {
+            { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
+        } else {
+            { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+        },
+        leadingContent = {
+            Icon(
+                Icons.Filled.RemoveCircleOutline,
+                contentDescription = null,
+                tint = if (isMandatory) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(enabled = !isMandatory, role = Role.Button, onClick = onTakeOff)
+            .testTag("inventory_sheet_takeoff_item"),
+    )
+}
+
+@Composable
 private fun InventoryActionFolderCreateRows(
     folderId: UUID,
     onNewNotecard: (UUID) -> Unit,
@@ -5205,6 +5333,9 @@ internal fun InventoryActionBottomSheet(
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
+    onCopyToClipboard: (InventoryItem) -> Unit = {},
+    onPasteIntoFolder: (InventoryFolder) -> Unit = {},
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit = {},
     onShare: (InventoryTarget) -> Unit,
     onFindOriginal: (InventoryItem) -> Unit = {},
     onFindAllLinks: (InventoryTarget) -> Unit = {},
@@ -5225,6 +5356,7 @@ internal fun InventoryActionBottomSheet(
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
+    val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -5866,39 +5998,24 @@ internal fun InventoryActionBottomSheet(
                                 }
                             }
                             if (wornEntry != null) {
-                                val isMandatory = wornEntry.isMandatoryBodyPart
                                 val takeOffFailedMsg = stringResource(R.string.inventory_takeoff_failed, item.name)
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
-                                    supportingContent = if (isMandatory) {
-                                        { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
-                                    } else {
-                                        { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+                                InventoryWornWearableActions(
+                                    itemName = item.name,
+                                    wornEntry = wornEntry,
+                                    onEdit = {
+                                        onDismiss()
+                                        host.requestWearableEdit(wornEntry.wearableType, wornEntry.itemId)
                                     },
-                                    leadingContent = {
-                                        Icon(
-                                            Icons.Filled.RemoveCircleOutline,
-                                            contentDescription = null,
-                                            tint = if (isMandatory) {
-                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(enabled = !isMandatory, role = Role.Button) {
-                                            onDismiss()
-                                            val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
-                                            if (res.isSuccess) {
-                                                onOutfitNotice(message)
-                                            } else {
-                                                onOutfitError(message.ifBlank { takeOffFailedMsg })
-                                            }
+                                    onTakeOff = {
+                                        onDismiss()
+                                        val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
+                                        val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
+                                        if (res.isSuccess) {
+                                            onOutfitNotice(message)
+                                        } else {
+                                            onOutfitError(message.ifBlank { takeOffFailedMsg })
                                         }
-                                        .testTag("inventory_sheet_takeoff_item"),
+                                    },
                                 )
                             }
                         }
@@ -6243,6 +6360,15 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
+                InventoryClipboardSheetActions(
+                    inv = inv,
+                    target = target,
+                    inventoryClipboard = inventoryClipboard,
+                    onCopyToClipboard = onCopyToClipboard,
+                    onPasteIntoFolder = onPasteIntoFolder,
+                    onPasteLinkIntoFolder = onPasteLinkIntoFolder,
+                )
+
                 if (caps.canRestoreFromTrash) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_restore_from_trash)) },
@@ -6356,6 +6482,58 @@ internal fun InventoryActionBottomSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InventoryClipboardSheetActions(
+    inv: InventoryState,
+    target: InventoryTarget,
+    inventoryClipboard: InventoryClipboardItem?,
+    onCopyToClipboard: (InventoryItem) -> Unit,
+    onPasteIntoFolder: (InventoryFolder) -> Unit,
+    onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
+) {
+    if (target is InventoryTarget.Item &&
+        InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+                .testTag("inventory_sheet_copy_clipboard"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPaste(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
+            supportingContent = inventoryClipboard?.let { clipboard ->
+                { Text(clipboard.name) }
+            },
+            leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste"),
+        )
+    }
+
+    if (target is InventoryTarget.Folder &&
+        InventoryClipboardPolicy.canPasteAsLink(inv, target.folder.id, inventoryClipboard)
+    ) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
+            supportingContent = inventoryClipboard?.let { clipboard ->
+                { Text(clipboard.name) }
+            },
+            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            modifier = Modifier
+                .audioClickable(role = Role.Button) { onPasteLinkIntoFolder(target.folder) }
+                .testTag("inventory_sheet_paste_as_link"),
+        )
     }
 }
 
@@ -8120,25 +8298,17 @@ private fun LazyListScope.groupDetailNoticesItems(
                             )
                         }
                     } else if (isLoading) {
-                        Row(
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = stringResource(R.string.group_notice_loading),
+                            labelStyle = MaterialTheme.typography.bodySmall,
+                            labelColor = cs.onSurfaceVariant,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("group_notice_loading_${n.noticeId}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CrystalLoader(
-                                modifier = Modifier.size(16.dp),
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = stringResource(R.string.group_notice_loading),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        )
                     } else if (noticeError != null) {
                         Column(
                             modifier = Modifier
@@ -8147,10 +8317,12 @@ private fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
+                            ThemedInlineStatusText(
                                 text = noticeError,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.error,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                modifier = Modifier.testTag("group_notice_error_message_${n.noticeId}"),
                             )
                             ThemedButton(
                                 onClick = { requestNoticeBodySafe(n.noticeId) },
@@ -8287,10 +8459,12 @@ private fun LazyListScope.groupDetailMembersItems(
 
     if (modals.ejectError != null) {
         item(key = "grp_eject_error") {
-            Text(
+            ThemedInlineStatusText(
                 text = modals.ejectError.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_eject_error"),
             )
         }
     }
@@ -9306,7 +9480,7 @@ internal fun GroupMemberCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(cs.secondaryContainer, CircleShape),
+                    .background(cs.secondaryContainer, LocalLinkpointLook.current.badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -9634,10 +9808,11 @@ internal fun PostGroupNoticeDialogContent(
                 )
             }
             if (validationError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = validationError.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_error"),
                 )
             }
@@ -9874,10 +10049,11 @@ private fun InviteGroupMemberDialog(
                 }
             }
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_invite_error"),
                 )
             }

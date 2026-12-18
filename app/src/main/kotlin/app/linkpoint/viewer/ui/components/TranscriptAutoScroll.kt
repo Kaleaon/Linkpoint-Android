@@ -249,6 +249,7 @@ fun rememberTranscriptAutoScrollState(
     imeOpen: Boolean = false,
     animateScroll: Boolean = true,
     conversationKey: Any? = null,
+    paused: Boolean = false,
 ): TranscriptAutoScrollController {
     val autoScrollState = remember(listState, conversationKey) { TranscriptAutoScrollState() }
     val reducedMotion = rememberReducedMotionEnabled()
@@ -266,7 +267,21 @@ fun rememberTranscriptAutoScrollState(
 
     val currentItems by rememberUpdatedState(items)
     val currentImeOpen by rememberUpdatedState(imeOpen)
+    val currentPaused by rememberUpdatedState(paused)
     var lastHandledImeOpen by remember(listState, conversationKey) { mutableStateOf(imeOpen) }
+    var wasPaused by remember(listState, conversationKey) { mutableStateOf(paused) }
+    var wasAtBottomBeforePause by remember(listState, conversationKey) { mutableStateOf(true) }
+
+    LaunchedEffect(autoScrollState, paused) {
+        if (paused && !wasPaused) {
+            wasAtBottomBeforePause = autoScrollState.isAtBottom
+        } else if (!paused && wasPaused) {
+            if (wasAtBottomBeforePause) {
+                autoScrollState.onAtBottomChanged(true)
+            }
+        }
+        wasPaused = paused
+    }
 
     LaunchedEffect(listState, autoScrollState) {
         snapshotFlow {
@@ -278,6 +293,7 @@ fun rememberTranscriptAutoScrollState(
         }
             .distinctUntilChanged()
             .collect { (atBottom, scrollInProgress, layoutItemCount) ->
+                if (currentPaused) return@collect
                 when {
                     atBottom -> autoScrollState.onAtBottomChanged(true)
 
@@ -296,7 +312,7 @@ fun rememberTranscriptAutoScrollState(
     val newestItemId = items.lastOrNull()?.id
     LaunchedEffect(autoScrollState, newestItemId, items.size) {
         val shouldScroll = autoScrollState.onItemsUpdated(items)
-        if (shouldScroll && items.isNotEmpty()) {
+        if (!currentPaused && shouldScroll && items.isNotEmpty()) {
             val targetIndex = items.lastIndex
             autoScrollState.isProgrammaticScrollInProgress = true
             try {
@@ -317,7 +333,7 @@ fun rememberTranscriptAutoScrollState(
         if (imeOpen != lastHandledImeOpen) {
             val shouldScroll = autoScrollState.shouldScrollOnImeToggle()
             lastHandledImeOpen = imeOpen
-            if (shouldScroll && items.isNotEmpty()) {
+            if (!currentPaused && shouldScroll && items.isNotEmpty()) {
                 val targetIndex = items.lastIndex
                 autoScrollState.isProgrammaticScrollInProgress = true
                 try {

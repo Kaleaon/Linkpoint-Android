@@ -724,6 +724,8 @@ fun ChatLogHistorySheet(
     onOpenLocal: (() -> Unit)? = null,
     onOpenIm: ((peerId: UUID, peerName: String) -> Unit)? = null,
     onOpenGroup: ((groupId: UUID, groupName: String) -> Unit)? = null,
+    initialChannelKey: String = ChatLogStore.CHANNEL_ALL,
+    initialQuery: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -751,9 +753,9 @@ fun ChatLogHistorySheet(
         )
     }
     var loading by remember { mutableStateOf(true) }
-    var searchQuery by remember { mutableStateOf("") }
-    var debouncedQuery by remember { mutableStateOf("") }
-    var selectedChannel by remember { mutableStateOf(ChatLogStore.CHANNEL_ALL) }
+    var searchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var debouncedQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var selectedChannel by remember(initialChannelKey) { mutableStateOf(initialChannelKey) }
     var filtered by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -770,6 +772,7 @@ fun ChatLogHistorySheet(
         }
 
     LaunchedEffect(searchQuery) {
+        if (searchQuery == debouncedQuery) return@LaunchedEffect
         if (searchQuery.isEmpty()) {
             debouncedQuery = ""
         } else {
