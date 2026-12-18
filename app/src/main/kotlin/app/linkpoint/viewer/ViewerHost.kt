@@ -38,6 +38,7 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
+import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -206,7 +207,10 @@ import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.chat.ChatAiModelGovernance
+import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
@@ -1926,6 +1930,36 @@ class ViewerHost(
         governance = translationModelGovernance,
         maxMessageStates = prefs.deviceTierDefaults.maxTranslationMessageStates,
     ).also { chatTranslationControllerRef = it }
+    val chatAiDigestEnabled = MutableStateFlow(prefs.chatAiDigestEnabled)
+    val chatAiSmartReplyEnabled = MutableStateFlow(prefs.chatAiSmartReplyEnabled)
+    val chatAiSmartReplyAutoSend = MutableStateFlow(prefs.chatAiSmartReplyAutoSend)
+    val chatAiDigestUnreadThreshold = MutableStateFlow(prefs.chatAiDigestUnreadThreshold)
+    val chatAiWifiOnly = MutableStateFlow(prefs.chatAiWifiOnly)
+    val chatAiOptOutThreadIds = MutableStateFlow(prefs.chatAiOptOutThreadIds)
+    val chatAiModelGovernance = ChatAiModelGovernance(
+        wifiOnlyProvider = { chatAiWifiOnly.value },
+        isMeteredNetworkProvider = { networkMonitor.isMetered.value },
+        freeDiskBytesProvider = { queryFreeDiskBytesFor(app.filesDir) },
+        minFreeDiskBytesProvider = {
+            maxOf(
+                caches.diskSpacePolicy().minFreeDiskBytes,
+                ChatAiModelGovernance.DEFAULT_MIN_FREE_DISK_BYTES,
+            )
+        },
+    )
+    val chatIntelligenceController = ChatIntelligenceController(
+        engine = MlKitChatIntelligenceEngine(
+            context = app,
+            governance = chatAiModelGovernance,
+        ),
+        scope = scope,
+        digestEnabledProvider = { chatAiDigestEnabled.value },
+        smartReplyEnabledProvider = { chatAiSmartReplyEnabled.value },
+        unreadThresholdProvider = { chatAiDigestUnreadThreshold.value },
+        optedOutThreadsProvider = { chatAiOptOutThreadIds.value },
+        selfDisplayNameProvider = { session.selfName },
+        governance = chatAiModelGovernance,
+    )
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
@@ -5590,6 +5624,7 @@ class ViewerHost(
         clearSessionNotifications()
         session.clearReconnectSnapshot()
         chatTranslationController.resetSessionState()
+        chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
         clearUntilRelogGroupSnoozes()
@@ -5826,6 +5861,7 @@ class ViewerHost(
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
+        chatAiOptOutThreadIds.value = prefs.loadChatAiOptOutThreadIds(targetKey)
         reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
         rlvaTrustedOwners.value = reloadedRlvaOwners
@@ -5881,6 +5917,7 @@ class ViewerHost(
             clearAccountScopedState()
         }
         chatTranslationController.resetSessionState()
+        chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
@@ -6121,6 +6158,7 @@ class ViewerHost(
                 backgroundCache.resetPendingWrites()
                 clearInMemoryAssetCaches(clearStagedSoundFiles = true)
                 chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 prefs.clearGridSessionCaches(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -6149,6 +6187,7 @@ class ViewerHost(
                         backgroundCache.resetPendingWrites()
                         clearInMemoryAssetCaches(clearStagedSoundFiles = true)
                         chatTranslationController.resetSessionState()
+                        chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -6359,6 +6398,7 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                         },
@@ -6370,6 +6410,7 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                         },
@@ -6393,6 +6434,7 @@ class ViewerHost(
                 }
                 session.clearReconnectSnapshot()
                 chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
                 clearUntilRelogGroupSnoozes()
             },
@@ -6618,6 +6660,7 @@ class ViewerHost(
         clearSessionNotifications()
         privacyShieldController.resetTransientNotices()
         chatTranslationController.resetSessionState()
+        chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
@@ -8272,6 +8315,7 @@ class ViewerHost(
             autoReconnectController.cancel()
             if (session.state.value == ConnectionState.DISCONNECTED) {
                 chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
                 stopSessionForegroundService()
             }
         }
@@ -10530,6 +10574,7 @@ class ViewerHost(
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         chatTranslationController.trimMemory(tier)
+        chatIntelligenceController.trimMemory(tier)
         if (aggressive) {
             terrainTilePipeline.clear()
             meshes.trimMemory()
@@ -11147,6 +11192,62 @@ class ViewerHost(
 
     fun toggleChatTranslationThreadAuto(threadId: String) {
         setChatTranslationThreadAuto(threadId, threadId !in chatTranslationAutoThreadIds.value)
+    }
+
+    // ---- On-Device AI Catch-Up Digests & Smart Replies -----------------------------------------
+
+    fun setChatAiDigestEnabled(enabled: Boolean) {
+        prefs.chatAiDigestEnabled = enabled
+        chatAiDigestEnabled.value = enabled
+        if (!enabled) {
+            chatIntelligenceController.resetSessionState()
+        }
+    }
+
+    fun setChatAiSmartReplyEnabled(enabled: Boolean) {
+        prefs.chatAiSmartReplyEnabled = enabled
+        chatAiSmartReplyEnabled.value = enabled
+    }
+
+    fun setChatAiSmartReplyAutoSend(autoSend: Boolean) {
+        prefs.chatAiSmartReplyAutoSend = autoSend
+        chatAiSmartReplyAutoSend.value = autoSend
+    }
+
+    fun setChatAiDigestUnreadThreshold(threshold: Int) {
+        val clamped = threshold.coerceIn(
+            UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
+            UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
+        )
+        prefs.chatAiDigestUnreadThreshold = clamped
+        chatAiDigestUnreadThreshold.value = clamped
+    }
+
+    fun setChatAiWifiOnly(wifiOnly: Boolean) {
+        prefs.chatAiWifiOnly = wifiOnly
+        chatAiWifiOnly.value = wifiOnly
+    }
+
+    fun setChatAiThreadOptOut(threadKey: String, optedOut: Boolean) {
+        val updated = if (optedOut) {
+            chatAiOptOutThreadIds.value + threadKey
+        } else {
+            chatAiOptOutThreadIds.value - threadKey
+        }
+        prefs.chatAiOptOutThreadIds = updated
+        chatAiOptOutThreadIds.value = updated
+        if (optedOut) {
+            chatIntelligenceController.cancelThreadJobs(threadKey, clearState = true)
+        }
+    }
+
+    fun toggleChatAiThreadOptOut(threadKey: String) {
+        setChatAiThreadOptOut(threadKey, threadKey !in chatAiOptOutThreadIds.value)
+    }
+
+    fun clearAllChatAiThreadOptOuts() {
+        prefs.chatAiOptOutThreadIds = emptySet()
+        chatAiOptOutThreadIds.value = emptySet()
     }
 
     /** Silence group chat alerts, notifications, and unread badges for [groupId] with [duration]. */

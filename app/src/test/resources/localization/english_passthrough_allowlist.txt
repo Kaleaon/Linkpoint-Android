@@ -6,6 +6,12 @@
 # genuine per-locale dictionary cognates/loanwords ([values-*]) belong in this file.
 
 [global]
+plurals:chat_ai_digest_slurls_badge[few]
+plurals:chat_ai_digest_slurls_badge[many]
+plurals:chat_ai_digest_slurls_badge[one]
+plurals:chat_ai_digest_slurls_badge[other]
+plurals:chat_ai_digest_slurls_badge[two]
+plurals:chat_ai_digest_slurls_badge[zero]
 string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
@@ -37,6 +43,7 @@ string:qr_summary_tls
 string:qs_tile_content_description
 string:service_title_connected_grid
 string:settings_cellular_data_saver_budget_mb
+string:settings_chat_ai_threshold_option
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
 string:settings_estate_top_objects_caption
@@ -192,6 +199,9 @@ string:world_world_performance_perf_fps
 
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
+plurals:chat_ai_digest_mentions_badge[many]
+plurals:chat_ai_digest_mentions_badge[one]
+plurals:chat_ai_digest_mentions_badge[other]
 plurals:chat_conference_participant_count[many]
 plurals:chat_conference_participant_count[one]
 plurals:chat_conference_participant_count[other]

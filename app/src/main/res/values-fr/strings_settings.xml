@@ -312,6 +312,27 @@
     <string name="settings_cellular_data_saver_title">Économiseur de données mobiles</string>
     <string name="settings_cellular_data_saver_usage_label">Données limitées de session : %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Réinitialiser</string>
+    <string name="settings_chat_ai_capability_aicore">IA sur l\'appareil (AICore) prête</string>
+    <string name="settings_chat_ai_capability_downloadable">Modèle IA disponible (points clés actifs)</string>
+    <string name="settings_chat_ai_capability_downloading">Préparation du modèle IA sur l\'appareil</string>
+    <string name="settings_chat_ai_capability_extractive">Points clés universels sur l\'appareil actifs</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Réactiver l\'IA dans %1$d chat en pause</item>
+        <item quantity="many">Réactiver l\'IA dans %1$d chats en pause</item>
+        <item quantity="other">Réactiver l\'IA dans %1$d chats en pause</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Résumer les rafales de MP non lus, groupes et journaux après déconnexion</string>
+    <string name="settings_chat_ai_digest_title">Résumés rapides</string>
+    <string name="settings_chat_ai_privacy_note">Les résumés et réponses rapides s\'exécutent uniquement sur cet appareil. Aucun message n\'est envoyé vers des serveurs externes.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Désactivé insère d\'abord la suggestion dans le brouillon</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Envoyer immédiatement au toucher</string>
+    <string name="settings_chat_ai_smart_reply_summary">Afficher jusqu\'à 3 suggestions dans la zone de saisie et les notifications</string>
+    <string name="settings_chat_ai_smart_reply_title">Réponses rapides contextuelles</string>
+    <string name="settings_chat_ai_threshold_label">Afficher le résumé à partir de messages non lus</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">IA de chat sur l\'appareil</string>
+    <string name="settings_chat_ai_wifi_only_summary">Attendre un réseau Wi-Fi illimité avant de télécharger des modèles IA optionnels</string>
+    <string name="settings_chat_ai_wifi_only_title">Wi-Fi uniquement pour les modèles IA</string>
     <string name="settings_chat_auto_replace_summary_off">Désactivé — les abréviations et corrections du chat sont envoyées telles que saisies</string>
     <string name="settings_chat_auto_replace_summary_on">Activé — développer automatiquement les mots-clés dans le chat local, les MP et les groupes</string>
     <string name="settings_chat_auto_replace_title">Remplacement automatique des mots-clés</string>
@@ -1227,6 +1248,7 @@
     <string name="settings_search_keywords_appearance">apparence thème disposition palette couleur sombre clair style</string>
     <string name="settings_search_keywords_backup_restore_reset">sauvegarde restaurer réinitialiser exporter importer paramètres par défaut</string>
     <string name="settings_search_keywords_brand_header">aperçu version canal palette disposition application informations</string>
+    <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
     <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau</string>
     <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration réduire animations grand texte dictée</string>

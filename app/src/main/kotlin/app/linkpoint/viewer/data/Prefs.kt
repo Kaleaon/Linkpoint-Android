@@ -669,6 +669,12 @@ class Prefs(
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
+        const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
+        const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
+        const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
+        const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
+        const val KEY_CHAT_AI_WIFI_ONLY = "chat_ai_wifi_only"
+        const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -2390,6 +2396,70 @@ class Prefs(
     var chatTranslationWifiOnly: Boolean
         get() = sp.getBoolean("chat_translation_wifi_only", true)
         set(v) = sp.edit { putBoolean("chat_translation_wifi_only", v) }
+
+    /** Enable on-device catch-up digests for unread IM/Group bursts and retained post-disconnect threads. */
+    var chatAiDigestEnabled: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_DIGEST_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_DIGEST_ENABLED, v) }
+
+    /** Enable contextual on-device smart-reply chips in Composer and notification direct reply. */
+    var chatAiSmartReplyEnabled: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_SMART_REPLY_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_SMART_REPLY_ENABLED, v) }
+
+    /** When true, tapping a smart-reply chip sends immediately; when false, populates the draft. */
+    var chatAiSmartReplyAutoSend: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, false)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, v) }
+
+    /** Minimum unread messages in an IM or group thread before showing a catch-up digest card. */
+    var chatAiDigestUnreadThreshold: Int
+        get() = sp.getInt(
+            KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD,
+            app.linkpoint.core.chat.UnreadSliceCapture.DEFAULT_UNREAD_THRESHOLD,
+        ).coerceIn(
+            app.linkpoint.core.chat.UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
+            app.linkpoint.core.chat.UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
+        )
+        set(v) {
+            val clamped = v.coerceIn(
+                app.linkpoint.core.chat.UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
+                app.linkpoint.core.chat.UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
+            )
+            sp.edit { putInt(KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD, clamped) }
+        }
+
+    /** Require an unmetered Wi-Fi connection before requesting optional on-device AICore model downloads. */
+    var chatAiWifiOnly: Boolean
+        get() = sp.getBoolean(KEY_CHAT_AI_WIFI_ONLY, true)
+        set(v) = sp.edit { putBoolean(KEY_CHAT_AI_WIFI_ONLY, v) }
+
+    /** Thread keys (e.g. `im_<uuid>`, `group_<uuid>`) where the user opted out of on-device AI assistance, scoped per grid. */
+    var chatAiOptOutThreadIds: Set<String>
+        get() = loadChatAiOptOutThreadIds()
+        set(v) = saveChatAiOptOutThreadIds(v)
+
+    fun loadChatAiOptOutThreadIds(gridScope: String = activeGridCacheKey): Set<String> {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope"
+        return decodeChatTranslationAutoThreadIds(sp.getString(canonicalKey, ""))
+    }
+
+    fun saveChatAiOptOutThreadIds(
+        ids: Set<String>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope"
+        val serialized = encodeChatTranslationAutoThreadIds(ids)
+        sp.edit {
+            if (serialized.isEmpty()) {
+                remove(canonicalKey)
+            } else {
+                putString(canonicalKey, serialized)
+            }
+        }
+    }
 
     /** Resident display name presentation format (`display_only`, `display_and_username`, `legacy_only`). */
     var displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
