@@ -31,7 +31,6 @@ import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,8 +58,7 @@ class GestureEditorComposeRobolectricTest {
     // through the paused main looper) within the wait budget on a loaded CI
     // runner. That the production default really runs off the main thread is
     // covered by GestureEditorLogicTest's supplied-dispatcher test.
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val pickerFilterDispatcher = UnconfinedTestDispatcher()
+    private val filterDispatcher = UnconfinedTestDispatcher()
 
     @Test
     fun createModeSupportsAddingStepsViaPickersPreviewAndSaving() {
@@ -95,7 +93,7 @@ class GestureEditorComposeRobolectricTest {
                 GestureEditorDialogContent(
                     mode = GestureEditMode.Create(folderId = folderId),
                     inventoryItems = listOf(animItem, soundItem),
-                    pickerFilterDispatcher = pickerFilterDispatcher,
+                    filterDispatcher = filterDispatcher,
                     onPreview = { asset, _ -> previewedAsset = asset },
                     onSave = { name, _, asset, _ ->
                         savedName = name
@@ -604,7 +602,7 @@ class GestureEditorComposeRobolectricTest {
                     inventoryItems = emptyList(),
                     animationPickerLoadState = AssetPickerLoadState(),
                     soundPickerLoadState = AssetPickerLoadState(error = "Sounds folder fetch failed"),
-                    pickerFilterDispatcher = pickerFilterDispatcher,
+                    filterDispatcher = filterDispatcher,
                     onReloadAnimations = { animReloads++ },
                     onReloadSounds = { soundReloads++ },
                     onPreview = { _, _ -> },
@@ -793,7 +791,7 @@ class GestureEditorComposeRobolectricTest {
                     inventoryItems = emptyList(),
                     animationItems = listOf(waveAnim, danceAnim),
                     soundItems = listOf(chimeSound, hornSound),
-                    pickerFilterDispatcher = pickerFilterDispatcher,
+                    filterDispatcher = filterDispatcher,
                     onPreview = { _, _ -> },
                     onSave = { _, _, _, _ -> },
                     onDismiss = {},
@@ -856,7 +854,7 @@ class GestureEditorComposeRobolectricTest {
      * Waits for an async step-picker condition, pumping both virtual clocks between checks.
      *
      * The picker filter itself is deterministic here: tests inject
-     * [pickerFilterDispatcher], so it executes in the picker's LaunchedEffect
+     * [filterDispatcher], so it executes in the picker's LaunchedEffect
      * instead of on the shared Dispatchers.Default pool. What still needs
      * pumping is everything around it: the query-coalescing `delay(...)`
      * (75 ms once a previous result exists; the first filter has no delay)

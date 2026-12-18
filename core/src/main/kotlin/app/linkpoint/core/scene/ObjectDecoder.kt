@@ -38,13 +38,14 @@ object ObjectDecoder {
         r.u64()
         r.u16()
         val n = r.u8()
-        val ids = List(n) {
-            val id = r.u32()
-            r.u32()
-            r.u32()
-            id
+        val entries = List(n) {
+            CachedObjectRef(
+                localId = r.u32(),
+                crc = r.u32(),
+                updateFlags = r.u32(),
+            )
         }
-        return if (ids.isEmpty()) emptyList() else listOf(ObjectChange.NeedsFull(ids))
+        return if (entries.isEmpty()) emptyList() else listOf(ObjectChange.NeedsFull(entries))
     }
 
     private fun full(body: ByteArray): List<ObjectChange> {
@@ -57,7 +58,7 @@ object ObjectDecoder {
             val localId = r.u32()
             val state = r.u8()
             val fullId = r.uuid()
-            r.u32()
+            val crc = r.u32()
             val pcode = r.u8()
             r.u8()
             val clickAction = r.u8()
@@ -86,7 +87,12 @@ object ObjectDecoder {
             val te = r.bin2()
             val taBytes = r.bin1() // texture entry, texture animation
             val nameValueBytes = r.bin2()
-            r.bin2() // name values, data
+            val dataBytes = r.bin2() // name values, data
+            val treeSpecies = if (PCode.isFoliage(pcode) && dataBytes.isNotEmpty()) {
+                dataBytes[0].toInt() and 0xFF
+            } else {
+                null
+            }
             val attachItemId = parseAttachItemId(nameValueBytes)
             val text = r.str1()
             val textColorBytes = r.bytes(4)
@@ -111,7 +117,7 @@ object ObjectDecoder {
             val ex = parseExtra(extra)
             out += ObjectChange.Full(
                 SimObject(
-                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, clickAction = clickAction, scale = scale,
+                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, clickAction = clickAction, scale = scale,
                     position = m.position ?: Vec3.ZERO, rotation = m.rotation ?: Quat.IDENTITY,
                     velocity = m.velocity, acceleration = m.acceleration, angularVelocity = m.angularVelocity,
                     collisionPlane = m.collisionPlane,
@@ -134,6 +140,7 @@ object ObjectDecoder {
                     particles = if (ps.isNotEmpty()) ParticleParams.parse(ps) else null,
                     updateFlags = flags,
                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
+                    crc = crc,
                 ),
             )
         }
@@ -201,9 +208,9 @@ object ObjectDecoder {
             val localId = c.u32()
             val pcode = c.u8()
             val state = c.u8()
-            c.skip(4)
+            val crc = c.u32()
             c.u8()
-            val clickAction = c.u8() // state, crc, material, click action
+            val clickAction = c.u8() // material, click action
             val scale = Vec3(c.f32(), c.f32(), c.f32())
             val pos = Vec3(c.f32(), c.f32(), c.f32())
             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
@@ -211,10 +218,21 @@ object ObjectDecoder {
             val ownerId = c.uuid()
             val angVel = if (flags and 0x80 != 0L) Vec3(c.f32(), c.f32(), c.f32()) else Vec3.ZERO
             val parent = if (flags and 0x20 != 0L) c.u32() else 0L
+            var treeSpecies: Int? = null
             if (flags and 0x02 != 0L) {
-                c.skip(1)
+                val speciesByte = c.u8()
+                if (PCode.isFoliage(pcode)) {
+                    treeSpecies = speciesByte
+                }
             } else if (flags and 0x01 != 0L) {
-                c.skip(c.u8())
+                val scratchLen = c.u8()
+                if (scratchLen > 0) {
+                    val firstByte = c.u8()
+                    if (PCode.isFoliage(pcode)) {
+                        treeSpecies = firstByte
+                    }
+                    if (scratchLen > 1) c.skip(scratchLen - 1)
+                }
             }
             var text: String? = null
             var textColor = SimObject.DEFAULT_TEXT_COLOR
@@ -270,7 +288,7 @@ object ObjectDecoder {
                 }
             }
             return SimObject(
-                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
+                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
                 angularVelocity = angVel,
                 params = PrimParams(
                     pathCurve, profileCurve, pathBegin * CUT, (50000 - pathEnd) * CUT,
@@ -284,7 +302,7 @@ object ObjectDecoder {
                 ownerId = ownerId.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L },
                 mediaVersion = mediaVersion, text = text?.ifEmpty { null },
                 textColor = textColor,
-                particles = particles, updateFlags = updateFlags, sound = sound,
+                particles = particles, updateFlags = updateFlags, sound = sound, crc = crc,
             )
         } catch (_: IndexOutOfBoundsException) {
             return null

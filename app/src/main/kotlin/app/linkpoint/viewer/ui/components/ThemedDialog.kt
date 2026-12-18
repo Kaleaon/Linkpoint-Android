@@ -103,13 +103,12 @@ internal fun modalChromeTokens(
     val opaqueSurfaceRef = when (pack.navChrome) {
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> colorScheme.background
         NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
-        else -> style.containerColor.copy(alpha = 1f)
+        else -> resolved.panelSurface.copy(alpha = 1f)
     }
-    val surfaceColor = if (pack.navChrome == NavChrome.LIQUID_GLASS) {
-        Color.Transparent
-    } else {
-        opaqueSurfaceRef
-    }
+    val surfaceColor = resolveChromeSurfaceContainerColor(
+        pack = pack,
+        fallbackContainerColor = opaqueSurfaceRef,
+    )
     val contentColor = ColorContrast.bestOnColor(
         container = opaqueSurfaceRef,
         preferred = colorScheme.onSurface,
@@ -527,6 +526,7 @@ internal fun ThemedDialog(
                 shadowPolicy = style.shadowPolicy,
                 elevatedShadow = 12.dp,
                 bevelShadow = 3.dp,
+                isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
             )
             val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                 tonalElevation

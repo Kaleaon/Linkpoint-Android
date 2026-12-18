@@ -191,6 +191,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var avatarPoseState: AvatarPoseState
     val latestWeatherFrame: WeatherFrame
 
+    /**
+     * When true, holds local world simulation clocks (`elapsedSeconds`, `envTimeSeconds`)
+     * constant and pauses avatar animations, Animesh, flexi prims, texture animations,
+     * water surfaces, weather, and particles while keeping camera controls, EEP lighting,
+     * and post-processing interactive.
+     */
+    var freezeFrameEnabled: Boolean
+
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
 
@@ -309,6 +317,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
+    var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+    fun selfComplexityReport(): AvatarComplexityReport?
     fun resetAvatarSkeleton(ownAvatarId: UUID? = null)
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
@@ -317,6 +327,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun selectHud(id: Long?)
     fun setHudVisible(id: Long, visible: Boolean)
     fun toggleHudVisibility(id: Long)
+    fun bringHudToFront(id: Long): Boolean = false
     fun showAllHuds()
     fun hideAllHuds()
     fun onRlvaRestrictionsChanged() = Unit

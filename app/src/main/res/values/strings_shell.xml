@@ -24,7 +24,9 @@
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
     <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
+    <string name="dest_grid_console_all_count">ALL: %1$d</string>
     <string name="dest_grid_console_clear">CLEAR</string>
+    <string name="dest_grid_console_clear_filter">CLEAR FILTER</string>
     <string name="dest_grid_console_cleared_notice">Cleared console telemetry logs</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">Copied %1$d log entry to clipboard</item>
@@ -35,10 +37,19 @@
     <string name="dest_grid_console_download_failed_notice">Failed to export logs: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Exported logs to %1$s</string>
     <string name="dest_grid_console_empty">No telemetry log entries recorded yet.</string>
-    <string name="dest_grid_console_entries_count">ENTRIES: %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">All severity filters are off. Enable a level or clear filters to view buffered logs.</string>
+    <string name="dest_grid_console_empty_filter_no_match">No buffered logs match the active severity and search filters.</string>
+    <string name="dest_grid_console_empty_query_no_match">No buffered logs match \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$d</string>
     <string name="dest_grid_console_errors_empty">No error telemetry entries recorded.</string>
     <string name="dest_grid_console_filter_label">Filter telemetry logs</string>
+    <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_pause">PAUSE</string>
+    <string name="dest_grid_console_resume">RESUME</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">RESUME (+%1$d new)</item>
+        <item quantity="other">RESUME (+%1$d new)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Live telemetry log (%1$d entry)</item>
         <item quantity="other">Live telemetry log (%1$d entries)</item>
@@ -264,6 +275,7 @@
         <item quantity="other">Load more (%1$d remaining)</item>
     </plurals>
     <string name="offline_hub_chat_loading_more">Loading more…</string>
+    <string name="offline_hub_chat_queue_im_reply">Queue IM Reply</string>
     <string name="offline_hub_chat_search_label">Search transcripts</string>
     <string name="offline_hub_chat_search_placeholder">Filter by resident, channel, or message</string>
     <string name="offline_hub_chat_share_failed">Share failed: %1$s</string>
@@ -293,12 +305,69 @@
     <string name="offline_hub_outfits_filter_all">All (%1$d)</string>
     <string name="offline_hub_outfits_filter_pinned">Pinned (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Pinned</string>
+    <string name="offline_hub_outfits_queued_next_login">Queued for login</string>
     <string name="offline_hub_outfits_search_label">Search outfits</string>
     <string name="offline_hub_outfits_search_placeholder">Filter by outfit name</string>
+    <string name="offline_hub_outfits_wear_next_login">Wear on next login</string>
     <string name="offline_hub_read_only_badge">Read-only offline data</string>
+    <string name="offline_hub_status_offline_empty">Offline mode · Queue replies, notes, and outfits for next login</string>
+    <plurals name="offline_hub_status_offline_queued">
+        <item quantity="one">Offline mode · %1$d item queued for next login</item>
+        <item quantity="other">Offline mode · %1$d items queued for next login</item>
+    </plurals>
     <string name="offline_hub_tab_chat_logs">Chat Logs</string>
     <string name="offline_hub_tab_landmarks">Landmarks</string>
+    <string name="offline_hub_tab_outbox">Outbox</string>
+    <string name="offline_hub_tab_outbox_count">Outbox (%1$d)</string>
     <string name="offline_hub_tab_outfits">Outfits</string>
+    <string name="offline_outbox_action_cancel">Cancel</string>
+    <string name="offline_outbox_action_discard">Discard</string>
+    <string name="offline_outbox_action_edit">Edit</string>
+    <string name="offline_outbox_action_queue">Queue</string>
+    <string name="offline_outbox_action_retry">Retry</string>
+    <string name="offline_outbox_action_save">Save</string>
+    <string name="offline_outbox_banner_dismiss_cd">Dismiss outbox banner</string>
+    <string name="offline_outbox_banner_review">Review</string>
+    <plurals name="offline_outbox_banner_subtitle">
+        <item quantity="one">%1$d queued item ready to review</item>
+        <item quantity="other">%1$d queued items ready to review</item>
+    </plurals>
+    <string name="offline_outbox_banner_title">Outbox Ready</string>
+    <string name="offline_outbox_compose_notecard">New Notecard Draft</string>
+    <string name="offline_outbox_empty">No queued actions for this account. Draft a notecard, queue an IM reply from Chat Logs, or pick an outfit to wear on next login.</string>
+    <string name="offline_outbox_empty_content">Enter content before saving.</string>
+    <string name="offline_outbox_encryption_unavailable">Secure Keystore encryption is unavailable on this device. Offline items cannot be saved in plaintext.</string>
+    <string name="offline_outbox_im_dialog_body_label">Message</string>
+    <string name="offline_outbox_im_dialog_body_placeholder">Write your reply for next login</string>
+    <string name="offline_outbox_im_dialog_edit_title">Edit Queued IM</string>
+    <string name="offline_outbox_im_dialog_recipient">Recipient: %1$s</string>
+    <string name="offline_outbox_im_dialog_title">Queue IM Reply</string>
+    <string name="offline_outbox_im_queued_status">Queued IM reply to %1$s.</string>
+    <string name="offline_outbox_item_im_title">IM to %1$s</string>
+    <string name="offline_outbox_item_notecard_title">Notecard · %1$s</string>
+    <string name="offline_outbox_item_outfit_add">Wear outfit (add)</string>
+    <string name="offline_outbox_item_outfit_replace">Wear outfit (replace)</string>
+    <string name="offline_outbox_notecard_body_label">Body</string>
+    <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d UTF-8 bytes</string>
+    <string name="offline_outbox_notecard_desc_label">Description (optional)</string>
+    <string name="offline_outbox_notecard_dialog_edit_title">Edit Notecard Draft</string>
+    <string name="offline_outbox_notecard_dialog_title">Offline Notecard Draft</string>
+    <string name="offline_outbox_notecard_title_label">Title</string>
+    <string name="offline_outbox_notecard_too_large">Notecard exceeds the %1$d-byte UTF-8 limit.</string>
+    <string name="offline_outbox_outfit_dialog_edit_title">Edit Queued Outfit</string>
+    <string name="offline_outbox_outfit_queued_status">Queued \"%1$s\" to wear on next login.</string>
+    <string name="offline_outbox_outfit_replace_label">Replace current outfit</string>
+    <string name="offline_outbox_queue_full">Outbox limit reached (%1$d items). Delete or sync existing items first.</string>
+    <string name="offline_outbox_review_later">Later</string>
+    <string name="offline_outbox_review_sheet_subtitle">Confirm queued actions before sending on this account.</string>
+    <string name="offline_outbox_review_sheet_title">Review Offline Outbox</string>
+    <string name="offline_outbox_review_sync_all">Sync All (%1$d)</string>
+    <string name="offline_outbox_review_sync_selected">Sync Selected (%1$d)</string>
+    <string name="offline_outbox_review_syncing">Syncing…</string>
+    <string name="offline_outbox_stale_badge">Older than 24h</string>
+    <string name="offline_outbox_status_failed">Failed</string>
+    <string name="offline_outbox_status_pending">Pending</string>
+    <string name="offline_outbox_status_syncing">Syncing…</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Allow parcel audio on metered network</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -457,6 +526,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpoint</string>
     <string name="shell_bug_report_capabilities">Capabilities (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Captured Reports (%1$d)</string>
+    <string name="shell_bug_report_captured_test">Captured sanitized test bug report.</string>
     <string name="shell_bug_report_capturing_and_sending">Capturing &amp; Sending…</string>
     <string name="shell_bug_report_circuit">Circuit: %1$s</string>
     <string name="shell_bug_report_clear">Clear</string>
@@ -471,9 +541,11 @@
     <string name="shell_bug_report_confirm_clear_shader_cache_action">Clear Cache</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">Deletes all compiled mobile .filamat shader cache files. They will be recompiled on the next 3D view load.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">Clear Shader Cache?</string>
+    <string name="shell_bug_report_copied_fingerprint">Copied report %1$s to clipboard.</string>
     <string name="shell_bug_report_copy_markdown">Copy Markdown</string>
     <string name="shell_bug_report_copy_report">Copy Report</string>
     <string name="shell_bug_report_copy_report_cd">Copy report</string>
+    <string name="shell_bug_report_could_not_load_image">Could not load selected image.</string>
     <string name="shell_bug_report_crash_banner_title">Crash Detected — Send Bug Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
     <string name="shell_bug_report_delete_report_cd">Delete report</string>
@@ -482,6 +554,7 @@
 Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Dismiss crash report prompt</string>
     <string name="shell_bug_report_downloads">Downloads: %1$s</string>
+    <string name="shell_bug_report_downloads_export_failed">Downloads export failed: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">Endpoint must be a valid https:// URL (or http://localhost for local testing).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Enter the 3D World tab to initialize Filament and populate live material metrics.</string>
     <plurals name="shell_bug_report_env_profile_matches">
@@ -544,10 +617,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_all_downloads_cd">Save all captured bug reports to Downloads folder</string>
     <string name="shell_bug_report_save_crash_downloads_cd">Save crash report to Downloads folder</string>
     <string name="shell_bug_report_save_endpoint">Save Endpoint</string>
+    <string name="shell_bug_report_save_failed">Save failed: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Save manual bug report to Downloads folder</string>
     <string name="shell_bug_report_save_report_downloads_cd">Save report to Downloads</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
+    <string name="shell_bug_report_saved_to">Saved to %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scan Loaded 3D Meshes</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.</string>
     <string name="shell_bug_report_send_bug_report">Send bug report</string>
@@ -561,6 +636,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Send Pending Reports Now (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Send pending bug reports to configured logging endpoint now</string>
     <string name="shell_bug_report_send_to_endpoint">Send to Reporting Endpoint</string>
+    <plurals name="shell_bug_report_sending_pending">
+        <item quantity="one">Sending %1$d pending report to reporting endpoint…</item>
+        <item quantity="other">Sending %1$d pending reports to reporting endpoint…</item>
+    </plurals>
     <string name="shell_bug_report_sending_reports">Sending Reports…</string>
     <string name="shell_bug_report_sending_to_endpoint">Sending to Endpoint…</string>
     <string name="shell_bug_report_session_diag_profile_title">Session Diagnostics · %1$s</string>
@@ -570,6 +649,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_share_report_cd">Share report</string>
     <string name="shell_bug_report_short_summary">Short summary</string>
     <string name="shell_bug_report_snapshot_attached_cd">Snapshot attached to %1$s</string>
+    <string name="shell_bug_report_snapshot_attached_dims">Attached snapshot (%1$dx%2$d) to bug report.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Pick an image below or capture from 3D World / Phototools.</string>
     <string name="shell_bug_report_status_error">Error</string>
@@ -595,6 +675,23 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_link">LINK</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_dest_account_create_failed">Could not create account: %1$s</string>
+    <string name="shell_dest_account_saved">Saved local account %1$s.</string>
+    <string name="shell_dest_invalid_input">invalid input</string>
+    <string name="shell_dest_oar_export_failed">OAR export failed: %1$s</string>
+    <plurals name="shell_dest_oar_exported">
+        <item quantity="one">Exported %1$d prim (%2$s).</item>
+        <item quantity="other">Exported %1$d prims (%2$s).</item>
+    </plurals>
+    <string name="shell_dest_oar_import_failed">OAR import failed: %1$s</string>
+    <plurals name="shell_dest_oar_imported">
+        <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
+    </plurals>
+    <string name="shell_dest_oar_open_failed">Unable to open destination OAR file</string>
+    <string name="shell_dest_password_reset_failed">Password reset failed: %1$s</string>
+    <string name="shell_dest_password_updated">Updated password for %1$s.</string>
+    <string name="shell_dest_unknown_error">unknown error</string>
     <string name="shell_dev_3d_hud_active_subtitle">Floating Inspect 3D overlay active on World view</string>
     <string name="shell_dev_3d_hud_disabled_summary">Disabled — hides the 3D object inspector, layer isolation filters, and Self-Diagnostic HUD from the World view.</string>
     <string name="shell_dev_3d_hud_enabled_summary">Enabled — shows the floating Inspect 3D HUD button for Tap-to-Inspect, layer isolation, mesh integrity checks, and Self-Diagnostic Sweep.</string>
@@ -631,6 +728,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
+    <string name="shell_grid_splash_http_error">Page returned HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
     <string name="shell_grid_splash_note">Note: %1$s</string>
@@ -641,6 +739,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_refresh_info_cd">Refresh grid info</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
+    <string name="shell_grid_splash_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
     <string name="shell_grid_splash_subtitle">Live Grid Splash &amp; Destinations</string>
@@ -754,6 +853,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
     <string name="shell_login_password_optional">Password (optional)</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
+    <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
+    <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
@@ -786,6 +887,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Your own offline planet, generated from seed %1$d. Walk all the way around it — over both poles. No account needed.</string>
     <string name="shell_login_world_seed">World · seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
+    <string name="shell_logs_cleared">Cleared saved logs.</string>
+    <string name="shell_logs_open_dest_failed">Unable to open destination file.</string>
+    <string name="shell_logs_share_failed">Share failed: %1$s</string>
+    <string name="shell_logs_share_unavailable">Share unavailable on this device.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Agent Safety &amp; Kill Switch</string>
     <string name="shell_mcp_allowlisted_host_active">Allowlisted host active: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Emergency Kill Switch Engaged</string>

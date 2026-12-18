@@ -29,6 +29,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
@@ -74,14 +77,19 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.CachedImPeer
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.OfflineOutboxPayload
+import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -109,7 +117,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-private enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS }
+private enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, OUTBOX }
 
 private data class OfflineChatStatus(
     val message: String,
@@ -117,9 +125,10 @@ private data class OfflineChatStatus(
 )
 
 /**
- * Strictly read-only Offline Companion Hub hosted inside [LoginScreen]'s `StartupOverlay.OFFLINE_HUB`.
+ * Offline Companion Hub hosted inside [LoginScreen]'s `StartupOverlay.OFFLINE_HUB`.
  *
- * Reads only local per-account disk & SharedPreferences data on [Dispatchers.IO], never touches
+ * Reads local per-account disk & SharedPreferences data and stages encrypted per-account outbox
+ * actions (IM replies, notecard drafts, deferred outfit changes) on [Dispatchers.IO]. Never touches
  * `host.session`, never opens network connections, and never reads or displays saved passwords.
  */
 @Composable
@@ -165,6 +174,21 @@ internal fun OfflineCompanionHubScreen(
     }
 
     var selectedTab by rememberSaveable { mutableStateOf(OfflineHubTab.CHAT_LOGS) }
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val pendingOutboxCount by produceState(
+        initialValue = 0,
+        key1 = selectedAccount?.canonicalScope,
+        key2 = outboxRevision,
+    ) {
+        val scopeKey = selectedAccount?.canonicalScope
+        value = if (scopeKey.isNullOrBlank()) {
+            0
+        } else {
+            withContext(Dispatchers.IO) {
+                host.offlineOutboxStore.pendingCount(scopeKey)
+            }
+        }
+    }
 
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
@@ -188,9 +212,18 @@ internal fun OfflineCompanionHubScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = stringResource(R.string.offline_hub_read_only_badge),
+                    text = if (pendingOutboxCount > 0) {
+                        pluralStringResource(
+                            R.plurals.offline_hub_status_offline_queued,
+                            pendingOutboxCount,
+                            pendingOutboxCount,
+                        )
+                    } else {
+                        stringResource(R.string.offline_hub_status_offline_empty)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("offline_hub_status_badge"),
                 )
             }
 
@@ -273,6 +306,20 @@ internal fun OfflineCompanionHubScreen(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offline_hub_tab_outfits"),
                 )
+                ThemedHudChip(
+                    label = if (pendingOutboxCount > 0) {
+                        stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
+                    } else {
+                        stringResource(R.string.offline_hub_tab_outbox)
+                    },
+                    icon = Icons.Filled.Outbox,
+                    selected = selectedTab == OfflineHubTab.OUTBOX,
+                    role = Role.Tab,
+                    onClick = { selectedTab = OfflineHubTab.OUTBOX },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_tab_outbox"),
+                )
             }
 
             HorizontalDivider(color = cs.outlineVariant)
@@ -300,6 +347,11 @@ internal fun OfflineCompanionHubScreen(
                         host = host,
                         account = selectedAccount,
                     )
+
+                    OfflineHubTab.OUTBOX -> OfflineOutboxTab(
+                        host = host,
+                        account = selectedAccount,
+                    )
                 }
             }
         }
@@ -323,6 +375,23 @@ private fun OfflineChatLogsTab(
         mutableIntStateOf(pageSize)
     }
     var status by remember(account.canonicalScope) { mutableStateOf<OfflineChatStatus?>(null) }
+    var replyTargetPeer by remember(account.canonicalScope) { mutableStateOf<ResolvedOfflineImPeer?>(null) }
+    val cachedContacts by produceState(
+        initialValue = emptyList(),
+        key1 = account.gridKey,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            host.prefs.loadContacts(account.gridKey)
+        }
+    }
+    val cachedPeers by produceState<List<CachedImPeer>>(
+        initialValue = emptyList(),
+        key1 = account.canonicalScope,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            host.offlineOutboxStore.loadImPeers(account.canonicalScope)
+        }
+    }
     var hasLoadedWindow by remember(account.canonicalScope, debouncedQuery, selectedChannel) {
         mutableStateOf(false)
     }
@@ -737,6 +806,30 @@ private fun OfflineChatLogsTab(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurface,
                             )
+                            val resolvedPeer = remember(rec, cachedPeers, cachedContacts) {
+                                OfflineCompanionHubLogic.resolveImPeerForChatRecord(
+                                    record = rec,
+                                    cachedPeers = cachedPeers,
+                                    cachedContacts = cachedContacts,
+                                )
+                            }
+                            if (resolvedPeer != null) {
+                                ThemedButton(
+                                    onClick = { replyTargetPeer = resolvedPeer },
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_hub_chat_queue_im_${rec.channelKey}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Reply,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.offline_hub_chat_queue_im_reply))
+                                }
+                            }
                         }
                     }
                 }
@@ -773,6 +866,40 @@ private fun OfflineChatLogsTab(
                 }
             }
         }
+    }
+
+    replyTargetPeer?.let { peer ->
+        OfflineOutboxImReplyDialog(
+            recipientName = peer.displayName,
+            initialBody = "",
+            isEditing = false,
+            onDismiss = { replyTargetPeer = null },
+            onSave = { body, onError ->
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        host.offlineOutboxStore.enqueueImReply(
+                            accountScope = account.canonicalScope,
+                            peerId = peer.peerId,
+                            peerDisplayName = peer.displayName,
+                            messageBody = body,
+                        )
+                    }
+                    when (result) {
+                        is OfflineOutboxResult.Ok -> {
+                            replyTargetPeer = null
+                            status = OfflineChatStatus(
+                                message = context.getString(R.string.offline_outbox_im_queued_status, peer.displayName),
+                                isError = false,
+                            )
+                        }
+
+                        is OfflineOutboxResult.Error -> {
+                            onError(formatOfflineOutboxError(context, result.code, result.detail))
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -1072,10 +1199,28 @@ private fun OfflineOutfitsTab(
     account: OfflineHubAccountOption,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val fallbackTitle = stringResource(R.string.offline_hub_outfits_fallback_title)
 
     var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
     var pinnedOnly by rememberSaveable(account.canonicalScope) { mutableStateOf(false) }
+    var outfitStatus by remember(account.canonicalScope) { mutableStateOf<OfflineChatStatus?>(null) }
+
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val queuedOutfitFolderIds by produceState<Set<java.util.UUID>>(
+        initialValue = emptySet(),
+        key1 = account.canonicalScope,
+        key2 = outboxRevision,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            host.offlineOutboxStore.loadItems(account.canonicalScope)
+                .mapNotNull { item ->
+                    (item.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.folderUuidOrNull()
+                }
+                .toSet()
+        }
+    }
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
@@ -1165,6 +1310,27 @@ private fun OfflineOutfitsTab(
             )
         }
 
+        outfitStatus?.let { currentStatus ->
+            if (currentStatus.isError) {
+                ThemedInlineStatusBanner(
+                    message = currentStatus.message,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = Icons.Filled.ErrorOutline,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("offline_hub_outfits_status"),
+                )
+            } else {
+                Text(
+                    text = currentStatus.message,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(currentStatus.message)
+                        .testTag("offline_hub_outfits_status"),
+                )
+            }
+        }
+
         when {
             outfits == null -> {
                 Box(
@@ -1211,11 +1377,39 @@ private fun OfflineOutfitsTab(
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     items(filteredOutfits, key = { it.folderId }) { entry ->
+                        val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
                         OfflineOutfitCard(
                             host = host,
                             accountScope = account.canonicalScope,
                             entry = entry,
                             fallbackTitle = fallbackTitle,
+                            isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
+                            onWearOnNextLogin = {
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        host.offlineOutboxStore.enqueueOutfitEquip(
+                                            accountScope = account.canonicalScope,
+                                            folderId = entry.folderId,
+                                            outfitTitle = outfitTitle,
+                                            replace = true,
+                                        )
+                                    }
+                                    outfitStatus = when (result) {
+                                        is OfflineOutboxResult.Ok -> OfflineChatStatus(
+                                            message = context.getString(
+                                                R.string.offline_outbox_outfit_queued_status,
+                                                outfitTitle,
+                                            ),
+                                            isError = false,
+                                        )
+
+                                        is OfflineOutboxResult.Error -> OfflineChatStatus(
+                                            message = formatOfflineOutboxError(context, result.code, result.detail),
+                                            isError = true,
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -1230,6 +1424,8 @@ private fun OfflineOutfitCard(
     accountScope: String,
     entry: OfflineOutfitEntry,
     fallbackTitle: String,
+    isQueuedForNextLogin: Boolean,
+    onWearOnNextLogin: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val displayTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
@@ -1336,6 +1532,37 @@ private fun OfflineOutfitCard(
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val wearActionLabel = stringResource(
+                    if (isQueuedForNextLogin) {
+                        R.string.offline_hub_outfits_queued_next_login
+                    } else {
+                        R.string.offline_hub_outfits_wear_next_login
+                    },
+                )
+                ThemedButton(
+                    onClick = onWearOnNextLogin,
+                    variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { stateDescription = wearActionLabel }
+                        .testTag("offline_hub_outfit_wear_next_login_${entry.folderId}"),
+                ) {
+                    if (isQueuedForNextLogin) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = wearActionLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

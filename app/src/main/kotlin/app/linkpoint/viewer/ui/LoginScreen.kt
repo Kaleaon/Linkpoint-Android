@@ -2441,6 +2441,7 @@ private fun ColumnScope.LoginStartLocationSection(
             )
         }
     }
+    val qrContext = LocalContext.current
     var pendingScannedLocalRegion by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var qrScanNotice by remember { mutableStateOf<String?>(null) }
 
@@ -2452,7 +2453,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
                     onApplyScannedSlurl(dest, payload.rawUrl)
                     if (dest != null) {
-                        qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
+                        qrScanNotice = qrContext.getString(R.string.shell_login_qr_destination_set, dest.toDisplayLabel())
                     }
                 }
 
@@ -2461,7 +2462,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.McpClient -> {
-                    qrScanNotice = "MCP QR codes are scanned by your external AI client."
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_mcp_hint)
                 }
             }
         },
@@ -3929,6 +3930,7 @@ private fun rememberHasOfflineCompanionData(
             },
         )
     }
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -3936,6 +3938,7 @@ private fun rememberHasOfflineCompanionData(
             cachedFavoritesRevision,
             hostRecentTeleports,
             outfitThumbnailRevision,
+            outboxRevision,
         ),
     ) {
         value = withContext(Dispatchers.IO) {
@@ -3944,6 +3947,7 @@ private fun rememberHasOfflineCompanionData(
                 prefs = prefs,
                 chatLogStore = host.chatLogStore,
                 outfitLookbookStore = host.outfitLookbookStore,
+                offlineOutboxStore = host.offlineOutboxStore,
             )
         }
     }

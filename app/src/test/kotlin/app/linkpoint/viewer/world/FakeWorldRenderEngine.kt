@@ -64,6 +64,7 @@ open class FakeWorldRenderEngine(
     override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
     override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
     override val latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
+    override var freezeFrameEnabled: Boolean = false
     override var activeBeacon: WorldBeacon? = null
     override var cubemapPoseOverride: CameraPose? = null
     override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = cubemapPoseOverride != null
@@ -92,12 +93,15 @@ open class FakeWorldRenderEngine(
     override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
     override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
+    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)? = null
+    override fun selfComplexityReport(): AvatarComplexityReport? = null
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) = Unit
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit
     override fun selectHud(id: Long?) = Unit
     override fun setHudVisible(id: Long, visible: Boolean) = Unit
     override fun toggleHudVisibility(id: Long) = Unit
+    override fun bringHudToFront(id: Long): Boolean = false
     override fun showAllHuds() = Unit
     override fun hideAllHuds() = Unit
     override fun startEditingHud(id: Long) = Unit

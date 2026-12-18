@@ -287,7 +287,7 @@ jobs:
 
       - name: Set up .NET 8
         if: steps.decision.outputs.run_opensim == 'true'
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
 
@@ -390,8 +390,17 @@ jobs:
           fi
           python3 tools/opensim/report_junit.py \
             --results-dir core/build/test-results/liveTest \
+            --latency-dir core/build/reports/live-latency \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
+
+      - name: Upload OpenSim latency and packet-loss metrics
+        if: always() && steps.decision.outputs.run_opensim == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: opensim-live-latency-metrics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: core/build/reports/live-latency/**/*.json
+          if-no-files-found: ignore
 
       - name: Upload OpenSim console log and JUnit reports on failure
         if: (failure() || cancelled()) && steps.decision.outputs.run_opensim == 'true'
@@ -445,7 +454,7 @@ jobs:
 
       - name: Set up .NET 8
         if: steps.select.outputs.run_profile == 'true'
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
 

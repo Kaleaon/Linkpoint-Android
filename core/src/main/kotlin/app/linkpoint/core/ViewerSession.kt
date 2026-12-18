@@ -1056,6 +1056,8 @@ class ViewerSession(
     val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
 
     private val landmarkPublishLock = Any()
+    private var favoriteLandmarkOrder: List<UUID> = emptyList()
+    private var lastPublishedFavoriteOrder: List<UUID> = emptyList()
     private var lastPublishedLandmarkState: InventoryState? = null
     private var lastPublishedLandmarkIndex: InventoryLandmarkIndex? = null
     private var lastPublishedFoldersRef: Map<UUID, InventoryFolder>? = null
@@ -1063,6 +1065,24 @@ class ViewerSession(
     private var lastPublishedLibraryOwnerId: UUID? = null
     private var lastPublishedFavoritesFolderId: UUID? = null
     private var lastPublishedTrashFolderId: UUID? = null
+
+    /**
+     * Apply a custom item-UUID display sequence to [favoriteLandmarks].
+     * Favorites matching UUIDs in [order] appear first in that sequence; any newly added or
+     * unlisted Favorites are sorted alphabetically at the end.
+     */
+    fun setFavoriteLandmarkOrder(order: List<UUID>) {
+        val normalized = if (order.isEmpty()) emptyList() else order.distinct()
+        synchronized(landmarkPublishLock) {
+            if (normalized == favoriteLandmarkOrder) return
+            favoriteLandmarkOrder = normalized
+            val effective = _inventory.value
+            val nextFavorites = extractFavoriteLandmarks(effective, normalized)
+            lastPublishedFavoriteOrder = normalized
+            _favoriteLandmarks.value = nextFavorites
+            syncResolvedLandmarksCache(nextFavorites, _allLandmarks.value)
+        }
+    }
 
     init {
         scope.launch(Dispatchers.Unconfined) {
@@ -1080,29 +1100,33 @@ class ViewerSession(
     private fun publishDerivedLandmarks() {
         synchronized(landmarkPublishLock) {
             val effective = _inventory.value
-            if (effective === lastPublishedLandmarkState) return
+            val currentOrder = favoriteLandmarkOrder
+            if (effective === lastPublishedLandmarkState && currentOrder == lastPublishedFavoriteOrder) return
             val nextIndex = effective.landmarkIndex
             val sameFoldersRef = effective.folders === lastPublishedFoldersRef
             val sameLibraryRoot = effective.libraryRootId == lastPublishedLibraryRootId
             val sameLibraryOwner = effective.libraryOwnerId == lastPublishedLibraryOwnerId
             val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
             val nextTrashId = if (sameFoldersRef && sameLibraryRoot) lastPublishedTrashFolderId else effective.trashFolderId()
+            val orderUnchanged = currentOrder == lastPublishedFavoriteOrder
             val indexUnchanged = lastPublishedLandmarkIndex != null &&
                 nextIndex === lastPublishedLandmarkIndex &&
                 sameFoldersRef &&
                 sameLibraryRoot &&
                 sameLibraryOwner &&
                 nextFavId == lastPublishedFavoritesFolderId &&
-                nextTrashId == lastPublishedTrashFolderId
+                nextTrashId == lastPublishedTrashFolderId &&
+                orderUnchanged
             lastPublishedLandmarkState = effective
             lastPublishedFoldersRef = effective.folders
             lastPublishedLibraryRootId = effective.libraryRootId
             lastPublishedLibraryOwnerId = effective.libraryOwnerId
             lastPublishedFavoritesFolderId = nextFavId
             lastPublishedTrashFolderId = nextTrashId
+            lastPublishedFavoriteOrder = currentOrder
             if (indexUnchanged) return
             lastPublishedLandmarkIndex = nextIndex
-            val nextFavorites = extractFavoriteLandmarks(effective)
+            val nextFavorites = extractFavoriteLandmarks(effective, currentOrder)
             val nextAll = extractAllLandmarks(effective)
             _favoriteLandmarks.value = nextFavorites
             _allLandmarks.value = nextAll
@@ -1433,6 +1457,10 @@ class ViewerSession(
 
     /** Observable status for Shape wearable uploads and Server-Side / legacy appearance bakes. */
     val appearanceSyncState: StateFlow<AppearanceSyncState> = _appearanceSyncState
+    private val _appearanceSaveActive = MutableStateFlow(false)
+
+    /** True while a session-scoped appearance save (shape, in-place wearable, or copy) is actively running. */
+    val appearanceSaveActive: StateFlow<Boolean> = _appearanceSaveActive.asStateFlow()
     private val wearableSerial = AtomicLong(1L)
 
     private val wearablesSyncLock = Any()
@@ -1490,10 +1518,10 @@ class ViewerSession(
         fetchFolder = ::fetchInventoryFolder,
         refreshFolder = { folderId -> fetchInventoryFolder(folderId, force = true) },
         repositoryProvider = { inventoryRepository() },
-        onSyncFailure = { message, cause ->
+        onSyncFailureReason = { reason, message, cause ->
             val detail = cause?.message?.takeIf { it.isNotBlank() }?.let { "$message: $it" } ?: message
             errorRecoveryManager?.logTelemetry("cof", "COF_SYNC_FAILED", detail)
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(message, typedReason = reason))
         },
         onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
         canFetchCof = {
@@ -1519,6 +1547,13 @@ class ViewerSession(
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
+    private val appearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    private val uiAppearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    private val appearanceSaveMutex = kotlinx.coroutines.sync.Mutex()
+
+    private fun updateAppearanceSaveActive() {
+        _appearanceSaveActive.value = uiAppearanceSaveJob.get() != null || appearanceSaveJob.get() != null
+    }
     private val cachedTextureSerial = AtomicInteger(1)
     private class PendingUdpTransfer(
         val transferId: UUID,
@@ -1751,6 +1786,18 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    private val _simulatorAnimationEpoch = MutableStateFlow(0L)
+
+    /**
+     * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
+     * may have been reset (same-region teleports, region transitions, or session animation resets).
+     */
+    val simulatorAnimationEpoch: StateFlow<Long> = _simulatorAnimationEpoch
+
+    private fun advanceSimulatorAnimationEpoch() {
+        _simulatorAnimationEpoch.update { it + 1L }
+    }
+
     private fun resetOutgoingTypingState() {
         synchronized(outgoingTypingLock) {
             localChatTypingActive = false
@@ -1759,6 +1806,7 @@ class ViewerSession(
         }
         _selfAnimationSources.value = emptyList()
         _selfActiveAnimations.value = emptySet()
+        advanceSimulatorAnimationEpoch()
     }
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
 
@@ -1850,7 +1898,7 @@ class ViewerSession(
     private fun outfitMutationBusyResult(): OutfitActionResult.Failed? {
         if (!outfitMutationMutex.isLocked) return null
         val msg = "Another outfit operation is in progress; please wait."
-        val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+        val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitOperationInProgress))
         return OutfitActionResult.Failed(msg)
     }
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
@@ -2107,7 +2155,7 @@ class ViewerSession(
             }
         },
         onSystemMessage = { msg -> system(msg) },
-        onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
+        onTypedErrorNotice = { reason, msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason)) },
         scope = scope,
         roleMembersFlushWindowMs = groupRosterFlushWindowMs,
         maxCachedGroups = tierDefaults.groupRosterCacheGroupsCap,
@@ -2137,7 +2185,7 @@ class ViewerSession(
         },
         requestGroupProfile = { gid -> requestGroupProfile(gid) },
         onSystemMessage = { msg -> system(msg) },
-        onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
+        onTypedErrorNotice = { reason, msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason)) },
         scope = scope,
         maxCachedGroups = tierDefaults.groupLandAccountingCacheGroupsCap,
     )
@@ -4762,6 +4810,7 @@ class ViewerSession(
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            advanceSimulatorAnimationEpoch()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
         }
@@ -5676,7 +5725,12 @@ class ViewerSession(
                             // escalation); surfacing it here filed a bug report per cycle
                             // even when recovery then worked (issue #32 repeat, 2026-12-11).
                             if (!err.contains("HTTP 404") && !err.contains("HTTP 410") && !err.contains("keeps failing")) {
-                                _notices.tryEmit(ViewerNotice.Error(err))
+                                _notices.tryEmit(
+                                    ViewerNotice.Error(
+                                        text = err,
+                                        typedReason = SessionNoticeReason.EventQueueError(err),
+                                    ),
+                                )
                             }
                         },
                         onPollSuccess = {
@@ -5906,6 +5960,7 @@ class ViewerSession(
                         _notices.tryEmit(
                             ViewerNotice.Error(
                                 text = "The region's capabilities expired; trying to restore them…",
+                                typedReason = SessionNoticeReason.CapabilitiesExpiredRestoring,
                                 transientRecovery = true,
                             ),
                         )
@@ -6080,6 +6135,7 @@ class ViewerSession(
                 _notices.tryEmit(
                     ViewerNotice.Error(
                         text = "Teleport failed: ${classified.message}",
+                        typedReason = SessionNoticeReason.TeleportFailed(classified.message),
                         expectedUserError = classified.expectedUserError,
                         reasonCode = classified.reasonCode,
                     ),
@@ -7163,6 +7219,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+                advanceSimulatorAnimationEpoch()
                 refreshSwimmingState()
                 syncSimulatorAlwaysRun()
                 sendAgentUpdate()
@@ -7378,8 +7435,15 @@ class ViewerSession(
             }
 
             is Incoming.AvatarAnimation -> {
-                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources, m.animationSequences)
-                if (m.avatarId == agentIdBacking) {
+                val isSelf = m.avatarId == agentIdBacking
+                scene.applyAvatarAnimation(
+                    avatarId = m.avatarId,
+                    animations = m.animations,
+                    animationSources = m.animationSources,
+                    animationSequences = m.animationSequences,
+                    recordHistory = isSelf,
+                )
+                if (isSelf) {
                     val cleanSources = m.animationSources.filter { it != Messages.NULL_UUID }.distinct()
                     if (_selfAnimationSources.value != cleanSources) {
                         _selfAnimationSources.value = cleanSources
@@ -7738,7 +7802,7 @@ class ViewerSession(
             is Incoming.EjectGroupMemberReply -> {
                 ejectGroupWaits.remove(m.groupId)?.complete(m.success)
                 if (!m.success) {
-                    _notices.tryEmit(ViewerNotice.Error("Could not eject member from group"))
+                    _notices.tryEmit(ViewerNotice.Error("Could not eject member from group", typedReason = SessionNoticeReason.GroupEjectFailed))
                 }
             }
 
@@ -7761,7 +7825,7 @@ class ViewerSession(
                     val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
                     system("Joined $label")
                 } else {
-                    _notices.tryEmit(ViewerNotice.Error("Could not join group"))
+                    _notices.tryEmit(ViewerNotice.Error("Could not join group", typedReason = SessionNoticeReason.GroupJoinFailed))
                 }
             }
 
@@ -7812,7 +7876,7 @@ class ViewerSession(
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                     system("Left group")
                 } else {
-                    _notices.tryEmit(ViewerNotice.Error("Could not leave group"))
+                    _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
                 }
             }
 
@@ -8674,6 +8738,9 @@ class ViewerSession(
     /**
      * Create a Landmark inventory item at the resident's current region and coordinates
      * (`CreateInventoryItem`, Low 305, `assetType = 3`, `invType = 3`).
+     * When [targetFolderId] is provided, saves the landmark directly into that personal folder
+     * (rejecting Library, Trash, and Current Outfit folders); otherwise defaults to `Landmarks`
+     * (`typeDefault == 3`).
      * When [addToFavorites] is true and a `Favorites` system folder (`typeDefault == 23`) exists,
      * also saves a pinned copy in `Favorites`.
      */
@@ -8681,6 +8748,7 @@ class ViewerSession(
         customName: String? = null,
         customDescription: String? = null,
         addToFavorites: Boolean = false,
+        targetFolderId: UUID? = null,
     ): UUID? {
         requireConnected()
         val cur = _region.value ?: return null
@@ -8693,7 +8761,22 @@ class ViewerSession(
         val defaultName = if (parcelName != null) "$parcelName, $simName ($px, $py, $pz)" else "$simName ($px, $py, $pz)"
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
-        val folderId = defaultFolderForAssetType(FT_LANDMARK)
+        val folderId = if (targetFolderId != null) {
+            requireNotLibraryFolder(
+                targetFolderId,
+                "Cannot save landmarks inside the Library.",
+                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER),
+            )
+            requireNotTrashFolder(
+                targetFolderId,
+                "Cannot save landmarks inside Trash.",
+                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.FOLDER),
+            )
+            requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
+            targetFolderId
+        } else {
+            defaultFolderForAssetType(FT_LANDMARK)
+        }
         val callbackId = nextInventoryCallbackId()
         val txId = UUID.randomUUID()
         recordLocalInventoryTransaction(txId)
@@ -9358,7 +9441,7 @@ class ViewerSession(
         if (t.isEmpty()) return
         recordUserActivity()
         if (channel == 0 && !rlva.canSendChat(0)) {
-            _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa", typedReason = SessionNoticeReason.RlvaPublicChatRestricted))
             return
         }
         if (channel == 0) {
@@ -10029,41 +10112,64 @@ class ViewerSession(
             ?: throw IllegalArgumentException("Folder not found: $folderId")
         if (state.isLibraryFolder(folderId)) {
             val msg = "Library folder \"${existing.name}\" is read-only and cannot be modified."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.LibraryFolderReadOnly(existing.name),
+                ),
+            )
             throw IllegalArgumentException(msg)
         }
         if (state.isProtectedFolder(folderId)) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be renamed, moved, or deleted."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.SystemFolderProtected(existing.name),
+                ),
+            )
             throw IllegalArgumentException(msg)
         }
         if (state.isCurrentOutfitFolder(folderId)) {
             val msg = "Folders inside Current Outfit cannot be renamed, moved, or deleted."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.CurrentOutfitFoldersProtected,
+                ),
+            )
             throw IllegalArgumentException(msg)
         }
         return existing
     }
 
-    private fun requireNotLibraryFolder(folderId: UUID, message: String) {
+    private fun requireNotLibraryFolder(
+        folderId: UUID,
+        message: String,
+        typedReason: SessionNoticeReason = SessionNoticeReason.Generic(message),
+    ) {
         if (_inventory.value.isLibraryFolder(folderId)) {
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
             throw IllegalArgumentException(message)
         }
     }
 
-    private fun requireNotTrashFolder(folderId: UUID, message: String) {
+    private fun requireNotTrashFolder(
+        folderId: UUID,
+        message: String,
+        typedReason: SessionNoticeReason = SessionNoticeReason.Generic(message),
+    ) {
         val state = _inventory.value
         val trashId = state.trashFolderId()
         if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
             throw IllegalArgumentException(message)
         }
     }
 
-    private fun requireNotLibraryItem(item: InventoryItem, message: String) {
+    private fun requireNotLibraryItem(item: InventoryItem, message: String, typedReason: SessionNoticeReason) {
         if (_inventory.value.isLibraryItem(item)) {
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
             throw IllegalArgumentException(message)
         }
     }
@@ -10072,41 +10178,82 @@ class ViewerSession(
         item: InventoryItem,
         itemLabel: String,
     ): InventoryItem {
+        val itemKind = when (itemLabel) {
+            "notecard" -> EditableInventoryItemKind.NOTECARD
+            "script" -> EditableInventoryItemKind.SCRIPT
+            else -> EditableInventoryItemKind.GESTURE
+        }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
         if (resolved.isLink) {
             val message = "This linked $itemLabel's original item is not loaded yet."
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = message,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = itemKind,
+                        issue = EditableInventoryItemIssue.LINK_TARGET_NOT_LOADED,
+                    ),
+                ),
+            )
             throw IllegalArgumentException(message)
         }
         if (inv.isLibraryItem(item) || inv.isLibraryItem(resolved)) {
             val message = "Library ${itemLabel}s are read-only. Copy the $itemLabel to your inventory before editing."
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = message,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = itemKind,
+                        issue = EditableInventoryItemIssue.LIBRARY_READ_ONLY,
+                    ),
+                ),
+            )
             throw IllegalArgumentException(message)
         }
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
             val message = "Restore this $itemLabel from Trash before editing."
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = message,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = itemKind,
+                        issue = EditableInventoryItemIssue.IN_TRASH,
+                    ),
+                ),
+            )
             throw IllegalArgumentException(message)
         }
         if (!resolved.canOwnerModify) {
             val message = "This $itemLabel is no-modify and cannot be edited."
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = message,
+                    typedReason = SessionNoticeReason.EditableInventoryItemError(
+                        itemKind = itemKind,
+                        issue = EditableInventoryItemIssue.NO_MODIFY,
+                    ),
+                ),
+            )
             throw IllegalArgumentException(message)
         }
         return resolved
     }
 
-    private fun requireNotCurrentOutfitFolder(folderId: UUID, message: String) {
+    private fun requireNotCurrentOutfitFolder(
+        folderId: UUID,
+        message: String,
+        typedReason: SessionNoticeReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+    ) {
         if (_inventory.value.isCurrentOutfitFolder(folderId)) {
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
             throw IllegalArgumentException(message)
         }
     }
 
-    private fun requireItemNotInCurrentOutfit(item: InventoryItem, message: String) {
+    private fun requireItemNotInCurrentOutfit(item: InventoryItem, message: String, typedReason: SessionNoticeReason) {
         if (_inventory.value.isItemInCurrentOutfit(item)) {
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
             throw IllegalArgumentException(message)
         }
     }
@@ -10149,6 +10296,34 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Lazily hydrate a personal landmark subfolder on demand when expanded in Places.
+     * Rejects Library and Trash folders and returns `false` when disconnected.
+     */
+    suspend fun ensureLandmarkSubfolderLoaded(folderId: UUID): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        val inv = _inventory.value
+        val trashId = inv.trashFolderId()
+        if (inv.isLibraryFolder(folderId) || folderId == trashId || inv.isFolderInTrash(folderId)) {
+            return false
+        }
+        return ensureInventoryFolderLoaded(folderId)
+    }
+
+    /** Fire-and-forget wrapper for [ensureLandmarkSubfolderLoaded] safe to call from UI clicks. */
+    fun loadLandmarkSubfolder(folderId: UUID) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        scope.launch {
+            try {
+                val _ = ensureLandmarkSubfolderLoaded(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Non-fatal: Places UI preserves current folder state.
+            }
+        }
+    }
+
     /** Copy a landmark into the `Favorites` folder (`typeDefault == 23`) if not already pinned. */
     suspend fun pinLandmarkToFavoritesAsync(itemId: UUID): UUID? {
         requireConnected()
@@ -10178,7 +10353,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not pin landmark to Favorites"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not pin landmark to Favorites", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.PIN_FAVORITE, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10248,7 +10423,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not unpin landmark from Favorites"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not unpin landmark from Favorites", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.UNPIN_FAVORITE, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10270,7 +10445,7 @@ class ViewerSession(
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
-        requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.")
+        requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
         requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
         val fallbackId = UUID.randomUUID()
@@ -10291,7 +10466,7 @@ class ViewerSession(
 
     fun createInventoryFolder(parentId: UUID, name: String): UUID {
         requireConnected()
-        requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.")
+        requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
         requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val pendingId = UUID.randomUUID()
         recordLocalInventoryIds(pendingId)
@@ -10313,7 +10488,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not create folder"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not create folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.CREATE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
         }
         return pendingId
@@ -10344,7 +10519,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename folder"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.RENAME_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10401,7 +10576,7 @@ class ViewerSession(
         val state = _inventory.value
         val currentItem = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.MODIFY))
         require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
         require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
         require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
@@ -10434,13 +10609,19 @@ class ViewerSession(
         movingFolderId: UUID? = null,
         allowTrash: Boolean = false,
     ) {
-        val error = _inventory.value.destinationValidationError(
+        val state = _inventory.value
+        val reason = state.destinationValidationReason(
             destinationFolderId = destinationFolderId,
             movingFolderId = movingFolderId,
             allowTrash = allowTrash,
         )
-        if (error != null) {
-            _notices.tryEmit(ViewerNotice.Error(error))
+        val error = state.destinationValidationError(
+            destinationFolderId = destinationFolderId,
+            movingFolderId = movingFolderId,
+            allowTrash = allowTrash,
+        )
+        if (error != null && reason != null) {
+            _notices.tryEmit(ViewerNotice.Error(text = error, typedReason = reason))
             throw IllegalArgumentException(error)
         }
     }
@@ -10481,7 +10662,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10522,7 +10703,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete folder"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10533,8 +10714,8 @@ class ViewerSession(
         require(clean.isNotEmpty()) { "Item name cannot be blank" }
         val currentItem = _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == itemId }
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be renamed.")
-        requireItemNotInCurrentOutfit(currentItem, "Items in Current Outfit cannot be renamed directly.")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be renamed.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.RENAME))
+        requireItemNotInCurrentOutfit(currentItem, "Items in Current Outfit cannot be renamed directly.", SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.RENAME))
         inventoryRepository().renameItem(
             itemId = itemId.toString(),
             currentFolderId = currentItem.parentId.toString(),
@@ -10561,7 +10742,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.RENAME_ITEM, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10581,7 +10762,7 @@ class ViewerSession(
         val state = _inventory.value
         val currentItem = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.MODIFY))
         require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
         require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before editing its properties." }
         require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
@@ -10673,7 +10854,7 @@ class ViewerSession(
         val state = _inventory.value
         val item = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireNotLibraryItem(item, "Library items cannot be shared directly. Copy the item to your inventory first.")
+        requireNotLibraryItem(item, "Library items cannot be shared directly. Copy the item to your inventory first.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.SHARE))
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
@@ -10829,6 +11010,9 @@ class ViewerSession(
                 } else {
                     "Library items are read-only and cannot be moved."
                 },
+                SessionNoticeReason.LibraryItemReadOnly(
+                    if (allowTrash) LibraryItemAction.MOVE_TO_TRASH else LibraryItemAction.MOVE,
+                ),
             )
             requireItemNotInCurrentOutfit(
                 it,
@@ -10837,6 +11021,9 @@ class ViewerSession(
                 } else {
                     "Items in Current Outfit cannot be moved directly."
                 },
+                SessionNoticeReason.CurrentOutfitItemProtected(
+                    if (allowTrash) CurrentOutfitItemAction.MOVE_TO_TRASH else CurrentOutfitItemAction.MOVE,
+                ),
             )
         }
         requireValidInventoryDestination(
@@ -10880,7 +11067,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_ITEM, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -10890,20 +11077,20 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireItemNotInCurrentOutfit(source, "Items in Current Outfit cannot be copied directly.")
+        requireItemNotInCurrentOutfit(source, "Items in Current Outfit cannot be copied directly.", SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.COPY))
         if (state.isItemInTrash(source)) {
             val msg = "Restore \"${source.name}\" from Trash before copying it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(source.name, TrashBlockedAction.COPY)))
             throw IllegalArgumentException(msg)
         }
         if (source.isLink) {
             val msg = "Cannot copy inventory link \"${source.name}\"."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(source.name)))
             throw IllegalArgumentException(msg)
         }
         if (!source.canOwnerCopy) {
             val msg = "Cannot copy \"${source.name}\" because you do not have copy permission."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(source.name)))
             throw IllegalArgumentException(msg)
         }
         requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
@@ -10976,7 +11163,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not copy item"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not copy item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.COPY_ITEM, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -11067,10 +11254,10 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireItemNotInCurrentOutfit(source, "Cannot create a link from an item inside Current Outfit.")
+        requireItemNotInCurrentOutfit(source, "Cannot create a link from an item inside Current Outfit.", SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK))
         if (state.isItemInTrash(source)) {
             val msg = "Restore \"${source.name}\" from Trash before creating a link."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(source.name, TrashBlockedAction.CREATE_LINK)))
             throw IllegalArgumentException(msg)
         }
         require(!source.isLink) { "Cannot create a link to an existing link." }
@@ -11189,10 +11376,12 @@ class ViewerSession(
             requireNotLibraryItem(
                 it,
                 "Library items are read-only and cannot be deleted.",
+                SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.DELETE),
             )
             requireItemNotInCurrentOutfit(
                 it,
                 "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
+                SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.DELETE),
             )
         }
         inventoryRepository().deleteItem(
@@ -11213,7 +11402,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_ITEM, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -11446,13 +11635,13 @@ class ViewerSession(
                     when (val resolution = wearingLinkResolver.resolve(item, state)) {
                         is WearingLinkResolution.InTrash -> {
                             val msg = "Restore \"${resolution.item.name}\" from Trash before wearing it."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(resolution.item.name, TrashBlockedAction.WEAR)))
                             OutfitActionResult.Failed(msg)
                         }
 
                         is WearingLinkResolution.Broken -> {
                             val msg = "Could not load linked item \"${item.name}\""
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                             OutfitActionResult.Failed(msg)
                         }
 
@@ -11464,7 +11653,7 @@ class ViewerSession(
                                 wearItemResultInternal(item, replace = false)
                             } else {
                                 val msg = "Could not load linked item \"${item.name}\""
-                                val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                                val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                                 OutfitActionResult.Failed(msg)
                             }
                         }
@@ -11694,13 +11883,13 @@ class ViewerSession(
             ?: throw IllegalArgumentException("Folder not found: $folderId")
         if (state.isLibraryFolder(folderId)) {
             val msg = "Library folder \"${existing.name}\" is read-only and cannot be emptied."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LibraryFolderCannotEmpty(existing.name)))
             throw IllegalArgumentException(msg)
         }
         val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
         if (state.isProtectedFolder(folderId) && !isPurgeableSystemFolder) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SystemFolderCannotEmpty(existing.name)))
             throw IllegalArgumentException(msg)
         }
         inventoryRepository().purgeFolder(folderId.toString())
@@ -11731,7 +11920,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder"))
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.EMPTY_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
         }
     }
@@ -12093,7 +12282,7 @@ class ViewerSession(
         embeddedItems: List<InventoryItem>? = null,
     ): InventoryItem {
         requireConnected()
-        requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.")
+        requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
         NotecardParser.requireValidBodyByteLength(bodyText)
         val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
         val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
@@ -12148,8 +12337,8 @@ class ViewerSession(
         description: String = "",
     ): InventoryItem {
         requireConnected()
-        requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.")
-        requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.")
+        requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.SCRIPT))
+        requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.SCRIPT))
         val cleanName = name.trim().ifBlank { "New Script" }.take(63)
         val cleanDesc = description.trim().take(127)
         return createInventoryItemViaUdp(
@@ -12182,8 +12371,8 @@ class ViewerSession(
             isBodyPart = wearableType.isBodyPart,
             targetFolderId = folderId,
         )
-        requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.")
-        requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.")
+        requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.WEARABLE))
+        requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.WEARABLE))
         val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
         val cleanDesc = description.trim().take(127)
         val wearable = LLWearable.createDefault(
@@ -12209,7 +12398,7 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLandmark()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting to landmarks is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting to landmarks is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLandmarkRestricted))
             return
         }
         recordDepartureForHistory()
@@ -12538,7 +12727,7 @@ class ViewerSession(
             val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
             if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                 if (!limitNotified) {
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                    val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
                     limitNotified = true
                 }
                 continue
@@ -12885,7 +13074,7 @@ class ViewerSession(
                 pendingSitUntilMs = 0L
                 _sitCamera.value = null
             }
-            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object"))
+            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
             return
         }
         if (m.autoPilot) {
@@ -12900,7 +13089,7 @@ class ViewerSession(
                 if (_isSeated.value) {
                     if (!isRlvaForced && !rlva.canUnsit()) {
                         pendingSitRequest = null
-                        _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+                        _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
                         return
                     }
                     val _ = standUpInternal()
@@ -13115,16 +13304,16 @@ class ViewerSession(
         if (circuit == null) return false
         val sitReach = queryRlvaSitReach(targetId)
         if (sitReach.blockedBySitRestriction) {
-            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
             return false
         }
         if (sitReach.blockedByDistance) {
             val maxSit = sitReach.maxDistanceMeters ?: 0f
-            _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit), typedReason = SessionNoticeReason.RlvaSitDistanceExceeded(maxSit)))
             return false
         }
         if (_isSeated.value && !rlva.canUnsit()) {
-            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
         requestSitInternal(targetId, offset)
@@ -13169,16 +13358,16 @@ class ViewerSession(
     fun sitOnGround(): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canSit()) {
-            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
             return false
         }
         if (!rlva.canSitGround()) {
-            _notices.tryEmit(ViewerNotice.Error("Ground sitting is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Ground sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaGroundSittingRestricted))
             return false
         }
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
         if ((_isSeated.value || parented) && !rlva.canUnsit()) {
-            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
         if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
@@ -13196,7 +13385,7 @@ class ViewerSession(
     fun standUp(): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canUnsit()) {
-            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
         val _ = standUpInternal()
@@ -13229,7 +13418,7 @@ class ViewerSession(
 
         if (!m.success) {
             val failMsg = desc.ifBlank { "L$ payment failed" }
-            _notices.tryEmit(ViewerNotice.Error(failMsg))
+            _notices.tryEmit(ViewerNotice.Error(failMsg, typedReason = SessionNoticeReason.PaymentFailed(desc.takeIf { it.isNotBlank() })))
             system(failMsg)
             _paymentNotices.update { list ->
                 val pendingIdx = list.indexOfFirst {
@@ -13478,17 +13667,40 @@ class ViewerSession(
      */
     private fun resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? {
         val obj = scene.get(localId) ?: return ResolvedWorldObjectTarget(localId = localId, obj = null)
+        val action = when (actionLabel) {
+            "delete" -> WorldObjectAction.DELETE
+            "take" -> WorldObjectAction.TAKE
+            "take a copy of" -> WorldObjectAction.TAKE_COPY
+            "return" -> WorldObjectAction.RETURN
+            "trash" -> WorldObjectAction.TRASH
+            else -> WorldObjectAction.ATTACH
+        }
         if (obj.isAvatar) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot $actionLabel an avatar"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot $actionLabel an avatar",
+                    typedReason = SessionNoticeReason.CannotTargetAvatar(action),
+                ),
+            )
             return null
         }
         if (scene.attachmentRoot(obj) != null) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot $actionLabel a worn attachment; detach it first"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot $actionLabel a worn attachment; detach it first",
+                    typedReason = SessionNoticeReason.CannotTargetWornAttachment(action),
+                ),
+            )
             return null
         }
         val root = scene.root(obj)
         if (root?.isAvatar == true) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot $actionLabel an avatar"))
+            _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot $actionLabel an avatar",
+                    typedReason = SessionNoticeReason.CannotTargetAvatar(action),
+                ),
+            )
             return null
         }
         val targetObj = root ?: obj
@@ -13677,7 +13889,7 @@ class ViewerSession(
         }
         val currentBalance = _balance.value
         if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
-            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
+            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).", typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance)))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
         val rawObj = scene.get(localId)
@@ -13755,7 +13967,7 @@ class ViewerSession(
         }
         val currentBalance = _balance.value
         if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
-            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance)."))
+            _notices.tryEmit(ViewerNotice.Error("Insufficient L$ balance (need L$$salePrice, have L$$currentBalance).", typedReason = SessionNoticeReason.InsufficientLindenBalance(salePrice, currentBalance)))
             return BuyObjectResult.InsufficientBalance(currentBalance, salePrice)
         }
         val rawObj = scene.get(localId)
@@ -13881,13 +14093,13 @@ class ViewerSession(
     /** Rename an inventory/outfit folder and return a typed [OutfitActionResult] without throwing when disconnected. */
     suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
         return withOutfitMutationLock(folderId = folderId) {
             if (!isConnectedForOutfitAction()) {
-                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
                 return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
             try {
@@ -13897,7 +14109,7 @@ class ViewerSession(
                 throw e
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename folder"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.RENAME_FOLDER, e.message?.takeIf { it.isNotBlank() })))
                 OutfitActionResult.Failed(msg)
             }
         }
@@ -13906,13 +14118,13 @@ class ViewerSession(
     /** Purge and delete an inventory/outfit folder and return a typed [OutfitActionResult] without throwing when disconnected. */
     suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
         return withOutfitMutationLock(folderId = folderId) {
             if (!isConnectedForOutfitAction()) {
-                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
                 return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
             try {
@@ -13929,7 +14141,7 @@ class ViewerSession(
                 throw e
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
                 OutfitActionResult.Failed(msg)
             }
         }
@@ -13945,14 +14157,14 @@ class ViewerSession(
         folderId: UUID? = null,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
         val source = _inventory.value.findItem(itemId)
         return withOutfitMutationLock(folderId = folderId ?: source?.parentId) {
             if (!isConnectedForOutfitAction()) {
-                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
                 return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
             try {
@@ -13962,7 +14174,7 @@ class ViewerSession(
                 throw e
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove item from outfit"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.REMOVE_OUTFIT_ITEM, e.message?.takeIf { it.isNotBlank() })))
                 OutfitActionResult.Failed(msg)
             }
         }
@@ -14104,6 +14316,73 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Execute an appearance save workflow in this session's coroutine scope so UI navigation or
+     * sheet dismissal does not cancel in-flight grid uploads or bakes, while session disconnect
+     * or a superseding save still cancels it cleanly and resets any orphaned active sync state.
+     */
+    fun launchAppearanceSave(
+        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        block: suspend () -> Unit,
+    ): Job {
+        val job = scope.launch(context, start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
+            try {
+                block()
+            } finally {
+                val clearedSelf = uiAppearanceSaveJob.compareAndSet(selfJob, null)
+                if (clearedSelf || uiAppearanceSaveJob.get() == null) {
+                    updateAppearanceSaveActive()
+                    if (appearanceSaveJob.get() == null && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                        _appearanceSyncState.value = AppearanceSyncState.Idle
+                    }
+                }
+            }
+        }
+        val prev = uiAppearanceSaveJob.getAndSet(job)
+        updateAppearanceSaveActive()
+        prev?.cancel()
+        val _ = job.start()
+        return job
+    }
+
+    /**
+     * Run a session-owned appearance save (shape, in-place wearable, or wearable copy) in
+     * [scope], serialized by [appearanceSaveMutex] and tracked in [appearanceSaveJob].
+     * Cancelling the caller's coroutine only cancels `await()`; the session-scoped upload and bake
+     * finish in [scope], while session disconnect or a superseding save cancels it and resets
+     * [_appearanceSyncState] back to [AppearanceSyncState.Idle] unless replaced.
+     */
+    private suspend fun <T> runSessionAppearanceSave(
+        block: suspend (markTerminalState: () -> Unit) -> T,
+    ): T {
+        val deferred = scope.async(start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
+            var terminalStateEmitted = false
+            val markTerminalState = { terminalStateEmitted = true }
+            try {
+                appearanceSaveMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    block(markTerminalState)
+                }
+            } finally {
+                val clearedSelf = appearanceSaveJob.compareAndSet(selfJob, null)
+                updateAppearanceSaveActive()
+                if (!terminalStateEmitted && (clearedSelf || appearanceSaveJob.get() == null)) {
+                    val activeBake = appearanceBakeJob.get()
+                    if ((activeBake == null || activeBake == selfJob) && _appearanceSyncState.value.isActive) {
+                        _appearanceSyncState.value = AppearanceSyncState.Idle
+                    }
+                }
+            }
+        }
+        val prev = appearanceSaveJob.getAndSet(deferred)
+        updateAppearanceSaveActive()
+        prev?.cancel()
+        val _ = deferred.start()
+        return deferred.await()
+    }
+
     private fun publishActiveCapabilities(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
@@ -14217,6 +14496,7 @@ class ViewerSession(
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
         bakingMessage: String = "Requesting grid bake…",
         successMessage: String = "Appearance synced to grid",
+        persistedAfterUpload: Boolean = false,
     ): Job {
         val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             val selfJob = coroutineContext[Job]
@@ -14240,12 +14520,13 @@ class ViewerSession(
                         _appearanceSyncState.value = AppearanceSyncState.Failed(
                             message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
                             retryable = true,
+                            persisted = persistedAfterUpload,
                         )
                     }
                 }
             } finally {
                 val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
-                if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null)) {
+                if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null) && appearanceSaveJob.get() == null) {
                     _appearanceSyncState.value = AppearanceSyncState.Idle
                 }
             }
@@ -15574,7 +15855,7 @@ class ViewerSession(
      */
     fun wearItemResult(item: InventoryItem, replace: Boolean = false): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         if (!canQueueWearLinkTargetPrefetch(item)) {
@@ -15585,20 +15866,20 @@ class ViewerSession(
 
     private fun wearItemResultInternal(item: InventoryItem, replace: Boolean = false): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
         when (val resolution = wearingLinkResolver.resolve(item, inv)) {
             is WearingLinkResolution.InTrash -> {
                 val msg = "Restore \"${resolution.item.name}\" from Trash before wearing it."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(resolution.item.name, TrashBlockedAction.WEAR)))
                 return OutfitActionResult.Failed(msg)
             }
 
             is WearingLinkResolution.Broken -> {
                 val msg = "Could not load linked item \"${item.name}\""
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                 if (item.invType == 18) {
                     requestAgentWearables()
                 }
@@ -15612,12 +15893,12 @@ class ViewerSession(
                 if (needsLinkTargetFetch(item, inv)) {
                     if (!isAttachmentLink && !rlva.canAddOutfit()) {
                         val msg = "Outfit changes are restricted by RLVa"
-                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
                         return OutfitActionResult.BlockedByRlva(msg)
                     }
                     if (!hasItemFetchCapability()) {
                         val msg = "Could not load linked item \"${item.name}\""
-                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                         if (!isAttachmentLink) {
                             requestAgentWearables()
                         }
@@ -15638,7 +15919,7 @@ class ViewerSession(
                                 when (val refreshed = wearingLinkResolver.resolve(item, updatedInv)) {
                                     is WearingLinkResolution.InTrash -> {
                                         val _ = _notices.tryEmit(
-                                            ViewerNotice.Error("Restore \"${refreshed.item.name}\" from Trash before wearing it."),
+                                            ViewerNotice.Error("Restore \"${refreshed.item.name}\" from Trash before wearing it.", typedReason = SessionNoticeReason.ItemInTrashBeforeAction(refreshed.item.name, TrashBlockedAction.WEAR)),
                                         )
                                     }
 
@@ -15650,7 +15931,7 @@ class ViewerSession(
                                     is WearingLinkResolution.NeedsFetch,
                                     -> {
                                         val _ = _notices.tryEmit(
-                                            ViewerNotice.Error("Could not load linked item \"${item.name}\""),
+                                            ViewerNotice.Error("Could not load linked item \"${item.name}\"", typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)),
                                         )
                                         if (!isAttachmentLink) {
                                             requestAgentWearables()
@@ -15663,7 +15944,7 @@ class ViewerSession(
                         } catch (e: Exception) {
                             val msg = e.message?.takeIf { it.isNotBlank() }
                                 ?: "Could not load linked item \"${item.name}\""
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name, e.message?.takeIf { it.isNotBlank() })))
                         } finally {
                             val _ = inFlightLinkTargetFetches.remove(resolution.targetId)
                         }
@@ -15673,7 +15954,7 @@ class ViewerSession(
                 val resolved = resolveLinkedItem(item, inv)
                 if (inv.isItemOrTargetInTrash(item, resolved)) {
                     val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(resolved.name, TrashBlockedAction.WEAR)))
                     return OutfitActionResult.Failed(msg)
                 }
                 return wearResolvedItem(resolved, replace)
@@ -15708,7 +15989,7 @@ class ViewerSession(
         val layerName = slot.rlvaName
         if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
             val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
             return OutfitActionResult.BlockedByRlva(msg)
         }
         val resolvedAssetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -15717,7 +15998,7 @@ class ViewerSession(
             ?: matchingExisting?.assetId?.takeUnless { it == Messages.NULL_UUID }
         if (effectiveAssetId == null) {
             val msg = "Could not load linked item \"${resolved.name}\""
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(resolved.name)))
             requestAgentWearables()
             return OutfitActionResult.Failed(msg)
         }
@@ -15726,7 +16007,7 @@ class ViewerSession(
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }
             val msg = "Syncing current wearables from server; try again in a moment"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.WearablesSyncingFromServer))
             return OutfitActionResult.Failed(msg)
         }
         val alreadyInSlot = existingList.any { it.itemId == resolved.id }
@@ -15734,25 +16015,25 @@ class ViewerSession(
         val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
         if (newTotal > WearableType.MAX_WORN_WEARABLES) {
             val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
             return OutfitActionResult.Failed(msg)
         }
         val inv = _inventory.value
         if (inv.isLibraryItem(resolved)) {
             if (resolved.isLink) {
                 val msg = "Cannot copy inventory link \"${resolved.name}\"."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
                 return OutfitActionResult.Failed(msg)
             }
             if (!resolved.canOwnerCopy) {
                 val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
                 return OutfitActionResult.Failed(msg)
             }
             val targetFolderId = defaultFolderForAssetType(resolved.assetType)
             if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
                 val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
                 return OutfitActionResult.Failed(msg)
             }
             if (!inFlightLibraryItemCopies.add(resolved.id)) {
@@ -15770,7 +16051,7 @@ class ViewerSession(
                         val copiedItem = latestInv.findItem(copiedId)
                         if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
                             val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
                             return@withOutfitMutationLock
                         }
                         val _ = wearResolvedItem(copiedItem, replace)
@@ -15780,7 +16061,7 @@ class ViewerSession(
                 } catch (e: Exception) {
                     val msg = e.message?.takeIf { it.isNotBlank() }
                         ?: "Could not copy \"${resolved.name}\" to My Inventory."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
                 } finally {
                     val _ = inFlightLibraryItemCopies.remove(resolved.id)
                 }
@@ -15850,17 +16131,17 @@ class ViewerSession(
      */
     fun takeOffWearableResult(wearableType: WearableType): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
         if (wearableType.isBodyPart) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${wearableType.label}) without a replacement"))
+            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${wearableType.label}) without a replacement", typedReason = SessionNoticeReason.CannotRemoveRequiredBodyPart(wearableType)))
             return OutfitActionResult.MandatoryBodyPart(wearableType)
         }
         if (!rlva.canRemoveOutfit(wearableType.rlvaName)) {
             val msg = "Removing ${wearableType.label} is restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(wearableType)))
             return OutfitActionResult.BlockedByRlva(msg)
         }
         val current = _wornWearables.value
@@ -15898,7 +16179,7 @@ class ViewerSession(
     /** Remove a single currently worn wearable identified by its inventory [itemId] (or link ID), returning a typed [OutfitActionResult]. */
     fun takeOffWearableItemResult(itemId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
@@ -15907,7 +16188,7 @@ class ViewerSession(
 
     private fun takeOffWearableItemResultInternal(itemId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
@@ -15923,12 +16204,12 @@ class ViewerSession(
         if (matched != null) {
             val (slot, targetWearable) = matched
             if (slot.isBodyPart) {
-                _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot.label}) without a replacement"))
+                _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot.label}) without a replacement", typedReason = SessionNoticeReason.CannotRemoveRequiredBodyPart(slot)))
                 return OutfitActionResult.MandatoryBodyPart(slot)
             }
             if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                 val msg = "Removing ${slot.label} is restricted by RLVa"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             val remaining = current[slot].orEmpty().filterNot { it.itemId == targetWearable.itemId }
@@ -15969,14 +16250,14 @@ class ViewerSession(
         if (cofItem != null) {
             if (isBodyPartItem(cofItem, inv)) {
                 val slot = resolveWearableSlot(cofItem, inv)
-                _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement"))
+                _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement", typedReason = SessionNoticeReason.CannotRemoveRequiredBodyPart(slot)))
                 return OutfitActionResult.MandatoryBodyPart(slot)
             }
             val slot = resolveWearableSlot(cofItem, inv)
             if (slot != null) {
                 if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                     val msg = "Removing ${slot.label} is restricted by RLVa"
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot)))
                     return OutfitActionResult.BlockedByRlva(msg)
                 }
                 enqueueGuardedWearableLayerOrderMutation(
@@ -16028,7 +16309,7 @@ class ViewerSession(
      */
     fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
@@ -16118,7 +16399,7 @@ class ViewerSession(
         }
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
             val detail = "Reordering ${slot.label} layers is restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(detail))
+            _notices.tryEmit(ViewerNotice.Error(detail, typedReason = SessionNoticeReason.RlvaReorderWearableRestricted(slot)))
             return OutfitActionResult.BlockedByRlva(detail)
         }
         val reordered = layers.toMutableList()
@@ -16327,7 +16608,7 @@ class ViewerSession(
      */
     fun takeOffOrDetachItemResult(item: InventoryItem): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
@@ -16336,13 +16617,13 @@ class ViewerSession(
 
     private fun takeOffOrDetachItemResultInternal(item: InventoryItem): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
         if (isBodyPartItem(item, inv)) {
             val slot = resolveWearableSlot(item, inv)
-            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement"))
+            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement", typedReason = SessionNoticeReason.CannotRemoveRequiredBodyPart(slot)))
             return OutfitActionResult.MandatoryBodyPart(slot)
         }
         val targetId = inv.linkTargetId(item)
@@ -16386,7 +16667,7 @@ class ViewerSession(
      */
     fun removeAllClothesResult(): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
@@ -16439,7 +16720,7 @@ class ViewerSession(
         if (removedCount == 0) {
             if (skippedRlvaCount > 0) {
                 val msg = "All removable clothing is restricted by RLVa ($skippedRlvaCount locked)"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaAllClothingRestricted(skippedRlvaCount)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             return OutfitActionResult.NotWorn("No removable clothing is currently worn.")
@@ -16480,20 +16761,20 @@ class ViewerSession(
      */
     suspend fun wearOutfitFolderResult(folderId: UUID, replace: Boolean = true): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val invBefore = _inventory.value
         val cofId = invBefore.currentOutfitFolderId()
         if (folderId == cofId || invBefore.isCurrentOutfitFolder(folderId)) {
             val msg = "Current Outfit cannot be worn as an outfit folder."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.WEAR)))
             return OutfitActionResult.Failed(msg)
         }
         val trashId = invBefore.trashFolderId()
         if (invBefore.folders[folderId]?.typeDefault == 14 || (trashId != null && invBefore.isInSubtree(folderId, trashId))) {
             val msg = "Restore this folder from Trash before wearing it as an outfit."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.WEAR)))
             return OutfitActionResult.Failed(msg)
         }
         val isLibrarySourceFolder = invBefore.isLibraryFolder(folderId)
@@ -16504,14 +16785,14 @@ class ViewerSession(
         try {
             return withOutfitMutationLock(folderId = folderId) {
                 if (!isConnectedForOutfitAction()) {
-                    _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                    _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
                     return@withOutfitMutationLock OutfitActionResult.NotConnected
                 }
                 val freshInvBefore = _inventory.value
                 val freshCofId = freshInvBefore.currentOutfitFolderId()
                 if (folderId == freshCofId || freshInvBefore.isCurrentOutfitFolder(folderId)) {
                     val msg = "Current Outfit cannot be worn as an outfit folder."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.WEAR)))
                     return@withOutfitMutationLock OutfitActionResult.Failed(msg)
                 }
                 val freshTrashId = freshInvBefore.trashFolderId()
@@ -16519,7 +16800,7 @@ class ViewerSession(
                     (freshTrashId != null && freshInvBefore.isInSubtree(folderId, freshTrashId))
                 ) {
                     val msg = "Restore this folder from Trash before wearing it as an outfit."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.WEAR)))
                     return@withOutfitMutationLock OutfitActionResult.Failed(msg)
                 }
                 wearOutfitFolderResultInternal(folderId, replace, freshInvBefore, freshCofId, isLibrarySourceFolder)
@@ -16556,7 +16837,7 @@ class ViewerSession(
                             throw e
                         } catch (e: Exception) {
                             val msg = e.message ?: "Could not load outfit folder"
-                            _notices.tryEmit(ViewerNotice.Error(msg))
+                            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitFolderLoadFailed(e.message?.takeIf { it.isNotBlank() })))
                             return OutfitActionResult.Failed(msg)
                         }
                     }
@@ -16575,7 +16856,7 @@ class ViewerSession(
                     throw e
                 } catch (e: Exception) {
                     val msg = e.message ?: "Could not load outfit folder"
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitFolderLoadFailed(e.message?.takeIf { it.isNotBlank() })))
                     return OutfitActionResult.Failed(msg)
                 }
             }
@@ -16729,7 +17010,7 @@ class ViewerSession(
         if (materializedWearables.isEmpty() && materializedAttachments.isEmpty() && materializedGestures.isEmpty()) {
             val msg = firstCopyError?.message?.takeIf { it.isNotBlank() }
                 ?: "Could not copy \"$sourceName\" to My Inventory."
-            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(sourceName, firstCopyError?.message?.takeIf { it.isNotBlank() })))
             return MaterializedLibraryOutfit(
                 wearableEntries = emptyList(),
                 wearableItems = emptyList(),
@@ -16741,7 +17022,8 @@ class ViewerSession(
         if (failedSourceIds.isNotEmpty()) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
-                    "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceName\".",
+                    text = "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceName\".",
+                    typedReason = SessionNoticeReason.CopySkippedItems(failedSourceIds.size, sourceName),
                 ),
             )
         }
@@ -16778,7 +17060,7 @@ class ViewerSession(
             val clothingAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
             if (!clothingAllowed) {
                 val msg = "Outfit changes are restricted by RLVa"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             return OutfitActionResult.Failed("Outfit folder is empty")
@@ -16972,6 +17254,7 @@ class ViewerSession(
                 val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         text = "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                        typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(totalUnresolved),
                         reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
                     ),
                 )
@@ -16981,7 +17264,7 @@ class ViewerSession(
             }
             if (rlvaBlockedCount > 0) {
                 val msg = "Outfit changes are restricted by RLVa"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             val msg = when {
@@ -16990,7 +17273,12 @@ class ViewerSession(
                 else -> "Outfit folder contains no wearable items"
             }
             if (limitExceeded) {
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = msg,
+                        typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    ),
+                )
             }
             return OutfitActionResult.Failed(msg)
         }
@@ -16999,15 +17287,16 @@ class ViewerSession(
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                    typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(totalUnresolved),
                     reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
                 ),
             )
         }
         if (limitExceeded) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
         }
         if (attachmentsBlockedByRlva) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
         }
 
         var activeInv = inv
@@ -17030,7 +17319,7 @@ class ViewerSession(
                     ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
                 if (personalParentId == null) {
                     val msg = "Personal inventory is not ready yet; try again in a moment."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
                     return OutfitActionResult.Failed(msg)
                 }
                 try {
@@ -17040,7 +17329,7 @@ class ViewerSession(
                 } catch (e: Exception) {
                     val msg = e.message?.takeIf { it.isNotBlank() }
                         ?: "Could not create personal folder for \"$sourceFolderName\"."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CreatePersonalFolderFailed(sourceFolderName, e.message?.takeIf { it.isNotBlank() })))
                     return OutfitActionResult.Failed(msg)
                 }
             } else {
@@ -17329,7 +17618,7 @@ class ViewerSession(
      */
     suspend fun removeOutfitFolderResult(folderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         return withOutfitMutationLock(folderId = folderId) {
@@ -17339,20 +17628,20 @@ class ViewerSession(
 
     private suspend fun removeOutfitFolderResultInternal(folderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val invBefore = _inventory.value
         val cofId = invBefore.currentOutfitFolderId()
         if (folderId == cofId || invBefore.isCurrentOutfitFolder(folderId)) {
             val msg = "Current Outfit cannot be removed as an outfit folder."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.REMOVE)))
             return OutfitActionResult.Failed(msg)
         }
         val trashId = invBefore.trashFolderId()
         if (invBefore.folders[folderId]?.typeDefault == 14 || (trashId != null && invBefore.isInSubtree(folderId, trashId))) {
             val msg = "Restore this folder from Trash before removing it from your outfit."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.REMOVE)))
             return OutfitActionResult.Failed(msg)
         }
 
@@ -17360,7 +17649,7 @@ class ViewerSession(
 
         val resolvedContents = outfitFolderResolver.resolve(folderId)
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
 
@@ -17619,7 +17908,7 @@ class ViewerSession(
         if (removedCount == 0) {
             if (skippedRlvaCount > 0) {
                 val msg = "All worn items from \"$folderName\" are restricted by RLVa ($skippedRlvaCount locked)"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaAllOutfitItemsRestricted(folderName, skippedRlvaCount)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             if (skippedMandatoryCount > 0) {
@@ -18159,21 +18448,23 @@ class ViewerSession(
         visualParams: ByteArray,
         saveAsNew: Boolean = false,
         newShapeName: String? = null,
-    ): Boolean {
+    ): Boolean = runSessionAppearanceSave { markTerminalState ->
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = "Not connected to a grid.",
                 retryable = true,
             )
-            return false
+            return@runSessionAppearanceSave false
         }
 
         checkRlvaShapePermission()?.let { msg ->
+            markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = msg,
                 retryable = false,
             )
-            return false
+            return@runSessionAppearanceSave false
         }
 
         val myId = selfId
@@ -18190,7 +18481,8 @@ class ViewerSession(
             )
         }
 
-        return try {
+        var persisted = false
+        try {
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.firstOrNull()
             val shapeItem = if (saveAsNew) {
                 wornShapeInventoryItem(_inventory.value)
@@ -18198,20 +18490,22 @@ class ViewerSession(
                 resolveAuthoritativeWornItem(WearableType.SHAPE)
             }
             if (!saveAsNew && shapeItem == null) {
+                markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     message = "Could not load worn Shape inventory metadata. Use Save as New Shape or retry after loading its folder.",
                     requiresSaveAsNew = true,
                     retryable = true,
                 )
-                return false
+                return@runSessionAppearanceSave false
             }
             if (!saveAsNew && shapeItem != null && !shapeItem.canModify) {
+                markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     message = "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
                     requiresSaveAsNew = true,
                     retryable = false,
                 )
-                return false
+                return@runSessionAppearanceSave false
             }
 
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -18223,12 +18517,13 @@ class ViewerSession(
                 null
             }
             if (!saveAsNew && existingAsset != null && !existingAsset.permissions.isModifiable) {
+                markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     message = "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
                     requiresSaveAsNew = true,
                     retryable = false,
                 )
-                return false
+                return@runSessionAppearanceSave false
             }
             val baseName = shapeItem?.name?.takeIf { it.isNotBlank() }
                 ?: wornShape?.name?.takeIf { it.isNotBlank() }
@@ -18327,21 +18622,25 @@ class ViewerSession(
                 _wornWearables.value = updatedWearables
                 transmitWornWearables(updatedWearables)
             }
+            persisted = true
 
             if (appearanceBakeCoordinator.isSsaEnabled) {
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
                 val baked = requestServerSideBake()
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
                 if (baked) {
-                    clearDirtyAppearanceSlot(WearableType.SHAPE)
+                    markTerminalState()
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                         if (!shouldUpdateInPlace) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
                     )
                     system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
                     true
                 } else {
+                    markTerminalState()
                     _appearanceSyncState.value = AppearanceSyncState.Failed(
                         message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
                         retryable = true,
+                        persisted = true,
                     )
                     false
                 }
@@ -18350,6 +18649,7 @@ class ViewerSession(
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
                 sendAgentSetAppearance(visualParams)
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
+                markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                     if (!shouldUpdateInPlace) "Saved \"$targetName\" and synced to grid" else "Saved and synced body shape to grid",
                 )
@@ -18359,9 +18659,14 @@ class ViewerSession(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            markTerminalState()
+            if (persisted) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+            }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed.",
                 retryable = true,
+                persisted = persisted,
             )
             false
         }
@@ -18395,10 +18700,9 @@ class ViewerSession(
             system("Synced body shape appearance to grid")
             return
         }
-        val nextJob = scope.launch(Dispatchers.Default) {
-            saveAndSyncShape(visualParams)
+        val _ = launchAppearanceSave(Dispatchers.Default) {
+            val _ = saveAndSyncShape(visualParams)
         }
-        appearanceBakeJob.getAndSet(nextJob)?.cancel()
     }
 
     /**
@@ -18413,21 +18717,37 @@ class ViewerSession(
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
     ) {
         if (appearanceBakeCoordinator.isSsaEnabled) {
+            val ssaJob = currentCoroutineContext()[Job]
+            var terminalStateEmitted = false
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-            val baked = try {
-                requestServerSideBake()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
-            _appearanceSyncState.value = if (baked) {
-                AppearanceSyncState.Succeeded(successMessage)
-            } else {
-                AppearanceSyncState.Failed(
-                    message = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
-                    retryable = true,
-                )
+            try {
+                val baked = try {
+                    requestServerSideBake()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                terminalStateEmitted = true
+                _appearanceSyncState.value = if (baked) {
+                    AppearanceSyncState.Succeeded(successMessage)
+                } else {
+                    AppearanceSyncState.Failed(
+                        message = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                        retryable = true,
+                        persisted = true,
+                    )
+                }
+            } finally {
+                if (!terminalStateEmitted) {
+                    val activeSave = appearanceSaveJob.get()
+                    val activeBake = appearanceBakeJob.get()
+                    val replacedByNewer = (activeSave != null && activeSave != ssaJob) ||
+                        (activeBake != null && activeBake != ssaJob)
+                    if (!replacedByNewer && _appearanceSyncState.value.isActive) {
+                        _appearanceSyncState.value = AppearanceSyncState.Idle
+                    }
+                }
             }
         } else {
             val forcedIndices = if (editedWearableType != null) {
@@ -18438,13 +18758,20 @@ class ViewerSession(
             } else {
                 emptySet()
             }
-            launchTrackedLegacyBake(
+            val bakeJob = launchTrackedLegacyBake(
                 forcedRebakeIndices = forcedIndices,
                 visualParamsOverride = visualParams,
                 parsedWearablesSeed = parsedWearablesSeed,
                 bakingMessage = "Baking appearance…",
                 successMessage = successMessage,
-            ).join()
+                persistedAfterUpload = true,
+            )
+            try {
+                bakeJob.join()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                bakeJob.cancel()
+                throw e
+            }
         }
     }
 
@@ -18613,7 +18940,7 @@ class ViewerSession(
     suspend fun saveWornShape(visualParams: ByteArray): ShapeSaveResult {
         requireConnected()
         checkRlvaShapePermission()?.let { msg ->
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShapeRestricted))
             return ShapeSaveResult.BlockedByRlva(msg)
         }
         if (_wornWearables.value[WearableType.SHAPE].isNullOrEmpty()) {
@@ -18696,7 +19023,7 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save body shape"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = false, detail = e.message?.takeIf { it.isNotBlank() })))
             ShapeSaveResult.Error(msg)
         }
     }
@@ -18714,7 +19041,7 @@ class ViewerSession(
     ): ShapeSaveResult {
         requireConnected()
         checkRlvaShapePermission()?.let { msg ->
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShapeRestricted))
             return ShapeSaveResult.BlockedByRlva(msg)
         }
         val cleanName = name.trim().ifBlank { "Custom Shape" }.take(63)
@@ -18790,7 +19117,7 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save new body shape"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = true, detail = e.message?.takeIf { it.isNotBlank() })))
             ShapeSaveResult.Error(msg)
         }
     }
@@ -18877,7 +19204,7 @@ class ViewerSession(
         wearable: LLWearable,
         visualParams: ByteArray? = null,
         itemId: UUID? = null,
-    ): UUID {
+    ): UUID = runSessionAppearanceSave { markTerminalState ->
         requireConnected()
         val worn = resolveWornWearable(wearableType, itemId)
             ?: throw java.io.IOException("No ${wearableType.label.lowercase()} wearable is currently worn.")
@@ -18892,18 +19219,33 @@ class ViewerSession(
         val layerName = wearableType.rlvaName
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
             val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
             throw IllegalStateException(msg)
         }
 
         val targetItemId = invItem.id
         val preparedWearable = wearable.copy(typeCode = wearableType.code)
         val payload = preparedWearable.serializeBytes()
-        val (_, newAssetId) = persistWearableInPlaceViaUdp(
-            wearableType = wearableType,
-            item = invItem,
-            payload = payload,
+        _appearanceSyncState.value = AppearanceSyncState.Uploading(
+            "Uploading ${wearableType.label.lowercase()} wearable…",
         )
+        val newAssetId = try {
+            val (_, uploadedAssetId) = persistWearableInPlaceViaUdp(
+                wearableType = wearableType,
+                item = invItem,
+                payload = payload,
+            )
+            uploadedAssetId
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markTerminalState()
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+                retryable = true,
+            )
+            throw e
+        }
 
         val updatedWorn = worn.copy(
             itemId = targetItemId,
@@ -18931,11 +19273,15 @@ class ViewerSession(
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
-        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+        markTerminalState()
+        val syncState = _appearanceSyncState.value
+        if (syncState is AppearanceSyncState.Succeeded ||
+            (syncState is AppearanceSyncState.Failed && syncState.persisted)
+        ) {
             clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
-        return newAssetId
+        newAssetId
     }
 
     /**
@@ -18955,28 +19301,42 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         itemId: UUID? = null,
-    ): WornWearable {
+    ): WornWearable = runSessionAppearanceSave { markTerminalState ->
         requireConnected()
         val layerName = wearableType.rlvaName
         val existingInSlot = resolveWornWearable(wearableType, itemId)
         if (!rlva.canAddOutfit(layerName) || (existingInSlot != null && !rlva.canRemoveOutfit(layerName))) {
             val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
             throw IllegalStateException(msg)
         }
 
         val cleanName = newName.trim().ifBlank { "${wearable.name.ifBlank { wearableType.label }} (Copy)" }.take(63)
         val cleanDesc = wearable.description.ifBlank { "Saved from Linkpoint" }.take(127)
-        val (newItem, uploadedAssetId, prepared) = persistWearableCopyViaUdp(
-            wearableType = wearableType,
-            wearableTypeCode = wearableType.code,
-            isBodyPart = wearableType.isBodyPart,
-            wearable = wearable,
-            name = cleanName,
-            description = cleanDesc,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask.toLong() and 0xFFFFFFFFL,
+        _appearanceSyncState.value = AppearanceSyncState.Uploading(
+            "Saving new ${wearableType.label.lowercase()} wearable…",
         )
+        val (newItem, uploadedAssetId, prepared) = try {
+            persistWearableCopyViaUdp(
+                wearableType = wearableType,
+                wearableTypeCode = wearableType.code,
+                isBodyPart = wearableType.isBodyPart,
+                wearable = wearable,
+                name = cleanName,
+                description = cleanDesc,
+                targetFolderId = targetFolderId,
+                nextOwnerMask = nextOwnerMask.toLong() and 0xFFFFFFFFL,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markTerminalState()
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+                retryable = true,
+            )
+            throw e
+        }
 
         val newWorn = WornWearable(
             wearableType = wearableType,
@@ -19023,6 +19383,15 @@ class ViewerSession(
                     }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markTerminalState()
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+                retryable = true,
+            )
+            throw e
         } finally {
             if (mutationToken != null) {
                 releaseWearableLayerOrderMutation(mutationToken)
@@ -19038,11 +19407,15 @@ class ViewerSession(
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
-        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+        markTerminalState()
+        val syncState = _appearanceSyncState.value
+        if (syncState is AppearanceSyncState.Succeeded ||
+            (syncState is AppearanceSyncState.Failed && syncState.persisted)
+        ) {
             clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved copy \"$cleanName\" and equipped it")
-        return newWorn
+        newWorn
     }
 
     /**
@@ -19639,7 +20012,7 @@ class ViewerSession(
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         if (!canQueueAttachLinkTargetPrefetch(item)) {
@@ -19654,7 +20027,7 @@ class ViewerSession(
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
@@ -19662,20 +20035,20 @@ class ViewerSession(
         val (resolved, targetId) = when (linkResolution) {
             is WearingLinkResolution.InTrash -> {
                 val msg = "Restore \"${linkResolution.item.name}\" from Trash before attaching it."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(linkResolution.item.name, TrashBlockedAction.ATTACH)))
                 return OutfitActionResult.Failed(msg)
             }
 
             is WearingLinkResolution.Broken -> {
                 val msg = "Could not load linked item \"${item.name}\""
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                 return OutfitActionResult.Failed(msg)
             }
 
             is WearingLinkResolution.NeedsFetch -> {
                 if (!hasItemFetchCapability()) {
                     val msg = "Could not load linked item \"${item.name}\""
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                     return OutfitActionResult.Failed(msg)
                 }
                 if (!inFlightLinkTargetFetches.add(linkResolution.targetId)) {
@@ -19701,14 +20074,14 @@ class ViewerSession(
 
                                 is WearingLinkResolution.InTrash -> {
                                     val msg = "Restore \"${refreshed.item.name}\" from Trash before attaching it."
-                                    val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                                    val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(refreshed.item.name, TrashBlockedAction.ATTACH)))
                                 }
 
                                 is WearingLinkResolution.Broken,
                                 is WearingLinkResolution.NeedsFetch,
                                 -> {
                                     val msg = "Could not load linked item \"${item.name}\""
-                                    val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                                    val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name)))
                                 }
                             }
                         }
@@ -19717,7 +20090,7 @@ class ViewerSession(
                     } catch (e: Exception) {
                         val msg = e.message?.takeIf { it.isNotBlank() }
                             ?: "Could not load linked item \"${item.name}\""
-                        val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                        val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LinkedItemLoadFailed(item.name, e.message?.takeIf { it.isNotBlank() })))
                     } finally {
                         val _ = inFlightLinkTargetFetches.remove(linkResolution.targetId)
                     }
@@ -19746,24 +20119,24 @@ class ViewerSession(
             add = add,
         )
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
-            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
             return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         if (inv.isLibraryItem(resolved)) {
             if (resolved.isLink) {
                 val msg = "Cannot copy inventory link \"${resolved.name}\"."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
                 return OutfitActionResult.Failed(msg)
             }
             if (!resolved.canOwnerCopy) {
                 val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
                 return OutfitActionResult.Failed(msg)
             }
             val targetFolderId = defaultFolderForAssetType(resolved.assetType)
             if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
                 val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
                 return OutfitActionResult.Failed(msg)
             }
             if (!inFlightLibraryItemCopies.add(resolved.id)) {
@@ -19781,7 +20154,7 @@ class ViewerSession(
                         val copiedItem = latestInv.findItem(copiedId)
                         if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
                             val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg))
+                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
                             return@withOutfitMutationLock
                         }
                         val _ = attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
@@ -19791,7 +20164,7 @@ class ViewerSession(
                 } catch (e: Exception) {
                     val msg = e.message?.takeIf { it.isNotBlank() }
                         ?: "Could not copy \"${resolved.name}\" to My Inventory."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
                 } finally {
                     val _ = inFlightLibraryItemCopies.remove(resolved.id)
                 }
@@ -19868,7 +20241,7 @@ class ViewerSession(
     /** Detach an attachment back into inventory (or remove a single clothing wearable), returning a typed [OutfitActionResult]. */
     fun detachInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
@@ -19882,7 +20255,7 @@ class ViewerSession(
         recordOptimisticCofRemoval: Boolean = syncCof,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
@@ -19936,7 +20309,7 @@ class ViewerSession(
             rawPointName = attachmentPointName,
         )
         if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
-            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
             return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
@@ -19972,13 +20345,13 @@ class ViewerSession(
      */
     fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
         val globalDetachDecision = attachmentRlvaGate.canDetachAllGlobal()
         if (globalDetachDecision is AttachmentRlvaGate.Decision.Blocked) {
-            _notices.tryEmit(ViewerNotice.Error(globalDetachDecision.reason))
+            _notices.tryEmit(ViewerNotice.Error(globalDetachDecision.reason, typedReason = globalDetachDecision.typedReason))
             return OutfitActionResult.BlockedByRlva(globalDetachDecision.reason)
         }
 
@@ -20167,7 +20540,7 @@ class ViewerSession(
         if (detachedCount == 0) {
             if (skippedRlvaCount > 0) {
                 val msg = "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaAllAttachmentsRestricted(skippedRlvaCount)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             if (skippedHudCount > 0) {
@@ -20242,7 +20615,7 @@ class ViewerSession(
             add = add,
         )
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
-            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
             return false
         }
         val effectiveReplacePt = if (!add) {
@@ -20309,7 +20682,7 @@ class ViewerSession(
      */
     fun detachWornObjectResult(localId: Long, attachmentPointName: String = ""): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         outfitMutationBusyResult()?.let { return it }
@@ -20329,7 +20702,7 @@ class ViewerSession(
 
     private fun detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val obj = scene.get(localId)
@@ -20338,7 +20711,7 @@ class ViewerSession(
         val isTemporary = root?.isTemporaryOnRez == true || obj?.isTemporaryOnRez == true
         val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
         if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
-            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
             return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
@@ -20646,6 +21019,7 @@ class ViewerSession(
         data class Invalid(
             val result: OutfitActionResult,
             val errorMessage: String,
+            val typedReason: SessionNoticeReason,
             val emitNoticeInResult: Boolean = false,
         ) : RezItemValidation
     }
@@ -20658,6 +21032,7 @@ class ViewerSession(
             return RezItemValidation.Invalid(
                 result = OutfitActionResult.Failed(msg),
                 errorMessage = msg,
+                typedReason = SessionNoticeReason.ItemInTrashBeforeAction(item.name, TrashBlockedAction.REZ),
                 emitNoticeInResult = true,
             )
         }
@@ -20670,6 +21045,7 @@ class ViewerSession(
                     detail = msg,
                 ),
                 errorMessage = msg,
+                typedReason = SessionNoticeReason.ItemCannotBeRezzed(resolved.name),
             )
         }
         if (resolved.assetType == AT_LINK) {
@@ -20677,6 +21053,7 @@ class ViewerSession(
             return RezItemValidation.Invalid(
                 result = OutfitActionResult.Failed(msg),
                 errorMessage = msg,
+                typedReason = SessionNoticeReason.RezLinkOpenOriginalFolderFirst(item.name),
             )
         }
         if (!resolved.canOwnerCopy && pendingNoCopyRezzes.containsKey(resolved.id)) {
@@ -20684,6 +21061,7 @@ class ViewerSession(
             return RezItemValidation.Invalid(
                 result = OutfitActionResult.Failed(msg),
                 errorMessage = msg,
+                typedReason = SessionNoticeReason.ItemAlreadyBeingRezzed(resolved.name),
                 emitNoticeInResult = true,
             )
         }
@@ -20702,7 +21080,7 @@ class ViewerSession(
         rayEndIsIntersection: Boolean = false,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val resolved = when (val validation = resolveAndValidateRezItem(item)) {
@@ -20710,7 +21088,7 @@ class ViewerSession(
 
             is RezItemValidation.Invalid -> {
                 if (validation.emitNoticeInResult) {
-                    _notices.tryEmit(ViewerNotice.Error(validation.errorMessage))
+                    _notices.tryEmit(ViewerNotice.Error(validation.errorMessage, typedReason = validation.typedReason))
                 }
                 return validation.result
             }
@@ -20750,7 +21128,7 @@ class ViewerSession(
             is RezItemValidation.Valid -> validation.resolved
 
             is RezItemValidation.Invalid -> {
-                _notices.tryEmit(ViewerNotice.Error(validation.errorMessage))
+                _notices.tryEmit(ViewerNotice.Error(validation.errorMessage, typedReason = validation.typedReason))
                 throw IllegalArgumentException(validation.errorMessage)
             }
         }
@@ -20815,7 +21193,7 @@ class ViewerSession(
             if (!wearablesSyncedFromServer) {
                 wearablesRequestSent.set(true)
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-                val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+                val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment", typedReason = SessionNoticeReason.WearablesSyncingFromServer))
                 val hasUnresolvedAttachmentLinks = unresolvedLinks.any {
                     it.invType == 6 || it.invType == 17 || it.invType == 22
                 }
@@ -20947,7 +21325,7 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
                         limitNotified = true
                     }
                     continue
@@ -20964,7 +21342,7 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"))
+                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
                         limitNotified = true
                     }
                     continue
@@ -21022,13 +21400,14 @@ class ViewerSession(
         if (unsyncedWearablesSkipped && notifyUnsyncedWearables) {
             wearablesRequestSent.set(true)
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-            val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+            val _ = _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment", typedReason = SessionNoticeReason.WearablesSyncingFromServer))
         }
         val totalUnresolved = unresolvedWearables + unresolvedAttachments
         if (totalUnresolved > 0) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
+                    typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(totalUnresolved),
                     reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
                 ),
             )
@@ -21097,7 +21476,7 @@ class ViewerSession(
                     }
                 }
                 if (count == 0 && rlvaBlocked) {
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+                    val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
                 }
             },
             shouldEnqueueCofSync = { count > 0 },
@@ -22274,7 +22653,15 @@ class ViewerSession(
                         }
                     }
                     system("[$title] $noticeBody")
-                    val _ = _notices.tryEmit(ViewerNotice.Info(noticeBody))
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Info(
+                            text = noticeBody,
+                            typedReason = SessionNoticeReason.RegionRestartCancelled(
+                                regionName = parsed.regionName.takeIf { it.isNotBlank() },
+                                serverDetail = clean.takeIf { it.isNotBlank() },
+                            ),
+                        ),
+                    )
                     clearRegionRestartState(resolutionSummary = "Restart canceled")
                     return
                 }
@@ -23392,7 +23779,7 @@ class ViewerSession(
     /** Toggle persistent Always Run preference on the simulator (SetAlwaysRun Low 88). */
     fun setAlwaysRun(enabled: Boolean) {
         if (enabled && !rlva.canAlwaysRun()) {
-            _notices.tryEmit(ViewerNotice.Error("Always Run is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Always Run is restricted by RLVa", typedReason = SessionNoticeReason.RlvaAlwaysRunRestricted))
             return
         }
         _alwaysRun.value = enabled
@@ -23442,7 +23829,7 @@ class ViewerSession(
             }
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
         if (targetFolderId != null) {
-            requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.")
+            requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.UPLOAD))
         }
         val targetFolder = targetFolderId
             ?: _inventory.value.personalSystemFolderId(typeDefaultFolder)
@@ -24027,12 +24414,12 @@ class ViewerSession(
      */
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? {
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaEnvironmentRestricted))
             return null
         }
         val parsed = settingsAssets.fetch(assetId)
         if (!rlva.canSetEnvironment()) {
-            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaEnvironmentRestricted))
             return null
         }
         val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
@@ -24763,7 +25150,7 @@ class ViewerSession(
         val resolvedObjectId = objectId ?: localId?.let { scene.get(it)?.fullId }
         val properties = resolvedObjectId?.let { objectPropertiesBacking[it] ?: _objectProperties.value[it] }
         if (!ObjectPermissionsLogic.canControlTaskScripts(properties, selfId, _activeGroupId.value)) {
-            _notices.tryEmit(ViewerNotice.Error(message))
+            _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
             throw IllegalArgumentException(message)
         }
     }
@@ -24794,7 +25181,7 @@ class ViewerSession(
     /** Copy an inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286) and refresh its contents. */
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
-        requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.")
+        requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
         requireCanModifyTaskObject(localId)
         circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
         val shouldRefreshSourceFolder = !item.canOwnerCopy && item.parentId != Messages.NULL_UUID
@@ -25121,7 +25508,7 @@ class ViewerSession(
             val properties = objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId]
             if (!ObjectPermissionsLogic.canModifyTaskItem(properties, loadedItem, selfId, _activeGroupId.value)) {
                 val message = "You do not have modify permission for this script."
-                _notices.tryEmit(ViewerNotice.Error(message))
+                _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForScript))
                 throw IllegalArgumentException(message)
             }
         }
@@ -25326,7 +25713,7 @@ class ViewerSession(
      */
     suspend fun saveCurrentOutfitResult(outfitName: String): SaveOutfitResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return SaveOutfitResult.NotConnected
         }
         return withOutfitMutationLock {
@@ -25336,14 +25723,14 @@ class ViewerSession(
 
     private suspend fun saveCurrentOutfitResultLocked(outfitName: String): SaveOutfitResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return SaveOutfitResult.NotConnected
         }
         val cleanName = outfitName.trim().ifBlank { "New Outfit" }.take(63)
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId
             ?: run {
                 val msg = "Inventory root folder is not available."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryRootUnavailable))
                 return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
             }
         val cofId = currentOutfitFolderId()
@@ -25353,7 +25740,7 @@ class ViewerSession(
             }
             if (!cofLoaded) {
                 val msg = "Could not load Current Outfit Folder before saving outfit."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CofLoadFailedBeforeSave))
                 return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
             }
         }
@@ -25413,7 +25800,7 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not create outfit folder \"$cleanName\"."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CreateOutfitFolderFailed(cleanName, e.message?.takeIf { it.isNotBlank() })))
             return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
         }
 
@@ -25437,7 +25824,7 @@ class ViewerSession(
             }
             val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
                 ?: "Could not save outfit \"$cleanName\": all ${linkRequests.size} item links failed."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveOutfitAllLinksFailed(cleanName, linkRequests.size, linkOutcome.firstError?.message?.takeIf { it.isNotBlank() })))
             system("Failed to save outfit \"$cleanName\": $msg")
             return SaveOutfitResult.Failed(reason = msg, rolledBack = rolledBack)
         }
@@ -25452,7 +25839,7 @@ class ViewerSession(
         if (linkOutcome.failedCount > 0) {
             val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
             val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
-            _notices.tryEmit(ViewerNotice.Error(warning))
+            _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
             system(warning)
             return SaveOutfitResult.PartialFailure(
                 folderId = newFolderId,
@@ -25501,7 +25888,7 @@ class ViewerSession(
      */
     suspend fun updateCurrentOutfitInPlace(targetFolderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         return withOutfitMutationLock {
@@ -25511,7 +25898,7 @@ class ViewerSession(
 
     private suspend fun updateCurrentOutfitInPlaceLocked(targetFolderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
-            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
         }
         val invBefore = _inventory.value
@@ -25520,18 +25907,18 @@ class ViewerSession(
         val cofId = invBefore.currentOutfitFolderId()
         if (targetFolderId == cofId || invBefore.isCurrentOutfitFolder(targetFolderId)) {
             val msg = "Current Outfit cannot be updated as a saved outfit folder."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.UPDATE)))
             return OutfitActionResult.Failed(msg)
         }
         val trashId = invBefore.trashFolderId()
         if (targetFolder.typeDefault == 14 || (trashId != null && invBefore.isInSubtree(targetFolderId, trashId))) {
             val msg = "Restore this folder from Trash before updating it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.UPDATE)))
             return OutfitActionResult.Failed(msg)
         }
         if (invBefore.isLibraryFolder(targetFolderId)) {
             val msg = "Library folders cannot be modified."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LibraryFolderReadOnly()))
             return OutfitActionResult.Failed(msg)
         }
         try {
@@ -25541,7 +25928,7 @@ class ViewerSession(
                 }
                 if (!cofLoaded) {
                     val msg = "Could not load Current Outfit Folder before updating outfit."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CofLoadFailedBeforeUpdate))
                     return OutfitActionResult.Failed(msg)
                 }
             }
@@ -25552,7 +25939,7 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not load outfit folder."
-            _notices.tryEmit(ViewerNotice.Error(msg))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitFolderLoadFailed(e.message?.takeIf { it.isNotBlank() })))
             return OutfitActionResult.Failed(msg)
         }
 
@@ -25642,7 +26029,16 @@ class ViewerSession(
                 } else {
                     baseError ?: "Could not create all outfit links; existing links were preserved."
                 }
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                val typedReason = if (linkOutcome.savedCount > 0) {
+                    SessionNoticeReason.UpdateOutfitPartiallyUpdated(
+                        savedCount = linkOutcome.savedCount,
+                        failedCount = linkOutcome.failedCount,
+                        detail = baseError,
+                    )
+                } else {
+                    SessionNoticeReason.UpdateOutfitLinksFailed(baseError)
+                }
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = typedReason))
                 return OutfitActionResult.Failed(msg)
             }
         }
@@ -25659,7 +26055,7 @@ class ViewerSession(
                     } catch (e: Exception) {
                         updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
                         val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update wearable layer order in outfit."
-                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.UpdateOutfitLayerOrderFailed(e.message?.takeIf { it.isNotBlank() })))
                         return OutfitActionResult.Failed(msg)
                     }
                 if (patchResult.updatedCategoryVersions.isNotEmpty()) {
@@ -25680,14 +26076,14 @@ class ViewerSession(
                 } catch (e: Exception) {
                     updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
                     val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove stale outfit links."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RemoveStaleOutfitLinksFailed(e.message?.takeIf { it.isNotBlank() })))
                     return OutfitActionResult.Failed(msg)
                 }
             applyCategoryVersions(parseCategoryVersionUuids(deleteResult.categoryVersions))
             if (deleteResult.value.any { !it }) {
                 updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
                 val msg = "Some stale outfit links could not be removed."
-                _notices.tryEmit(ViewerNotice.Error(msg))
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SomeStaleOutfitLinksNotRemoved))
                 return OutfitActionResult.Failed(msg)
             }
         }
@@ -25708,6 +26104,10 @@ class ViewerSession(
                 _notices.tryEmit(
                     ViewerNotice.Error(
                         text = "Updated \"${targetFolder.name}\", but $reason.",
+                        typedReason = SessionNoticeReason.OutfitUpdatedRefreshFailed(
+                            folderName = targetFolder.name,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        ),
                         transientRecovery = true,
                     ),
                 )
@@ -25869,11 +26269,11 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         val info = requestParcelInfo(parcelId) ?: run {
-            _notices.tryEmit(ViewerNotice.Error("Parcel details unavailable for teleport"))
+            _notices.tryEmit(ViewerNotice.Error("Parcel details unavailable for teleport", typedReason = SessionNoticeReason.ParcelDetailsUnavailableForTeleport))
             return false
         }
         val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
@@ -25892,7 +26292,7 @@ class ViewerSession(
             }
 
             else -> {
-                _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${info.name}"))
+                _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${info.name}", typedReason = SessionNoticeReason.DestinationCoordinatesUnavailable(info.name)))
                 false
             }
         }
@@ -25911,7 +26311,7 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         val label = "${parcel.name.ifBlank { parcel.simName }} (${parcel.localX.toInt()}, ${parcel.localY.toInt()}, ${parcel.localZ.toInt()})"
@@ -25930,7 +26330,7 @@ class ViewerSession(
             }
 
             else -> {
-                _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${parcel.name}"))
+                _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${parcel.name}", typedReason = SessionNoticeReason.DestinationCoordinatesUnavailable(parcel.name)))
                 false
             }
         }
@@ -28405,7 +28805,7 @@ class ViewerSession(
             is PendingOffer.Lure -> {
                 if (!checkManualTeleportAllowedWhileSeated()) return
                 if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
-                    _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa"))
+                    _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
                     return
                 }
                 val lure = offer.id
@@ -28745,7 +29145,7 @@ class ViewerSession(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder"))
+                        _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
                     }
                 }
             } else {
@@ -28755,7 +29155,7 @@ class ViewerSession(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder"))
+                        _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
                     }
                 }
             }
@@ -28766,7 +29166,7 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item"))
+                    _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.MOVE_ITEM, e.message?.takeIf { it.isNotBlank() })))
                 }
             }
         }
@@ -28885,7 +29285,7 @@ class ViewerSession(
         val reach = queryRlvaTouchReach(localId, position)
         if (!reach.allowed) {
             val maxTouch = reach.maxDistanceMeters ?: 0f
-            _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
+            _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch), typedReason = SessionNoticeReason.RlvaTouchDistanceExceeded(maxTouch)))
             return false
         }
         return true
@@ -29790,7 +30190,7 @@ class ViewerSession(
     private fun checkManualTeleportAllowedWhileSeated(): Boolean {
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
         if ((_isSeated.value || parented) && !rlva.canUnsit()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
             return false
         }
         return true
@@ -29804,7 +30204,7 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         val cur = _region.value ?: return false
@@ -29838,7 +30238,7 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         if (regionHandle == 0L) return false
@@ -29944,7 +30344,7 @@ class ViewerSession(
         if (!checkManualTeleportAllowedWhileSeated()) return false
         val targetPos = resolveAvatarWorldPosition(targetId)
         if (targetPos == null) {
-            _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
+            _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region", typedReason = SessionNoticeReason.ResidentNotInRegion))
             return false
         }
         val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
@@ -29977,7 +30377,7 @@ class ViewerSession(
         val target = st.backStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         val curSnap = currentLocationSnapshot()
@@ -30002,7 +30402,7 @@ class ViewerSession(
         val target = st.forwardStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         val curSnap = currentLocationSnapshot()
@@ -30025,7 +30425,7 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return false
         }
         val label = "${entry.regionName} (${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()})"
@@ -30055,7 +30455,7 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
             return
         }
         val trimmed = regionName.trim()
@@ -30109,7 +30509,7 @@ class ViewerSession(
         requireConnected()
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
-            _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa"))
+            _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))
             return
         }
         recordDepartureForHistory()
@@ -30131,7 +30531,7 @@ class ViewerSession(
         if (targetId == agentId) return false
         val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
         if (resolveAvatarWorldPosition(targetId) == null) {
-            _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow"))
+            _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow", typedReason = SessionNoticeReason.ResidentNotNearbyToFollow))
             return false
         }
         val resolvedName = targetName?.takeIf { it.isNotBlank() && it != "—" }
@@ -30712,8 +31112,11 @@ class ViewerSession(
         wearableSerial.set(1L)
         regionTransitionReconcileJob.getAndSet(null)?.cancel()
         attachmentStateReconciler.clearAll()
-        _appearanceSyncState.value = AppearanceSyncState.Idle
+        uiAppearanceSaveJob.getAndSet(null)?.cancel()
+        appearanceSaveJob.getAndSet(null)?.cancel()
         appearanceBakeJob.getAndSet(null)?.cancel()
+        _appearanceSaveActive.value = false
+        _appearanceSyncState.value = AppearanceSyncState.Idle
         cachedTextureWaits.values.forEach { it.cancel() }
         cachedTextureWaits.clear()
         lastBakedTextures.clear()
@@ -31706,9 +32109,13 @@ class ViewerSession(
 
         /**
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
-         * preserving `AT_LINK` landmarks and sorting alphabetically.
+         * preserving `AT_LINK` landmarks and applying [customOrder] before sorting unlisted items
+         * alphabetically.
          */
-        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractFavoriteLandmarks()
+        fun extractFavoriteLandmarks(
+            inv: InventoryState,
+            customOrder: List<UUID> = emptyList(),
+        ): List<InventoryItem> = inv.extractFavoriteLandmarks(customOrder)
 
         /**
          * Extract all non-Trash landmarks across loaded inventory folders, preferring entries

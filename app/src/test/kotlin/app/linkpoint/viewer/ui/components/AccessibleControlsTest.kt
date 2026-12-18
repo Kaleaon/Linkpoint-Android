@@ -784,7 +784,7 @@ class AccessibleControlsTest {
         // Group notice rows expand/collapse in place and fetch the body on expand.
         assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(noticeId)"))
         assertTrue(infoSource.contains("onExpandedNoticeIdChange(n.noticeId)"))
-        assertTrue(infoSource.contains(".clickable(role = Role.Button) { onSelectGroup(g) }"))
+        assertTrue(infoSource.contains(".audioClickable(role = Role.Button) { onSelectGroup(g) }"))
     }
 
     @Test
@@ -1328,11 +1328,30 @@ class AccessibleControlsTest {
                 friendIds = friends,
                 mutedIds = muted,
             )
-        assertTrue("Summary should mention friend count: $summary", summary.contains("1 friend"))
-        assertTrue("Summary should mention blocked count: $summary", summary.contains("1 blocked"))
-        assertTrue(
-            "Summary should mention nearest distance and direction: $summary",
-            summary.contains("nearest 12 meters North"),
+        val expectedCount = app.linkpoint.viewer.ui.UiText.PluralResource(
+            app.linkpoint.viewer.R.plurals.social_radar_avatars_nearby,
+            3,
+            3,
+        )
+        val expectedRoles = app.linkpoint.viewer.ui.UiText.StringResource(
+            app.linkpoint.viewer.R.string.social_radar_list_join,
+            app.linkpoint.viewer.ui.UiText.PluralResource(app.linkpoint.viewer.R.plurals.social_radar_friends_count, 1, 1),
+            app.linkpoint.viewer.ui.UiText.StringResource(app.linkpoint.viewer.R.string.social_radar_blocked_count, 1),
+        )
+        val expectedMeters = app.linkpoint.viewer.ui.UiText.PluralResource(
+            app.linkpoint.viewer.R.plurals.social_radar_meters,
+            12,
+            12,
+        )
+        assertEquals(
+            app.linkpoint.viewer.ui.UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_radar_summary_nearest_bearing_roles,
+                expectedCount,
+                expectedMeters,
+                "North",
+                expectedRoles,
+            ),
+            summary,
         )
     }
 

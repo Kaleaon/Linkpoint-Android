@@ -64,6 +64,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
@@ -1119,6 +1120,24 @@ fun WorldScreen(
     var snapshotPreviewIs360 by remember { mutableStateOf(false) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
     var retakingSnapshotPreview by remember { mutableStateOf(false) }
+    var freezeFrameEnabled by remember { mutableStateOf(false) }
+    fun setFreezeFrameEnabled(enabled: Boolean) {
+        freezeFrameEnabled = enabled
+        renderer.freezeFrameEnabled = enabled
+    }
+    LaunchedEffect(renderer) {
+        renderer.freezeFrameEnabled = freezeFrameEnabled
+    }
+    LaunchedEffect(videoRecordingState.isRecording) {
+        if (videoRecordingState.isRecording && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
+    LaunchedEffect(activeTeleport) {
+        if (activeTeleport != null && freezeFrameEnabled) {
+            setFreezeFrameEnabled(false)
+        }
+    }
     DisposableEffect(snapshotPreviewBitmap) {
         val current = snapshotPreviewBitmap
         onDispose {
@@ -1349,6 +1368,9 @@ fun WorldScreen(
                     (previous.first != null && regionIdentity.first != null && previous.first != regionIdentity.first)
                 )
             if (regionChanged) {
+                if (freezeFrameEnabled) {
+                    setFreezeFrameEnabled(false)
+                }
                 selectedPick = null
                 radialProfileTarget = null
                 sharedMediaTarget = null
@@ -1382,6 +1404,9 @@ fun WorldScreen(
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
             captureStatus = null
+            if (freezeFrameEnabled) {
+                setFreezeFrameEnabled(false)
+            }
             movementPadRevealed = false
             lastRegionIdentity = null
         }
@@ -1745,7 +1770,7 @@ fun WorldScreen(
                             enabled = host.hapticFeedbackEnabled.value,
                         )
                     }
-                    quickTouchBanner = outcome.bannerMessage?.let { hit to it }
+                    quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
                 LinkpointHaptics.perform(
@@ -3772,6 +3797,7 @@ fun WorldScreen(
                     renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
                     autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                     captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
+                    worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
                     cameraDecoupled = !zenMode && isCameraDecoupled,
                 )
                 LaunchedEffect(activeTopBanner) {
@@ -3836,6 +3862,10 @@ fun WorldScreen(
                         captureStatus = captureStatus,
                         captureInProgress = capturingPhoto || capturing360,
                         onDismissCaptureStatus = { captureStatus = null },
+                        onResumeFreezeFrame = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            setFreezeFrameEnabled(false)
+                        },
                         camMode = camMode,
                         camFocusTarget = camFocusTarget,
                     )
@@ -4274,6 +4304,11 @@ fun WorldScreen(
                                                 videoRecordingState = videoRecordingState,
                                                 studioLightThermalCapActive = studioLightThermalCapActive,
                                                 liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+                                                freezeFrameEnabled = freezeFrameEnabled,
+                                                onToggleFreezeFrame = { enabled ->
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    setFreezeFrameEnabled(enabled)
+                                                },
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
@@ -4285,7 +4320,9 @@ fun WorldScreen(
                                                         metadata = currentSnapshotMetadata(),
                                                         audioMode = selectedVideoAudioMode,
                                                     )
-                                                    if (!started) {
+                                                    if (started) {
+                                                        setFreezeFrameEnabled(false)
+                                                    } else {
                                                         performHaptic(HapticEffect.REJECT)
                                                     }
                                                 },
@@ -5117,6 +5154,11 @@ fun WorldScreen(
                             videoRecordingState = videoRecordingState,
                             studioLightThermalCapActive = studioLightThermalCapActive,
                             liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+                            freezeFrameEnabled = freezeFrameEnabled,
+                            onToggleFreezeFrame = { enabled ->
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                setFreezeFrameEnabled(enabled)
+                            },
                             selectedVideoResolution = selectedVideoResolution,
                             onSelectVideoResolution = { selectedVideoResolution = it },
                             selectedVideoAudioMode = selectedVideoAudioMode,
@@ -5128,7 +5170,9 @@ fun WorldScreen(
                                     metadata = currentSnapshotMetadata(),
                                     audioMode = selectedVideoAudioMode,
                                 )
-                                if (!started) {
+                                if (started) {
+                                    setFreezeFrameEnabled(false)
+                                } else {
                                     performHaptic(HapticEffect.REJECT)
                                 }
                             },
@@ -5176,6 +5220,11 @@ fun WorldScreen(
                 onSelectFormat = { selectedSnapshotFormat = it },
                 onSelectResolution = { selectedSnapshotResolution = it },
                 onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
+                freezeFrameEnabled = freezeFrameEnabled,
+                onFreezeFrameEnabledChange = { enabled ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    setFreezeFrameEnabled(enabled)
+                },
                 onRetake = { retakeSnapshotPreview() },
                 onDismiss = {
                     showSnapshotPreview = false
@@ -5223,6 +5272,7 @@ private fun BoxScope.WorldTopCenterBannerSlot(
     captureStatus: String?,
     captureInProgress: Boolean,
     onDismissCaptureStatus: () -> Unit,
+    onResumeFreezeFrame: () -> Unit,
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
 ) {
@@ -5313,6 +5363,12 @@ private fun BoxScope.WorldTopCenterBannerSlot(
                         onDismiss = onDismissCaptureStatus,
                     )
                 }
+            }
+
+            TopCenterBannerKind.WORLD_FROZEN -> {
+                WorldFrozenBanner(
+                    onResume = onResumeFreezeFrame,
+                )
             }
 
             TopCenterBannerKind.CAMERA_RESET -> {
@@ -7648,7 +7704,7 @@ internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
 }
 
 internal data class QuickTouchOutcome(
-    val bannerMessage: String?,
+    val bannerMessage: UiText?,
     val performHaptic: Boolean,
 )
 
@@ -7684,19 +7740,22 @@ internal fun dispatchQuickTouch(
         if (touchReach.blockedByRlva) {
             val maxTouch = touchReach.maxDistanceMeters ?: 0f
             return QuickTouchOutcome(
-                bannerMessage = "Too far to touch (RLVa limit: %.1f m)".format(maxTouch),
+                bannerMessage = UiText.StringResource(
+                    R.string.world_screen_banner_touch_blocked_rlva,
+                    maxTouch,
+                ),
                 performHaptic = false,
             )
         }
         val touched = onTouch()
         val disconnected = disconnectedBannerProvider()
         if (disconnected != null) {
-            return QuickTouchOutcome(bannerMessage = disconnected, performHaptic = false)
+            return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
         }
         val message = if (touched) {
-            "Touched $label · Face ${hit.faceIndex}"
+            UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
         } else {
-            "Touch blocked by RLVa"
+            UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
         }
         return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
     }
@@ -7716,13 +7775,13 @@ internal fun dispatchQuickTouch(
                 val sat = onSit(sitTargetId, sitOffset)
                 val disconnected = disconnectedBannerProvider()
                 if (disconnected != null) {
-                    return QuickTouchOutcome(bannerMessage = disconnected, performHaptic = false)
+                    return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
                 }
                 val message = when {
-                    sat -> "Sitting on $label"
-                    rlvaEnabled && !canSit -> "Sit blocked by RLVa"
-                    rlvaEnabled && isSeated && !canUnsit -> "Stand blocked by RLVa"
-                    else -> "Unable to sit on $label"
+                    sat -> UiText.StringResource(R.string.world_screen_banner_sitting_on, label)
+                    rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                    rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+                    else -> UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
                 }
                 QuickTouchOutcome(bannerMessage = message, performHaptic = sat)
             } else {
@@ -7732,7 +7791,10 @@ internal fun dispatchQuickTouch(
 
         ClickAction.PAY -> {
             if (targetId == null) {
-                QuickTouchOutcome(bannerMessage = "Unable to pay $label", performHaptic = false)
+                QuickTouchOutcome(
+                    bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_pay, label),
+                    performHaptic = false,
+                )
             } else {
                 onPay(targetId)
                 QuickTouchOutcome(bannerMessage = null, performHaptic = true)
@@ -7741,7 +7803,10 @@ internal fun dispatchQuickTouch(
 
         ClickAction.BUY -> {
             if (targetId == null) {
-                QuickTouchOutcome(bannerMessage = "Unable to buy $label", performHaptic = false)
+                QuickTouchOutcome(
+                    bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_buy, label),
+                    performHaptic = false,
+                )
             } else {
                 onBuy(targetId)
                 QuickTouchOutcome(bannerMessage = null, performHaptic = true)
@@ -7754,18 +7819,21 @@ internal fun dispatchQuickTouch(
         }
 
         ClickAction.PLAY -> {
-            val message = onPlayMedia()
+            val message = onPlayMedia()?.let { UiText.DynamicString(it) }
             QuickTouchOutcome(bannerMessage = message, performHaptic = true)
         }
 
         ClickAction.OPEN_MEDIA -> {
-            val message = onOpenMedia()
+            val message = onOpenMedia()?.let { UiText.DynamicString(it) }
             QuickTouchOutcome(bannerMessage = message, performHaptic = true)
         }
 
         ClickAction.ZOOM -> {
             onZoom()
-            QuickTouchOutcome(bannerMessage = "Focused on $label", performHaptic = true)
+            QuickTouchOutcome(
+                bannerMessage = UiText.StringResource(R.string.world_screen_banner_focused_on, label),
+                performHaptic = true,
+            )
         }
 
         ClickAction.TOUCH -> dispatchTouch()
@@ -7845,6 +7913,67 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+@Composable
+internal fun WorldFrozenBanner(
+    onResume: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = cs.surfaceContainer.copy(alpha = 0.88f),
+        contentColor = cs.onSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_frozen_banner"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AcUnit,
+                contentDescription = null,
+                tint = cs.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_frozen_banner_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+            val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
+            ThemedClickableSurface(
+                onClick = onResume,
+                shape = CircleShape,
+                color = cs.secondary.copy(alpha = 0.20f),
+                contentColor = cs.secondary,
+                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = resumeCd }
+                    .testTag("world_frozen_resume_button"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_frozen_banner_resume),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.secondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -8818,7 +8947,7 @@ private fun WorldWornHudSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.world_hud_panel_title),
         sheetState = hudSheetState,
-        playTransitionSound = false,
+        playTransitionSound = true,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
     ) {
@@ -8867,6 +8996,13 @@ private fun WorldWornHudSheet(
                     if (!rlvaCanShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.toggleHudVisibility(option.localId)
+                    onSyncHudState()
+                },
+                onBringHudToFront = { option ->
+                    if (!rlvaCanShowHuds) return@WornHudPanel
+                    if (renderer.bringHudToFront(option.localId)) {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                    }
                     onSyncHudState()
                 },
                 onOpenHudMedia = { option ->

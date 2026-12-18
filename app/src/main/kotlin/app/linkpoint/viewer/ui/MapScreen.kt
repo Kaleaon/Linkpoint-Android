@@ -6,12 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +65,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -128,10 +127,14 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -291,9 +294,9 @@ internal object MapScreenAccessibility {
     }
 
     /** Format resident count label for search results (e.g. "1 resident", "18 residents"). */
-    fun formatResidentCount(agents: Int): String {
+    fun formatResidentCount(agents: Int): UiText {
         val safe = agents.coerceAtLeast(0)
-        return if (safe == 1) "1 resident" else "$safe residents"
+        return UiText.PluralResource(R.plurals.world_map_resident_count, safe, safe)
     }
 
     const val MIN_OVERRIDE_XY = 0f
@@ -1665,7 +1668,7 @@ private fun WorldMapCanvasPanel(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .minimumInteractiveComponentSize()
-                            .clickable(role = Role.Button) {
+                            .audioClickable(role = Role.Button) {
                                 onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
                                 onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
                                 showJumpGridDialog = true
@@ -2242,10 +2245,11 @@ private fun MapInspectorSearchAndSelectionSection(
                 )
             }
         } else if (searchError != null) {
-            Text(
+            ThemedInlineStatusText(
                 text = searchError!!,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("map_search_error"),
             )
         } else if (searchResults.isNotEmpty()) {
@@ -2273,7 +2277,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                 .background(
                                     if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
                                 )
-                                .selectable(
+                                .audioSelectable(
                                     selected = isSelected,
                                     role = Role.RadioButton,
                                     onClick = { selectSearchResult(block, null) },
@@ -2293,7 +2297,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents)}",
+                                    text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -3483,7 +3487,8 @@ internal fun WorldMapTile(
                 }
             }
             .semantics { contentDescription = tileDescription }
-            .clickable(
+            .themedEnabledState(isOnline)
+            .audioClickable(
                 enabled = isOnline,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.world_map_select_region_center_teleport_action),

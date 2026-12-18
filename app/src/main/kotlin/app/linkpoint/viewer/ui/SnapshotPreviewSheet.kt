@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -242,6 +243,8 @@ fun SnapshotPreviewSheet(
     modifier: Modifier = Modifier,
     is360Panorama: Boolean = false,
     onStatusMessage: (String) -> Unit = {},
+    freezeFrameEnabled: Boolean = false,
+    onFreezeFrameEnabledChange: (Boolean) -> Unit = {},
 ) {
     LocalRecompositionObserver.current?.invoke("SnapshotPreviewSheet")
     val previewRenderObserver = LocalSnapshotPreviewRenderObserver.current
@@ -559,6 +562,7 @@ fun SnapshotPreviewSheet(
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .themedEnabledState(!isUploadingOrQuoting)
                                         .clip(segShape)
                                         .background(
                                             if (selected) cs.primaryContainer else Color.Transparent,
@@ -676,49 +680,25 @@ fun SnapshotPreviewSheet(
                     singleLine = true,
                 )
 
-                // Hide HUD before capture toggle (Firestorm Freeze Frame parity)
-                ThemedSwitchRow(
-                    title = stringResource(R.string.snapshot_preview_hide_hud_label),
-                    checked = hideHudBeforeCapture,
-                    onCheckedChange = onHideHudBeforeCaptureChange,
-                    modifier = Modifier.testTag("snapshot_preview_hide_hud_toggle"),
-                    summary = stringResource(R.string.snapshot_preview_hide_hud_summary),
-                    enabled = !retaking && !isUploadingOrQuoting,
-                )
-
-                // Postcard attribution footer toggle (2D snapshots)
-                if (!is360Panorama) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.snapshot_preview_postcard_label),
-                        checked = showPostcardBadge,
-                        onCheckedChange = { enabled ->
-                            showPostcardBadge = enabled
-                            invalidateQuote()
-                        },
-                        modifier = Modifier.testTag("snapshot_preview_postcard_toggle"),
-                        summary = stringResource(R.string.snapshot_preview_postcard_summary),
-                        enabled = !retaking && !isUploadingOrQuoting && !savingToDevice && !sharingSnapshot,
-                    )
-                }
-
-                // Privacy toggle: include region, parcel, and SLURL in metadata & share caption
-                ThemedSwitchRow(
-                    title = stringResource(R.string.snapshot_preview_include_location_label),
-                    checked = includeLocationMetadata,
-                    onCheckedChange = { includeLocationMetadata = it },
-                    modifier = Modifier.testTag("snapshot_preview_include_location_toggle"),
-                    summary = stringResource(R.string.snapshot_preview_include_location_summary),
-                    enabled = !retaking && !savingToDevice && !sharingSnapshot,
-                )
-
-                // Opt-in photographer name attribution
-                ThemedSwitchRow(
-                    title = stringResource(R.string.snapshot_preview_include_photographer_label),
-                    checked = includePhotographerAttribution,
-                    onCheckedChange = { includePhotographerAttribution = it },
-                    modifier = Modifier.testTag("snapshot_preview_include_photographer_toggle"),
-                    summary = stringResource(R.string.snapshot_preview_include_photographer_summary),
-                    enabled = !retaking && !savingToDevice && !sharingSnapshot,
+                SnapshotPreviewOptionsSection(
+                    hideHudBeforeCapture = hideHudBeforeCapture,
+                    onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
+                    freezeFrameEnabled = freezeFrameEnabled,
+                    onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
+                    is360Panorama = is360Panorama,
+                    showPostcardBadge = showPostcardBadge,
+                    onShowPostcardBadgeChange = { enabled ->
+                        showPostcardBadge = enabled
+                        invalidateQuote()
+                    },
+                    includeLocationMetadata = includeLocationMetadata,
+                    onIncludeLocationMetadataChange = { includeLocationMetadata = it },
+                    includePhotographerAttribution = includePhotographerAttribution,
+                    onIncludePhotographerAttributionChange = { includePhotographerAttribution = it },
+                    retaking = retaking,
+                    isUploadingOrQuoting = isUploadingOrQuoting,
+                    savingToDevice = savingToDevice,
+                    sharingSnapshot = sharingSnapshot,
                 )
 
                 // 4. Destination & Fee Metadata Row
@@ -1106,6 +1086,77 @@ fun SnapshotPreviewSheet(
             }
         }
     }
+}
+
+@Composable
+private fun SnapshotPreviewOptionsSection(
+    hideHudBeforeCapture: Boolean,
+    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    freezeFrameEnabled: Boolean,
+    onFreezeFrameEnabledChange: (Boolean) -> Unit,
+    is360Panorama: Boolean,
+    showPostcardBadge: Boolean,
+    onShowPostcardBadgeChange: (Boolean) -> Unit,
+    includeLocationMetadata: Boolean,
+    onIncludeLocationMetadataChange: (Boolean) -> Unit,
+    includePhotographerAttribution: Boolean,
+    onIncludePhotographerAttributionChange: (Boolean) -> Unit,
+    retaking: Boolean,
+    isUploadingOrQuoting: Boolean,
+    savingToDevice: Boolean,
+    sharingSnapshot: Boolean,
+) {
+    // Hide HUD before capture toggle
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_hide_hud_label),
+        checked = hideHudBeforeCapture,
+        onCheckedChange = onHideHudBeforeCaptureChange,
+        modifier = Modifier.testTag("snapshot_preview_hide_hud_toggle"),
+        summary = stringResource(R.string.snapshot_preview_hide_hud_summary),
+        enabled = !retaking && !isUploadingOrQuoting,
+    )
+
+    // Freeze Frame toggle (Firestorm / SL Viewer Freeze Frame parity)
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_freeze_frame_label),
+        checked = freezeFrameEnabled,
+        onCheckedChange = onFreezeFrameEnabledChange,
+        modifier = Modifier.testTag("snapshot_preview_freeze_frame_toggle"),
+        summary = stringResource(R.string.snapshot_preview_freeze_frame_summary),
+        enabled = !retaking && !isUploadingOrQuoting,
+    )
+
+    // Postcard attribution footer toggle (2D snapshots)
+    if (!is360Panorama) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.snapshot_preview_postcard_label),
+            checked = showPostcardBadge,
+            onCheckedChange = onShowPostcardBadgeChange,
+            modifier = Modifier.testTag("snapshot_preview_postcard_toggle"),
+            summary = stringResource(R.string.snapshot_preview_postcard_summary),
+            enabled = !retaking && !isUploadingOrQuoting && !savingToDevice && !sharingSnapshot,
+        )
+    }
+
+    // Privacy toggle: include region, parcel, and SLURL in metadata & share caption
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_include_location_label),
+        checked = includeLocationMetadata,
+        onCheckedChange = onIncludeLocationMetadataChange,
+        modifier = Modifier.testTag("snapshot_preview_include_location_toggle"),
+        summary = stringResource(R.string.snapshot_preview_include_location_summary),
+        enabled = !retaking && !savingToDevice && !sharingSnapshot,
+    )
+
+    // Opt-in photographer name attribution
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_include_photographer_label),
+        checked = includePhotographerAttribution,
+        onCheckedChange = onIncludePhotographerAttributionChange,
+        modifier = Modifier.testTag("snapshot_preview_include_photographer_toggle"),
+        summary = stringResource(R.string.snapshot_preview_include_photographer_summary),
+        enabled = !retaking && !savingToDevice && !sharingSnapshot,
+    )
 }
 
 @Composable

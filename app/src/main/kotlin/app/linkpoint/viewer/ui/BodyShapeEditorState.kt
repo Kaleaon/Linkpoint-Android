@@ -633,8 +633,9 @@ internal data class BodyShapeEditorState(
 
     /**
      * Reconcile grid sync progress from [AppearanceSyncState].
-     * Keeps [dirty] active on `Uploading`, `Baking`, or `Failed`, and clears [dirty] only when
-     * [AppearanceSyncState.Succeeded] is observed for an in-flight sync.
+     * Keeps [dirty] active on `Uploading`, `Baking`, or pre-upload `Failed`, and reconciles the
+     * saved draft via [onSyncedToGrid] when [AppearanceSyncState.Succeeded] or a post-upload
+     * rebake failure (`Failed(persisted = true)`) is observed for an in-flight sync.
      */
     fun onSyncStateChanged(
         syncState: AppearanceSyncState,
@@ -655,12 +656,27 @@ internal data class BodyShapeEditorState(
         }
 
         is AppearanceSyncState.Failed -> if (syncPending) {
+            if (syncState.persisted) {
+                onSyncedToGrid(
+                    shapeItemId = shapeItemId,
+                    shapeName = shapeName,
+                    ownerId = ownerId,
+                    savedAsNew = savedAsNew,
+                )
+            } else {
+                copy(syncPending = false, syncSaveAsNewPending = false)
+            }
+        } else {
+            this
+        }
+
+        is AppearanceSyncState.Idle -> if (syncPending) {
             copy(syncPending = false, syncSaveAsNewPending = false)
         } else {
             this
         }
 
-        is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking, is AppearanceSyncState.Idle -> this
+        is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> this
     }
 
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState {
@@ -674,18 +690,28 @@ internal data class BodyShapeEditorState(
         val key = slot to itemId
         val baseParams = baselineParams ?: params
         val synced = wearable.applyToVisualParams(baseParams)
-        val nextParams = if (!hasAnyDirty) synced.copyOf() else params
-        val hasDirtyDraft = if (!slot.allowsMultipleLayers) {
-            dirtySlots.any { it.first == slot }
+        val hasMatchingDirtyDraft = if (!slot.allowsMultipleLayers) {
+            dirtySlots.any { (dirtySlot, dirtyItemId) ->
+                dirtySlot == slot && (itemId == null || dirtyItemId == null || dirtyItemId == itemId)
+            }
         } else {
             key in dirtySlots
         }
+        val replacedDifferentItem = !slot.allowsMultipleLayers &&
+            itemId != null &&
+            !hasMatchingDirtyDraft &&
+            dirtySlots.any { (dirtySlot, dirtyItemId) ->
+                dirtySlot == slot && dirtyItemId != null && dirtyItemId != itemId
+            }
         val existingDraft = if (!slot.allowsMultipleLayers) {
-            draftWearables[key] ?: draftWearables.entries.firstOrNull { it.key.first == slot }?.value
+            draftWearables[key]
+                ?: draftWearables.entries.firstOrNull { (draftKey, _) ->
+                    draftKey.first == slot && (itemId == null || draftKey.second == null || draftKey.second == itemId)
+                }?.value
         } else {
             draftWearables[key]
         }
-        val resolvedDraft = if (hasDirtyDraft) {
+        val resolvedDraft = if (hasMatchingDirtyDraft) {
             existingDraft ?: run {
                 val slotSpecs = VisualParams.slidersFor(slot)
                 if (slotSpecs.isNotEmpty()) wearable.withVisualParams(params, slotSpecs) else wearable
@@ -693,15 +719,17 @@ internal data class BodyShapeEditorState(
         } else {
             wearable
         }
-        val nextDirtySlots = if (hasDirtyDraft) {
-            dirtySlots.addCanonical(slot, key)
-        } else {
-            dirtySlots
+        val nextDirtySlots = when {
+            hasMatchingDirtyDraft -> dirtySlots.addCanonical(slot, key)
+            replacedDifferentItem -> dirtySlots.filterNot { it.first == slot }.toSet()
+            else -> dirtySlots
         }
+        val nextParams = if (nextDirtySlots.isEmpty()) synced.copyOf() else params
         return copy(
             hydrated = true,
             baselineParams = synced,
             params = nextParams,
+            dirty = nextDirtySlots.isNotEmpty(),
             dirtySlots = nextDirtySlots,
             wearableLoadStates = wearableLoadStates.putCanonical(slot, key, WearableLoadState.Loaded(wearable)),
             savedWearables = savedWearables.putCanonical(slot, key, wearable),

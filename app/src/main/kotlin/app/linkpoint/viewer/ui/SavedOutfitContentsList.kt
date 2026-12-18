@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -174,6 +175,7 @@ internal fun SavedOutfitContentsList(
     modifier: Modifier = Modifier,
     testTagPrefix: String = "outfit",
     onFindOriginalItem: ((InventoryItem) -> Unit)? = null,
+    onEditWearableItem: ((WornWearable) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
@@ -223,6 +225,7 @@ internal fun SavedOutfitContentsList(
                 val moreActionsLabel = stringResource(R.string.world_area_search_action_more)
                 val removeFromOutfitLabel = stringResource(R.string.outfits_item_remove_from_outfit)
                 val findOriginalLabel = stringResource(R.string.inventory_action_find_original)
+                val editLabel = stringResource(R.string.social_info_edit)
 
                 Column(
                     modifier = Modifier
@@ -257,11 +260,13 @@ internal fun SavedOutfitContentsList(
                             moreActionsLabel = moreActionsLabel,
                             removeFromOutfitLabel = removeFromOutfitLabel,
                             findOriginalLabel = findOriginalLabel,
+                            editLabel = editLabel,
                             testTagPrefix = testTagPrefix,
                             onWearItem = onWearItem,
                             onTakeOffOrDetachItem = onTakeOffOrDetachItem,
                             onRemoveItemFromOutfit = onRemoveItemFromOutfit,
                             onFindOriginalItem = onFindOriginalItem,
+                            onEditWearableItem = onEditWearableItem,
                         )
                     }
                 }
@@ -286,11 +291,13 @@ private fun SavedOutfitContentItemRow(
     moreActionsLabel: String,
     removeFromOutfitLabel: String,
     findOriginalLabel: String,
+    editLabel: String,
     testTagPrefix: String,
     onWearItem: (InventoryItem, Boolean) -> Unit,
     onTakeOffOrDetachItem: (InventoryItem) -> Unit,
     onRemoveItemFromOutfit: (InventoryItem) -> Unit,
     onFindOriginalItem: ((InventoryItem) -> Unit)? = null,
+    onEditWearableItem: ((WornWearable) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember(item.id) { mutableStateOf(false) }
@@ -517,6 +524,26 @@ private fun SavedOutfitContentItemRow(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("${testTagPrefix}_item_menu_wear_${item.id}"),
+                                )
+                            }
+                            val wornWearable = actionState.wornWearable
+                            if (actionState.canEditWearable && wornWearable != null && onEditWearableItem != null) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(editLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onEditWearableItem(wornWearable)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("${testTagPrefix}_item_menu_edit_${item.id}"),
                                 )
                             }
                             if (actionState.isWorn) {

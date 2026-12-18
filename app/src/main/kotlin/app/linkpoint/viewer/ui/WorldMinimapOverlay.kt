@@ -20,11 +20,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
@@ -178,25 +182,55 @@ internal object MinimapAccessibility {
         zoomLabel: String,
         friendCount: Int = 0,
         blockedCount: Int = 0,
-    ): String {
-        val avatarLabel = when (pipCount) {
-            0 -> "0 nearby avatars"
-            1 -> "1 nearby avatar"
-            else -> "$pipCount nearby avatars"
+    ): UiText {
+        val avatarLabel = UiText.PluralResource(R.plurals.world_minimap_nearby_avatars, pipCount, pipCount)
+        val roleBreakdown: UiText? = when {
+            friendCount > 0 && blockedCount > 0 -> UiText.StringResource(
+                R.string.social_radar_list_join,
+                UiText.PluralResource(R.plurals.world_minimap_friend_count, friendCount, friendCount),
+                UiText.StringResource(R.string.world_minimap_blocked_count, blockedCount),
+            )
+
+            friendCount > 0 -> UiText.PluralResource(R.plurals.world_minimap_friend_count, friendCount, friendCount)
+
+            blockedCount > 0 -> UiText.StringResource(R.string.world_minimap_blocked_count, blockedCount)
+
+            else -> null
         }
-        val roleBreakdown = buildList {
-            if (friendCount > 0) {
-                add(if (friendCount == 1) "1 friend" else "$friendCount friends")
-            }
-            if (blockedCount > 0) {
-                add("$blockedCount blocked")
-            }
-        }.joinToString(", ")
-        val roleSuffix = if (roleBreakdown.isNotEmpty()) ", $roleBreakdown" else ""
         return if (rlvaCanShowLocation) {
-            "Mini-Map at ${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}, zoom $zoomLabel, $avatarLabel$roleSuffix"
+            if (roleBreakdown != null) {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_with_location_roles,
+                    selfPos.x.roundToInt(),
+                    selfPos.y.roundToInt(),
+                    zoomLabel,
+                    avatarLabel,
+                    roleBreakdown,
+                )
+            } else {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_with_location,
+                    selfPos.x.roundToInt(),
+                    selfPos.y.roundToInt(),
+                    zoomLabel,
+                    avatarLabel,
+                )
+            }
         } else {
-            "Mini-Map, zoom $zoomLabel, $avatarLabel$roleSuffix"
+            if (roleBreakdown != null) {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_restricted_roles,
+                    zoomLabel,
+                    avatarLabel,
+                    roleBreakdown,
+                )
+            } else {
+                UiText.StringResource(
+                    R.string.world_minimap_cd_restricted,
+                    zoomLabel,
+                    avatarLabel,
+                )
+            }
         }
     }
 
@@ -258,6 +292,14 @@ internal object MinimapAccessibility {
         rlvaCanShowNames: Boolean = true,
         onSelectNearest: ((MiniMapAvatarPip) -> Unit)? = null,
         labels: MinimapCanvasSemanticsLabels = MinimapCanvasSemanticsLabels.DEFAULT,
+        panNorthLabel: String = "Pan north",
+        panSouthLabel: String = "Pan south",
+        panEastLabel: String = "Pan east",
+        panWestLabel: String = "Pan west",
+        onPanNorth: (() -> Unit)? = null,
+        onPanSouth: (() -> Unit)? = null,
+        onPanEast: (() -> Unit)? = null,
+        onPanWest: (() -> Unit)? = null,
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = description
         stateDescription = state
@@ -305,6 +347,38 @@ internal object MinimapAccessibility {
                     )
                 }
             }
+            if (onPanNorth != null) {
+                add(
+                    CustomAccessibilityAction(panNorthLabel) {
+                        onPanNorth()
+                        true
+                    },
+                )
+            }
+            if (onPanSouth != null) {
+                add(
+                    CustomAccessibilityAction(panSouthLabel) {
+                        onPanSouth()
+                        true
+                    },
+                )
+            }
+            if (onPanEast != null) {
+                add(
+                    CustomAccessibilityAction(panEastLabel) {
+                        onPanEast()
+                        true
+                    },
+                )
+            }
+            if (onPanWest != null) {
+                add(
+                    CustomAccessibilityAction(panWestLabel) {
+                        onPanWest()
+                        true
+                    },
+                )
+            }
         }
     }
 
@@ -314,6 +388,10 @@ internal object MinimapAccessibility {
         isShiftPressed: Boolean,
         onWalk: () -> Unit,
         onTeleport: () -> Unit,
+        onPanNorth: (() -> Unit)? = null,
+        onPanSouth: (() -> Unit)? = null,
+        onPanEast: (() -> Unit)? = null,
+        onPanWest: (() -> Unit)? = null,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
         return when (key) {
@@ -321,6 +399,26 @@ internal object MinimapAccessibility {
                 if (isShiftPressed) onTeleport() else onWalk()
                 true
             }
+
+            Key.DirectionUp -> onPanNorth?.let {
+                it()
+                true
+            } ?: false
+
+            Key.DirectionDown -> onPanSouth?.let {
+                it()
+                true
+            } ?: false
+
+            Key.DirectionRight -> onPanEast?.let {
+                it()
+                true
+            } ?: false
+
+            Key.DirectionLeft -> onPanWest?.let {
+                it()
+                true
+            } ?: false
 
             else -> false
         }
@@ -711,6 +809,27 @@ fun WorldMinimapOverlay(
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
+    val panNorthLabel = stringResource(R.string.world_map_pan_north_cd)
+    val panSouthLabel = stringResource(R.string.world_map_pan_south_cd)
+    val panEastLabel = stringResource(R.string.world_map_pan_east_cd)
+    val panWestLabel = stringResource(R.string.world_map_pan_west_cd)
+    val stepPan: (stepRight: Float, stepUp: Float) -> Unit = { stepRight, stepUp ->
+        val (nextX, nextY) = MiniMapNavigation.applyStepPan(
+            selfPos = currentSelfPosState.value,
+            currentPanOffsetX = currentPanOffsetX,
+            currentPanOffsetY = currentPanOffsetY,
+            stepRight = stepRight,
+            stepUp = stepUp,
+            zoom = currentZoom,
+            rotateWithCamera = currentRotateWithCamera,
+            cameraYawRad = currentCameraYawRadState.value,
+        )
+        currentOnPan(nextX, nextY)
+    }
+    val onPanNorth: () -> Unit = { stepPan(0f, 1f) }
+    val onPanSouth: () -> Unit = { stepPan(0f, -1f) }
+    val onPanEast: () -> Unit = { stepPan(1f, 0f) }
+    val onPanWest: () -> Unit = { stepPan(-1f, 0f) }
 
     if (collapsedToPill) {
         val stackCollapsedHeader = shouldStackMinimapHeader(
@@ -797,14 +916,8 @@ fun WorldMinimapOverlay(
         horizontalPaddingDp = 16.dp,
     )
 
-    val accessibilitySnapshotState = remember(
-        quantizedSelfPosState,
-        pipsState,
-        rlvaCanShowLocation,
-        state.zoom.label,
-        state.rotateWithCamera,
-        state.activeWaypoint,
-    ) {
+    val context = LocalContext.current
+    val accessibilitySnapshotState = remember(context, quantizedSelfPosState, pipsState, rlvaCanShowLocation, state.zoom.label, state.rotateWithCamera, state.activeWaypoint) {
         derivedStateOf {
             val qPos = quantizedSelfPosState.value
             val quantizedVec = Vec3(qPos.x.toFloat(), qPos.y.toFloat(), qPos.z.toFloat())
@@ -819,7 +932,7 @@ fun WorldMinimapOverlay(
                 zoomLabel = state.zoom.label,
                 friendCount = friendCount,
                 blockedCount = blockedCount,
-            )
+            ).asString(context)
             val stateDescription = MinimapAccessibility.formatStateDescription(
                 rotateWithCamera = state.rotateWithCamera,
                 activeWaypoint = state.activeWaypoint,
@@ -843,84 +956,30 @@ fun WorldMinimapOverlay(
     ) {
         Box {
             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (stackExpandedHeader) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        MinimapCoordinateHeader(
-                            selfPosState = selfPosState,
-                            rlvaCanShowLocation = rlvaCanShowLocation,
-                            headerFocusRequester = headerFocusRequester,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MinimapOverflowMenuButton(
-                                state = state,
-                                onToggleChatRings = onToggleChatRings,
-                                onToggleWhisperRing = onToggleWhisperRing,
-                                onToggleChatRing = onToggleChatRing,
-                                onToggleShoutRing = onToggleShoutRing,
-                                onToggleAutoCenter = onToggleAutoCenter,
-                                onRecenter = onRecenter,
-                                onStopTracking = onStopTracking,
-                                onToggleShowObjects = onToggleShowObjects,
-                                onToggleShowPropertyLines = onToggleShowPropertyLines,
-                                onToggleShowParcelsForSale = onToggleShowParcelsForSale,
-                                onOpenAboutLand = onOpenAboutLand,
-                                onOpenWorldMap = onOpenWorldMap,
-                            )
-                            ThemedIconButton(
-                                onClick = onClose,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("minimap_close_button"),
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MinimapCoordinateHeader(
-                            selfPosState = selfPosState,
-                            rlvaCanShowLocation = rlvaCanShowLocation,
-                            headerFocusRequester = headerFocusRequester,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MinimapOverflowMenuButton(
-                            state = state,
-                            onToggleChatRings = onToggleChatRings,
-                            onToggleWhisperRing = onToggleWhisperRing,
-                            onToggleChatRing = onToggleChatRing,
-                            onToggleShoutRing = onToggleShoutRing,
-                            onToggleAutoCenter = onToggleAutoCenter,
-                            onRecenter = onRecenter,
-                            onStopTracking = onStopTracking,
-                            onToggleShowObjects = onToggleShowObjects,
-                            onToggleShowPropertyLines = onToggleShowPropertyLines,
-                            onToggleShowParcelsForSale = onToggleShowParcelsForSale,
-                            onOpenAboutLand = onOpenAboutLand,
-                            onOpenWorldMap = onOpenWorldMap,
-                        )
-                        ThemedIconButton(
-                            onClick = onClose,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("minimap_close_button"),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
+                MinimapExpandedHeader(
+                    stackExpandedHeader = stackExpandedHeader,
+                    state = state,
+                    selfPosState = selfPosState,
+                    rlvaCanShowLocation = rlvaCanShowLocation,
+                    headerFocusRequester = headerFocusRequester,
+                    onToggleChatRings = onToggleChatRings,
+                    onToggleWhisperRing = onToggleWhisperRing,
+                    onToggleChatRing = onToggleChatRing,
+                    onToggleShoutRing = onToggleShoutRing,
+                    onToggleAutoCenter = onToggleAutoCenter,
+                    onRecenter = onRecenter,
+                    onPanNorth = onPanNorth,
+                    onPanSouth = onPanSouth,
+                    onPanEast = onPanEast,
+                    onPanWest = onPanWest,
+                    onStopTracking = onStopTracking,
+                    onToggleShowObjects = onToggleShowObjects,
+                    onToggleShowPropertyLines = onToggleShowPropertyLines,
+                    onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+                    onOpenAboutLand = onOpenAboutLand,
+                    onOpenWorldMap = onOpenWorldMap,
+                    onClose = onClose,
+                )
 
                 Box(
                     modifier = Modifier
@@ -960,6 +1019,10 @@ fun WorldMinimapOverlay(
                                         )
                                     }
                                 },
+                                onPanNorth = onPanNorth,
+                                onPanSouth = onPanSouth,
+                                onPanEast = onPanEast,
+                                onPanWest = onPanWest,
                             )
                         }
                         .let { mod ->
@@ -970,13 +1033,37 @@ fun WorldMinimapOverlay(
                                     description = snapshot.description,
                                     state = snapshot.stateDescription,
                                     nearestPip = snapshot.nearestPip,
-                                    onWalkToCenter = { onTapWalk(MinimapAccessibility.REGION_CENTER_COORD, MinimapAccessibility.REGION_CENTER_COORD) },
-                                    onTeleportToCenter = { onLongPressTeleport(MinimapAccessibility.REGION_CENTER_COORD, MinimapAccessibility.REGION_CENTER_COORD) },
+                                    onWalkToCenter = {
+                                        onTapWalk(
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                        )
+                                    },
+                                    onTeleportToCenter = {
+                                        onLongPressTeleport(
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                            MinimapAccessibility.REGION_CENTER_COORD,
+                                        )
+                                    },
                                     onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
-                                    onTeleportToNearest = { pip -> if (onTeleportToAvatar != null) onTeleportToAvatar(pip) else onLongPressTeleport(pip.x, pip.y) },
+                                    onTeleportToNearest = { pip ->
+                                        if (onTeleportToAvatar != null) {
+                                            onTeleportToAvatar(pip)
+                                        } else {
+                                            onLongPressTeleport(pip.x, pip.y)
+                                        }
+                                    },
                                     rlvaCanShowNames = rlvaCanShowNames,
                                     onSelectNearest = { pip -> selectedPipId = pip.id },
                                     labels = minimapLabels,
+                                    panNorthLabel = panNorthLabel,
+                                    panSouthLabel = panSouthLabel,
+                                    panEastLabel = panEastLabel,
+                                    panWestLabel = panWestLabel,
+                                    onPanNorth = onPanNorth,
+                                    onPanSouth = onPanSouth,
+                                    onPanEast = onPanEast,
+                                    onPanWest = onPanWest,
                                 ).invoke(this)
                             }
                         }
@@ -1579,6 +1666,96 @@ fun WorldMinimapOverlay(
 }
 
 @Composable
+private fun MinimapExpandedHeader(
+    stackExpandedHeader: Boolean,
+    state: MiniMapState,
+    selfPosState: State<Vec3>,
+    rlvaCanShowLocation: Boolean,
+    headerFocusRequester: FocusRequester,
+    onToggleChatRings: (Boolean) -> Unit,
+    onToggleWhisperRing: (Boolean) -> Unit,
+    onToggleChatRing: (Boolean) -> Unit,
+    onToggleShoutRing: (Boolean) -> Unit,
+    onToggleAutoCenter: (Boolean) -> Unit,
+    onRecenter: () -> Unit,
+    onPanNorth: () -> Unit,
+    onPanSouth: () -> Unit,
+    onPanEast: () -> Unit,
+    onPanWest: () -> Unit,
+    onStopTracking: () -> Unit,
+    onToggleShowObjects: (Boolean) -> Unit,
+    onToggleShowPropertyLines: (Boolean) -> Unit,
+    onToggleShowParcelsForSale: (Boolean) -> Unit,
+    onOpenAboutLand: () -> Unit,
+    onOpenWorldMap: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val actions: @Composable () -> Unit = {
+        MinimapOverflowMenuButton(
+            state = state,
+            onToggleChatRings = onToggleChatRings,
+            onToggleWhisperRing = onToggleWhisperRing,
+            onToggleChatRing = onToggleChatRing,
+            onToggleShoutRing = onToggleShoutRing,
+            onToggleAutoCenter = onToggleAutoCenter,
+            onRecenter = onRecenter,
+            onPanNorth = onPanNorth,
+            onPanSouth = onPanSouth,
+            onPanEast = onPanEast,
+            onPanWest = onPanWest,
+            onStopTracking = onStopTracking,
+            onToggleShowObjects = onToggleShowObjects,
+            onToggleShowPropertyLines = onToggleShowPropertyLines,
+            onToggleShowParcelsForSale = onToggleShowParcelsForSale,
+            onOpenAboutLand = onOpenAboutLand,
+            onOpenWorldMap = onOpenWorldMap,
+        )
+        ThemedIconButton(
+            onClick = onClose,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("minimap_close_button"),
+        ) {
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+        }
+    }
+    if (stackExpandedHeader) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            MinimapCoordinateHeader(
+                selfPosState = selfPosState,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+                headerFocusRequester = headerFocusRequester,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                actions()
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MinimapCoordinateHeader(
+                selfPosState = selfPosState,
+                rlvaCanShowLocation = rlvaCanShowLocation,
+                headerFocusRequester = headerFocusRequester,
+                modifier = Modifier.weight(1f),
+            )
+            actions()
+        }
+    }
+}
+
+@Composable
 private fun MinimapCoordinateHeader(
     selfPosState: State<Vec3>,
     rlvaCanShowLocation: Boolean,
@@ -1619,6 +1796,10 @@ private fun MinimapOverflowMenuButton(
     onToggleShoutRing: (Boolean) -> Unit,
     onToggleAutoCenter: (Boolean) -> Unit,
     onRecenter: () -> Unit,
+    onPanNorth: () -> Unit,
+    onPanSouth: () -> Unit,
+    onPanEast: () -> Unit,
+    onPanWest: () -> Unit,
     onStopTracking: () -> Unit,
     onToggleShowObjects: (Boolean) -> Unit,
     onToggleShowPropertyLines: (Boolean) -> Unit,
@@ -1785,6 +1966,39 @@ private fun MinimapOverflowMenuButton(
                     onOpenWorldMap()
                 },
                 modifier = Modifier.testTag("minimap_menu_world_map"),
+            )
+            HorizontalDivider()
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_map_pan_north_cd)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = onPanNorth,
+                modifier = Modifier.testTag("minimap_menu_pan_north"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_map_pan_south_cd)) },
+                leadingIcon = {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = onPanSouth,
+                modifier = Modifier.testTag("minimap_menu_pan_south"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_map_pan_east_cd)) },
+                leadingIcon = {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = onPanEast,
+                modifier = Modifier.testTag("minimap_menu_pan_east"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_map_pan_west_cd)) },
+                leadingIcon = {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = onPanWest,
+                modifier = Modifier.testTag("minimap_menu_pan_west"),
             )
         }
     }

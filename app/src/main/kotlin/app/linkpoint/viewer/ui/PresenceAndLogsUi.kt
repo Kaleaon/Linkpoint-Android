@@ -125,6 +125,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -723,6 +724,8 @@ fun ChatLogHistorySheet(
     onOpenLocal: (() -> Unit)? = null,
     onOpenIm: ((peerId: UUID, peerName: String) -> Unit)? = null,
     onOpenGroup: ((groupId: UUID, groupName: String) -> Unit)? = null,
+    initialChannelKey: String = ChatLogStore.CHANNEL_ALL,
+    initialQuery: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -750,9 +753,9 @@ fun ChatLogHistorySheet(
         )
     }
     var loading by remember { mutableStateOf(true) }
-    var searchQuery by remember { mutableStateOf("") }
-    var debouncedQuery by remember { mutableStateOf("") }
-    var selectedChannel by remember { mutableStateOf(ChatLogStore.CHANNEL_ALL) }
+    var searchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var debouncedQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
+    var selectedChannel by remember(initialChannelKey) { mutableStateOf(initialChannelKey) }
     var filtered by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -769,6 +772,7 @@ fun ChatLogHistorySheet(
         }
 
     LaunchedEffect(searchQuery) {
+        if (searchQuery == debouncedQuery) return@LaunchedEffect
         if (searchQuery.isEmpty()) {
             debouncedQuery = ""
         } else {
@@ -932,11 +936,13 @@ fun ChatLogHistorySheet(
                                             context.startActivity(chooser)
                                         }.onFailure { error ->
                                             if (error is CancellationException) throw error
-                                            statusMessage = "Share unavailable on this device."
+                                            statusMessage = context.getString(R.string.shell_logs_share_unavailable)
                                         }
                                 },
                                 onFailure = {
-                                    statusMessage = "Share failed: ${it.message ?: "unknown error"}"
+                                    val errDetail = it.message?.takeIf { m -> m.isNotBlank() }
+                                        ?: context.getString(R.string.shell_dest_unknown_error)
+                                    statusMessage = context.getString(R.string.shell_logs_share_failed, errDetail)
                                 },
                             )
                         }
@@ -1133,6 +1139,7 @@ fun ChatLogHistorySheet(
                                 Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .themedEnabledState(canNavigate)
                                     .clip(MaterialTheme.shapes.medium)
                                     .clickable(
                                         enabled = canNavigate,
@@ -1251,7 +1258,7 @@ fun ChatLogHistorySheet(
                                 )
                             filtered = emptyList()
                             reloadRevision++
-                            statusMessage = "Cleared saved logs."
+                            statusMessage = context.getString(R.string.shell_logs_cleared)
                         }
                     },
                 ) { Text(stringResource(R.string.social_presence_and_logs_clear)) }

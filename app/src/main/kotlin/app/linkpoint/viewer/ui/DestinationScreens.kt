@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -35,7 +37,9 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -58,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +74,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1178,10 +1184,10 @@ fun OfflineGridScreen(
             result.fold(
                 onSuccess = { imported ->
                     scenePrims = LocalGridRuntime.sceneObjects()
-                    oarNotice = "Imported ${imported.prims.size} prims (${imported.assetEntryCount} archive entries) from ${imported.regionName}."
+                    oarNotice = ctx.resources.getQuantityString(R.plurals.shell_dest_oar_imported, imported.prims.size, imported.prims.size, imported.assetEntryCount, imported.regionName)
                 },
                 onFailure = { err ->
-                    oarNotice = "OAR import failed: ${err.message ?: "unknown error"}"
+                    oarNotice = ctx.getString(R.string.shell_dest_oar_import_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error))
                 },
             )
         }
@@ -1198,7 +1204,7 @@ fun OfflineGridScreen(
                 SafDocumentWriter.writeStream(
                     context = ctx,
                     uri = uri,
-                    openErrorMessage = "Unable to open destination OAR file",
+                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
                 ) { output ->
                     LocalGridRuntime.exportOar(output)
                 }
@@ -1206,10 +1212,10 @@ fun OfflineGridScreen(
             oarWorking = false
             result.fold(
                 onSuccess = { exported ->
-                    oarNotice = "Exported ${exported.primCount} prims (${AssetCacheManager.formatBytes(exported.bytesWritten)})."
+                    oarNotice = ctx.resources.getQuantityString(R.plurals.shell_dest_oar_exported, exported.primCount, exported.primCount, AssetCacheManager.formatBytes(exported.bytesWritten))
                 },
                 onFailure = { err ->
-                    oarNotice = "OAR export failed: ${err.message ?: "unknown error"}"
+                    oarNotice = ctx.getString(R.string.shell_dest_oar_export_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error))
                 },
             )
         }
@@ -1311,10 +1317,10 @@ fun OfflineGridScreen(
                                                 }
                                                 firstNameInput = ""
                                                 passwordInput = ""
-                                                accountNotice = "Saved local account ${acc.fullName}."
+                                                accountNotice = ctx.getString(R.string.shell_dest_account_saved, acc.fullName)
                                             },
                                             onFailure = { err ->
-                                                accountNotice = "Could not create account: ${err.message ?: "invalid input"}"
+                                                accountNotice = ctx.getString(R.string.shell_dest_account_create_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_invalid_input))
                                             },
                                         )
                                     }
@@ -1421,12 +1427,12 @@ fun OfflineGridScreen(
                                                                 localAccounts = withContext(Dispatchers.IO) {
                                                                     LocalGridRuntime.listAccounts(ctx.filesDir)
                                                                 }
-                                                                accountNotice = "Updated password for ${acc.fullName}."
+                                                                accountNotice = ctx.getString(R.string.shell_dest_password_updated, acc.fullName)
                                                                 resetTarget = null
                                                                 resetPasswordInput = ""
                                                             },
                                                             onFailure = { err ->
-                                                                accountNotice = "Password reset failed: ${err.message ?: "error"}"
+                                                                accountNotice = ctx.getString(R.string.shell_dest_password_reset_failed, err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error))
                                                             },
                                                         )
                                                     }
@@ -1816,11 +1822,27 @@ internal enum class GridConsoleSeverity {
 
 internal data class GridConsoleCounts(
     val entries: Int,
+    val info: Int,
     val warnings: Int,
     val errors: Int,
 )
 
+internal enum class GridConsoleEmptyState {
+    NO_LOGS,
+    ALL_SEVERITIES_OFF,
+    QUERY_NO_MATCH,
+    FILTER_NO_MATCH,
+}
+
 internal object GridConsoleLogic {
+    val ALL_SEVERITIES: Set<GridConsoleSeverity> = GridConsoleSeverity.entries.toSet()
+
+    fun severitiesForSubView(activeSubView: String): Set<GridConsoleSeverity> = if (activeSubView.equals("errors", ignoreCase = true)) {
+        setOf(GridConsoleSeverity.ERROR)
+    } else {
+        ALL_SEVERITIES
+    }
+
     fun classifySeverity(entry: TelemetryEntry): GridConsoleSeverity {
         val codeUpper = entry.code.uppercase()
         val catUpper = entry.category.uppercase()
@@ -1844,17 +1866,19 @@ internal object GridConsoleLogic {
     }
 
     fun summarize(logs: List<TelemetryEntry>): GridConsoleCounts {
+        var info = 0
         var warnings = 0
         var errors = 0
         for (entry in logs) {
             when (classifySeverity(entry)) {
+                GridConsoleSeverity.INFO -> info++
                 GridConsoleSeverity.WARN -> warnings++
                 GridConsoleSeverity.ERROR -> errors++
-                GridConsoleSeverity.INFO -> Unit
             }
         }
         return GridConsoleCounts(
             entries = logs.size,
+            info = info,
             warnings = warnings,
             errors = errors,
         )
@@ -1862,13 +1886,13 @@ internal object GridConsoleLogic {
 
     fun filterLogs(
         logs: List<TelemetryEntry>,
-        activeSubView: String,
+        activeLevels: Set<GridConsoleSeverity>,
         query: String,
     ): List<TelemetryEntry> {
-        val errorsOnly = activeSubView.equals("errors", ignoreCase = true)
+        if (activeLevels.isEmpty()) return emptyList()
         val q = query.trim()
         return logs.filter { log ->
-            if (errorsOnly && classifySeverity(log) != GridConsoleSeverity.ERROR) {
+            if (classifySeverity(log) !in activeLevels) {
                 return@filter false
             }
             if (q.isEmpty()) {
@@ -1880,6 +1904,37 @@ internal object GridConsoleLogic {
                     (log.details?.entries?.any { (k, v) -> k.contains(q, ignoreCase = true) || v.contains(q, ignoreCase = true) } == true)
             }
         }
+    }
+
+    fun filterLogs(
+        logs: List<TelemetryEntry>,
+        activeSubView: String,
+        query: String,
+    ): List<TelemetryEntry> = filterLogs(
+        logs = logs,
+        activeLevels = severitiesForSubView(activeSubView),
+        query = query,
+    )
+
+    fun countBufferedSincePause(
+        liveLogs: List<TelemetryEntry>,
+        pausedSnapshot: List<TelemetryEntry>,
+    ): Int {
+        if (liveLogs.isEmpty()) return 0
+        val pausedHeadId = pausedSnapshot.firstOrNull()?.id ?: return liveLogs.size
+        val headIndex = liveLogs.indexOfFirst { it.id == pausedHeadId }
+        return if (headIndex >= 0) headIndex else liveLogs.size
+    }
+
+    fun resolveEmptyState(
+        totalLogs: Int,
+        activeLevels: Set<GridConsoleSeverity>,
+        query: String,
+    ): GridConsoleEmptyState = when {
+        totalLogs == 0 -> GridConsoleEmptyState.NO_LOGS
+        activeLevels.isEmpty() -> GridConsoleEmptyState.ALL_SEVERITIES_OFF
+        query.isNotBlank() && activeLevels.size == GridConsoleSeverity.entries.size -> GridConsoleEmptyState.QUERY_NO_MATCH
+        else -> GridConsoleEmptyState.FILTER_NO_MATCH
     }
 
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
@@ -1942,8 +1997,9 @@ internal object GridConsoleLogic {
 
 /**
  * Dedicated developer Grid Console screen displaying live telemetry logs from
- * `host.errorRecoveryManager.telemetryLogs` with `ALL`/`ERRORS` sub-view filtering,
- * severity counters (`ENTRIES`, `WARN`, `ERRORS`), and `COPY`, `DOWNLOAD`, and `CLEAR` actions.
+ * `host.errorRecoveryManager.telemetryLogs` with interactive `ALL`/`INFO`/`WARN`/`ERROR`
+ * severity toggles, `PAUSE`/`RESUME` scroll freeze with buffered-entry feedback, live tail
+ * auto-scroll, contextual empty-state filter recovery, and `COPY`, `DOWNLOAD`, and `CLEAR` actions.
  */
 @Composable
 fun GridConsoleScreen(
@@ -1952,38 +2008,79 @@ fun GridConsoleScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GRID_CONSOLE] ?: "all"
+    var activeLevels by remember { mutableStateOf(GridConsoleLogic.severitiesForSubView(activeSubView)) }
     var filterQuery by remember { mutableStateOf("") }
+    var isPaused by remember { mutableStateOf(false) }
+    var pausedSnapshot by remember { mutableStateOf<List<TelemetryEntry>>(emptyList()) }
     var actionNotice by remember { mutableStateOf<String?>(null) }
 
-    val counts = remember(telemetryLogs) { GridConsoleLogic.summarize(telemetryLogs) }
-    val filtered = remember(telemetryLogs, activeSubView, filterQuery) {
-        GridConsoleLogic.filterLogs(telemetryLogs, activeSubView, filterQuery)
+    LaunchedEffect(activeSubView) {
+        activeLevels = GridConsoleLogic.severitiesForSubView(activeSubView)
     }
 
-    val warnBadgeFg = ColorContrast.bestOnColor(
+    val displayedLogs = if (isPaused) pausedSnapshot else telemetryLogs
+    val counts = remember(displayedLogs) { GridConsoleLogic.summarize(displayedLogs) }
+    val filtered = remember(displayedLogs, activeLevels, filterQuery) {
+        GridConsoleLogic.filterLogs(displayedLogs, activeLevels, filterQuery)
+    }
+    val bufferedWhilePaused = remember(isPaused, telemetryLogs, pausedSnapshot) {
+        if (isPaused) {
+            GridConsoleLogic.countBufferedSincePause(telemetryLogs, pausedSnapshot)
+        } else {
+            0
+        }
+    }
+    val latestDisplayedId = filtered.firstOrNull()?.id
+
+    LaunchedEffect(isPaused, latestDisplayedId) {
+        if (!isPaused && latestDisplayedId != null) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    val allSelected = activeLevels.size == GridConsoleSeverity.entries.size
+    val infoSelected = GridConsoleSeverity.INFO in activeLevels
+    val warnSelected = GridConsoleSeverity.WARN in activeLevels
+    val errorSelected = GridConsoleSeverity.ERROR in activeLevels
+
+    val inactiveChipBg = cs.surfaceContainerHigh
+    val inactiveChipFg = ColorContrast.bestOnColor(
+        container = inactiveChipBg,
+        preferred = cs.onSurfaceVariant,
+        alternate = cs.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val allChipFg = ColorContrast.bestOnColor(
+        container = cs.primary,
+        preferred = cs.onPrimary,
+        alternate = cs.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val infoChipFg = ColorContrast.bestOnColor(
+        container = lp.ok,
+        preferred = cs.onPrimaryContainer,
+        alternate = cs.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val warnChipFg = ColorContrast.bestOnColor(
         container = lp.warn,
         preferred = cs.onPrimaryContainer,
         alternate = cs.scrim,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-    val errorBadgeBg = if (counts.errors > 0) cs.error else cs.surfaceContainerHigh
-    val errorBadgeFg = if (counts.errors > 0) {
-        ColorContrast.bestOnColor(
-            container = cs.error,
-            preferred = cs.onError,
-            alternate = cs.scrim,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    } else {
-        cs.onSurfaceVariant
-    }
+    val errorChipFg = ColorContrast.bestOnColor(
+        container = cs.error,
+        preferred = cs.onError,
+        alternate = cs.scrim,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
 
     ResponsiveScreenContainer(
         modifier = modifier
@@ -2003,42 +2100,67 @@ fun GridConsoleScreen(
                 horizontalSpacing = 6.dp,
                 verticalSpacing = 6.dp,
             ) {
-                Surface(
-                    shape = look.badgeShape,
-                    color = cs.surfaceContainerHigh,
-                    modifier = Modifier.testTag("grid_console_entries_counter"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.dest_grid_console_entries_count, counts.entries),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                Surface(
-                    shape = look.badgeShape,
-                    color = lp.warn,
-                    modifier = Modifier.testTag("grid_console_warn_counter"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.dest_grid_console_warn_count, counts.warnings),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = warnBadgeFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                Surface(
-                    shape = look.badgeShape,
-                    color = errorBadgeBg,
-                    modifier = Modifier.testTag("grid_console_errors_counter"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.dest_grid_console_errors_count, counts.errors),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = errorBadgeFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
+                GridConsoleSeverityToggleChip(
+                    label = stringResource(R.string.dest_grid_console_all_count, counts.entries),
+                    selected = allSelected,
+                    activeContainerColor = cs.primary,
+                    activeContentColor = allChipFg,
+                    inactiveContainerColor = inactiveChipBg,
+                    inactiveContentColor = inactiveChipFg,
+                    testTag = "grid_console_entries_counter",
+                    onClick = {
+                        activeLevels = GridConsoleLogic.ALL_SEVERITIES
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
+                    },
+                )
+                GridConsoleSeverityToggleChip(
+                    label = stringResource(R.string.dest_grid_console_info_count, counts.info),
+                    selected = infoSelected,
+                    activeContainerColor = lp.ok,
+                    activeContentColor = infoChipFg,
+                    inactiveContainerColor = inactiveChipBg,
+                    inactiveContentColor = inactiveChipFg,
+                    testTag = "grid_console_info_counter",
+                    onClick = {
+                        activeLevels = if (infoSelected) {
+                            activeLevels - GridConsoleSeverity.INFO
+                        } else {
+                            activeLevels + GridConsoleSeverity.INFO
+                        }
+                    },
+                )
+                GridConsoleSeverityToggleChip(
+                    label = stringResource(R.string.dest_grid_console_warn_count, counts.warnings),
+                    selected = warnSelected,
+                    activeContainerColor = lp.warn,
+                    activeContentColor = warnChipFg,
+                    inactiveContainerColor = inactiveChipBg,
+                    inactiveContentColor = inactiveChipFg,
+                    testTag = "grid_console_warn_counter",
+                    onClick = {
+                        activeLevels = if (warnSelected) {
+                            activeLevels - GridConsoleSeverity.WARN
+                        } else {
+                            activeLevels + GridConsoleSeverity.WARN
+                        }
+                    },
+                )
+                GridConsoleSeverityToggleChip(
+                    label = stringResource(R.string.dest_grid_console_errors_count, counts.errors),
+                    selected = errorSelected,
+                    activeContainerColor = cs.error,
+                    activeContentColor = errorChipFg,
+                    inactiveContainerColor = inactiveChipBg,
+                    inactiveContentColor = inactiveChipFg,
+                    testTag = "grid_console_errors_counter",
+                    onClick = {
+                        activeLevels = if (errorSelected) {
+                            activeLevels - GridConsoleSeverity.ERROR
+                        } else {
+                            activeLevels + GridConsoleSeverity.ERROR
+                        }
+                    },
+                )
             }
 
             ThemedTextField(
@@ -2060,6 +2182,41 @@ fun GridConsoleScreen(
             ) {
                 val copiedNoticeTemplate = pluralStringResource(R.plurals.dest_grid_console_copied_notice, filtered.size, filtered.size)
                 val clearedNoticeText = stringResource(R.string.dest_grid_console_cleared_notice)
+                val pauseButtonLabel = when {
+                    !isPaused -> stringResource(R.string.dest_grid_console_pause)
+
+                    bufferedWhilePaused > 0 -> pluralStringResource(
+                        R.plurals.dest_grid_console_resume_buffered,
+                        bufferedWhilePaused,
+                        bufferedWhilePaused,
+                    )
+
+                    else -> stringResource(R.string.dest_grid_console_resume)
+                }
+                ThemedButton(
+                    onClick = {
+                        if (isPaused) {
+                            isPaused = false
+                            pausedSnapshot = emptyList()
+                        } else {
+                            pausedSnapshot = telemetryLogs
+                            isPaused = true
+                        }
+                    },
+                    checked = isPaused,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_console_pause_button"),
+                    variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(
+                        imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(pauseButtonLabel)
+                }
                 ThemedButton(
                     enabled = filtered.isNotEmpty(),
                     onClick = {
@@ -2106,9 +2263,11 @@ fun GridConsoleScreen(
                     Text(stringResource(R.string.dest_grid_console_download))
                 }
                 ThemedButton(
-                    enabled = telemetryLogs.isNotEmpty(),
+                    enabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty(),
                     onClick = {
                         host.errorRecoveryManager.clearTelemetry()
+                        isPaused = false
+                        pausedSnapshot = emptyList()
                         actionNotice = clearedNoticeText
                     },
                     modifier = Modifier
@@ -2141,23 +2300,70 @@ fun GridConsoleScreen(
                     .weight(1f),
             ) {
                 if (filtered.isEmpty()) {
-                    val isErrorsSubView = activeSubView == "errors"
-                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(
+                    val emptyState = GridConsoleLogic.resolveEmptyState(
+                        totalLogs = displayedLogs.size,
+                        activeLevels = activeLevels,
+                        query = filterQuery,
+                    )
+                    val emptyMessage = when (emptyState) {
+                        GridConsoleEmptyState.NO_LOGS -> {
+                            val isErrorsSubView = activeSubView.equals("errors", ignoreCase = true)
+                            stringResource(
                                 if (isErrorsSubView) {
                                     R.string.dest_grid_console_errors_empty
                                 } else {
                                     R.string.dest_grid_console_empty
                                 },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("grid_console_empty"),
+                            )
+                        }
+
+                        GridConsoleEmptyState.ALL_SEVERITIES_OFF -> stringResource(
+                            R.string.dest_grid_console_empty_all_severities_off,
                         )
+
+                        GridConsoleEmptyState.QUERY_NO_MATCH -> stringResource(
+                            R.string.dest_grid_console_empty_query_no_match,
+                            filterQuery.trim(),
+                        )
+
+                        GridConsoleEmptyState.FILTER_NO_MATCH -> stringResource(
+                            R.string.dest_grid_console_empty_filter_no_match,
+                        )
+                    }
+                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = emptyMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("grid_console_empty"),
+                            )
+                            if (emptyState != GridConsoleEmptyState.NO_LOGS) {
+                                ThemedButton(
+                                    onClick = {
+                                        activeLevels = GridConsoleLogic.ALL_SEVERITIES
+                                        filterQuery = ""
+                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("grid_console_clear_filter_button"),
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.dest_grid_console_clear_filter))
+                                }
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(10.dp)
@@ -2184,5 +2390,45 @@ fun GridConsoleScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GridConsoleSeverityToggleChip(
+    label: String,
+    selected: Boolean,
+    activeContainerColor: Color,
+    activeContentColor: Color,
+    inactiveContainerColor: Color,
+    inactiveContentColor: Color,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    ThemedButton(
+        onClick = onClick,
+        checked = selected,
+        shape = look.badgeShape,
+        variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (selected) activeContainerColor else inactiveContainerColor,
+            contentColor = if (selected) activeContentColor else inactiveContentColor,
+        ),
+        border = BorderStroke(
+            width = look.controlBorderWidth,
+            color = if (selected) activeContainerColor else cs.outlineVariant,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag(testTag),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

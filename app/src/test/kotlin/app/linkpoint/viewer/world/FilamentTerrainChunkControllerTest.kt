@@ -1,0 +1,313 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.TerrainPatch
+import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
+
+class FilamentTerrainChunkControllerTest {
+    private data class FakeFilamentChunk(
+        val id: Int,
+        val chunkIdx: Int,
+        val vertexCount: Int,
+        val indexCount: Int,
+        var castShadows: Boolean,
+    )
+
+    private class RecordingFilamentTerrainSink : FilamentTerrainChunkSink<FakeFilamentChunk> {
+        private var nextId = 1
+        val liveChunks = HashMap<Int, FakeFilamentChunk>()
+        val uploadedChunkIndices = mutableListOf<Int>()
+        val updatedChunkIndices = mutableListOf<Int>()
+        val shadowToggleLog = mutableListOf<Pair<Int, Boolean>>()
+        val destroyedIds = mutableListOf<Int>()
+        var compositionUploadCount = 0
+
+        override fun chunkVertexCount(chunk: FakeFilamentChunk): Int = chunk.vertexCount
+
+        override fun chunkIndexCount(chunk: FakeFilamentChunk): Int = chunk.indexCount
+
+        override fun updateChunkVertices(
+            chunkIdx: Int,
+            chunk: FakeFilamentChunk,
+            face: MeshFace,
+        ): Boolean {
+            require(face.vertexCount <= 65535) { "Vertex count ${face.vertexCount} exceeds 16-bit USHORT" }
+            updatedChunkIndices += chunkIdx
+            return true
+        }
+
+        override fun uploadChunk(
+            chunkIdx: Int,
+            face: MeshFace,
+            castShadows: Boolean,
+        ): FakeFilamentChunk {
+            require(face.vertexCount <= 65535) { "Vertex count ${face.vertexCount} exceeds 16-bit USHORT" }
+            require(face.indices.all { it in 0 until face.vertexCount }) { "Indices out of bounds" }
+            val chunk = FakeFilamentChunk(
+                id = nextId++,
+                chunkIdx = chunkIdx,
+                vertexCount = face.vertexCount,
+                indexCount = face.indices.size,
+                castShadows = castShadows,
+            )
+            liveChunks[chunkIdx] = chunk
+            uploadedChunkIndices += chunkIdx
+            return chunk
+        }
+
+        override fun setChunkCastShadows(
+            chunkIdx: Int,
+            chunk: FakeFilamentChunk,
+            castShadows: Boolean,
+        ) {
+            chunk.castShadows = castShadows
+            shadowToggleLog += chunkIdx to castShadows
+        }
+
+        override fun destroyChunk(
+            chunkIdx: Int,
+            chunk: FakeFilamentChunk,
+        ) {
+            liveChunks.remove(chunkIdx)
+            destroyedIds += chunk.id
+        }
+
+        override fun uploadComposition(
+            heights: FloatArray,
+            info: TerrainInfo?,
+            gridX: Int,
+            gridY: Int,
+        ) {
+            compositionUploadCount++
+        }
+
+        fun resetFrameCounters() {
+            uploadedChunkIndices.clear()
+            updatedChunkIndices.clear()
+            shadowToggleLog.clear()
+        }
+    }
+
+    private fun testTerrainInfo(): TerrainInfo = TerrainInfo(
+        detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+        startHeights = floatArrayOf(10f, 12f, 11f, 13f),
+        heightRanges = floatArrayOf(36f, 40f, 38f, 42f),
+    )
+
+    private fun populateFullHeightmap(): Heightmap {
+        val h = Heightmap()
+        for (py in 0 until Heightmap.PATCHES_PER_EDGE) {
+            for (px in 0 until Heightmap.PATCHES_PER_EDGE) {
+                val patchHeights = FloatArray(256) { idx ->
+                    val lx = idx % 16
+                    val ly = idx / 16
+                    val x = px * 16 + lx
+                    val y = py * 16 + ly
+                    22f + 4f * sin(x * 0.06f) + 3f * cos(y * 0.08f)
+                }
+                h.put(TerrainPatch(px, py, patchHeights))
+            }
+        }
+        return h
+    }
+
+    @Test
+    fun enforcesPerFrameChunkBudgetNearestFirstAndConvergesAcrossFrames() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val budget = 6
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = budget,
+        )
+
+        val camX = 16f
+        val camY = 16f
+        val camZ = 25f
+        val builtOrder = mutableListOf<Int>()
+        var now = 0L
+        var frames = 0
+        while (frames < 20) {
+            sink.resetFrameCounters()
+            val result = controller.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = now,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+            assertTrue("Frame $frames rebuilt ${result.rebuiltChunks} > budget $budget", result.rebuiltChunks <= budget)
+            builtOrder += sink.uploadedChunkIndices
+            now += 16_666_667L
+            frames++
+            if (controller.pendingChunkCount == 0 && sink.liveChunks.size == TerrainChunkGrid.CHUNK_COUNT) break
+        }
+
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveChunks.size)
+        assertEquals(0, controller.pendingChunkCount)
+        assertEquals(1, sink.compositionUploadCount)
+
+        // Verify chunk (0, 0) was built first (distance = 0) and chunk (7, 7) was built last.
+        assertEquals(TerrainChunkGrid.chunkIndex(0, 0), builtOrder.first())
+        assertEquals(TerrainChunkGrid.chunkIndex(7, 7), builtOrder.last())
+
+        // Verify per-chunk target strides converged across rings.
+        assertEquals(TerrainLodPolicy.STEP_FULL, controller.appliedStepForChunk(TerrainChunkGrid.chunkIndex(0, 0)))
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, controller.appliedStepForChunk(TerrainChunkGrid.chunkIndex(3, 0)))
+        assertEquals(TerrainLodPolicy.STEP_COARSE, controller.appliedStepForChunk(TerrainChunkGrid.chunkIndex(7, 7)))
+
+        // Transitioning FULL -> CONSERVE after cooldown must also drain within per-frame budget.
+        now = TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS + 100_000_000L
+        var tierFrames = 0
+        while (tierFrames < 20) {
+            val result = controller.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = now,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            )
+            assertTrue("Tier transition frame exceeded budget", result.rebuiltChunks <= budget)
+            now += 16_666_667L
+            tierFrames++
+            if (controller.pendingChunkCount == 0 && result.rebuiltChunks == 0) break
+        }
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            assertEquals(TerrainLodPolicy.STEP_COARSE, controller.appliedStepForChunk(idx))
+        }
+    }
+
+    @Test
+    fun distanceGatedShadowsToggleWithoutBufferRebuildsAndSkipDistantShadowDirty() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            shadowRadiusMeters = TerrainLodPolicy.DEFAULT_SHADOW_CAST_DISTANCE_METERS,
+        )
+
+        // Initial build with camera at (16, 16, 25).
+        val initial = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, initial.rebuiltChunks)
+        assertTrue(initial.shadowDirty)
+
+        // Near chunk (0, 0) casts shadows; far chunk (7, 7) disables shadow casting.
+        val nearIdx = TerrainChunkGrid.chunkIndex(0, 0)
+        val farIdx = TerrainChunkGrid.chunkIndex(7, 7)
+        assertTrue(controller.castsShadowsForChunk(nearIdx))
+        assertTrue(sink.liveChunks[nearIdx]!!.castShadows)
+        assertFalse(controller.castsShadowsForChunk(farIdx))
+        assertFalse(sink.liveChunks[farIdx]!!.castShadows)
+
+        // Use a dedicated controller with shadowRadiusMeters = 50f so the shadow boundary (50m +/- 8m)
+        // is strictly inside the near/mid and mid/far LOD ring boundaries (64m +/- 8m and 128m +/- 8m).
+        val disjointSink = RecordingFilamentTerrainSink()
+        val disjointController = FilamentTerrainChunkController(
+            sink = disjointSink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+            shadowRadiusMeters = 50f,
+        )
+        val _ = disjointController.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+            camX = 34f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, disjointController.appliedStepForChunk(TerrainChunkGrid.chunkIndex(5, 0)))
+        assertFalse(disjointController.castsShadowsForChunk(TerrainChunkGrid.chunkIndex(5, 0)))
+        assertTrue(disjointController.castsShadowsForChunk(TerrainChunkGrid.chunkIndex(2, 0)))
+
+        disjointSink.resetFrameCounters()
+        // Move camX from 34f -> 23f:
+        // - Distant chunk (5, 0) [xStart = 160] goes from 126m -> 137m (> 136m): transitions STEP_MEDIUM -> STEP_COARSE!
+        // - Shadow radius is 50m +/- 8m: no shadow-casting chunk rebuilds or toggles shadow state.
+        val distantTransition = disjointController.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 16_000_000L,
+            camX = 23f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertTrue("Distant chunk should rebuild on LOD transition", distantTransition.rebuiltChunks > 0)
+        assertEquals(TerrainLodPolicy.STEP_COARSE, disjointController.appliedStepForChunk(TerrainChunkGrid.chunkIndex(5, 0)))
+        assertFalse(
+            "Distant LOD transition beyond shadow radius must not set shadowDirty",
+            distantTransition.shadowDirty,
+        )
+
+        // Now move camera so chunk (2, 0) [xStart = 64] toggles shadow casting without changing stride:
+        // At camX = 23f, dist = 41m (casting = true, STEP_FULL).
+        // At camX = 0f, dist = 64m (> 58m -> casting flips to false) while staying STEP_FULL (<= 72m).
+        disjointSink.resetFrameCounters()
+        val shadowOnlyToggle = disjointController.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 32_000_000L,
+            camX = 0f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertTrue("Shadow state change must report shadowDirty", shadowOnlyToggle.shadowDirty)
+        assertFalse(disjointController.castsShadowsForChunk(TerrainChunkGrid.chunkIndex(2, 0)))
+        assertTrue(
+            "Chunk (2, 0) must toggle shadow casting via RenderableManager without rebuilding vertex buffers",
+            disjointSink.shadowToggleLog.any { it == (TerrainChunkGrid.chunkIndex(2, 0) to false) },
+        )
+        assertFalse(
+            "Chunk (2, 0) must not be re-uploaded on shadow-only toggle",
+            disjointSink.uploadedChunkIndices.contains(TerrainChunkGrid.chunkIndex(2, 0)),
+        )
+    }
+}
