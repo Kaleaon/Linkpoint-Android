@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.InventoryMediaPreviewKind
 import app.linkpoint.viewer.ui.WorldCaptureStatusBanner
 import app.linkpoint.viewer.ui.WorldQuickTouchBanner
+import app.linkpoint.viewer.ui.WorldSoundNoticeAutoClearEffect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose UI tests for [AccessibleAutoDismissEffect] and the narrow-viewport
@@ -182,6 +185,99 @@ class AccessibleAutoDismissComposeRobolectricTest {
         composeRule.mainClock.advanceTimeBy(1_100L)
         composeRule.waitForIdle()
         assertTrue("Must dismiss after timeout once active becomes true", dismissed)
+    }
+
+    @Test
+    fun worldSoundNoticeAutoClearEffectScalesTimeoutAndForwardsContentFlags() {
+        composeRule.mainClock.autoAdvance = false
+        val fakeA11y = FakeAccessibilityManager(recommendedMs = 15_000L)
+        val soundId = UUID.randomUUID()
+        var expired = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides fakeA11y) {
+                WorldSoundNoticeAutoClearEffect(
+                    kind = InventoryMediaPreviewKind.SOUND,
+                    assetId = soundId,
+                    triggerNonce = 1,
+                    durationMs = 2_500L,
+                    onExpire = { expired = true },
+                )
+            }
+        }
+
+        assertEquals(2_500L, fakeA11y.lastOriginalTimeoutMillis)
+        assertEquals(false, fakeA11y.lastContainsIcons)
+        assertEquals(true, fakeA11y.lastContainsText)
+        assertEquals(false, fakeA11y.lastContainsControls)
+
+        composeRule.mainClock.advanceTimeBy(2_500L)
+        composeRule.waitForIdle()
+        assertFalse("Must not expire at base 2.5s when OS recommends 15s", expired)
+
+        composeRule.mainClock.advanceTimeBy(12_500L)
+        composeRule.waitForIdle()
+        assertTrue("Must expire once OS-recommended 15s timeout elapses", expired)
+    }
+
+    @Test
+    fun worldSoundNoticeAutoClearEffectSkipsAutoDismissWhenOsReturnsLongMaxValue() {
+        composeRule.mainClock.autoAdvance = false
+        val indefiniteA11y = FakeAccessibilityManager(recommendedMs = Long.MAX_VALUE)
+        val soundId = UUID.randomUUID()
+        var expired = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides indefiniteA11y) {
+                WorldSoundNoticeAutoClearEffect(
+                    kind = InventoryMediaPreviewKind.SOUND,
+                    assetId = soundId,
+                    triggerNonce = 1,
+                    durationMs = 2_000L,
+                    onExpire = { expired = true },
+                )
+            }
+        }
+
+        assertEquals(2_000L, indefiniteA11y.lastOriginalTimeoutMillis)
+        assertEquals(false, indefiniteA11y.lastContainsIcons)
+        assertEquals(true, indefiniteA11y.lastContainsText)
+        assertEquals(false, indefiniteA11y.lastContainsControls)
+
+        composeRule.mainClock.advanceTimeBy(3_600_000L)
+        composeRule.waitForIdle()
+        assertFalse("Must never auto-dismiss when OS recommends Long.MAX_VALUE", expired)
+    }
+
+    @Test
+    fun worldSoundNoticeAutoClearEffectDoesNotExpireWhenInactiveOrNonSound() {
+        composeRule.mainClock.autoAdvance = false
+        val fakeA11y = FakeAccessibilityManager(recommendedMs = 2_000L)
+        val assetId = UUID.randomUUID()
+        var expired = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides fakeA11y) {
+                WorldSoundNoticeAutoClearEffect(
+                    kind = InventoryMediaPreviewKind.SOUND,
+                    assetId = assetId,
+                    triggerNonce = 0,
+                    durationMs = 2_000L,
+                    onExpire = { expired = true },
+                )
+                WorldSoundNoticeAutoClearEffect(
+                    kind = InventoryMediaPreviewKind.ANIMATION,
+                    assetId = assetId,
+                    triggerNonce = 1,
+                    durationMs = 2_000L,
+                    onExpire = { expired = true },
+                )
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(10_000L)
+        composeRule.waitForIdle()
+        assertFalse("Must not expire when triggerNonce is 0 or kind is not SOUND", expired)
     }
 
     @Test

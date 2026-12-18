@@ -102,6 +102,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -176,6 +177,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -317,24 +319,27 @@ private fun AccountMaturitySettingsPanel(
         }
 
         if (maturityState.updating) {
-            Text(
+            ThemedInlineStatusText(
                 text = stringResource(R.string.settings_maturity_syncing),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
+                liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_syncing"),
             )
         } else if (!maturityState.lastError.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = stringResource(R.string.settings_maturity_sync_failed, maturityState.lastError.orEmpty()),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("settings_maturity_error"),
             )
         } else if (!confirmationMessage.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = confirmationMessage.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.primary,
+                liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_confirmed"),
             )
         }
@@ -672,13 +677,10 @@ internal fun SettingsScreen(
     val lovenseConfig by host.lovenseConfig.collectAsState()
     val lovenseStatus by host.lovenseStatus.collectAsState()
     val lovenseScope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
-    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) {
-        mutableStateOf(lovenseConfig.httpPort.toString())
-    }
-    var lovenseHttpsPortText by rememberSaveable(lovenseConfig.httpsPort) {
-        mutableStateOf(lovenseConfig.httpsPort.toString())
-    }
+    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) { mutableStateOf(lovenseConfig.httpPort.toString()) }
+    var lovenseHttpsPortText by rememberSaveable(lovenseConfig.httpsPort) { mutableStateOf(lovenseConfig.httpsPort.toString()) }
     var lovenseFeedback by remember { mutableStateOf<String?>(null) }
     var lovenseBusy by remember { mutableStateOf(false) }
     var showLovenseControl by remember { mutableStateOf(false) }
@@ -1533,7 +1535,7 @@ internal fun SettingsScreen(
                                                 enabled = !lovenseBusy,
                                                 onClick = {
                                                     lovenseBusy = true
-                                                    lovenseFeedback = "Discovering toys…"
+                                                    lovenseFeedback = ctx.getString(R.string.settings_lovense_discovering)
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.discoverLovenseToys()
@@ -1549,7 +1551,7 @@ internal fun SettingsScreen(
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
+                                                            lovenseFeedback = ctx.getString(R.string.settings_lovense_discovery_error, e.message ?: "unreachable")
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -1569,7 +1571,7 @@ internal fun SettingsScreen(
                                                 enabled = !lovenseBusy,
                                                 onClick = {
                                                     lovenseBusy = true
-                                                    lovenseFeedback = "Sending test pulse…"
+                                                    lovenseFeedback = ctx.getString(R.string.settings_lovense_sending_pulse)
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
@@ -1578,7 +1580,7 @@ internal fun SettingsScreen(
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
+                                                            lovenseFeedback = ctx.getString(R.string.settings_lovense_pulse_error, e.message ?: "unreachable")
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -2384,7 +2386,7 @@ internal fun LocalRegionSettingsPanel(
                             clipboard.setClipEntry(
                                 ClipData.newPlainText("Local region login URL", loginUrl).toClipEntry(),
                             )
-                            clipboardNotice = "Copied local region login URL to clipboard"
+                            clipboardNotice = context.getString(R.string.settings_local_region_copied_login_url)
                         }
                     },
                 )
@@ -2411,7 +2413,7 @@ internal fun LocalRegionSettingsPanel(
                                         .newPlainText("Local region invite code", inviteCode, isSensitive = true)
                                         .toClipEntry(),
                                 )
-                                clipboardNotice = "Copied local region invite code to clipboard"
+                                clipboardNotice = context.getString(R.string.settings_local_region_copied_invite_code)
                             }
                         },
                     )
@@ -2450,7 +2452,7 @@ internal fun LocalRegionSettingsPanel(
                                             .newPlainText("Local region invite", localRegionQrPayload, isSensitive = true)
                                             .toClipEntry(),
                                     )
-                                    clipboardNotice = "Copied local region pairing URI to clipboard"
+                                    clipboardNotice = context.getString(R.string.settings_local_region_copied_pairing_uri)
                                 }
                             },
                             onDismiss = { showLocalRegionQr = false },

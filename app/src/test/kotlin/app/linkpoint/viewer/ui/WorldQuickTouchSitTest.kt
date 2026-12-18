@@ -117,7 +117,10 @@ class WorldQuickTouchSitTest {
         assertEquals(0.1f, offset.z, 1e-4f)
         assertFalse(touchCalled)
         assertTrue(outcome.performHaptic)
-        assertEquals("Sitting on Lounge Chair", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_sitting_on, "Lounge Chair"),
+            outcome.bannerMessage,
+        )
     }
 
     @Test
@@ -167,7 +170,10 @@ class WorldQuickTouchSitTest {
 
         assertEquals(cushionId, satTarget)
         assertFalse(touchCalled)
-        assertEquals("Sitting on Sofa Cushion", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_sitting_on, "Sofa Cushion"),
+            outcome.bannerMessage,
+        )
     }
 
     @Test
@@ -224,9 +230,15 @@ class WorldQuickTouchSitTest {
             onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
         )
 
-        assertEquals("Sit blocked by RLVa", sitBlocked.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva),
+            sitBlocked.bannerMessage,
+        )
         assertFalse("RLVa sit block must suppress confirmation haptic", sitBlocked.performHaptic)
-        assertEquals("Stand blocked by RLVa", unsitBlocked.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_action_stand_blocked_rlva),
+            unsitBlocked.bannerMessage,
+        )
         assertFalse("RLVa unsit block must suppress confirmation haptic", unsitBlocked.performHaptic)
         assertNotEquals(sitBlocked.bannerMessage, unsitBlocked.bannerMessage)
     }
@@ -256,7 +268,7 @@ class WorldQuickTouchSitTest {
             disconnectedBannerProvider = { disconnectedBanner },
         )
 
-        assertEquals(disconnectedMsg, outcome.bannerMessage)
+        assertEquals(UiText.DynamicString(disconnectedMsg), outcome.bannerMessage)
         assertFalse("Offline sit attempt must not trigger confirmation haptic", outcome.performHaptic)
     }
 
@@ -279,7 +291,10 @@ class WorldQuickTouchSitTest {
             onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
         )
 
-        assertEquals("Unable to sit on Stool", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_unable_to_sit_on, "Stool"),
+            outcome.bannerMessage,
+        )
         assertFalse("Failed sit attempt must suppress confirmation haptic", outcome.performHaptic)
     }
 
@@ -312,7 +327,10 @@ class WorldQuickTouchSitTest {
 
         assertFalse(sitCalled)
         assertTrue(touchCalled)
-        assertEquals("Touched Object #50 · Face 2", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touched_face, "Object #50", 2),
+            outcome.bannerMessage,
+        )
     }
 
     @Test
@@ -341,7 +359,10 @@ class WorldQuickTouchSitTest {
 
         assertFalse(touchCalled)
         assertFalse(outcome.performHaptic)
-        assertTrue(outcome.bannerMessage?.startsWith("Too far to touch") == true)
+        assertEquals(
+            app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva,
+            (outcome.bannerMessage as? UiText.StringResource)?.resId,
+        )
     }
 
     @Test
@@ -403,7 +424,10 @@ class WorldQuickTouchSitTest {
         assertFalse(payCalled)
         assertFalse(touchCalled)
         assertFalse(outcome.performHaptic)
-        assertEquals("Unable to pay Object #71", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_unable_to_pay, "Object #71"),
+            outcome.bannerMessage,
+        )
     }
 
     @Test
@@ -464,7 +488,10 @@ class WorldQuickTouchSitTest {
         assertFalse(buyCalled)
         assertFalse(touchCalled)
         assertFalse(outcome.performHaptic)
-        assertEquals("Unable to buy Object #81", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_unable_to_buy, "Object #81"),
+            outcome.bannerMessage,
+        )
     }
 
     @Test
@@ -527,7 +554,7 @@ class WorldQuickTouchSitTest {
         assertTrue(playCalled)
         assertFalse(touchCalled)
         assertTrue(outcome.performHaptic)
-        assertEquals("Playing parcel media", outcome.bannerMessage)
+        assertEquals(UiText.DynamicString("Playing parcel media"), outcome.bannerMessage)
     }
 
     @Test
@@ -583,7 +610,7 @@ class WorldQuickTouchSitTest {
         assertEquals(2, openMediaCalls)
         assertFalse(touchCalled)
         assertTrue(fallbackOutcome.performHaptic)
-        assertEquals("No media available on Media Screen", fallbackOutcome.bannerMessage)
+        assertEquals(UiText.DynamicString("No media available on Media Screen"), fallbackOutcome.bannerMessage)
     }
 
     @Test
@@ -613,7 +640,10 @@ class WorldQuickTouchSitTest {
         assertTrue(zoomCalled)
         assertFalse(touchCalled)
         assertTrue(outcome.performHaptic)
-        assertEquals("Focused on Gallery Painting", outcome.bannerMessage)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_focused_on, "Gallery Painting"),
+            outcome.bannerMessage,
+        )
     }
 
     @Test
@@ -868,7 +898,10 @@ class WorldQuickTouchSitTest {
                 )
                 assertTrue("3rd-person orbit touch within 1.5 m avatar reach must succeed", nearTouched)
                 assertTrue(orbitOutcome.performHaptic)
-                assertEquals("Touched Near Button · Face 0", orbitOutcome.bannerMessage)
+                assertEquals(
+                    UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touched_face, "Near Button", 0),
+                    orbitOutcome.bannerMessage,
+                )
 
                 // 2. Alt-cam: camera ray distance is 1.0 m, but avatar is 10.0 m away -> BLOCKED.
                 var farTouched = false
@@ -891,7 +924,10 @@ class WorldQuickTouchSitTest {
                 )
                 assertFalse("Alt-cam touch on 10 m distant object must be blocked before onTouch", farTouched)
                 assertFalse(altCamOutcome.performHaptic)
-                assertEquals("Too far to touch (RLVa limit: 1.5 m)", altCamOutcome.bannerMessage)
+                assertEquals(
+                    UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva, 1.5f),
+                    altCamOutcome.bannerMessage,
+                )
 
                 // 3. Self-attached worn object and HUD remain touchable even with 7.5 m camera distance.
                 for (exempt in listOf(selfHud, wornItem)) {
