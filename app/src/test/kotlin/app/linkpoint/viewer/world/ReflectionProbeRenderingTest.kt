@@ -493,4 +493,148 @@ class ReflectionProbeRenderingTest {
             ),
         )
     }
+
+    @Test
+    fun detachLocalProbeBeforeReleaseRestoresOutdoorSkyOrDestroysIblAccordingToDynamicSkyIbl() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val skySh = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[it] else 0f }
+        val localSh = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) floatArrayOf(0.45f, 0.25f, 0.10f)[it] else 0.01f }
+
+        val init = state.planEnvironmentUpdate(
+            sh = skySh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+        val enter = state.planReflectionsUpdate("localCube", shOverride = localSh) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(enter.shFingerprint, enter.reflections, enter.intensity)
+        assertTrue(state.isUsingLocalProbeSh)
+
+        // dynamicSkyIbl == true -> clears local probe and restores outdoor sky cubemap + SH.
+        val events = mutableListOf<String>()
+        var iblInstalled = true
+        detachLocalProbeBeforeRelease(
+            hasActiveLocalProbe = true,
+            dynamicSkyIbl = true,
+            iblInstalled = iblInstalled,
+            clearActiveLocalProbe = { events += "clear" },
+            restoreOutdoorReflections = {
+                val decision = state.planReflectionsUpdate("skyCube", shOverride = null)
+                assertTrue(decision is IndirectLightState.UpdateDecision.Rebuild)
+                val rebuild = decision as IndirectLightState.UpdateDecision.Rebuild
+                assertEquals("skyCube", rebuild.reflections)
+                assertEquals(skySh[2], rebuild.sh[2], 1e-6f)
+                state.onLightBuilt(rebuild.shFingerprint, rebuild.reflections, rebuild.intensity)
+                events += "restore"
+            },
+            destroyIndirectLight = {
+                iblInstalled = false
+                state.reset()
+                events += "destroy"
+            },
+        )
+        assertEquals(listOf("clear", "restore"), events)
+        assertFalse(state.isUsingLocalProbeSh)
+        assertTrue(iblInstalled)
+
+        // Inactive probe with dynamicSkyIbl == true -> no-op.
+        events.clear()
+        detachLocalProbeBeforeRelease(
+            hasActiveLocalProbe = false,
+            dynamicSkyIbl = true,
+            iblInstalled = iblInstalled,
+            clearActiveLocalProbe = { events += "clear" },
+            restoreOutdoorReflections = { events += "restore" },
+            destroyIndirectLight = { events += "destroy" },
+        )
+        assertTrue(events.isEmpty())
+
+        // dynamicSkyIbl == false with installed IBL -> clears local probe and destroys IndirectLight.
+        events.clear()
+        detachLocalProbeBeforeRelease(
+            hasActiveLocalProbe = true,
+            dynamicSkyIbl = false,
+            iblInstalled = iblInstalled,
+            clearActiveLocalProbe = { events += "clear" },
+            restoreOutdoorReflections = { events += "restore" },
+            destroyIndirectLight = {
+                iblInstalled = false
+                state.reset()
+                events += "destroy"
+            },
+        )
+        assertEquals(listOf("clear", "destroy"), events)
+        assertFalse(iblInstalled)
+        assertNull(state.boundReflections)
+    }
+
+    @Test
+    fun shouldThrottleEnvironmentSyncBypassesOneHzThrottleOnDynamicSkyIblToggle() {
+        val t0 = 10_000_000_000L
+
+        // First sync (lastEnvNanos == 0L) never throttles.
+        assertFalse(
+            shouldThrottleEnvironmentSync(
+                nowNanos = t0,
+                lastEnvNanos = 0L,
+                lastSyncedDynamicSkyIbl = null,
+                dynamicSkyIbl = true,
+            ),
+        )
+
+        // Same dynamicSkyIbl within 1s is throttled.
+        assertTrue(
+            shouldThrottleEnvironmentSync(
+                nowNanos = t0 + 16_000_000L,
+                lastEnvNanos = t0,
+                lastSyncedDynamicSkyIbl = true,
+                dynamicSkyIbl = true,
+            ),
+        )
+
+        // Flipping dynamicSkyIbl true -> false immediately bypasses the 1 Hz throttle.
+        assertFalse(
+            shouldThrottleEnvironmentSync(
+                nowNanos = t0 + 33_000_000L,
+                lastEnvNanos = t0,
+                lastSyncedDynamicSkyIbl = true,
+                dynamicSkyIbl = false,
+            ),
+        )
+
+        // Once false is recorded, subsequent frames within 1s throttle again.
+        val t1 = t0 + 33_000_000L
+        assertTrue(
+            shouldThrottleEnvironmentSync(
+                nowNanos = t1 + 16_000_000L,
+                lastEnvNanos = t1,
+                lastSyncedDynamicSkyIbl = false,
+                dynamicSkyIbl = false,
+            ),
+        )
+
+        // Flipping dynamicSkyIbl false -> true immediately bypasses the 1 Hz throttle.
+        assertFalse(
+            shouldThrottleEnvironmentSync(
+                nowNanos = t1 + 33_000_000L,
+                lastEnvNanos = t1,
+                lastSyncedDynamicSkyIbl = false,
+                dynamicSkyIbl = true,
+            ),
+        )
+
+        // After 1 second with unchanged dynamicSkyIbl, normal periodic sync proceeds.
+        val t2 = t1 + 33_000_000L
+        assertFalse(
+            shouldThrottleEnvironmentSync(
+                nowNanos = t2 + ENVIRONMENT_SYNC_INTERVAL_NS,
+                lastEnvNanos = t2,
+                lastSyncedDynamicSkyIbl = true,
+                dynamicSkyIbl = true,
+            ),
+        )
+    }
 }

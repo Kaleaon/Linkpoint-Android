@@ -190,7 +190,12 @@ internal fun BodyShapeStudioContent(
     }
 
     fun handleRevert() {
-        val previousState = host.appearanceDraft.state.value.snapshot()
+        val current = host.appearanceDraft.state.value
+        val shapeItemId = wornShapeItem?.id ?: wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId
+        val previousWearable = current.activeWearableFor(WearableType.SHAPE, shapeItemId)
+            ?: current.activeWearableFor(WearableType.SHAPE)
+        val previousParams = current.params.copyOf()
+        val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
         val nextState = host.appearanceDraft.onRevert()
         applyParamsToScene(nextState.previewParams)
         syncError = null
@@ -199,8 +204,14 @@ internal fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(R.string.shell_undo_action)
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                host.appearanceDraft.restoreStateSnapshot(previousState)
-                applyParamsToScene(previousState.params)
+                val restored = host.appearanceDraft.restoreSlotSnapshot(
+                    slot = WearableType.SHAPE,
+                    previousWearable = previousWearable,
+                    previousParams = previousParams,
+                    wasSlotDirty = wasSlotDirty,
+                    itemId = shapeItemId,
+                )
+                applyParamsToScene(restored.params)
                 localStatus = restoredMessage
             }
         }
@@ -494,6 +505,7 @@ internal fun BodyShapeStudioContent(
                             } else {
                                 null
                             },
+                            summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
                             enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
                                 hydrated = editorState.hydrated,
                                 isSyncInProgress = isSyncInProgress,

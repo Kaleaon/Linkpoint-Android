@@ -11,6 +11,7 @@ import com.google.android.filament.RenderableManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Filament-facing avatar and rigged mesh skinning coordinator.
@@ -27,6 +28,7 @@ internal class AvatarRenderer(
 ) {
     private val coordinator = SharedAvatarPoseCoordinator(animFetcher)
     private val boneStaging = SharedBoneStagingBuffer()
+    private val posedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
 
     var maxAvatarComplexity: Int
         get() = coordinator.maxAvatarComplexity
@@ -276,6 +278,33 @@ internal class AvatarRenderer(
         return decoded.faces.map { face -> Geometry.uploadRigged(engine, face, maxIdx) }
     }
 
+    /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a system avatar body into [outBounds]. */
+    fun evaluateInitialAvatarBodyBounds(
+        avatarLocalId: Long,
+        fallbackScaleZ: Float,
+        outBounds: FloatArray,
+    ): Boolean {
+        val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
+        val flat = coordinator.flattenBonePalette(AvatarBodyMesh.SKIN, pose, boneStaging.scratch)
+        return coordinator.evaluatePosedBounds(AvatarBodyMesh.JOINT_BOUNDS, flat, outBounds)
+    }
+
+    /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a rigged attachment or Animesh into [outBounds]. */
+    fun evaluateInitialRiggedBounds(
+        ownerAvatarLocalId: Long?,
+        objectLocalId: Long,
+        isAnimesh: Boolean,
+        fallbackScaleZ: Float,
+        skin: LlMesh.MeshSkin,
+        jointBounds: MeshSkinner.JointBounds?,
+        outBounds: FloatArray,
+    ): Boolean {
+        if (jointBounds == null) return false
+        val pose = resolveRiggedPose(if (isAnimesh) objectLocalId else ownerAvatarLocalId, isAnimesh, fallbackScaleZ)
+        val flat = coordinator.flattenBonePalette(skin, pose, boneStaging.scratch)
+        return coordinator.evaluatePosedBounds(jointBounds, flat, outBounds)
+    }
+
     /** Push initial GPU bone palette onto a freshly built GPU-skinned entity so frame 0 renders posed. */
     fun uploadInitialBones(
         ownerAvatarLocalId: Long?,
@@ -293,6 +322,82 @@ internal class AvatarRenderer(
     private fun resolveRiggedPose(ownerLocalId: Long?, isAnimesh: Boolean, fallbackScaleZ: Float): AvatarPose = resolveRiggedPose(coordinator, ownerLocalId, isAnimesh, fallbackScaleZ)
 
     internal companion object {
+        /**
+         * Hysteresis threshold (meters) guarding Filament `RenderableManager.setAxisAlignedBoundingBox`
+         * against redundant native calls during idle skeletal micro-motion. Kept strictly below
+         * [MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN] (`0.15f`) so posed vertices remain enclosed.
+         */
+        const val POSED_AABB_HYSTERESIS_METERS: Float = 0.05f
+
+        fun shouldUpdateFilamentBoundingBox(
+            current: Box,
+            cx: Float,
+            cy: Float,
+            cz: Float,
+            hx: Float,
+            hy: Float,
+            hz: Float,
+            threshold: Float = POSED_AABB_HYSTERESIS_METERS,
+        ): Boolean {
+            val curCtr = current.center
+            val curHe = current.halfExtent
+            return abs(curCtr[0] - cx) > threshold ||
+                abs(curCtr[1] - cy) > threshold ||
+                abs(curCtr[2] - cz) > threshold ||
+                abs(curHe[0] - hx) > threshold ||
+                abs(curHe[1] - hy) > threshold ||
+                abs(curHe[2] - hz) > threshold
+        }
+
+        internal inline fun evaluateAndApplyGpuSkinnedBounds(
+            coordinator: SharedAvatarPoseCoordinator,
+            jointBounds: MeshSkinner.JointBounds,
+            flatPalette: FloatArray,
+            boundsScratch: FloatArray,
+            currentBox: Box,
+            appliedScale: Vec3,
+            margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+            hysteresis: Float = POSED_AABB_HYSTERESIS_METERS,
+            onBoundsUpdated: (
+                box: Box,
+                localHalfExtents: Vec3,
+                cullingLocalHalfExtents: Vec3,
+                worldHalfExtents: Vec3,
+                cullingWorldHalfExtents: Vec3,
+            ) -> Unit,
+        ): Boolean {
+            if (!coordinator.evaluatePosedBounds(jointBounds, flatPalette, boundsScratch, margin = margin)) {
+                return false
+            }
+            val cx = boundsScratch[0]
+            val cy = boundsScratch[1]
+            val cz = boundsScratch[2]
+            val hx = boundsScratch[3]
+            val hy = boundsScratch[4]
+            val hz = boundsScratch[5]
+            if (!shouldUpdateFilamentBoundingBox(currentBox, cx, cy, cz, hx, hy, hz, threshold = hysteresis)) {
+                return false
+            }
+            val box = Box(cx, cy, cz, hx, hy, hz)
+            val localHalf = Vec3(hx, hy, hz)
+            val cullingLocalHalf = cullingLocalHalfExtentsFromBox(localHalf, box)
+            val sx = abs(appliedScale.x)
+            val sy = abs(appliedScale.y)
+            val sz = abs(appliedScale.z)
+            val worldHalf = Vec3(
+                maxOf(0.04f, sx * localHalf.x),
+                maxOf(0.04f, sy * localHalf.y),
+                maxOf(0.04f, sz * localHalf.z),
+            )
+            val cullingWorldHalf = Vec3(
+                maxOf(0.04f, sx * cullingLocalHalf.x),
+                maxOf(0.04f, sy * cullingLocalHalf.y),
+                maxOf(0.04f, sz * cullingLocalHalf.z),
+            )
+            onBoundsUpdated(box, localHalf, cullingLocalHalf, worldHalf, cullingWorldHalf)
+            return true
+        }
+
         fun resolveRiggedPose(
             coordinator: SharedAvatarPoseCoordinator,
             ownerLocalId: Long?,
@@ -437,6 +542,30 @@ internal class AvatarRenderer(
                 rm.setBonesAsMatrices(blendRi, buf, boneCount, 0)
             }
         }
+        val flatPalette = boneStaging.scratch
+        val jb = drawn.jointBounds
+        if (flatPalette != null && jb != null) {
+            val _ = evaluateAndApplyGpuSkinnedBounds(
+                coordinator = coordinator,
+                jointBounds = jb,
+                flatPalette = flatPalette,
+                boundsScratch = posedBoundsScratch,
+                currentBox = drawn.localBoundingBox,
+                appliedScale = drawn.appliedScale,
+            ) { box, localHalf, cullingLocalHalf, worldHalf, cullingWorldHalf ->
+                drawn.localBoundingBox = box
+                drawn.localHalfExtents = localHalf
+                drawn.cullingLocalHalfExtents = cullingLocalHalf
+                drawn.worldHalfExtents = worldHalf
+                drawn.cullingWorldHalfExtents = cullingWorldHalf
+                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+                    val inst = rm.getInstance(ent)
+                    if (inst != 0) {
+                        rm.setAxisAlignedBoundingBox(inst, box)
+                    }
+                }
+            }
+        }
     }
 
     /** Update an existing system avatar body's GPU bone palette or CPU vertex buffers if its pose moved. */
@@ -521,15 +650,35 @@ internal class AvatarRenderer(
             any = true
         }
         if (any) {
+            val hx = ((maxX - minX) / 2f).coerceAtLeast(1e-3f)
+            val hy = ((maxY - minY) / 2f).coerceAtLeast(1e-3f)
+            val hz = ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f)
             val box = Box(
                 (minX + maxX) / 2f,
                 (minY + maxY) / 2f,
                 (minZ + maxZ) / 2f,
-                ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
-                ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
-                ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+                hx,
+                hy,
+                hz,
             )
+            val localHalf = Vec3(hx.coerceAtLeast(0.02f), hy.coerceAtLeast(0.02f), hz.coerceAtLeast(0.02f))
+            val cullingLocalHalf = cullingLocalHalfExtentsFromBox(localHalf, box)
+            val sx = abs(drawn.appliedScale.x)
+            val sy = abs(drawn.appliedScale.y)
+            val sz = abs(drawn.appliedScale.z)
             drawn.localBoundingBox = box
+            drawn.localHalfExtents = localHalf
+            drawn.cullingLocalHalfExtents = cullingLocalHalf
+            drawn.worldHalfExtents = Vec3(
+                maxOf(0.04f, sx * localHalf.x),
+                maxOf(0.04f, sy * localHalf.y),
+                maxOf(0.04f, sz * localHalf.z),
+            )
+            drawn.cullingWorldHalfExtents = Vec3(
+                maxOf(0.04f, sx * cullingLocalHalf.x),
+                maxOf(0.04f, sy * cullingLocalHalf.y),
+                maxOf(0.04f, sz * cullingLocalHalf.z),
+            )
             WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
                 val ri = rm.getInstance(ent)
                 if (ri != 0) {

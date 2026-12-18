@@ -2,6 +2,7 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.test) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
@@ -288,6 +289,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         ":app" to "preBuild",
         ":core" to "compileKotlin",
         ":mockgrid" to "compileKotlin",
+        ":wear" to "preBuild",
     ).forEach { (projectPath, taskName) ->
         findProject(projectPath)?.let { targetProject ->
             targetProject.tasks.matching { it.name == taskName }.configureEach {
