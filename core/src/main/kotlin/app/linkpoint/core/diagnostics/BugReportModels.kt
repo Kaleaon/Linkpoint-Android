@@ -250,7 +250,16 @@ object BugReportSanitizer {
         snapshotThumbnailDataUri = sanitizeSnapshotDataUri(report.snapshotThumbnailDataUri),
     )
 
-    /** Compute a stable deduplication fingerprint from severity, exception class, and top app frames. */
+    /**
+     * Compute a stable deduplication fingerprint from severity, exception class, and top app frames.
+     *
+     * Native/exit-info traces have no JVM `at …` frames; seeding those on title alone made every
+     * SIG11 on every device share one fingerprint (identical to the synthetic seed report, so real
+     * crashes commented on the synthetic-seeded issue). When there are no JVM frames, fold a
+     * normalized trace head into the seed instead: signal + fault-address class, top native
+     * backtrace frames (library basename + symbol, addresses/offsets stripped), abort/cause lines.
+     * Same crash on another device → same fingerprint; different top frame → different.
+     */
     fun fingerprint(
         severity: BugReportSeverity,
         exceptionClass: String?,
@@ -266,10 +275,77 @@ object BugReportSanitizer {
         val seed = buildString {
             append(severity.name).append('|')
             append(exceptionClass ?: title.take(80)).append('|')
-            if (topFrames.isNotEmpty()) append(topFrames) else append(title.take(120))
+            when {
+                topFrames.isNotEmpty() -> append(topFrames)
+                else -> {
+                    val nativeHead = nativeTraceHead(stackTrace)
+                    if (nativeHead.isNotEmpty()) {
+                        append("native:").append(nativeHead)
+                    } else {
+                        append(title.take(120))
+                    }
+                }
+            }
         }
         val digest = MessageDigest.getInstance("SHA-256").digest(seed.toByteArray(Charsets.UTF_8))
         return digest.take(12).joinToString("") { "%02x".format(it) }
+    }
+
+    private val nativeFrameRegex =
+        Regex("""^#\d+\s+pc\s+[0-9a-fA-F]+\s+(\S+)(?:\s+\(([^)]*)\))?""")
+    private val signalRegex = Regex("""\b(SIG[A-Z]+)\b""")
+    private val faultAddrRegex = Regex("""(?i)fault addr\s+(0x[0-9a-fA-F]+|\S+)""")
+    private val hexRegex = Regex("""0x[0-9a-fA-F]+""")
+    private val offsetRegex = Regex("""\+\d+$""")
+
+    /** Normalized, device-stable head of a native/tombstone/exit-info trace; "" if none found. */
+    internal fun nativeTraceHead(stackTrace: String): String {
+        if (stackTrace.isBlank()) return ""
+        val parts = mutableListOf<String>()
+        signalRegex.find(stackTrace)?.let { parts += "signal=${it.groupValues[1]}" }
+        faultAddrRegex.find(stackTrace)?.let { m ->
+            val raw = m.groupValues[1]
+            val addr = raw.removePrefix("0x").removePrefix("0X").toLongOrNull(16)
+            val cls = when {
+                addr == null -> "unknown"
+                addr == 0L -> "null"
+                addr < 0x10000L -> "low"
+                else -> "ptr"
+            }
+            parts += "fault=$cls"
+        }
+        var frames = 0
+        for (line in stackTrace.lineSequence()) {
+            if (frames >= 5) break
+            val m = nativeFrameRegex.find(line.trim()) ?: continue
+            val lib = m.groupValues[1].substringAfterLast('/')
+            val symbol = offsetRegex.replace(m.groupValues[2].trim(), "").trim()
+            // Skip libc signal-trampoline frames: they head every native crash and
+            // would make distinct crashes look alike if the real frames are absent.
+            if (symbol.isEmpty() && (lib.startsWith("libc") || lib.startsWith("libdl"))) continue
+            parts += if (symbol.isEmpty()) lib else "$lib:$symbol"
+            frames++
+        }
+        for (line in stackTrace.lineSequence()) {
+            val t = line.trim()
+            if (t.startsWith("Abort message:") || t.startsWith("Cause:")) {
+                parts += hexRegex.replace(t, "0x#").take(120)
+                break
+            }
+        }
+        // Binary-tombstone string extraction: no structured frames, but the
+        // extracted lines still name libraries/symbols. Use the first few
+        // library-bearing lines, addresses stripped.
+        if (frames == 0 && parts.size <= 2) {
+            val libLines = stackTrace.lineSequence()
+                .map { it.trim() }
+                .filter { it.contains(".so") && !it.startsWith("ApplicationExitInfo") }
+                .map { hexRegex.replace(it.substringAfterLast('/'), "0x#").take(100) }
+                .take(3)
+                .toList()
+            parts += libLines
+        }
+        return parts.joinToString("|")
     }
 }
 
