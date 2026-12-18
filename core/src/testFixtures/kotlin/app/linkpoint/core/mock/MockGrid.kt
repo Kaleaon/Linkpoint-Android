@@ -45,6 +45,7 @@ class MockGrid(
     val session: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode = 424242
     val regionCatalog: MockMultiRegionCatalog = MockMultiRegionCatalog(regionCount)
+    val regions: List<MockRegionSpec> get() = regionCatalog.regions
 
     @Volatile var activeRegionIndex: Int = 0
         private set
@@ -52,6 +53,7 @@ class MockGrid(
     val activeRegion: MockRegionSpec get() = regionCatalog.regionAt(activeRegionIndex)
     val regionName: String get() = activeRegion.name
     val teleportHistory = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val teleportsCompleted = java.util.concurrent.atomic.AtomicInteger()
 
     private lateinit var http: HttpServer
     private lateinit var udp: DatagramSocket
@@ -129,10 +131,17 @@ class MockGrid(
     @Volatile var dropInitialStandUpPackets: Int = 0
     private val droppedStandUpPackets = java.util.concurrent.atomic.AtomicInteger()
 
+    /** Optional single UDP message ID filter for burst drop injection (`null` = not restricted). */
+    @Volatile var udpBurstDropMessageId: Int? = null
+
     private val remainingUdpBurstDrops = java.util.concurrent.atomic.AtomicInteger(initialUdpBurstDropCount.coerceAtLeast(0))
 
     /** Total inbound UDP packets dropped by the burst-loss injector. */
     val droppedUdpPacketsCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Alias for [droppedUdpPacketsCount] for callers tracking dropped packets via [dropNextUdpPackets]. */
+    val udpDroppedPackets: java.util.concurrent.atomic.AtomicInteger
+        get() = droppedUdpPacketsCount
 
     /** Remaining inbound UDP packets scheduled to be dropped by the burst-loss injector. */
     var udpBurstDropCount: Int
@@ -143,13 +152,27 @@ class MockGrid(
 
     /** Schedules a deterministic burst of [count] inbound UDP packet drops (optionally filtered to [messageIds]). */
     fun injectUdpBurstDrop(count: Int, messageIds: Set<Int> = emptySet()) {
+        udpBurstDropMessageId = null
         burstDropMessageIds = messageIds
         remainingUdpBurstDrops.set(count.coerceAtLeast(0))
     }
 
+    /** Schedule the next [count] inbound UDP packets (optionally filtered to [messageId]) to be dropped. */
+    fun dropNextUdpPackets(count: Int, messageId: Int? = null) {
+        udpBurstDropMessageId = messageId
+        burstDropMessageIds = emptySet()
+        remainingUdpBurstDrops.set(count.coerceAtLeast(0))
+    }
+
+    private val udpDelayLock = Any()
+
+    @Volatile private var udpDelayExecutor: java.util.concurrent.ScheduledExecutorService? = null
+
     private fun shouldDropInboundPacket(messageId: Int): Boolean {
-        val filter = burstDropMessageIds
-        if (filter.isNotEmpty() && messageId !in filter) return false
+        val singleFilter = udpBurstDropMessageId
+        if (singleFilter != null && messageId != singleFilter) return false
+        val setFilter = burstDropMessageIds
+        if (setFilter.isNotEmpty() && messageId !in setFilter) return false
         while (true) {
             val remaining = remainingUdpBurstDrops.get()
             if (remaining <= 0) return false
@@ -157,6 +180,15 @@ class MockGrid(
                 val _ = droppedUdpPacketsCount.incrementAndGet()
                 return true
             }
+        }
+    }
+
+    private fun getOrCreateUdpDelayExecutor(): java.util.concurrent.ScheduledExecutorService {
+        udpDelayExecutor?.let { return it }
+        return synchronized(udpDelayLock) {
+            udpDelayExecutor ?: java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "mockgrid-udp-delay").apply { isDaemon = true }
+            }.also { udpDelayExecutor = it }
         }
     }
 
@@ -552,6 +584,22 @@ class MockGrid(
     private fun send(m: Outgoing) {
         val c = client ?: return
         val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
+        val delayMs = udpDelayMs
+        if (delayMs > 0L) {
+            try {
+                val _ = getOrCreateUdpDelayExecutor().schedule(
+                    {
+                        if (!running) return@schedule
+                        try {
+                            udp.send(DatagramPacket(b, b.size, c))
+                        } catch (_: java.io.IOException) { }
+                    },
+                    delayMs,
+                    java.util.concurrent.TimeUnit.MILLISECONDS,
+                )
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+            return
+        }
         try {
             udp.send(DatagramPacket(b, b.size, c))
         } catch (_: java.io.IOException) { }
@@ -573,10 +621,6 @@ class MockGrid(
                 if (shouldDropInboundPacket(p.messageId)) {
                     _activityVersion.update { it + 1L }
                     continue
-                }
-                val delayMs = udpDelayMs
-                if (delayMs > 0L) {
-                    sleep(delayMs)
                 }
                 packetsReceived += p.messageId
                 onUdpPacket?.invoke(p)
@@ -624,6 +668,7 @@ class MockGrid(
                         val target = regionCatalog.findByHandle(targetHandle) ?: activeRegion
                         activeRegionIndex = target.index
                         teleportHistory += target.name
+                        teleportsCompleted.incrementAndGet()
                         scenarioDone = false
                         send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true))
                         send(
@@ -1320,6 +1365,7 @@ class MockGrid(
 
     override fun close() {
         running = false
+        val _ = runCatching { udpDelayExecutor?.shutdownNow() }
         val _ = runCatching { udp.close() }
         val _ = runCatching { http.stop(0) }
     }

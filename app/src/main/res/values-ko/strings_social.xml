@@ -965,6 +965,10 @@
     <string name="social_rlva_audit_panel_title">RLVa 상태 및 감사</string>
     <string name="social_rlva_disable">RLVa 비활성화</string>
     <string name="social_rlva_emergency_clear_all">긴급: 모든 제한 해제</string>
+    <string name="social_rlva_guard_cam_max">카메라 ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">카메라 ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">앉기 ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
     <string name="social_script_perm_deny_cd">%2$s의 %1$s 거부 (소유자: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s에 %1$s 허용 (소유자: %3$s)</string>

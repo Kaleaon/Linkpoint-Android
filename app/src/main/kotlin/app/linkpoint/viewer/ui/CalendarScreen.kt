@@ -72,7 +72,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -318,6 +317,7 @@ internal fun CalendarScreen(
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("calendar_screen_content"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -331,6 +331,7 @@ internal fun CalendarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_upcoming_empty"),
+                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.event_planner_upcoming_empty),
@@ -641,6 +642,7 @@ private fun UpcomingReminderCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("calendar_reminder_card_${reminder.id}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),

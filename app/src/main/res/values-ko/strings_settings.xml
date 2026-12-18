@@ -401,6 +401,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 게임패드</string>
     <string name="settings_controls_subtitle_haptics_active">촉각 햅틱 활성 · %1$s SL 조작</string>
     <string name="settings_controls_subtitle_haptics_off">촉각 햅틱 꺼짐 · %1$s SL 조작</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">3D 진단 HUD 활성화</string>
     <string name="settings_dev_activate_file_log_export">다운로드로 로그 파일 내보내기 활성화</string>
     <string name="settings_dev_activate_perf_overlay">성능 모니터 오버레이 활성화</string>
@@ -1017,6 +1019,8 @@
     <string name="settings_panel_expand_cd">%1$s 펼치기</string>
     <string name="settings_panel_state_collapsed">접힘</string>
     <string name="settings_panel_state_expanded">펼쳐짐</string>
+    <string name="settings_parcel_admin_access_gates_apply">접근 설정 적용</string>
+    <string name="settings_parcel_admin_access_gates_title">계정 확인 제한</string>
     <string name="settings_parcel_admin_access_pass_apply">접근 및 패스 적용</string>
     <string name="settings_parcel_admin_access_pass_confirmed">구획 접근 및 패스 설정이 적용되었습니다(시뮬레이터 확인됨).</string>
     <string name="settings_parcel_admin_access_pass_title">그룹 접근 및 패스</string>
@@ -1029,6 +1033,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">아바타의 현재 구획 좌표를 중심으로 Second Life ModifyLand 지형 브러시를 적용합니다.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s 브러시를 적용하십시오.</string>
     <string name="settings_parcel_admin_apply_permissions">제출하기</string>
+    <string name="settings_parcel_admin_audio_privacy_title">오디오 및 스트림 개인정보 보호</string>
     <string name="settings_parcel_admin_auto_return_apply">적용</string>
     <string name="settings_parcel_admin_auto_return_confirmed">토지 자동 반환 타이머가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 또는 양의 분 수를 입력하세요.</string>
@@ -1062,6 +1067,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">이 토지에 있는 선택한 주민 또는 그룹(선택됨: %1$d)의 모든 오브젝트를 해당 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">선택한 소유자의 오브젝트를 반환하시겠습니까?</string>
     <string name="settings_parcel_admin_conflict_notice">저장하지 않은 편집 내용이 있는 동안 시뮬레이터가 이 구획을 업데이트했습니다.</string>
+    <string name="settings_parcel_admin_deny_age_summary">연령 확인이 완료되지 않은 계정의 입장을 차단합니다</string>
+    <string name="settings_parcel_admin_deny_age_title">연령 미확인 주민 거부</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">이 토지에 입장하려면 등록된 결제 정보가 필요합니다</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">결제 정보가 없는 주민 거부</string>
     <string name="settings_parcel_admin_description">의 특징</string>
     <string name="settings_parcel_admin_details_section_title">구획 세부정보</string>
     <string name="settings_parcel_admin_discard_and_load_new">취소하고 새 구획 불러오기</string>
@@ -1084,6 +1093,11 @@
     <string name="settings_parcel_admin_not_authorized">이 소포를 편집할 수 없습니다.</string>
     <string name="settings_parcel_admin_object_owners_title">오브젝트 소유자</string>
     <string name="settings_parcel_admin_objects_section_title">토지 오브젝트 및 자동 반환</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">이 지역은 음악 또는 미디어 스트림 URL 숨기기를 지원하지 않습니다.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">방문자에게 미디어 주소를 숨깁니다</string>
+    <string name="settings_parcel_admin_obscure_media_title">미디어 URL 숨기기</string>
+    <string name="settings_parcel_admin_obscure_music_summary">방문자에게 스트림 주소를 숨깁니다</string>
+    <string name="settings_parcel_admin_obscure_music_title">음악 스트림 URL 숨기기</string>
     <string name="settings_parcel_admin_open_shared_media">공유 미디어 열기</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">그룹 · 프림: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">프림: %1$d</string>
@@ -1117,9 +1131,13 @@
     <string name="settings_parcel_admin_saved_confirmed">저장된 소포 재산 ( simulator에 의해 확인되는).</string>
     <string name="settings_parcel_admin_saving_changes">시뮬레이터 확인을 기다리고 …</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
+    <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">구획 관리</string>
     <string name="settings_parcel_admin_unban">차단 해제</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">에스테이트 음성 대신 비공개 토지 음성 채널을 사용합니다</string>
+    <string name="settings_parcel_admin_voice_restrict_title">이 토지로 음성 제한</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">지역에서 소포 데이터를 기다리고 …</string>
     <string name="settings_parcel_bounds_area">선택 면적: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">선택 면적: —</string>

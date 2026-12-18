@@ -3644,11 +3644,58 @@ class ViewerSession(
     fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
     fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
+
+    /**
+     * Focus a single object media face (`(objectId, faceIndex)`), clearing focus on any other
+     * previously focused impl in [mediaImpls]. If a [MediaEntry] exists on the object without a
+     * [MediaImplState] yet, creates and focuses the impl.
+     */
+    fun focusObjectMedia(objectId: UUID, faceIndex: Int) {
+        val targetKey = objectId to faceIndex
+        for (key in mediaImpls.keys) {
+            if (key != targetKey) {
+                val _ = mediaImpls.computeIfPresent(key) { _, impl ->
+                    if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+                }
+            }
+        }
+        val _ = mediaImpls.compute(targetKey) { _, previous ->
+            if (previous != null) {
+                ObjectMediaPlayback.focus(previous)
+            } else {
+                val obj = scene.findByFullId(objectId) ?: return@compute null
+                val entry = obj.mediaEntries.getOrNull(faceIndex) ?: return@compute null
+                val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex)
+                    ?.takeIf { it != FaceAppearance.NULL_ID }
+                    ?: UUID.randomUUID()
+                val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
+                ObjectMediaPlayback.focus(
+                    ObjectMediaPlayback.newImpl(
+                        objectId = objectId,
+                        faceIndex = faceIndex,
+                        mediaTextureId = mediaTextureId,
+                        entry = entry,
+                        maxTextureDimension = maxMediaDim,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Clear first-click focus on all active object media impls. */
+    fun clearObjectMediaFocus() {
+        for (key in mediaImpls.keys) {
+            val _ = mediaImpls.computeIfPresent(key) { _, impl ->
+                if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+            }
+        }
+    }
+
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
     }
 
     /**
@@ -8789,12 +8836,12 @@ class ViewerSession(
             requireNotLibraryFolder(
                 targetFolderId,
                 "Cannot save landmarks inside the Library.",
-                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.LANDMARK),
             )
             requireNotTrashFolder(
                 targetFolderId,
                 "Cannot save landmarks inside Trash.",
-                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.FOLDER),
+                SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.LANDMARK),
             )
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId
@@ -12821,7 +12868,13 @@ class ViewerSession(
             val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
             if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                 if (!limitNotified) {
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                            typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                            expectedUserError = true,
+                        ),
+                    )
                     limitNotified = true
                 }
                 continue
@@ -16109,7 +16162,13 @@ class ViewerSession(
         val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
         if (newTotal > WearableType.MAX_WORN_WEARABLES) {
             val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
             return OutfitActionResult.Failed(msg)
         }
         val inv = _inventory.value
@@ -17367,10 +17426,11 @@ class ViewerSession(
                 else -> "Outfit folder contains no wearable items"
             }
             if (limitExceeded) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         text = msg,
                         typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                        expectedUserError = true,
                     ),
                 )
             }
@@ -17387,7 +17447,13 @@ class ViewerSession(
             )
         }
         if (limitExceeded) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
         }
         if (attachmentsBlockedByRlva) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21419,7 +21485,13 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue
@@ -21436,7 +21508,13 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue

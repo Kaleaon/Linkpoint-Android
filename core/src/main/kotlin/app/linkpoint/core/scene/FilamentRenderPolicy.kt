@@ -1575,6 +1575,45 @@ object FilamentRenderPolicy {
         return base.coerceAtMost(tierPolicy.maxShadowMapSize)
     }
 
+    /**
+     * Returns whether water surfaces (region water and Killer Frost water prims) should switch to
+     * the directional shadow-receiving `water_lit.mat` material and enable `receiveShadows(true)`.
+     *
+     * Constrained devices, Battery Saver frames, and shadow-disabled configurations always keep
+     * the fast unlit `water.mat` path.
+     */
+    fun shouldUseLitWaterShadows(
+        sunShadowsActive: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+    ): Boolean = sunShadowsActive && !batterySaver && deviceTier != DeviceTier.CONSTRAINED
+
+    /**
+     * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
+     * load guards before applying [shouldUseLitWaterShadows].
+     */
+    fun shouldUseLitWaterShadows(
+        shadowDetail: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        cascadeReduction: Int = 0,
+    ): Boolean {
+        val cascades = resolveSunCascadeCount(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = gpuOverloaded,
+            batterySaver = batterySaver,
+            cascadeReduction = cascadeReduction,
+            deviceTier = deviceTier,
+        )
+        val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
+        return shouldUseLitWaterShadows(
+            sunShadowsActive = sunShadowsActive,
+            deviceTier = deviceTier,
+            batterySaver = batterySaver,
+        )
+    }
+
     /** Filament's `LightManager.ShadowOptions.setCascadeSplitPositions` always reads 3 floats (`float[3]`). */
     const val FILAMENT_CASCADE_SPLIT_ARRAY_LENGTH: Int = 3
 

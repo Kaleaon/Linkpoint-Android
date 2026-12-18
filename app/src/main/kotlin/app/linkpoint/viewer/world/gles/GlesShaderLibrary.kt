@@ -291,9 +291,10 @@ object GlesShaderCatalog {
                 $highpQualifier float depth = length(fragPos - int_v);
                 $highpQualifier float l = max(depth, 0.1);
                 float t1 = -kd * pow(0.98, ks * e0);
-                float t2 = max(kd + ks * es, 1e-4);
+                float t2 = kd + ks * es;
                 float t3 = pow(0.98, t2 * l) - 1.0;
-                float L = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);
+                float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
+                float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
                 float D = pow(0.98, l * kd);
                 vec3 waterFogRgb = $waterFogRgbExpr;
                 return color * D + waterFogRgb * L;
@@ -640,6 +641,7 @@ object GlesShaderCatalog {
         GlesShaderProgramId.PARTICLE,
         GlesShaderProgramId.WEATHER_PRECIP,
         GlesShaderProgramId.GOD_RAYS,
+        GlesShaderProgramId.AVATAR_SILHOUETTE,
         -> {
             listOf("uLinearOutput")
         }
@@ -1284,6 +1286,26 @@ object GlesShaderCatalog {
             } else {
                 "uniform ${d.highp} vec3 uCameraPos;"
             }
+        val linearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
+        val linearHelper = if (isEs3) srgbToLinearSnippet("                ") else ""
+        val linearDecode =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    vec3 fillRgb = (uLinearOutput > 0.5) ? srgbToLinear(uFillColor.rgb) : uFillColor.rgb;
+                    vec3 silRgb = (uLinearOutput > 0.5) ? srgbToLinear(uSilhouetteColor.rgb) : uSilhouetteColor.rgb;
+                    """,
+                    "                    ",
+                )
+            } else {
+                indentBlock(
+                    """
+                    vec3 fillRgb = uFillColor.rgb;
+                    vec3 silRgb = uSilhouetteColor.rgb;
+                    """,
+                    "                    ",
+                )
+            }
         return GlesShaderPair(
             glslVersionLabel = d.label,
             vertexSource =
@@ -1330,11 +1352,14 @@ object GlesShaderCatalog {
                 uniform vec4 uFillColor;
                 uniform vec4 uSilhouetteParams;
                 uniform vec4 uRevealParams;
+                $linearDecl
                 ${d.outDecl}
+                $linearHelper
                 void main() {
+                    $linearDecode
                     bool lightweight = uSilhouetteParams.z > 0.5;
                     if (lightweight) {
-                        vec3 flatRgb = mix(uFillColor.rgb, uSilhouetteColor.rgb, 0.35);
+                        vec3 flatRgb = mix(fillRgb, silRgb, 0.35);
                         float flatAlpha = clamp(uFillColor.a + 0.14, 0.18, 0.55);
                         ${d.outAssign} = vec4(flatRgb, flatAlpha);
                         return;
@@ -1355,9 +1380,9 @@ object GlesShaderCatalog {
                     if (uRevealParams.x > -100000.0) {
                         scanBand = (1.0 - smoothstep(0.0, edgeWidth, distAboveSweep)) * 1.35;
                     }
-                    vec3 scanRgb = mix(uSilhouetteColor.rgb, vec3(1.0, 1.0, 1.0), 0.55);
+                    vec3 scanRgb = mix(silRgb, vec3(1.0, 1.0, 1.0), 0.55);
                     float alpha = clamp(uFillColor.a + rim * uSilhouetteColor.a * 0.72 + scanBand * 0.65, 0.0, 0.96);
-                    vec3 rgb = uFillColor.rgb + uSilhouetteColor.rgb * rim + scanRgb * scanBand;
+                    vec3 rgb = fillRgb + silRgb * rim + scanRgb * scanBand;
                     ${d.outAssign} = vec4(rgb, alpha);
                 }
             """.trimIndent(),
