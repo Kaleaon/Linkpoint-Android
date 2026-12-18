@@ -1075,6 +1075,16 @@
     <string name="settings_outfits_revert_shape_undo">Forma corporal revertida ao estado anterior à edição</string>
     <string name="settings_outfits_shape_discard_body">Suas edições de forma corporal não salvas ainda não foram sincronizadas com o grid. Fechar agora reverterá sua prévia e as descartará.</string>
     <string name="settings_outfits_shape_discard_title">Descartar alterações de forma não salvas?</string>
+    <string name="settings_panel_category_appearance">Aparência</string>
+    <string name="settings_panel_category_connectivity">Conectividade</string>
+    <string name="settings_panel_category_controls">Controles</string>
+    <string name="settings_panel_category_diagnostics">Diagnóstico</string>
+    <string name="settings_panel_category_graphics">Gráficos</string>
+    <string name="settings_panel_category_integrations">Integrações</string>
+    <string name="settings_panel_category_notifications">Notificações</string>
+    <string name="settings_panel_category_overview">Visão geral</string>
+    <string name="settings_panel_category_security">Segurança</string>
+    <string name="settings_panel_category_storage">Armazenamento</string>
     <string name="settings_panel_collapse_cd">Recolher %1$s</string>
     <string name="settings_panel_expand_cd">Expandir %1$s</string>
     <string name="settings_panel_state_collapsed">Recolhido</string>

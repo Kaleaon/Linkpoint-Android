@@ -1015,6 +1015,16 @@
     <string name="settings_outfits_revert_shape_undo">已将体型恢复至编辑前状态</string>
     <string name="settings_outfits_shape_discard_body">您未保存的体型编辑尚未同步到网格。现在关闭将恢复预览并放弃这些更改。</string>
     <string name="settings_outfits_shape_discard_title">放弃未保存的体型更改？</string>
+    <string name="settings_panel_category_appearance">外观</string>
+    <string name="settings_panel_category_connectivity">连接</string>
+    <string name="settings_panel_category_controls">控制</string>
+    <string name="settings_panel_category_diagnostics">诊断</string>
+    <string name="settings_panel_category_graphics">图形</string>
+    <string name="settings_panel_category_integrations">集成</string>
+    <string name="settings_panel_category_notifications">通知</string>
+    <string name="settings_panel_category_overview">概览</string>
+    <string name="settings_panel_category_security">安全</string>
+    <string name="settings_panel_category_storage">存储</string>
     <string name="settings_panel_collapse_cd">折叠%1$s</string>
     <string name="settings_panel_expand_cd">展开%1$s</string>
     <string name="settings_panel_state_collapsed">已折叠</string>

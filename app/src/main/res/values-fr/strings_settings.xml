@@ -1075,6 +1075,16 @@
     <string name="settings_outfits_revert_shape_undo">Silhouette rétablie à l\'état précédant la modification</string>
     <string name="settings_outfits_shape_discard_body">Vos modifications de silhouette non enregistrées n\'ont pas encore été synchronisées avec la grille. Fermer maintenant annulera votre aperçu et les supprimera.</string>
     <string name="settings_outfits_shape_discard_title">Ignorer les modifications de silhouette non enregistrées ?</string>
+    <string name="settings_panel_category_appearance">Apparence</string>
+    <string name="settings_panel_category_connectivity">Connectivité</string>
+    <string name="settings_panel_category_controls">Contrôles</string>
+    <string name="settings_panel_category_diagnostics">Diagnostics</string>
+    <string name="settings_panel_category_graphics">Graphismes</string>
+    <string name="settings_panel_category_integrations">Intégrations</string>
+    <string name="settings_panel_category_notifications">Notifications</string>
+    <string name="settings_panel_category_overview">Aperçu</string>
+    <string name="settings_panel_category_security">Sécurité</string>
+    <string name="settings_panel_category_storage">Stockage</string>
     <string name="settings_panel_collapse_cd">Réduire %1$s</string>
     <string name="settings_panel_expand_cd">Développer %1$s</string>
     <string name="settings_panel_state_collapsed">Réduit</string>

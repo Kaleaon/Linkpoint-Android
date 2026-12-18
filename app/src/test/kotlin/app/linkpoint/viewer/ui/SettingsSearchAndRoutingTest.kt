@@ -201,6 +201,43 @@ class SettingsSearchAndRoutingTest {
     }
 
     @Test
+    fun filterSettingsPanelsMatchesLocalizedCategoryAndSubtitleVocabulary() {
+        // Localized category names (French here) match beside the
+        // retained English enum name, and displayed-subtitle words
+        // find their panel even with empty titles/keywords.
+        val categories = mapOf(
+            SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to "Stockage",
+            SETTINGS_CONNECTION_PANEL_KEY to "Connectivité",
+        )
+        val subtitles = mapOf(
+            SETTINGS_KEYWORD_ALERTS_PANEL_KEY to "Highlight mentions and bypass muted channels",
+            SETTINGS_SECURITY_PANEL_KEY to "No biometric or screen lock enrolled",
+        )
+        fun keysFor(query: String) = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = query,
+            titleProvider = { "" },
+            subtitleProvider = { subtitles[it.key].orEmpty() },
+            categoryProvider = { categories[it.key].orEmpty() },
+            locale = Locale.FRENCH,
+        ).map { it.key }
+
+        assertEquals(listOf(SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY), keysFor("stockage"))
+        assertEquals(listOf(SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY), keysFor("storage"))
+        assertEquals(listOf(SETTINGS_CONNECTION_PANEL_KEY), keysFor("connectivite"))
+        assertEquals(listOf(SETTINGS_KEYWORD_ALERTS_PANEL_KEY), keysFor("muted"))
+        assertEquals(listOf(SETTINGS_SECURITY_PANEL_KEY), keysFor("biometric enrolled"))
+    }
+
+    @Test
+    fun panelCategoryTitlesResolveDistinctly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titles = SettingsPanelCategory.entries.map { app.getString(it.titleRes) }
+        assertTrue(titles.all { it.isNotBlank() })
+        assertEquals(titles.size, titles.toSet().size)
+    }
+
+    @Test
     fun searchBarFiltersPanelsAndClearAndEmptyStateResetWork() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
