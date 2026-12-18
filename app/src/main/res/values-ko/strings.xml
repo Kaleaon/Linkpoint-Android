@@ -1041,6 +1041,8 @@
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
     <string name="phototools_action_2d_photo">2D 사진</string>
     <string name="phototools_action_360_pano">360° 팬</string>
+    <string name="phototools_action_freeze_frame">프레임 고정</string>
+    <string name="phototools_action_freeze_frame_on">프레임 고정(켜짐)</string>
     <string name="phototools_action_full_eep_studio">전체 EEP 스튜디오</string>
     <string name="phototools_action_hide_hud">HUD를 숨기기</string>
     <string name="phototools_action_locked_rlva">잠금 (RLVa)</string>
@@ -1272,6 +1274,8 @@
     <string name="snapshot_preview_fee_paid">지불: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">요금: 견적</string>
     <string name="snapshot_preview_fee_quoted">요금: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">프레임 고정</string>
+    <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨를 일시 정지합니다</string>
     <string name="snapshot_preview_hide_hud_label">캡처하기 전에 HUD 숨기기</string>
     <string name="snapshot_preview_hide_hud_summary">Temporarily 숨어있는 overlays 언제 retaking 샷</string>
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
@@ -1503,6 +1507,9 @@
     <string name="world_eep_editor_load_from_inventory">인벤토리에서 불러오기</string>
     <string name="world_fire_button">은둔</string>
     <string name="world_fire_button_cd">불에 붙들기</string>
+    <string name="world_frozen_banner_label">월드 일시 정지됨</string>
+    <string name="world_frozen_banner_resume">재개</string>
+    <string name="world_frozen_banner_resume_cd">월드 움직임 재개</string>
     <string name="world_quick_prefs_audio_spoken_readout">이동 중 음성 읽기</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">수신 채팅, IM 및 알림을 음성으로 읽기</string>
     <string name="world_release_keys_cd">script-captured 컨트롤 릴리스</string>

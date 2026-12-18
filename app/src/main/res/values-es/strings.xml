@@ -1107,6 +1107,8 @@
     <string name="payment_notices_empty">No hay avisos de pago L$ en este período de sesiones todavía.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Congelar fotograma</string>
+    <string name="phototools_action_freeze_frame_on">Congelar fotograma (Activado)</string>
     <string name="phototools_action_full_eep_studio">Estudio EEP completo</string>
     <string name="phototools_action_hide_hud">Ocultar HUD</string>
     <string name="phototools_action_locked_rlva">Cerrado (RLVa)</string>
@@ -1346,6 +1348,8 @@
     <string name="snapshot_preview_fee_paid">Pagado: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Cotización en subida</string>
     <string name="snapshot_preview_fee_quoted">Tasa: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Congelar fotograma</string>
+    <string name="snapshot_preview_freeze_frame_summary">Pausar avatares locales, partículas, agua y clima al encuadrar</string>
     <string name="snapshot_preview_hide_hud_label">Ocultar HUD antes de capturar</string>
     <string name="snapshot_preview_hide_hud_summary">Temporalmente esconde sobrecargas cuando toma un disparo</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot vista previa</string>
@@ -1577,6 +1581,9 @@
     <string name="world_eep_editor_load_from_inventory">Cargar desde inventario</string>
     <string name="world_fire_button">Fuego</string>
     <string name="world_fire_button_cd">Sosténganse al fuego</string>
+    <string name="world_frozen_banner_label">Mundo congelado</string>
+    <string name="world_frozen_banner_resume">Reanudar</string>
+    <string name="world_frozen_banner_resume_cd">Reanudar movimiento del mundo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lectura hablada en trayecto</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leer en voz alta chats, IM y avisos entrantes</string>
     <string name="world_release_keys_cd">Controles de script-captured</string>

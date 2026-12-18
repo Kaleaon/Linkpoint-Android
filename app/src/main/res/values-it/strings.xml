@@ -1107,6 +1107,8 @@
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Fermo immagine</string>
+    <string name="phototools_action_freeze_frame_on">Fermo immagine (Attivo)</string>
     <string name="phototools_action_full_eep_studio">Studio EEP completo</string>
     <string name="phototools_action_hide_hud">Nascondi HUD</string>
     <string name="phototools_action_locked_rlva">Bloccato (RLVa)</string>
@@ -1346,6 +1348,8 @@
     <string name="snapshot_preview_fee_paid">Pagato: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Costo: Preventivo al caricamento</string>
     <string name="snapshot_preview_fee_quoted">Costo: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Fermo immagine</string>
+    <string name="snapshot_preview_freeze_frame_summary">Metti in pausa avatar locali, particelle, acqua e meteo durante l\'inquadratura</string>
     <string name="snapshot_preview_hide_hud_label">Nascondi HUD prima dello scatto</string>
     <string name="snapshot_preview_hide_hud_summary">Nasconde temporaneamente gli overlay quando riscatti una foto</string>
     <string name="snapshot_preview_image_cd">Anteprima congelata della vista 3D</string>
@@ -1577,6 +1581,9 @@
     <string name="world_eep_editor_load_from_inventory">Carica dall\'inventario</string>
     <string name="world_fire_button">Fuoco</string>
     <string name="world_fire_button_cd">Tieni premuto per fare fuoco</string>
+    <string name="world_frozen_banner_label">Mondo fermo</string>
+    <string name="world_frozen_banner_resume">Riprendi</string>
+    <string name="world_frozen_banner_resume_cd">Riprendi il movimento del mondo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lettura vocale in movimento</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>
