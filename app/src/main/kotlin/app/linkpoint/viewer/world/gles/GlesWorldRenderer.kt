@@ -549,6 +549,8 @@ class GlesWorldRenderer(
 
     @Volatile override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
 
+    @Volatile override var sharedMediaEnabled: Boolean = true
+
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -612,6 +614,7 @@ class GlesWorldRenderer(
         },
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
+        mediaEnabledProvider = { sharedMediaEnabled },
         onHudStateMutated = onHudStateMutated,
     )
 
@@ -1286,6 +1289,7 @@ class GlesWorldRenderer(
                 geometrySignature = { objectSignature(it, null, 0L) },
                 onHudMediaPickProvider = { onHudMediaPick },
                 onHudClickActionProvider = { onHudClickAction },
+                mediaEnabledProvider = { sharedMediaEnabled },
                 materialFetcher = materialFetcher,
             ).also {
                 it.pbrMaterialsEnabled = pbrMaterialsEnabled

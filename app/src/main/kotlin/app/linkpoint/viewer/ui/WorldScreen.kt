@@ -792,6 +792,14 @@ fun WorldScreen(
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
+    LaunchedEffect(renderer, audioSettings.mediaOn) {
+        renderer.sharedMediaEnabled = audioSettings.mediaOn
+    }
+    LaunchedEffect(audioSettings.mediaOn) {
+        if (!audioSettings.mediaOn) {
+            host.session.clearObjectMediaFocus()
+        }
+    }
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     LaunchedEffect(renderer, doubleTapLandAction) {
         renderer.doubleTapLandEnabled = doubleTapLandAction.isEnabled
@@ -1335,6 +1343,7 @@ fun WorldScreen(
                 selectedPick = null
                 radialProfileTarget = null
                 sharedMediaTarget = null
+                host.session.clearObjectMediaFocus()
                 quickBuyTarget = null
                 buildStudioTarget = null
                 buildMultiSelectMode = false
@@ -1358,6 +1367,7 @@ fun WorldScreen(
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
             sharedMediaTarget = null
+            host.session.clearObjectMediaFocus()
             quickBuyTarget = null
             quickTouchBanner = null
             hudPanExpanded = false
@@ -1554,12 +1564,13 @@ fun WorldScreen(
             }
             if (!hit.isAvatar && host.quickTouchEnabled.value) {
                 val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
+                val mediaEnabled = host.audioSettings.value.mediaOn
                 val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
                 val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
                     obj = liveObj,
                     pickedFaceIndex = hit.faceIndex,
                     mediaImpl = mediaImpl,
-                    settingAllows = true,
+                    settingAllows = mediaEnabled,
                 )
                 if (firstClickMedia != null) {
                     LinkpointHaptics.perform(
@@ -1572,7 +1583,16 @@ fun WorldScreen(
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
                     sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
+                } else if (mediaEnabled && targetId != null && liveObj.mediaEntries.getOrNull(hit.faceIndex) != null) {
+                    host.session.focusObjectMedia(targetId, hit.faceIndex)
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_PICK,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    quickTouchBanner = hit to "Media focused — tap again to open"
                 } else {
+                    host.session.clearObjectMediaFocus()
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
@@ -1730,6 +1750,7 @@ fun WorldScreen(
                     quickTouchBanner = outcome.bannerMessage?.let { hit to it }
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
+                host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
@@ -1760,6 +1781,7 @@ fun WorldScreen(
                 }
                 quickTouchBanner = null
             } else {
+                host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
@@ -2052,7 +2074,10 @@ fun WorldScreen(
 
                 camControlsExpanded -> camControlsExpanded = false
 
-                sharedMediaTarget != null -> sharedMediaTarget = null
+                sharedMediaTarget != null -> {
+                    sharedMediaTarget = null
+                    host.session.clearObjectMediaFocus()
+                }
 
                 radialProfileTarget != null -> radialProfileTarget = null
 
@@ -4517,7 +4542,10 @@ fun WorldScreen(
                             onFocusCamera = { pos ->
                                 renderer.cameraRig.focusOn(pos)
                             },
-                            onDismiss = { sharedMediaTarget = null },
+                            onDismiss = {
+                                sharedMediaTarget = null
+                                host.session.clearObjectMediaFocus()
+                            },
                             isHud = target.isHud,
                         )
                     }
