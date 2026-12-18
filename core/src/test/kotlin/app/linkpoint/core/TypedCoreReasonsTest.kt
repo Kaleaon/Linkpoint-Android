@@ -1,5 +1,10 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.chat.AutoReplaceImportFailureReason
+import app.linkpoint.core.chat.AutoReplaceImportResult
+import app.linkpoint.core.chat.AutoReplaceLlsdCodec
+import app.linkpoint.core.inventory.LinkBulkFailureKind
+import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -25,7 +30,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 class TypedCoreReasonsTest {
     private val baseReq = LoginRequest(
@@ -221,5 +228,138 @@ class TypedCoreReasonsTest {
         )
         assertEquals(SessionNoticeReason.RlvaFlyingRestricted, rlvaErr.typedReason)
         assertEquals("Flying is restricted by RLVa", rlvaErr.debugMessage)
+
+        val brokenLinks = ViewerNotice.Error(
+            text = "Skipped 3 broken outfit links",
+            typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(3),
+            reasonCode = ViewerNotice.REASON_BROKEN_OUTFIT_LINKS,
+        )
+        assertEquals(SessionNoticeReason.BrokenOutfitLinksSkipped(3), brokenLinks.typedReason)
+        assertEquals("Skipped 3 broken outfit links", brokenLinks.debugMessage)
+
+        val restartCancelled = ViewerNotice.Info(
+            text = "Sandbox restart has been canceled.",
+            typedReason = SessionNoticeReason.RegionRestartCancelled(
+                regionName = "Sandbox",
+                serverDetail = null,
+            ),
+        )
+        assertEquals(
+            SessionNoticeReason.RegionRestartCancelled(regionName = "Sandbox", serverDetail = null),
+            restartCancelled.typedReason,
+        )
+        assertEquals("Sandbox restart has been canceled.", restartCancelled.debugMessage)
+    }
+
+    @Test
+    fun linkBulkOperationErrorCarriesStructuredFieldsAndEnglishDebugMessage() {
+        val folderId = UUID(0L, 42L)
+        val err = LinkBulkOperationError(
+            kind = LinkBulkFailureKind.CREATE_FAILED,
+            folderId = folderId,
+            folderName = "Summer Outfit",
+            detail = "HTTP 503",
+        )
+        assertEquals(LinkBulkFailureKind.CREATE_FAILED, err.kind)
+        assertEquals(folderId, err.folderId)
+        assertEquals("Summer Outfit", err.folderName)
+        assertEquals("HTTP 503", err.detail)
+        assertEquals("HTTP 503", err.debugMessage)
+
+        val errWithoutDetail = LinkBulkOperationError(
+            kind = LinkBulkFailureKind.CREATE_FAILED,
+            folderId = folderId,
+            folderName = "Summer Outfit",
+        )
+        assertTrue(errWithoutDetail.debugMessage.contains("Summer Outfit"))
+    }
+
+    @Test
+    fun autoReplaceImportFailureCarriesStructuredReasonAndEnglishDebugMessage() {
+        val empty = AutoReplaceLlsdCodec.importFromXml("   ") as AutoReplaceImportResult.Failure
+        assertEquals(AutoReplaceImportFailureReason.EmptyInput, empty.reason)
+        assertTrue(empty.debugMessage.isNotBlank())
+
+        val malformed = AutoReplaceLlsdCodec.importFromXml("<llsd><broken") as AutoReplaceImportResult.Failure
+        assertTrue(malformed.reason is AutoReplaceImportFailureReason.MalformedXml)
+        assertTrue(malformed.debugMessage.isNotBlank())
+
+        val notMap = AutoReplaceLlsdCodec.importFromXml("<llsd><array /></llsd>") as AutoReplaceImportResult.Failure
+        assertEquals(AutoReplaceImportFailureReason.RootElementNotMap, notMap.reason)
+
+        val missingKeys = AutoReplaceLlsdCodec.importFromXml("<llsd><map /></llsd>") as AutoReplaceImportResult.Failure
+        assertEquals(AutoReplaceImportFailureReason.MissingExpectedKeys, missingKeys.reason)
+
+        val noValidLists = AutoReplaceLlsdCodec.importFromXml(
+            "<llsd><map><key>Lists</key><map><key>Bad</key><string>not-a-map</string></map></map></llsd>",
+        ) as AutoReplaceImportResult.Failure
+        assertEquals(AutoReplaceImportFailureReason.NoValidLists, noValidLists.reason)
+    }
+
+    @Test
+    fun allCoreMainNoticeEmissionsSpecifyNonGenericTypedReasons() {
+        val coreMainDir = listOf(
+            File("src/main/kotlin"),
+            File("core/src/main/kotlin"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate core/src/main/kotlin from ${File(".").absolutePath}")
+
+        val violations = mutableListOf<String>()
+        coreMainDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val text = file.readText()
+                for (prefix in listOf("ViewerNotice.Error(", "ViewerNotice.Info(")) {
+                    var pos = 0
+                    while (true) {
+                        val idx = text.indexOf(prefix, pos)
+                        if (idx == -1) break
+                        var depth = 0
+                        var inString = false
+                        var escaped = false
+                        var i = idx + prefix.length - 1
+                        while (i < text.length) {
+                            val ch = text[i]
+                            if (inString) {
+                                if (escaped) {
+                                    escaped = false
+                                } else if (ch == '\\') {
+                                    escaped = true
+                                } else if (ch == '"') {
+                                    inString = false
+                                }
+                            } else {
+                                when (ch) {
+                                    '"' -> inString = true
+
+                                    '(' -> depth++
+
+                                    ')' -> {
+                                        depth--
+                                        if (depth == 0) {
+                                            val call = text.substring(idx, i + 1)
+                                            val line = text.substring(0, idx).count { it == '\n' } + 1
+                                            if (!call.contains("typedReason")) {
+                                                violations += "${file.name}:$line missing typedReason"
+                                            }
+                                            if (call.contains("SessionNoticeReason.Generic")) {
+                                                violations += "${file.name}:$line uses SessionNoticeReason.Generic"
+                                            }
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                            i++
+                        }
+                        pos = idx + prefix.length
+                    }
+                }
+            }
+
+        assertTrue(
+            "Found untyped or Generic ViewerNotice emissions in core/src/main/kotlin:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
     }
 }

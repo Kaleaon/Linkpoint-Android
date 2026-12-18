@@ -3448,6 +3448,331 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun onSyncStateChangedPostUploadRebakeFailurePromotesNewShapeCopyAndClearsDirty() {
+        val ownerId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
+        val oldShapeId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000002")
+        val newShapeId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000003")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val readOnlyShape = LLWearable.createDefault(WearableType.SHAPE, "Locked Shape").copy(
+            permissions = WearablePermissions(
+                baseMask = WearablePermissions.PERM_COPY,
+                ownerMask = WearablePermissions.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = 0L,
+                nextOwnerMask = WearablePermissions.PERM_COPY,
+                creatorId = UUID.randomUUID(),
+                ownerId = ownerId,
+            ),
+        )
+        assertFalse(readOnlyShape.permissions.isModifiable)
+
+        var state = BodyShapeEditorState.initial(null).onWearableLoaded(
+            slot = WearableType.SHAPE,
+            wearable = readOnlyShape,
+            itemId = oldShapeId,
+        )
+        val editedParams = VisualParams.writeSlider(state.params, heightSpec, 0.85f)
+        state = state.onWearableEdited(
+            slot = WearableType.SHAPE,
+            nextWearable = readOnlyShape.withSliderNormalized(heightSpec, 0.85f),
+            nextParams = editedParams,
+            itemId = oldShapeId,
+        )
+        assertTrue(state.dirty)
+        assertTrue(state.isSlotDirty(WearableType.SHAPE, oldShapeId))
+
+        state = state.onSyncStarted(saveAsNew = true)
+        state = state.onSyncStateChanged(
+            syncState = AppearanceSyncState.Failed(
+                message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                retryable = true,
+                persisted = true,
+            ),
+            shapeItemId = newShapeId,
+            shapeName = "My Editable Shape",
+            ownerId = ownerId,
+        )
+
+        assertFalse("Post-upload rebake failure must clear syncPending", state.syncPending)
+        assertFalse("Post-upload rebake failure must clear dirty state", state.dirty)
+        assertFalse("Post-upload rebake failure must clear shape dirty slot", state.isSlotDirty(WearableType.SHAPE, newShapeId))
+        val promoted = state.activeWearableFor(WearableType.SHAPE, newShapeId)
+        assertNotNull("Expected promoted shape wearable for new itemId", promoted)
+        assertTrue("Promoted new shape copy must be modifiable", promoted!!.permissions.isModifiable)
+        assertEquals("My Editable Shape", promoted.name)
+    }
+
+    @Test
+    fun onWearableLoadedDoesNotCopyStaleReadOnlyDraftOntoNewlyWornItemId() {
+        val ownerId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000001")
+        val oldShapeId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
+        val newShapeId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000003")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val readOnlyShape = LLWearable.createDefault(WearableType.SHAPE, "Locked Shape").copy(
+            permissions = WearablePermissions(
+                baseMask = WearablePermissions.PERM_COPY,
+                ownerMask = WearablePermissions.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = 0L,
+                nextOwnerMask = WearablePermissions.PERM_COPY,
+                creatorId = UUID.randomUUID(),
+                ownerId = ownerId,
+            ),
+        )
+        val editableNewShape = LLWearable.createDefault(WearableType.SHAPE, "Editable Copy").copy(
+            permissions = WearablePermissions.forNewOwnedCopy(ownerId = ownerId),
+        )
+        assertFalse(readOnlyShape.permissions.isModifiable)
+        assertTrue(editableNewShape.permissions.isModifiable)
+
+        var state = BodyShapeEditorState.initial(null).onWearableLoaded(
+            slot = WearableType.SHAPE,
+            wearable = readOnlyShape,
+            itemId = oldShapeId,
+        )
+        state = state.onWearableEdited(
+            slot = WearableType.SHAPE,
+            nextWearable = readOnlyShape.withSliderNormalized(heightSpec, 0.8f),
+            nextParams = VisualParams.writeSlider(state.params, heightSpec, 0.8f),
+            itemId = oldShapeId,
+        )
+        assertTrue(state.isSlotDirty(WearableType.SHAPE, oldShapeId))
+
+        state = state.onWearableLoaded(
+            slot = WearableType.SHAPE,
+            wearable = editableNewShape,
+            itemId = newShapeId,
+        )
+
+        val active = state.activeWearableFor(WearableType.SHAPE, newShapeId)
+        assertNotNull(active)
+        assertTrue(
+            "Newly worn shape with different itemId must retain modifiable permissions",
+            active!!.permissions.isModifiable,
+        )
+        assertEquals("Editable Copy", active.name)
+        assertFalse("Stale dirty flag from old itemId must not carry over to new itemId", state.isSlotDirty(WearableType.SHAPE, newShapeId))
+        assertFalse(state.dirty)
+    }
+
+    @Test
+    fun composeNonShapeInPlaceRebakeFailureClearsDirtyAndRetryClearsBannerOnRecovery() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val skinItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111101")
+        val skinAssetId = UUID.fromString("cccccccc-1111-4111-8111-111111111102")
+        val wornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "My Skin")),
+        )
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "My Skin")
+        val rebakeErrorMsg = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake."
+        var rebakeCalls = 0
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SKIN,
+                baseSkin.withTexture(AvatarTextureSlots.HEAD_BODYPAINT, UUID.randomUUID()),
+                host.appearanceDraft.state.value.params,
+                skinItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        canModifyWearableOverride = { _, _ -> true },
+                        canSaveWearableInPlaceOverride = { _, _ -> true },
+                        saveWearableInPlaceAction = { _, _, _, _ ->
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed(
+                                    message = rebakeErrorMsg,
+                                    retryable = true,
+                                    persisted = true,
+                                ),
+                            )
+                            UUID.randomUUID()
+                        },
+                        rebakeAction = {
+                            rebakeCalls++
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Succeeded("Appearance baked on grid"),
+                            )
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_skin").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertFalse(
+                "In-place save with post-upload rebake failure must clear dirtySlots",
+                host.appearanceDraft.state.value.isSlotDirty(WearableType.SKIN, skinItemId),
+            )
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals("Retry must trigger rebakeAvatarTextures once", 1, rebakeCalls)
+            composeRule.onNodeWithTag("shape_sync_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shape_sync_success_banner").assertIsDisplayed()
+            composeRule.onNodeWithText(rebakeErrorMsg).assertDoesNotExist()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioPostUploadRebakeFailureRetryRebakesWithoutReuploading() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId ?: UUID.fromString("dddddddd-1111-4111-8111-111111111100")
+        val oldShapeId = UUID.fromString("dddddddd-1111-4111-8111-111111111101")
+        val newShapeId = UUID.fromString("dddddddd-1111-4111-8111-111111111102")
+        val rebakeErrorMsg = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake."
+        val readOnlyShape = LLWearable.createDefault(WearableType.SHAPE, "Locked Shape").copy(
+            permissions = WearablePermissions(
+                baseMask = WearablePermissions.PERM_COPY,
+                ownerMask = WearablePermissions.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = 0L,
+                nextOwnerMask = WearablePermissions.PERM_COPY,
+                creatorId = UUID.randomUUID(),
+                ownerId = selfId,
+            ),
+        )
+        var uploadCalls = 0
+        var rebakeCalls = 0
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, oldShapeId, UUID.randomUUID(), "Locked Shape"))),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = host.session.selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId,
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, readOnlyShape, oldShapeId)
+            val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHAPE,
+                readOnlyShape.withSliderNormalized(heightSpec, 0.8f),
+                VisualParams.writeSlider(host.appearanceDraft.state.value.params, heightSpec, 0.8f),
+                oldShapeId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(
+                        host = host,
+                        saveAndSyncShapeAction = { _, _, newName ->
+                            uploadCalls++
+                            setSessionStateFlow(
+                                host.session,
+                                "_wornWearables",
+                                mapOf(
+                                    WearableType.SHAPE to listOf(
+                                        WornWearable(
+                                            WearableType.SHAPE,
+                                            newShapeId,
+                                            UUID.randomUUID(),
+                                            newName ?: "Locked Shape (Edited)",
+                                        ),
+                                    ),
+                                ),
+                            )
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed(
+                                    message = rebakeErrorMsg,
+                                    retryable = true,
+                                    persisted = true,
+                                ),
+                            )
+                            false
+                        },
+                        rebakeAction = {
+                            rebakeCalls++
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Succeeded("Appearance baked on grid"),
+                            )
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(1, uploadCalls)
+            assertFalse("Post-upload rebake failure must clear dirty state", host.appearanceDraft.state.value.dirty)
+            assertTrue(
+                "Newly saved shape copy must be modifiable even after rebake failure",
+                host.appearanceDraft.state.value.activeWearableFor(WearableType.SHAPE, newShapeId)?.permissions?.isModifiable == true,
+            )
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals("Retry on post-upload rebake failure must not re-upload", 1, uploadCalls)
+            assertEquals("Retry on post-upload rebake failure must invoke rebakeAction", 1, rebakeCalls)
+            composeRule.onNodeWithTag("shape_sync_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shape_sync_success_banner").assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = host.session.selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
     fun composeBodyShapeStudioShowsNoPreviewNoteOnlyOnClassicMorphSliders() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.FadedNearbyLight
 import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.LightCandidate
@@ -180,28 +181,54 @@ class LightSyncBenchmarkTest {
         val _ = runBaseline(warmupFrames, movingCamera = true)
         val _ = runOptimized(warmupFrames, movingCamera = true)
 
-        val (baseStationaryNs, baseStationaryCheck) = runBaseline(measureFrames, movingCamera = false)
-        val (optStationaryNs, optStationaryCheck) = runOptimized(measureFrames, movingCamera = false)
-        val (baseActiveNs, baseActiveCheck) = runBaseline(measureFrames, movingCamera = true)
-        val (optActiveNs, optActiveCheck) = runOptimized(measureFrames, movingCamera = true)
+        val sampleCount = 10
+        val framesPerSample = measureFrames / sampleCount
+        val optStationarySamplesNs = LongArray(sampleCount)
+        val optActiveSamplesNs = LongArray(sampleCount)
+        var baseStationaryTotalNs = 0L
+        var optStationaryTotalNs = 0L
+        var baseStationaryCheck = 0
+        var optStationaryCheck = 0
+        var baseActiveCheck = 0
+        var optActiveCheck = 0
+
+        for (i in 0 until sampleCount) {
+            val (bStatNs, bStatCheck) = runBaseline(framesPerSample, movingCamera = false)
+            val (oStatNs, oStatCheck) = runOptimized(framesPerSample, movingCamera = false)
+            val (_, bActCheck) = runBaseline(framesPerSample, movingCamera = true)
+            val (oActNs, oActCheck) = runOptimized(framesPerSample, movingCamera = true)
+            baseStationaryTotalNs += bStatNs
+            optStationaryTotalNs += oStatNs
+            optStationarySamplesNs[i] = oStatNs
+            optActiveSamplesNs[i] = oActNs
+            baseStationaryCheck += bStatCheck
+            optStationaryCheck += oStatCheck
+            baseActiveCheck += bActCheck
+            optActiveCheck += oActCheck
+        }
 
         assertEquals("stationary spec counts must match", baseStationaryCheck, optStationaryCheck)
         assertEquals("active spec counts must match", baseActiveCheck, optActiveCheck)
 
-        val stationarySpeedup = baseStationaryNs.toDouble() / optStationaryNs.coerceAtLeast(1L).toDouble()
-        val activeSpeedup = baseActiveNs.toDouble() / optActiveNs.coerceAtLeast(1L).toDouble()
-        println(
-            String.format(
-                "LIGHT_SYNC_BENCH lights=%d frames=%d stationary: baseline=%.2fms optimized=%.2fms (%.1fx) | active: baseline=%.2fms optimized=%.2fms (%.2fx)",
-                lightCount,
-                measureFrames,
-                baseStationaryNs / 1_000_000.0,
-                optStationaryNs / 1_000_000.0,
-                stationarySpeedup,
-                baseActiveNs / 1_000_000.0,
-                optActiveNs / 1_000_000.0,
-                activeSpeedup,
-            ),
+        val stationarySpeedup = baseStationaryTotalNs.toDouble() / optStationaryTotalNs.coerceAtLeast(1L).toDouble()
+        BenchmarkReporter.recordNanos(
+            suite = "LightSyncBenchmarkTest",
+            metric = "stationary_optimized_100frames",
+            samplesNanos = optStationarySamplesNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "LightSyncBenchmarkTest",
+            metric = "active_optimized_100frames",
+            samplesNanos = optActiveSamplesNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordValue(
+            suite = "LightSyncBenchmarkTest",
+            metric = "stationary_speedup_vs_baseline",
+            unit = "ratio",
+            value = stationarySpeedup,
+            direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
         )
         assertTrue(
             "stationary gated light sync must be substantially faster than baseline (speedup=${stationarySpeedup}x)",

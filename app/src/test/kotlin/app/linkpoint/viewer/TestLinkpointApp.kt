@@ -2,8 +2,12 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.viewer.data.OfflineOutboxStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import java.io.File
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 /**
  * Robolectric JVM test [android.app.Application] override that skips native Filament and
@@ -25,8 +29,16 @@ class TestLinkpointApp : LinkpointApp() {
         // Native Android .so libraries are not loaded on the host JVM.
     }
 
+    private val testOutboxKey: SecretKey by lazy {
+        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    }
+
     override fun onHostCreated(host: ViewerHost) {
         host.toneRotationDispatcher = Dispatchers.Unconfined
+        host.offlineOutboxStore = OfflineOutboxStore(
+            rootDir = File(filesDir, "offline_outbox"),
+            keyProvider = { testOutboxKey },
+        )
     }
 
     override fun onTerminate() {
