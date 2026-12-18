@@ -493,4 +493,73 @@ class ReflectionProbeRenderingTest {
             ),
         )
     }
+
+    @Test
+    fun monoOffscreenTargetSizeCoordinatorResizesAcrossExternalOnlyTransitionsAndIgnoresInvalidDimensions() {
+        val coordinator = MonoOffscreenTargetSizeCoordinator()
+        val resized = mutableListOf<Pair<Int, Int>>()
+
+        // Non-positive dimensions are ignored safely.
+        assertFalse(
+            coordinator.syncIfNeeded(0, 1080, targetsHaveViewportSize = false) { w, h ->
+                resized += w to h
+            },
+        )
+        assertTrue(resized.isEmpty())
+
+        // Primary surfaceChanged records primary viewport size.
+        coordinator.recordSize(1080, 2400)
+        assertEquals(1080, coordinator.width)
+        assertEquals(2400, coordinator.height)
+
+        // Primary mono frame at matching size with valid targets is a no-op.
+        assertFalse(
+            coordinator.syncIfNeeded(1080, 2400, targetsHaveViewportSize = true) { w, h ->
+                resized += w to h
+            },
+        )
+        assertTrue(resized.isEmpty())
+
+        // Entering external-display-only mode resizes offscreen targets to external dimensions.
+        assertTrue(
+            coordinator.syncIfNeeded(1920, 1080, targetsHaveViewportSize = true) { w, h ->
+                resized += w to h
+            },
+        )
+        assertEquals(listOf(1920 to 1080), resized)
+        assertEquals(1920, coordinator.width)
+        assertEquals(1080, coordinator.height)
+
+        // Steady external-only frame with matching dimensions does not resize redundantly.
+        assertFalse(
+            coordinator.syncIfNeeded(1920, 1080, targetsHaveViewportSize = true) { w, h ->
+                resized += w to h
+            },
+        )
+        assertEquals(1, resized.size)
+
+        // Resizing the external display resizes offscreen targets to the new dimensions.
+        assertTrue(
+            coordinator.syncIfNeeded(2560, 1440, targetsHaveViewportSize = true) { w, h ->
+                resized += w to h
+            },
+        )
+        assertEquals(listOf(1920 to 1080, 2560 to 1440), resized)
+
+        // Returning to primary surface resizes offscreen targets back to primary dimensions.
+        assertTrue(
+            coordinator.syncIfNeeded(1080, 2400, targetsHaveViewportSize = true) { w, h ->
+                resized += w to h
+            },
+        )
+        assertEquals(listOf(1920 to 1080, 2560 to 1440, 1080 to 2400), resized)
+
+        // Even with matching dimensions, missing target viewport size forces a resize.
+        assertTrue(
+            coordinator.syncIfNeeded(1080, 2400, targetsHaveViewportSize = false) { w, h ->
+                resized += w to h
+            },
+        )
+        assertEquals(4, resized.size)
+    }
 }
