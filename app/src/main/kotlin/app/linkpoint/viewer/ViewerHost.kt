@@ -85,6 +85,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -3974,7 +3975,13 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
             session.appearanceSyncState.collect { syncState ->
+                val wasActive = previousSyncState.isActive
+                previousSyncState = syncState
+                if (syncState is AppearanceSyncState.Idle && !wasActive) {
+                    return@collect
+                }
                 val wornShape = session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()
                 appearanceDraft.onSyncStateChanged(
                     syncState = syncState,
