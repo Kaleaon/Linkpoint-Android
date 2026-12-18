@@ -2768,4 +2768,158 @@ class AvatarSystemTest {
         assertEquals(stateTrue, AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true))
         assertEquals(stateTrue.hashCode(), AvatarAppearanceState(avatarId, authoritativeAppearanceReceived = true).hashCode())
     }
+
+    @Test
+    fun extractPelvisOffsetIsDeterministicClampsAndIgnoresInvalidValues() {
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        fun skinWith(pelvisOffset: Float?, alt: List<FloatArray>? = null) = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis"),
+            bindShape = identity,
+            inverseBind = listOf(identity),
+            altInverseBind = alt,
+            pelvisOffset = pelvisOffset,
+        )
+
+        val sNull = skinWith(null)
+        val sZero = skinWith(0f)
+        val sNegZero = skinWith(-0f)
+        val sNaN = skinWith(Float.NaN)
+        val sPosInf = skinWith(Float.POSITIVE_INFINITY)
+        val sNegInf = skinWith(Float.NEGATIVE_INFINITY)
+        val sA = skinWith(0.12f)
+        val sB = skinWith(0.24f)
+        val sHigh = skinWith(5.5f)
+        val sLow = skinWith(-4.2f)
+        val sAltOnly = skinWith(null, alt = listOf(identity))
+
+        // hasSkeletonOverrides predicate
+        assertFalse(sNull.hasSkeletonOverrides)
+        assertFalse(sZero.hasSkeletonOverrides)
+        assertFalse(sNegZero.hasSkeletonOverrides)
+        assertFalse(sNaN.hasSkeletonOverrides)
+        assertFalse(sPosInf.hasSkeletonOverrides)
+        assertFalse(sNegInf.hasSkeletonOverrides)
+        assertTrue(sA.hasSkeletonOverrides)
+        assertTrue(sAltOnly.hasSkeletonOverrides)
+
+        // Ignoring invalid/zero/null values
+        assertEquals(0f, AvatarRig.extractPelvisOffset(listOf(sNull, sZero, sNegZero, sNaN, sPosInf, sNegInf)), 1e-6f)
+        assertEquals(0.12f, AvatarRig.extractPelvisOffset(listOf(sNull, sA, sZero, sNaN, sPosInf)), 1e-6f)
+
+        // Clamping to [-3.0f, 3.0f]
+        assertEquals(3.0f, AvatarRig.extractPelvisOffset(listOf(sHigh)), 1e-6f)
+        assertEquals(-3.0f, AvatarRig.extractPelvisOffset(listOf(sLow)), 1e-6f)
+        assertEquals(3.0f, AvatarRig.extractPelvisOffset(sHigh), 1e-6f)
+        assertEquals(-3.0f, AvatarRig.extractPelvisOffset(sLow), 1e-6f)
+
+        // Order-independent averaging
+        val ab = AvatarRig.extractPelvisOffset(listOf(sA, sB))
+        val ba = AvatarRig.extractPelvisOffset(listOf(sB, sA))
+        assertEquals(0.18f, ab, 1e-6f)
+        assertEquals(ab, ba, 0f)
+    }
+
+    @Test
+    fun pelvisOffsetAlignsMultiPartMeshesAndRigidAttachmentsInUnscaledMeters() {
+        val restPose = AvatarRig.computePose(AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val mPelvisWorld = restPose.jointMatrix("mPelvis")!!
+        val mHeadWorld = restPose.jointMatrix("mHead")!!
+        val identity = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        fun translationInverseBind(worldMat: FloatArray): FloatArray = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            -worldMat[12], -worldMat[13], -worldMat[14], 1f,
+        )
+
+        val heelsSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis", "mHead"),
+            bindShape = identity,
+            inverseBind = listOf(translationInverseBind(mPelvisWorld), translationInverseBind(mHeadWorld)),
+            altInverseBind = null,
+            pelvisOffset = 0.12f,
+        )
+        val headSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis", "mHead"),
+            bindShape = identity,
+            inverseBind = listOf(translationInverseBind(mPelvisWorld), translationInverseBind(mHeadWorld)),
+            altInverseBind = null,
+            pelvisOffset = null,
+        )
+
+        val aggregatedOffset = AvatarRig.extractPelvisOffset(listOf(heelsSkin, headSkin))
+        assertEquals(0.12f, aggregatedOffset, 1e-6f)
+
+        val basePose = AvatarRig.computePose(AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val liftedPose = AvatarRig.computePose(
+            AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            pelvisOffsetZ = aggregatedOffset,
+        )
+
+        // Both meshes share the exact same Z shift in palette, paletteInto, and skinFace.
+        val heelsBasePalette = MeshSkinner.palette(heelsSkin, basePose)
+        val heelsLiftedPalette = MeshSkinner.palette(heelsSkin, liftedPose)
+        val headLiftedPalette = MeshSkinner.palette(headSkin, liftedPose)
+        val heelsFlat = MeshSkinner.paletteInto(heelsSkin, liftedPose)
+        val headFlat = MeshSkinner.paletteInto(headSkin, liftedPose)
+
+        for (j in heelsSkin.jointNames.indices) {
+            assertEquals(heelsBasePalette[j][14] + 0.12f, heelsLiftedPalette[j][14], 1e-5f)
+            assertEquals(heelsLiftedPalette[j][14], headLiftedPalette[j][14], 1e-6f)
+            assertEquals(heelsFlat[j * 16 + 14], headFlat[j * 16 + 14], 1e-6f)
+        }
+
+        // Unrigged/fallback vertices in skinFace also receive the shared shift without double-applying.
+        val probeFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f),
+            indices = intArrayOf(0, 0, 0),
+            skinJoints = null,
+            skinWeights = null,
+        )
+        val baseSkinned = MeshSkinner.skinFace(probeFace, heelsSkin, basePose)
+        val heelsSkinned = MeshSkinner.skinFace(probeFace, heelsSkin, liftedPose)
+        val headSkinned = MeshSkinner.skinFace(probeFace, headSkin, liftedPose)
+        assertEquals(baseSkinned.positions[2] + 0.12f, heelsSkinned.positions[2], 1e-5f)
+        assertEquals(heelsSkinned.positions[2], headSkinned.positions[2], 1e-6f)
+
+        // Rigid attachments (pointId 2 = Skull) shift by the same unscaled 0.12f meters.
+        val baseAttach = basePose.attachmentTransform(2)
+        val liftedAttach = liftedPose.attachmentTransform(2)
+        assertEquals(baseAttach.first.z + 0.12f, liftedAttach.first.z, 1e-5f)
+
+        // Tall (2.4f) and short (1.2f) avatars shift pelvisZ and eyeOffsetZ by exact unscaled 0.10f meters.
+        for (scaleZ in listOf(2.4f, 1.2f)) {
+            val baseScaledPose = AvatarRig.computePose(scaleZ, motion = AvatarMotionPose.STAND)
+            val shiftedScaledPose = AvatarRig.computePose(scaleZ, motion = AvatarMotionPose.STAND, pelvisOffsetZ = 0.10f)
+            assertEquals(
+                "scaleZ=$scaleZ pose.pelvisZ must shift by unscaled 0.10m",
+                baseScaledPose.pelvisZ + 0.10f,
+                shiftedScaledPose.pelvisZ,
+                1e-5f,
+            )
+
+            val baseEyeZ = AvatarRig.eyeOffsetZ(scaleZ, motion = AvatarMotionPose.STAND)
+            val shiftedEyeZ = AvatarRig.eyeOffsetZ(scaleZ, motion = AvatarMotionPose.STAND, pelvisOffsetZ = 0.10f)
+            assertEquals(
+                "scaleZ=$scaleZ eyeOffsetZ must shift by unscaled 0.10m",
+                baseEyeZ + 0.10f,
+                shiftedEyeZ,
+                1e-5f,
+            )
+        }
+    }
 }
