@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -18,29 +20,40 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -603,5 +616,161 @@ class MotionAndDensityComposeRobolectricTest {
         assertTrue("Comfortable ResponsiveLazyColumn padding > standard", comfortableRlc0.left > standardRlc0.left)
         assertTrue("Comfortable ResponsiveLazyColumn list spacing > standard", comfortableRlcGap > standardRlcGap)
         assertTrue("Comfortable ThemedCard padding > standard", comfortableCardChild.left > standardCardChild.left)
+    }
+
+    @Test
+    fun chamferedCornerShapeScalesProportionallyAcrossDensitiesAndClampsAtQuarterSize() {
+        val shape = ChamferedCornerShape(8.dp)
+        val size = Size(200f, 200f)
+
+        fun chamferCutPxAt(densityValue: Float, boxSize: Size = size): Float {
+            val outline = shape.createOutline(boxSize, LayoutDirection.Ltr, Density(densityValue))
+            assertTrue("ChamferedCornerShape must return Outline.Generic", outline is Outline.Generic)
+            val androidPath = (outline as Outline.Generic).path.asAndroidPath()
+            // Sample the top edge y=0f via approximate(0.1f) -> [fraction, x, y, ...]
+            val pts = androidPath.approximate(0.1f)
+            // First point is moveTo(cutPx, 0f)
+            return pts[1]
+        }
+
+        val mdpiCut = chamferCutPxAt(1.0f)
+        val xhdpiCut = chamferCutPxAt(2.0f)
+        val xxxhdpiCut = chamferCutPxAt(4.0f)
+
+        assertEquals("mdpi (1.0x) 8.dp chamfer must be 8px", 8f, mdpiCut, 0.05f)
+        assertEquals("xhdpi (2.0x) 8.dp chamfer must be 16px", 16f, xhdpiCut, 0.05f)
+        assertEquals("xxxhdpi (4.0x) 8.dp chamfer must be 32px", 32f, xxxhdpiCut, 0.05f)
+
+        // Small box clamps cutPx to 25% of min(width, height) = 10px
+        val clampedCut = chamferCutPxAt(4.0f, Size(40f, 80f))
+        assertEquals("Small box chamfer must clamp to 25% of min dimension", 10f, clampedCut, 0.05f)
+    }
+
+    @Test
+    fun linkpointThemeHonorsReducedMotionProfilePackDirectly() {
+        val reducedPack = LayoutPacks.DEFAULT.copy(
+            key = "reduced_motion_pack_test",
+            motionProfile = MotionProfile.REDUCED,
+        )
+        var observedMotion: ResolvedMotionTokens? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = reducedPack,
+            ) {
+                observedMotion = LocalLinkpointMotion.current
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(MotionProfile.REDUCED, observedMotion?.requestedProfile)
+        assertEquals(MotionProfile.REDUCED, observedMotion?.effectiveProfile)
+        assertTrue(observedMotion?.isMotionCollapsed ?: false)
+        assertEquals(0, observedMotion?.settleDurationMs)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun sharedControlChromeRendersCleanlyAcrossBevelShapedLcarsCrtAndGlassPacks() {
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
+        var glassEnabled by mutableStateOf(true)
+        var sliderValue by mutableStateOf(0.5f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    Column {
+                        ThemedCard(modifier = Modifier.testTag("parity_card")) {
+                            Text("Card Content")
+                        }
+                        ThemedIconButton(
+                            onClick = {},
+                            checked = true,
+                            modifier = Modifier.testTag("parity_icon_btn"),
+                        ) {
+                            Text("X")
+                        }
+                        SkinSlider(
+                            value = sliderValue,
+                            onValueChange = { sliderValue = it },
+                            enabled = true,
+                            modifier = Modifier.testTag("parity_slider_enabled"),
+                        )
+                        SkinSlider(
+                            value = sliderValue,
+                            onValueChange = { sliderValue = it },
+                            enabled = false,
+                            modifier = Modifier.testTag("parity_slider_disabled"),
+                        )
+                        Box {
+                            ThemedDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = {},
+                                modifier = Modifier.testTag("parity_dropdown"),
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text("Item 1") },
+                                    onClick = {},
+                                    modifier = Modifier.testTag("parity_dropdown_item"),
+                                )
+                            }
+                        }
+                        ExposedDropdownMenuBox(
+                            expanded = false,
+                            onExpandedChange = {},
+                        ) {
+                            ThemedTextField(
+                                value = "Grid",
+                                onValueChange = {},
+                                readOnly = true,
+                            )
+                            ThemedExposedDropdownMenu(
+                                expanded = false,
+                                onDismissRequest = {},
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text("SL") },
+                                    onClick = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val parityPacks = listOf(
+            LayoutPacks.LCARS,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.WIN95,
+            LayoutPacks.WINAMP,
+            LayoutPacks.STARGATE,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.PRESS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in parityPacks) {
+            for (glass in listOf(true, false)) {
+                activePack = pack
+                glassEnabled = glass
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("parity_card").assertIsDisplayed()
+                val iconBounds = composeRule.onNodeWithTag("parity_icon_btn").getUnclippedBoundsInRoot()
+                assertTrue("${pack.key} icon button width >= 48dp", iconBounds.width >= 48.dp)
+                assertTrue("${pack.key} icon button height >= 48dp", iconBounds.height >= 48.dp)
+                val _ = composeRule.onNodeWithTag("parity_slider_enabled").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("parity_slider_disabled").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("parity_dropdown").assertIsDisplayed()
+                val itemBounds = composeRule.onNodeWithTag("parity_dropdown_item").getUnclippedBoundsInRoot()
+                assertTrue("${pack.key} dropdown item height >= 48dp", itemBounds.height >= 48.dp)
+            }
+        }
     }
 }

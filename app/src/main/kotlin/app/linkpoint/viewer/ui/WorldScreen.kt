@@ -4209,11 +4209,15 @@ fun WorldScreen(
                                                 },
                                                 onShareVideoClip = { clip ->
                                                     performHaptic(HapticEffect.CHIP_TAP)
-                                                    ViewportVideoMediaStore.launchVideoShareIntent(
+                                                    val launched = ViewportVideoMediaStore.launchVideoShareIntent(
                                                         context = ctx,
                                                         clip = clip,
                                                         chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
                                                     )
+                                                    if (!launched) {
+                                                        performHaptic(HapticEffect.REJECT)
+                                                        captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+                                                    }
                                                 },
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
@@ -5010,11 +5014,15 @@ fun WorldScreen(
                             },
                             onShareVideoClip = { clip ->
                                 performHaptic(HapticEffect.CHIP_TAP)
-                                ViewportVideoMediaStore.launchVideoShareIntent(
+                                val launched = ViewportVideoMediaStore.launchVideoShareIntent(
                                     context = ctx,
                                     clip = clip,
                                     chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
                                 )
+                                if (!launched) {
+                                    performHaptic(HapticEffect.REJECT)
+                                    captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+                                }
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
