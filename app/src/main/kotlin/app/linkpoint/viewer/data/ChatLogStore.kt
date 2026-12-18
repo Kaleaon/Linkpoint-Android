@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -54,6 +58,9 @@ class ChatLogStore(
     private val activeSegments = HashMap<String, File>()
 
     internal val maxLogBytes: Long get() = effectiveMaxLogBytes
+
+    private val _appendCount = MutableStateFlow(0L)
+    internal val appendCount: StateFlow<Long> = _appendCount.asStateFlow()
 
     /**
      * Update the per-account rolling transcript byte ceiling in place and prune any tracked
@@ -114,6 +121,7 @@ class ChatLogStore(
                 pruneOldSegments(accountDir, active)
             }
         }
+        _appendCount.update { it + 1L }
     }
 
     fun loadAll(

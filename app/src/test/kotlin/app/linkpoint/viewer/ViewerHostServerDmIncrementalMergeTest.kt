@@ -3,6 +3,8 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.awaitFirst
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -29,9 +31,11 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -390,21 +394,29 @@ class ViewerHostServerDmIncrementalMergeTest {
             host.networkMonitor.setOnlineStatus(true)
 
             val expectedTotalHistorical = 1 + 1 + (peerCount * msgsPerPeer) // 1 local + 1 local-only IM + 60 server DMs
-            val deadlineMs = System.currentTimeMillis() + 5_000L
-            while (
-                System.currentTimeMillis() < deadlineMs &&
-                (
-                    host.session.serverDmHistory.value.size < peerCount ||
-                        host.session.chat.value.count { it.isHistorical } < expectedTotalHistorical ||
-                        host.session.groupChat.value[groupId].isNullOrEmpty() ||
-                        host.session.chatHistoryHydrationInvocations < 1 ||
-                        host.session.groupChatHistoryHydrationInvocations < 1
-                    )
-            ) {
-                if (!host.networkMonitor.isOnline.value) {
-                    host.networkMonitor.setOnlineStatus(true)
+            val onlineGuard = launch(Dispatchers.Default) {
+                host.networkMonitor.isOnline.collect { online ->
+                    if (!online) host.networkMonitor.setOnlineStatus(true)
                 }
-                delay(20L)
+            }
+            try {
+                val _ = withTimeoutOrNull(5_000L) {
+                    val _ = combine(
+                        host.session.serverDmHistory,
+                        host.session.chat,
+                        host.session.groupChat,
+                        host.session.chatHistoryHydrationInvocationsFlow,
+                        host.session.groupChatHistoryHydrationInvocationsFlow,
+                    ) { dmHistory, chatEntries, groupChats, chatHydrations, groupHydrations ->
+                        dmHistory.size >= peerCount &&
+                            chatEntries.count { it.isHistorical } >= expectedTotalHistorical &&
+                            !groupChats[groupId].isNullOrEmpty() &&
+                            chatHydrations >= 1 &&
+                            groupHydrations >= 1
+                    }.first { it }
+                }
+            } finally {
+                onlineGuard.cancel()
             }
             assertEquals(
                 "Timed out waiting for hydration: accountKey=${host.activeAccountKey()} expectedAccountKey=$accountKey " +
@@ -459,15 +471,14 @@ class ViewerHostServerDmIncrementalMergeTest {
             // Toggle server DM sync off while connected: server DMs clear and local IMs (including the
             // previously replaced "Shared msg peer 1" local log entry) are restored in a single pass.
             host.setServerDmHistorySyncEnabled(false)
-            withTimeout(5_000L) {
-                while (
-                    host.session.chatHistoryHydrationInvocations < 2 ||
-                    host.session.chat.value.any { it.serverMessageId != null } ||
-                    host.session.chat.value.none { it.kind == ChatKind.IM && it.text == "Shared msg peer 1" && it.serverMessageId == null }
-                ) {
-                    delay(20L)
-                }
-            }
+            val _ = combine(
+                host.session.chat,
+                host.session.chatHistoryHydrationInvocationsFlow,
+            ) { entries, chatHydrations ->
+                chatHydrations >= 2 &&
+                    entries.none { it.serverMessageId != null } &&
+                    entries.any { it.kind == ChatKind.IM && it.text == "Shared msg peer 1" && it.serverMessageId == null }
+            }.awaitFirst(timeoutMs = 5_000L, what = "server DM toggle-off") { it }
             val afterToggleOff = host.session.chat.value.filter { it.isHistorical }
             assertFalse(afterToggleOff.any { it.serverMessageId != null })
             assertEquals(
@@ -562,27 +573,25 @@ class ViewerHostServerDmIncrementalMergeTest {
             host.session.connect(loginResult(selfId, sim.socket.localPort, seedUrl), grid = Grid.AGNI)
             assertEquals(ConnectionState.CONNECTED, host.session.state.value)
 
-            withTimeout(5_000L) {
-                while (host.session.chatHistoryHydrationInvocations < 1) {
-                    delay(20L)
-                }
-            }
+            val _ = host.session.chatHistoryHydrationInvocationsFlow.awaitState(
+                timeoutMs = 5_000L,
+                what = "initial chat history hydration",
+            ) { it >= 1 }
 
             // Send a second identical live IM "ok" within the 120s window and wait for ChatLogStore to persist it.
+            val appendsBeforeLiveIm = host.chatLogStore.appendCount.value
             host.session.sendInstantMessage(peerId, "ok", peerName = "Peer 1")
-            withTimeout(5_000L) {
-                while (host.chatLogStore.loadRecentByChannel(accountKey)["im_$imSession"].orEmpty().size < 2) {
-                    delay(20L)
-                }
-            }
+            val _ = host.chatLogStore.appendCount.awaitState(
+                timeoutMs = 5_000L,
+                what = "live IM persisted to ChatLogStore",
+            ) { it > appendsBeforeLiveIm }
 
             // Toggle server DM sync off mid-session, triggering launchLocalChatHistoryHydration while the live IM is present.
             host.setServerDmHistorySyncEnabled(false)
-            withTimeout(5_000L) {
-                while (host.session.chatHistoryHydrationInvocations < 2) {
-                    delay(20L)
-                }
-            }
+            val _ = host.session.chatHistoryHydrationInvocationsFlow.awaitState(
+                timeoutMs = 5_000L,
+                what = "toggle-off chat history hydration",
+            ) { it >= 2 }
 
             val imEntries = host.session.chat.value.filter { it.kind == ChatKind.IM && it.sessionId == imSession && it.text == "ok" }
             val storedRecords = host.chatLogStore.loadRecentByChannel(accountKey)["im_$imSession"].orEmpty()
@@ -664,14 +673,12 @@ class ViewerHostServerDmIncrementalMergeTest {
             // Toggle off immediately after connect while initial chatHydrationJob may still be in flight.
             host.setServerDmHistorySyncEnabled(false)
 
-            withTimeout(5_000L) {
-                while (
-                    host.session.groupChatHistoryHydrationInvocations < 1 ||
-                    host.session.groupChat.value[groupId].isNullOrEmpty()
-                ) {
-                    delay(20L)
-                }
-            }
+            val _ = combine(
+                host.session.groupChatHistoryHydrationInvocationsFlow,
+                host.session.groupChat,
+            ) { groupHydrations, groupChats ->
+                groupHydrations >= 1 && !groupChats[groupId].isNullOrEmpty()
+            }.awaitFirst(timeoutMs = 5_000L, what = "early toggle-off group chat hydration") { it }
             assertEquals(listOf("Historical group message"), host.session.groupChat.value[groupId]?.map { it.text })
             assertEquals(1, host.session.groupChatHistoryHydrationInvocations)
         } finally {

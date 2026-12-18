@@ -824,6 +824,10 @@ class ViewerSession(
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
     internal val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
+    private val _regionRestartState = MutableStateFlow<RegionRestartState?>(null)
+
+    /** Active region restart countdown state derived from simulator `AlertMessage` notifications. */
+    val regionRestartState: StateFlow<RegionRestartState?> = _regionRestartState
     internal val _agentPosition = MutableStateFlow<Vec3?>(null)
     val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
@@ -2600,6 +2604,7 @@ class ViewerSession(
         resetUnreadCounts()
         applyMuteEntries(emptyList(), persistToCache = false)
         _region.value = null
+        _regionRestartState.value = null
         _balance.value = null
         _parcel.value = null
         _parcelOverlay.value = ParcelOverlayGrid.EMPTY
@@ -6240,8 +6245,9 @@ class ViewerSession(
                 val alertData = (e.body["AlertData"] as? List<*>)?.firstOrNull().asLlsdMap()
                     ?: e.body["AlertData"].asLlsdMap()
                 val msg = (alertData?.get("Message") ?: e.body["Message"])?.toString().orEmpty()
-                if (msg.isNotBlank()) {
-                    onAlertMessage(message = msg, modal = false)
+                val extraParams = RegionRestartAlertParser.extractAlertExtraParams(e.body)
+                if (msg.isNotBlank() || extraParams.isNotEmpty()) {
+                    onAlertMessage(message = msg, modal = false, extraParams = extraParams)
                 }
             }
 
@@ -6572,7 +6578,9 @@ class ViewerSession(
             }
 
             is Incoming.AlertMessage -> {
-                if (m.message.isNotBlank()) onAlertMessage(message = m.message, modal = false)
+                if (m.message.isNotBlank() || m.extraParams.isNotEmpty()) {
+                    onAlertMessage(message = m.message, modal = false, extraParams = m.extraParams)
+                }
             }
 
             is Incoming.ParcelOverlay -> {
@@ -6599,6 +6607,7 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
+                val previousRegion = _region.value
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
                 val activeCircuit = circuit
@@ -6658,6 +6667,11 @@ class ViewerSession(
                         hardMaxObjects = it?.hardMaxObjects ?: 0,
                     )
                 }
+                maybeClearRegionRestartOnHandshake(
+                    previousRegion = previousRegion,
+                    newRegionName = m.regionName,
+                    newRegionId = m.regionId,
+                )
                 refreshSwimmingState()
                 if (activeCircuit != null && selfId != null && sid != null) {
                     activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
@@ -9949,6 +9963,86 @@ class ViewerSession(
         }
     }
 
+    /** True when the current grid exposes AISv3 (`InventoryAPIv3`) and category thumbnail PATCHes are enabled. */
+    val isAisThumbnailSupported: Boolean
+        get() {
+            val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+            return aisUrl != null && inventoryRepository().isCategoryThumbnailSupported
+        }
+
+    /**
+     * Updates or clears an inventory folder's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid (e.g. OpenSim or legacy grids).
+     */
+    suspend fun updateInventoryFolderThumbnailAsync(
+        folderId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        require(!state.isLibraryFolder(folderId)) { "Library folders are read-only and cannot be modified." }
+        require(!state.isFolderInTrash(folderId) && folderId != state.trashFolderId()) {
+            "Move this folder out of Trash before changing its thumbnail."
+        }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val result = inventoryRepository().updateCategoryThumbnail(
+            folderId = folderId.toString(),
+            thumbnailId = effectiveThumb,
+        )
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(thumbnailId = effectiveThumb)))
+        }
+        return true
+    }
+
+    /**
+     * Updates or clears an inventory item's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid.
+     */
+    suspend fun updateInventoryItemThumbnailAsync(
+        itemId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val currentItem = state.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
+        require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
+        require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val update = if (effectiveThumb != null) {
+            InventoryItemPropertiesUpdate(thumbnailId = effectiveThumb)
+        } else {
+            InventoryItemPropertiesUpdate(clearThumbnail = true)
+        }
+        val updatedItem = currentItem.copy(thumbnailId = effectiveThumb)
+        val result = inventoryRepository().updateItemPropertiesWithVersions(updatedItem, update)
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val updatedItems = st.items.mapValues { (_, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) updatedItem else it }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+        return true
+    }
+
     private fun requireValidInventoryDestination(
         destinationFolderId: UUID,
         movingFolderId: UUID? = null,
@@ -10132,6 +10226,11 @@ class ViewerSession(
         val validatedSalePrice = update.salePrice?.also {
             require(it >= 0) { "Sale price cannot be negative" }
         }
+        val effectiveThumbnailId = when {
+            update.clearThumbnail -> null
+            update.thumbnailId != null -> update.thumbnailId.takeUnless { it == Messages.NULL_UUID }
+            else -> currentItem.thumbnailId
+        }
         val sanitizedUpdate = InventoryItemPropertiesUpdate(
             name = cleanName,
             description = cleanDescription,
@@ -10142,6 +10241,8 @@ class ViewerSession(
             salePrice = validatedSalePrice,
             groupId = update.groupId,
             groupOwned = update.groupOwned,
+            thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless { it == Messages.NULL_UUID },
+            clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID,
         )
         val candidate = currentItem.copy(
             name = cleanName ?: currentItem.name,
@@ -10153,6 +10254,7 @@ class ViewerSession(
             salePrice = validatedSalePrice ?: currentItem.salePrice,
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
+            thumbnailId = effectiveThumbnailId,
         )
         val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
@@ -21456,11 +21558,149 @@ class ViewerSession(
         senderName: String = "",
         senderId: UUID? = null,
         senderIsObject: Boolean = false,
+        extraParams: List<Pair<String, String>> = emptyList(),
     ) {
         val clean = message.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() && extraParams.isEmpty()) return
         val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
         val subtitle = senderName.trim()
+
+        if (!senderIsObject) {
+            when (
+                val parsed = RegionRestartAlertParser.parse(
+                    message = clean,
+                    extraParams = extraParams,
+                    currentRegionName = _region.value?.name,
+                )
+            ) {
+                is RegionRestartAlertResult.Cancelled -> {
+                    val noticeBody = clean.ifBlank {
+                        if (parsed.regionName.isNotBlank()) {
+                            "${parsed.regionName} restart has been canceled."
+                        } else {
+                            "Region restart has been canceled."
+                        }
+                    }
+                    system("[$title] $noticeBody")
+                    val _ = _notices.tryEmit(ViewerNotice.Info(noticeBody))
+                    clearRegionRestartState(resolutionSummary = "Restart canceled")
+                    return
+                }
+
+                is RegionRestartAlertResult.Restarting -> {
+                    val now = clock()
+                    val displayBody = if (clean.isBlank() || clean.equals("RegionRestart", ignoreCase = true)) {
+                        val countdownText = parsed.remainingSeconds?.let { RegionRestartAlertParser.formatCountdown(it) }
+                        when {
+                            parsed.regionName.isNotBlank() && countdownText != null ->
+                                "${parsed.regionName} will restart in $countdownText."
+
+                            parsed.regionName.isNotBlank() ->
+                                "${parsed.regionName} is restarting."
+
+                            countdownText != null ->
+                                "This region will restart in $countdownText."
+
+                            else ->
+                                "This region is restarting."
+                        }
+                    } else {
+                        clean
+                    }
+                    system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $displayBody" else "[$title] $displayBody")
+
+                    val existing = _regionRestartState.value
+                    val isSameRegion = existing != null && (
+                        existing.regionName.isBlank() ||
+                            parsed.regionName.isBlank() ||
+                            existing.regionName.equals(parsed.regionName, ignoreCase = true)
+                        )
+                    val effectiveRegionName = parsed.regionName.ifBlank { existing?.regionName.orEmpty() }
+                    val computedRestartAtMs = parsed.remainingSeconds?.let { now + it * 1000L }
+
+                    if (isSameRegion) {
+                        val updatedRestartAtMs = computedRestartAtMs ?: existing.restartAtMs
+                        val updatedState = existing.copy(
+                            regionName = effectiveRegionName,
+                            restartAtMs = updatedRestartAtMs,
+                            rawMessage = displayBody,
+                            updatedAtMs = now,
+                        )
+                        mutateNotifications { list ->
+                            var updatedExisting = false
+                            val mapped = list.map { item ->
+                                if (item.id == existing.notificationId) {
+                                    updatedExisting = true
+                                    item.copy(
+                                        body = displayBody,
+                                        timestampMs = now,
+                                        modal = item.modal || modal,
+                                    )
+                                } else {
+                                    item
+                                }
+                            }
+                            if (updatedExisting) {
+                                mapped
+                            } else {
+                                val replacement = NotificationRecord(
+                                    id = existing.notificationId,
+                                    category = NotificationCategory.ALERTS,
+                                    kind = NotificationKind.SIMULATOR_ALERT,
+                                    title = title,
+                                    subtitle = subtitle,
+                                    body = displayBody,
+                                    timestampMs = now,
+                                    status = NotificationStatus.UNREAD,
+                                    modal = modal,
+                                    senderId = senderId?.toString(),
+                                    senderName = subtitle.ifEmpty { null },
+                                    senderIsObject = false,
+                                    sessionBound = true,
+                                )
+                                listOf(replacement) + mapped
+                            }
+                        }
+                        _regionRestartState.value = updatedState
+                        return
+                    }
+
+                    if (existing != null) {
+                        clearRegionRestartState(resolutionSummary = "Superseded by new region restart")
+                    }
+
+                    val record = NotificationRecord(
+                        id = "alert:${nextId()}:$now",
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = title,
+                        subtitle = subtitle,
+                        body = displayBody,
+                        timestampMs = now,
+                        status = NotificationStatus.UNREAD,
+                        modal = modal,
+                        senderId = senderId?.toString(),
+                        senderName = subtitle.ifEmpty { null },
+                        senderIsObject = false,
+                        sessionBound = true,
+                    )
+                    addNotification(record)
+                    _regionRestartState.value = RegionRestartState(
+                        regionName = effectiveRegionName,
+                        restartAtMs = computedRestartAtMs,
+                        rawMessage = displayBody,
+                        notificationId = record.id,
+                        updatedAtMs = now,
+                    )
+                    val _ = _liveNotifications.tryEmit(record)
+                    return
+                }
+
+                RegionRestartAlertResult.None -> Unit
+            }
+        }
+
+        if (clean.isEmpty()) return
         system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
         val record = NotificationRecord(
             id = "alert:${nextId()}:${clock()}",
@@ -21478,7 +21718,46 @@ class ViewerSession(
             sessionBound = false,
         )
         addNotification(record)
-        _liveNotifications.tryEmit(record)
+        val _ = _liveNotifications.tryEmit(record)
+    }
+
+    private fun maybeClearRegionRestartOnHandshake(
+        previousRegion: RegionInfo?,
+        newRegionName: String,
+        newRegionId: UUID?,
+    ) {
+        val activeRestart = _regionRestartState.value ?: return
+        val regionIdChanged = newRegionId != null &&
+            previousRegion?.regionId != null &&
+            newRegionId != previousRegion.regionId
+        val regionNameChangedVsRestart = newRegionName.isNotBlank() &&
+            activeRestart.regionName.isNotBlank() &&
+            !newRegionName.equals(activeRestart.regionName, ignoreCase = true)
+        val regionNameChangedVsPrevious = newRegionName.isNotBlank() &&
+            previousRegion?.name?.isNotBlank() == true &&
+            !newRegionName.equals(previousRegion.name, ignoreCase = true)
+        if (regionIdChanged || regionNameChangedVsRestart || regionNameChangedVsPrevious) {
+            clearRegionRestartState(resolutionSummary = "Left restarting region")
+        }
+    }
+
+    private fun clearRegionRestartState(resolutionSummary: String) {
+        val activeRestart = _regionRestartState.value ?: return
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.id == activeRestart.notificationId && item.isActive) {
+                    item.copy(
+                        status = NotificationStatus.RESOLVED,
+                        resolutionSummary = resolutionSummary,
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+        _regionRestartState.update { current ->
+            if (current?.notificationId == activeRestart.notificationId) null else current
+        }
     }
 
     private fun onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
@@ -27101,6 +27380,16 @@ class ViewerSession(
 
     internal fun inventoryAssetId(item: Map<String, Any?>): UUID? = inventoryFetchHandler.inventoryAssetId(item)
 
+    internal fun parseLlsdInventoryItem(
+        im: Map<String, Any?>,
+        requiredParentId: UUID? = null,
+        fallbackItemId: UUID? = null,
+    ): InventoryItem? = inventoryFetchHandler.parseLlsdInventoryItem(
+        im = im,
+        requiredParentId = requiredParentId,
+        fallbackItemId = fallbackItemId,
+    )
+
     /**
      * Fetch individual unloaded inventory items by ID through `FetchInventory2` (batched), falling
      * back to AISv3 `GET /item/{id}` when `FetchInventory2` is unavailable or leaves items unresolved.
@@ -29475,6 +29764,7 @@ class ViewerSession(
             _typingPeers.value = emptySet()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
+            clearRegionRestartState(resolutionSummary = "Session disconnected")
             _mapServerUrl.value = null
             resetSharedSessionState(uploadCancelReason = null)
             hoverPreferencesJob?.cancel()
@@ -31230,16 +31520,22 @@ class ViewerSession(
         )
     }
 
-    private val chatHistoryHydrationCount = AtomicInteger(0)
-    private val groupChatHistoryHydrationCount = AtomicInteger(0)
+    private val _chatHistoryHydrationInvocations = MutableStateFlow(0)
+    private val _groupChatHistoryHydrationInvocations = MutableStateFlow(0)
+
+    /** Observable count of [hydrateChatHistory] invocations on this session instance. */
+    val chatHistoryHydrationInvocationsFlow: StateFlow<Int> = _chatHistoryHydrationInvocations.asStateFlow()
+
+    /** Observable count of [hydrateGroupChatHistory] invocations on this session instance. */
+    val groupChatHistoryHydrationInvocationsFlow: StateFlow<Int> = _groupChatHistoryHydrationInvocations.asStateFlow()
 
     /** Number of [hydrateChatHistory] invocations observed on this session instance. */
     val chatHistoryHydrationInvocations: Int
-        get() = chatHistoryHydrationCount.get()
+        get() = _chatHistoryHydrationInvocations.value
 
     /** Number of [hydrateGroupChatHistory] invocations observed on this session instance. */
     val groupChatHistoryHydrationInvocations: Int
-        get() = groupChatHistoryHydrationCount.get()
+        get() = _groupChatHistoryHydrationInvocations.value
 
     /**
      * Prepends hydrated historical local/IM entries before any live session entries without
@@ -31317,7 +31613,7 @@ class ViewerSession(
             )
             (dedupedHistorical + live).takeLast(effectiveMaxChatEntries)
         }
-        val _ = chatHistoryHydrationCount.incrementAndGet()
+        _chatHistoryHydrationInvocations.update { it + 1 }
     }
 
     /**
@@ -31356,7 +31652,7 @@ class ViewerSession(
         if (evictedByLru || budgetEviction != null) {
             recomputeChatUnreadState()
         }
-        val _ = groupChatHistoryHydrationCount.incrementAndGet()
+        _groupChatHistoryHydrationInvocations.update { it + 1 }
     }
 
     /** Removes all hydrated historical chat, server DM history, and group chat entries while preserving live messages. */
