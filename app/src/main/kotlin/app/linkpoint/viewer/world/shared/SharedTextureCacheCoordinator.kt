@@ -105,6 +105,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val textures = HashMap<TextureCacheKey, T>()
     private val residentFullKeys = ConcurrentHashMap.newKeySet<TextureCacheKey>()
     private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
+    private val residentMediaKeys = ConcurrentHashMap.newKeySet<MediaTextureKey>()
 
     private data class TextureHintKey(
         val colorSpace: TextureColorSpace,
@@ -503,7 +504,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         usage: TextureUsage = defaultTextureUsage(colorSpace),
         allowCompactRgb565: Boolean = true,
     ): Boolean {
-        if (mediaTextures.containsKey(MediaTextureKey(id, normalizeMediaColorSpace(colorSpace)))) return true
+        if (residentMediaKeys.contains(MediaTextureKey(id, normalizeMediaColorSpace(colorSpace)))) return true
         val resolvedCs = normalizeColorSpace(colorSpace)
         if (residentFullKeys.contains(TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = false))) return true
         return allowCompactRgb565 && residentFullKeys.contains(TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = true))
@@ -932,6 +933,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 val prevBytes = mediaBytes.remove(key) ?: 0L
                 mediaBytesUsed = (mediaBytesUsed - prevBytes + bytes).coerceAtLeast(0L)
                 mediaTextures[key] = replacement
+                val _ = residentMediaKeys.add(key)
                 mediaBytes[key] = bytes
             }
             val _ = residentFullIds.add(id)
@@ -996,6 +998,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         for (cs in TextureColorSpace.entries) {
             val key = MediaTextureKey(id, cs)
             mediaTextures.remove(key)?.let { backend.destroyPrunedMedia(id, it) }
+            val _ = residentMediaKeys.remove(key)
             mediaBytesUsed = (mediaBytesUsed - (mediaBytes.remove(key) ?: 0L)).coerceAtLeast(0L)
         }
         if (!hasAnyFullNonMediaResident(id)) {
@@ -1212,6 +1215,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         lru.clear()
         for (t in mediaTextures.values) backend.destroyOnTeardown(t)
         mediaTextures.clear()
+        residentMediaKeys.clear()
         mediaSizes.clear()
         mediaBytes.clear()
         mediaLastUsed.clear()

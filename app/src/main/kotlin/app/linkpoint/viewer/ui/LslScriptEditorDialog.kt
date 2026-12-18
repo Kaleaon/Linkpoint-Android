@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +101,7 @@ import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1126,25 +1128,23 @@ private fun LslScriptEditorDialogContent(
     val lslTransformation = remember(
         scriptTarget.language,
         cs.primary,
+        cs.onPrimary,
         cs.secondary,
         cs.tertiary,
-        cs.onSurfaceVariant,
         cs.secondaryContainer,
+        cs.onSecondaryContainer,
+        lp.ok,
+        lp.mutedOnSurface,
         activeHighlightRanges,
         resolvedMatchIndex,
         syntaxCache,
     ) {
-        LslSyntaxTransformation(
+        LslSyntaxTransformation.fromTheme(
+            colorScheme = cs,
+            linkpointColors = lp,
             language = scriptTarget.language,
-            keywordColor = cs.primary,
-            eventColor = cs.secondary,
-            builtinColor = cs.tertiary,
-            stringColor = cs.secondary.copy(alpha = 0.9f),
-            commentColor = cs.onSurfaceVariant.copy(alpha = 0.72f),
             matchRanges = activeHighlightRanges,
             activeMatchIndex = resolvedMatchIndex,
-            matchHighlightColor = cs.secondaryContainer.copy(alpha = 0.55f),
-            activeMatchHighlightColor = cs.primary.copy(alpha = 0.35f),
             syntaxCache = syntaxCache,
         )
     }
@@ -2373,15 +2373,17 @@ internal class LslSyntaxSpanCache {
 
 internal class LslSyntaxTransformation(
     private val language: ScriptLanguage = ScriptLanguage.LSL,
-    private val keywordColor: Color,
-    private val eventColor: Color,
-    private val builtinColor: Color,
-    private val stringColor: Color,
-    private val commentColor: Color,
+    internal val keywordColor: Color,
+    internal val eventColor: Color,
+    internal val builtinColor: Color,
+    internal val stringColor: Color,
+    internal val commentColor: Color,
     private val matchRanges: List<IntRange> = emptyList(),
     private val activeMatchIndex: Int = -1,
-    private val matchHighlightColor: Color = Color.Unspecified,
-    private val activeMatchHighlightColor: Color = Color.Unspecified,
+    internal val matchHighlightColor: Color = Color.Unspecified,
+    internal val activeMatchHighlightColor: Color = Color.Unspecified,
+    internal val matchTextColor: Color = Color.Unspecified,
+    internal val activeMatchTextColor: Color = Color.Unspecified,
     private val syntaxCache: LslSyntaxSpanCache = LslSyntaxSpanCache(),
 ) : VisualTransformation {
     private val commentStyle = SpanStyle(color = commentColor)
@@ -2390,12 +2392,12 @@ internal class LslSyntaxTransformation(
     private val eventStyle = SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold)
     private val builtinStyle = SpanStyle(color = builtinColor)
     private val matchHighlightStyle = if (matchHighlightColor != Color.Unspecified) {
-        SpanStyle(background = matchHighlightColor)
+        SpanStyle(color = matchTextColor, background = matchHighlightColor)
     } else {
         null
     }
     private val activeMatchHighlightStyle = if (activeMatchHighlightColor != Color.Unspecified) {
-        SpanStyle(background = activeMatchHighlightColor)
+        SpanStyle(color = activeMatchTextColor, background = activeMatchHighlightColor)
     } else {
         null
     }
@@ -2456,7 +2458,9 @@ internal class LslSyntaxTransformation(
             matchRanges == other.matchRanges &&
             activeMatchIndex == other.activeMatchIndex &&
             matchHighlightColor == other.matchHighlightColor &&
-            activeMatchHighlightColor == other.activeMatchHighlightColor
+            activeMatchHighlightColor == other.activeMatchHighlightColor &&
+            matchTextColor == other.matchTextColor &&
+            activeMatchTextColor == other.activeMatchTextColor
     }
 
     override fun hashCode(): Int {
@@ -2470,10 +2474,35 @@ internal class LslSyntaxTransformation(
         result = 31 * result + activeMatchIndex
         result = 31 * result + matchHighlightColor.hashCode()
         result = 31 * result + activeMatchHighlightColor.hashCode()
+        result = 31 * result + matchTextColor.hashCode()
+        result = 31 * result + activeMatchTextColor.hashCode()
         return result
     }
 
     companion object {
+        internal fun fromTheme(
+            colorScheme: ColorScheme,
+            linkpointColors: LinkpointColors,
+            language: ScriptLanguage = ScriptLanguage.LSL,
+            matchRanges: List<IntRange> = emptyList(),
+            activeMatchIndex: Int = -1,
+            syntaxCache: LslSyntaxSpanCache = LslSyntaxSpanCache(),
+        ): LslSyntaxTransformation = LslSyntaxTransformation(
+            language = language,
+            keywordColor = colorScheme.primary,
+            eventColor = colorScheme.secondary,
+            builtinColor = colorScheme.tertiary,
+            stringColor = linkpointColors.ok,
+            commentColor = linkpointColors.mutedOnSurface,
+            matchRanges = matchRanges,
+            activeMatchIndex = activeMatchIndex,
+            matchHighlightColor = colorScheme.secondaryContainer,
+            activeMatchHighlightColor = colorScheme.primary,
+            matchTextColor = colorScheme.onSecondaryContainer,
+            activeMatchTextColor = colorScheme.onPrimary,
+            syntaxCache = syntaxCache,
+        )
+
         private const val MIN_KEYWORD_LEN = 2
         private const val MAX_KEYWORD_LEN = 8
         private const val MIN_EVENT_LEN = 5

@@ -1508,6 +1508,14 @@
     <string name="world_phototools_delete_look">حذف المظهر</string>
     <string name="world_phototools_delete_preset">حذف الإعداد المسبق</string>
     <string name="world_phototools_dof_bokeh_title">عمق المجال (بوكيه)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f م</string>
+    <string name="world_phototools_dof_lock_focus">قفل التركيز</string>
+    <string name="world_phototools_dof_locked_focus">تركيز مقفل</string>
+    <string name="world_phototools_dof_mode_auto">تلقائي</string>
+    <string name="world_phototools_dof_mode_locked">مقفل</string>
+    <string name="world_phototools_dof_mode_manual">يدوي</string>
+    <string name="world_phototools_dof_target_distance">مسافة الهدف</string>
+    <string name="world_phototools_dof_unlock_focus">إلغاء القفل</string>
     <string name="world_phototools_exposure_label">التعريض</string>
     <string name="world_phototools_focus_distance_label">مسافة التركيز</string>
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
