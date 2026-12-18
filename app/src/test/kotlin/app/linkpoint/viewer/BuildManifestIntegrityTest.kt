@@ -231,6 +231,7 @@ class BuildManifestIntegrityTest {
                 "keyboard",
                 "navigation",
                 "fontScale",
+                "colorMode",
             )
         val forbiddenFlags = setOf("locale", "layoutDirection")
 
