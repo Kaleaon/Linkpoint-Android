@@ -1834,6 +1834,10 @@
     <string name="world_touch_cockpit_external_display_fallback">Externes Display</string>
     <string name="world_touch_cockpit_hud_free_badge">Projektion ohne HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD-Projektion aktiv</string>
+    <string name="world_touch_cockpit_orbit_down">Nach unten schwenken</string>
+    <string name="world_touch_cockpit_orbit_left">Nach links schwenken</string>
+    <string name="world_touch_cockpit_orbit_right">Nach rechts schwenken</string>
+    <string name="world_touch_cockpit_orbit_up">Nach oben schwenken</string>
     <string name="world_touch_cockpit_preset_behind">Hinten</string>
     <string name="world_touch_cockpit_preset_front">Vorne</string>
     <string name="world_touch_cockpit_preset_overhead">Oben</string>
