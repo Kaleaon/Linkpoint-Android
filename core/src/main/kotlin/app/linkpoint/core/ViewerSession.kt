@@ -8751,8 +8751,8 @@ class ViewerSession(
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
         val folderId = if (targetFolderId != null) {
-            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.")
-            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.")
+            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.", SessionNoticeReason.CannotPlaceInLibrary)
+            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.", SessionNoticeReason.UseMoveToTrashForTrash)
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId
         } else {
@@ -12700,7 +12700,13 @@ class ViewerSession(
             val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
             if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                 if (!limitNotified) {
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                            typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                            expectedUserError = true,
+                        ),
+                    )
                     limitNotified = true
                 }
                 continue
@@ -15921,7 +15927,13 @@ class ViewerSession(
         val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
         if (newTotal > WearableType.MAX_WORN_WEARABLES) {
             val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
             return OutfitActionResult.Failed(msg)
         }
         val inv = _inventory.value
@@ -17179,10 +17191,11 @@ class ViewerSession(
                 else -> "Outfit folder contains no wearable items"
             }
             if (limitExceeded) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         text = msg,
                         typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                        expectedUserError = true,
                     ),
                 )
             }
@@ -17199,7 +17212,13 @@ class ViewerSession(
             )
         }
         if (limitExceeded) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
         }
         if (attachmentsBlockedByRlva) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21162,7 +21181,13 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue
@@ -21179,7 +21204,13 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue

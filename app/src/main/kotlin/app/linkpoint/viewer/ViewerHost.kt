@@ -102,6 +102,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -440,16 +441,30 @@ internal const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
 /**
  * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
  * (such as capability restoration probing or a UDP circuit timeout during mobile rebind) that
- * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ * should be recorded silently as a breadcrumb without alert sound or an auto-bug-report.
  */
-internal fun shouldSuppressSessionErrorBugReport(
+internal fun isTransientSessionRecoveryNotice(
     notice: ViewerNotice.Error,
     connectionState: ConnectionState,
 ): Boolean = notice.transientRecovery ||
     (
         connectionState == ConnectionState.RECONNECTING &&
-            notice.text == "The simulator did not answer the circuit request"
+            (
+                notice.typedReason is SessionNoticeReason.CircuitRequestUnanswered ||
+                    notice.text == "The simulator did not answer the circuit request"
+                )
         )
+
+/**
+ * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
+ * or an expected Second Life platform limit (such as exceeding the 60-wearable cap) that
+ * should be recorded as a breadcrumb rather than filing a `NON_FATAL_ERROR` auto-bug-report.
+ */
+internal fun shouldSuppressSessionErrorBugReport(
+    notice: ViewerNotice.Error,
+    connectionState: ConnectionState,
+): Boolean = isTransientSessionRecoveryNotice(notice, connectionState) ||
+    notice.typedReason is SessionNoticeReason.MaxWornWearablesExceeded
 
 internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
@@ -4690,13 +4705,13 @@ class ViewerHost(
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
-                        if (shouldSuppressSessionErrorBugReport(notice, session.state.value)) {
+                        if (isTransientSessionRecoveryNotice(notice, session.state.value)) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient recovery notice: ${notice.text}")
                         } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.recordBreadcrumb(
                                 "session",
-                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                                "Expected session rejection (${notice.reasonCode ?: notice.typedReason::class.simpleName ?: "notice"}): ${notice.text}",
                             )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
