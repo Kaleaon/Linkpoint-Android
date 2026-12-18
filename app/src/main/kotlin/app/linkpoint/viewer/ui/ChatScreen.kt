@@ -4517,11 +4517,12 @@ private fun Composer(
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice, testHooks) {
+    val dictationController = remember(context, host.session.voice, host.spokenReadout, testHooks) {
         testHooks?.controllerFactory?.invoke()
             ?: ChatVoiceDictationController(
                 context = context,
                 voiceController = host.session.voice,
+                onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
             )
     }
     val dictationState by dictationController.state.collectAsState()
