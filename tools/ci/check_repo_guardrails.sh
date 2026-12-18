@@ -1346,11 +1346,38 @@ unless publish_trigger_names.include?("push")
     end
   end
 end
+verify_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["verify"] : nil
+verify_conc_group = nil
+if !verify_job.is_a?(Hash)
+  errors << "publish.yml: missing verify job"
+else
+  verify_conc = verify_job["concurrency"]
+  verify_conc_group = verify_conc.is_a?(Hash) ? verify_conc["group"] : nil
+  unless verify_conc_group.is_a?(String) && !verify_conc_group.strip.empty?
+    errors << "publish.yml (job verify): must set a non-empty concurrency.group"
+  end
+end
+
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
+build_conc_group = nil
 release_upload_names = []
 if !build_job.is_a?(Hash)
   errors << "publish.yml: missing build job"
 else
+  build_conc = build_job["concurrency"]
+  build_conc_group = build_conc.is_a?(Hash) ? build_conc["group"] : nil
+  unless build_conc_group.is_a?(String) && !build_conc_group.strip.empty?
+    errors << "publish.yml (job build): must set a non-empty concurrency.group"
+  end
+  unless build_conc.is_a?(Hash) && build_conc["cancel-in-progress"] == false
+    errors << "publish.yml (job build): must set concurrency.cancel-in-progress: false"
+  end
+  if verify_conc_group.is_a?(String) && !verify_conc_group.strip.empty? &&
+     build_conc_group.is_a?(String) && !build_conc_group.strip.empty? &&
+     verify_conc_group.strip == build_conc_group.strip
+    errors << "publish.yml: jobs verify and build must use distinct concurrency.group values (both use #{build_conc_group.strip.inspect})"
+  end
+
   raw_needs = build_job["needs"]
   needs_list = case raw_needs
                when Array then raw_needs.map(&:to_s)
@@ -1517,7 +1544,7 @@ end
 
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
-  "refresh-verification-metadata.yml" => ["refresh-verification"],
+  "refresh-verification-metadata.yml" => ["compute-refresh"],
   "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build"]
 }
@@ -1570,38 +1597,120 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 7. Ensure refresh-verification-metadata.yml resolves and strictly re-verifies required test/compile tasks.
+# 7. Ensure refresh-verification-metadata.yml isolates read-only compute-refresh from privileged commit-and-comment and resolves/re-verifies required tasks.
 refresh_wf_path = File.join(repo_root, ".github", "workflows", "refresh-verification-metadata.yml")
 refresh_wf = YAML.safe_load(File.read(refresh_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-refresh_job = refresh_wf.is_a?(Hash) ? (refresh_wf["jobs"] || {})["refresh-verification"] : nil
-if !refresh_job.is_a?(Hash) || !refresh_job["steps"].is_a?(Array)
-  errors << "refresh-verification-metadata.yml: missing refresh-verification job steps"
+refresh_jobs = refresh_wf.is_a?(Hash) && refresh_wf["jobs"].is_a?(Hash) ? refresh_wf["jobs"] : {}
+
+gradlew_invocations = lambda do |script|
+  uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+  unfolded = uncommented.gsub(/\\\r?\n/, " ")
+  unfolded.lines.map(&:strip).select { |line| line.match?(/(?:^|&&|\|\||;)\s*\.\/gradlew\b/) }
+end
+
+compute_job = refresh_jobs["compute-refresh"]
+if !compute_job.is_a?(Hash) || !compute_job["steps"].is_a?(Array)
+  errors << "refresh-verification-metadata.yml: missing compute-refresh job steps"
 else
-  gradlew_invocations = lambda do |script|
-    uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join
-    unfolded = uncommented.gsub(/\\\r?\n/, " ")
-    unfolded.lines.map(&:strip).select { |line| line.match?(/(?:^|&&|\|\||;)\s*\.\/gradlew\b/) }
+  compute_perms = compute_job["permissions"]
+  if !compute_perms.is_a?(Hash) || compute_perms != { "contents" => "read" }
+    errors << "refresh-verification-metadata.yml (job compute-refresh): permissions must be strictly {contents: read} (got #{compute_perms.inspect})"
+  end
+
+  if compute_job["env"].is_a?(Hash) && compute_job["env"].values.any? { |val| val.to_s.include?("VERIFICATION_REFRESH_TOKEN") }
+    errors << "refresh-verification-metadata.yml (job compute-refresh): job env must not reference VERIFICATION_REFRESH_TOKEN"
   end
 
   write_cmds = []
   strict_cmds = []
-  refresh_job["steps"].each do |step|
+  has_checkout = false
+  has_upload = false
+  compute_job["steps"].each_with_index do |step, idx|
     next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    uses = step["uses"].to_s.strip
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+
+    if uses.start_with?("actions/checkout@")
+      has_checkout = true
+      persist = with_cfg["persist-credentials"]
+      unless persist == false || persist.to_s.strip.downcase == "false"
+        errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+      end
+    end
+    has_upload = true if uses.start_with?("actions/upload-artifact@")
+
+    step_refs_token = [step["run"], step["if"], with_cfg.values, step["env"].is_a?(Hash) ? step["env"].values : []]
+      .flatten
+      .any? { |val| val.to_s.include?("VERIFICATION_REFRESH_TOKEN") }
+    if step_refs_token
+      errors << "refresh-verification-metadata.yml (job compute-refresh, #{step_label.inspect}): must not reference VERIFICATION_REFRESH_TOKEN"
+    end
 
     cmds = gradlew_invocations.call(step["run"].to_s)
     write_cmds.concat(cmds.select { |cmd| cmd.include?("--write-verification-metadata") })
     strict_cmds.concat(cmds.select { |cmd| cmd.include?("--dependency-verification=strict") })
   end
 
+  unless has_checkout
+    errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/checkout step"
+  end
+  unless has_upload
+    errors << "refresh-verification-metadata.yml (job compute-refresh): missing actions/upload-artifact step"
+  end
+
   required_verification_tasks.each do |task|
     task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     if write_cmds.none? { |cmd| cmd.match?(task_re) }
-      errors << "refresh-verification-metadata.yml (job refresh-verification): write-verification-metadata step must include #{task}"
+      errors << "refresh-verification-metadata.yml (job compute-refresh): write-verification-metadata step must include #{task}"
     end
 
     if strict_cmds.none? { |cmd| cmd.match?(task_re) }
-      errors << "refresh-verification-metadata.yml (job refresh-verification): strict re-verification step must include #{task}"
+      errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include #{task}"
     end
+  end
+end
+
+commit_job = refresh_jobs["commit-and-comment"]
+if !commit_job.is_a?(Hash) || !commit_job["steps"].is_a?(Array)
+  errors << "refresh-verification-metadata.yml: missing commit-and-comment job steps"
+else
+  commit_needs = case commit_job["needs"]
+                 when Array then commit_job["needs"].map(&:to_s)
+                 when String, Symbol then [commit_job["needs"].to_s]
+                 else []
+                 end
+  unless commit_needs.include?("compute-refresh")
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): needs must include compute-refresh (got #{commit_job["needs"].inspect})"
+  end
+
+  commit_perms = commit_job["permissions"]
+  if !commit_perms.is_a?(Hash) || commit_perms["contents"] != "write" || commit_perms["pull-requests"] != "write"
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): permissions must grant contents: write and pull-requests: write (got #{commit_perms.inspect})"
+  end
+
+  has_download = false
+  has_summarizer = false
+  commit_job["steps"].each_with_index do |step, idx|
+    next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    uses = step["uses"].to_s.strip
+    has_download = true if uses.start_with?("actions/download-artifact@")
+
+    run_script = step["run"].to_s
+    has_summarizer = true if run_script.include?("summarize_verification_diff.py")
+    unless gradlew_invocations.call(run_script).empty?
+      errors << "refresh-verification-metadata.yml (job commit-and-comment, #{step_label.inspect}): must not invoke ./gradlew"
+    end
+  end
+
+  unless has_download
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): missing actions/download-artifact step"
+  end
+  unless has_summarizer
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): must run summarize_verification_diff.py"
   end
 end
 
