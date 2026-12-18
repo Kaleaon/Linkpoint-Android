@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -203,8 +204,11 @@ class VoiceChannelSession(
     private val pendingSpatial: AtomicReference<SpatialUpdate?> = AtomicReference(null)
     private var lastSentSpatial: SpatialUpdate? = null
     private val spatialWake = Channel<Unit>(Channel.CONFLATED)
-    private val _spatialTickerWakeCount = AtomicLong(0L)
-    internal val spatialTickerWakeCount: Long get() = _spatialTickerWakeCount.get()
+    private val _spatialTickerWakeCount = MutableStateFlow(0L)
+    internal val spatialTickerWakeCount: Long get() = _spatialTickerWakeCount.value
+
+    /** [spatialTickerWakeCount] as a flow, so tests await the emission instead of polling it. */
+    internal val spatialTickerWakeCountFlow: StateFlow<Long> = _spatialTickerWakeCount.asStateFlow()
 
     // ------------------------------------------------------------------
     // Lifecycle
@@ -578,7 +582,7 @@ class VoiceChannelSession(
                 }
                 val latest = pendingSpatial.get() ?: continue
                 if (latest == lastSentSpatial) continue
-                _spatialTickerWakeCount.incrementAndGet()
+                _spatialTickerWakeCount.update { it + 1L }
                 if (sendData(SlData.spatialFrame(latest.sp, latest.sh, latest.lp, latest.lh))) {
                     lastSentSpatial = latest
                     lastSentAtMs = monotonicClock()
