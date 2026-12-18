@@ -79,6 +79,7 @@ string:world_map_coord_z
 string:world_map_mini_coords
 string:world_map_mini_north
 string:world_quick_prefs_audio_chat
+string:world_script_debug_coords
 string:world_shared_media_badge_status
 string:world_tools_rlva_count
 string:world_world_action_uuid

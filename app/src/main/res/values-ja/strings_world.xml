@@ -423,6 +423,53 @@
     <string name="world_beacon_width_label">ビーコン幅</string>
     <string name="world_beacons_highlights_section">ビーコンとハイライト</string>
     <string name="world_beacons_highlights_subtitle">透明な面を強調表示し、スクリプト・物理・サウンド・パーティクル・メディアを3Dで探します</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="other">ロック済みの %1$d 件をすべてスキップしました</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">選択したリンクセットはすでに整列されています</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="other">整列済み · ロック %1$d 件をスキップ</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">ルートに固定 (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">ルートに固定</string>
+    <string name="world_build_align_axis_section">ワールド軸</string>
+    <string name="world_build_align_distribute_action">均等に配置</string>
+    <string name="world_build_align_distribute_section">間隔</string>
+    <string name="world_build_align_edge_center">中央</string>
+    <string name="world_build_align_edge_max">最大</string>
+    <string name="world_build_align_edge_min">最小</string>
+    <string name="world_build_align_edge_section">整列基準</string>
+    <string name="world_build_align_edit_kind">整列</string>
+    <string name="world_build_align_mode_distribute">均等配置</string>
+    <string name="world_build_align_mode_flush">端揃え</string>
+    <string name="world_build_align_mode_section">整列モード</string>
+    <string name="world_build_align_mode_stack">積み重ね</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="other">整列をやり直しました（%1$d 件更新）</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="other">%1$d 件を %2$s に均等配置しました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="other">%1$d 件を %2$s に均等配置 · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="other">%1$d 件を %2$s に整列しました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="other">%1$d 件を %2$s に整列 · %3$d 件スキップ</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="other">%1$d 件を %2$s に積み重ねました · 元に戻すで復元</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="other">%1$d 件を %2$s に積み重ね · %3$d 件スキップ</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">均等配置するには3つ以上のリンクセットを選択してください。</string>
+    <string name="world_build_align_select_two_hint">整列または積み重ねるには2つ以上のプリムを選択してください。</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="other">整列を元に戻しました（%1$d 件復元）</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">%1$sを%2$s減らす</string>
     <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
@@ -731,6 +778,7 @@
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
+    <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
     <string name="world_build_studio_tab_create">作成する</string>
     <string name="world_build_studio_tab_features">特徴</string>
@@ -1367,6 +1415,7 @@
     <string name="world_quick_prefs_gyro_unavailable">この端末では回転センサーを利用できません</string>
     <string name="world_quick_prefs_hover_text">ホバーテキスト</string>
     <string name="world_quick_prefs_joystick_horizontal_section">ジョイスティック 横</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">プライバシー保護の有効中は非表示（保存した設定は維持されます）</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
     <string name="world_quick_prefs_land_owners">土地所有者</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
@@ -1397,6 +1446,24 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_script_debug_action_clear_all_cd">すべてのスクリプトデバッグログを消去</string>
+    <string name="world_script_debug_action_clear_tab">タブを消去</string>
+    <string name="world_script_debug_action_copy">コピー</string>
+    <string name="world_script_debug_action_inspect">検査</string>
+    <string name="world_script_debug_action_mute">ミュート</string>
+    <string name="world_script_debug_all_tab">すべて (%1$d)</string>
+    <string name="world_script_debug_badge_cd">%1$s のスクリプトエラー (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">閉じるときに消去</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
+    <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
+    <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
+    <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>
+    <string name="world_script_debug_hud_chip">スクリプトデバッグ</string>
+    <string name="world_script_debug_hud_chip_cd">スクリプトデバッグ (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">ローカルチャットにも表示</string>
+    <string name="world_script_debug_out_of_scene_hint">オブジェクトはアクティブなシーンにありません</string>
+    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d バイト</string>
     <string name="world_shared_media_action_details">インフォメーション</string>
     <string name="world_shared_media_action_focus">フォーカス</string>

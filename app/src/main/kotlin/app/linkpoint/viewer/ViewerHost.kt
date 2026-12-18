@@ -795,6 +795,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
                 SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
                 SubViewEntry(id = "features", label = "Features", shortLabel = "FTR", code = "07"),
+                SubViewEntry(id = "align", label = "Align", shortLabel = "ALN", code = "08"),
             ),
         )
 
@@ -1167,6 +1168,7 @@ class ViewerHost(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
+        mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
@@ -1224,6 +1226,12 @@ class ViewerHost(
     /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
     val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
 
+    /** Persistent toggle controlling whether `CHAT_TYPE_DEBUG_MSG` messages also mirror into local chat. */
+    val scriptDebugMirrorToLocalChat = MutableStateFlow(prefs.scriptDebugMirrorToLocalChat)
+
+    /** Persistent toggle controlling whether closing the Script Debug console clears stored entries. */
+    val scriptDebugClearOnClose = MutableStateFlow(prefs.scriptDebugClearOnClose)
+
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
         backgroundNotifications.clearWorldAlerts()
@@ -1249,6 +1257,16 @@ class ViewerHost(
         if (enabled) {
             session.loadPlacesFolders()
         }
+    }
+
+    fun setScriptDebugMirrorToLocalChat(enabled: Boolean) {
+        prefs.scriptDebugMirrorToLocalChat = enabled
+        scriptDebugMirrorToLocalChat.value = enabled
+    }
+
+    fun setScriptDebugClearOnClose(enabled: Boolean) {
+        prefs.scriptDebugClearOnClose = enabled
+        scriptDebugClearOnClose.value = enabled
     }
 
     fun previewRegionOnMap(regionName: String) {
