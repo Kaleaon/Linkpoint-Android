@@ -284,8 +284,16 @@ internal class ViewerSessionGestureHandler(
     private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
         val updated = fetchAndParseGestureAsset(itemId, assetId, fallbackName) ?: return null
         session._activeGestures.update { list ->
-            val exists = list.any { it.itemId == itemId }
-            if (exists) list.map { if (it.itemId == itemId) updated else it } else list + updated
+            var changed = false
+            val next = list.map { existing ->
+                if (existing.itemId == itemId && existing.assetId == assetId) {
+                    changed = true
+                    updated
+                } else {
+                    existing
+                }
+            }
+            if (changed) next else list
         }
         return updated
     }
