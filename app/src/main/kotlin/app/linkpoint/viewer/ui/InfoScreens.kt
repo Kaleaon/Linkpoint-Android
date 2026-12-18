@@ -6446,81 +6446,100 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                if (caps.canMoveToTrash) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.audioClickable(role = Role.Button) { onMoveToTrash(target) },
-                    )
-                }
-
-                if (caps.canDeletePermanentlyWithConfirm) {
-                    SafeListItem(
-                        headlineContent = {
-                            Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteForever,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.audioClickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
-                    )
-                }
-
-                if (caps.canEmptyTrashWithConfirm) {
-                    SafeListItem(
-                        headlineContent = {
-                            Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.audioClickable(role = Role.Button) { onEmptyTrashRequest() },
-                    )
-                }
-
-                if (caps.canEmptyLostAndFoundWithConfirm) {
-                    SafeListItem(
-                        headlineContent = {
-                            Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.DeleteSweep,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
-                            .testTag("inventory_sheet_empty_lost_and_found"),
-                    )
-                }
-
-                if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
-                    Text(
-                        text = stringResource(R.string.social_info_protected_system_folders),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
+                InventoryActionSheetDestructiveActions(
+                    caps = caps,
+                    target = target,
+                    onMoveToTrash = onMoveToTrash,
+                    onDeletePermanentlyRequest = onDeletePermanentlyRequest,
+                    onEmptyTrashRequest = onEmptyTrashRequest,
+                    onEmptyLostAndFoundRequest = onEmptyLostAndFoundRequest,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun InventoryActionSheetDestructiveActions(
+    caps: InventoryActionCapabilities,
+    target: InventoryTarget,
+    onMoveToTrash: (InventoryTarget) -> Unit,
+    onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
+    onEmptyTrashRequest: () -> Unit,
+    onEmptyLostAndFoundRequest: () -> Unit,
+) {
+    if (caps.canMoveToTrash) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onMoveToTrash(target) },
+        )
+    }
+
+    if (caps.canDeletePermanentlyWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
+        )
+    }
+
+    if (caps.canEmptyTrashWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier.audioClickable(role = Role.Button) { onEmptyTrashRequest() },
+        )
+    }
+
+    if (caps.canEmptyLostAndFoundWithConfirm) {
+        SafeListItem(
+            headlineContent = {
+                Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Filled.DeleteSweep,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioClickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
+                .testTag("inventory_sheet_empty_lost_and_found"),
+        )
+    }
+
+    if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
+        Text(
+            text = stringResource(R.string.social_info_protected_system_folders),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
     }
 }
 
