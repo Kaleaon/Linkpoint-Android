@@ -71,9 +71,27 @@
     <string name="chat_im_compose_title">Новое сообщение</string>
     <string name="chat_im_compose_uuid_source">Прямой UUID</string>
     <string name="chat_im_empty_message">Сообщений пока нет. Начните новый диалог с другом, жителем рядом или из каталога.</string>
+    <string name="chat_im_inbox_filter_clear_cd">Очистить фильтр бесед</string>
+    <string name="chat_im_inbox_filter_empty">Нет бесед, соответствующих \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_placeholder">Фильтр бесед…</string>
+    <string name="chat_im_inbox_filter_reset">Сбросить фильтр</string>
     <string name="chat_im_inbox_heading">Диалоги</string>
     <string name="chat_im_new_message">Новое сообщение</string>
     <string name="chat_im_new_message_cd">Начать новое личное сообщение</string>
+    <string name="chat_inline_search_clear_cd">Очистить поисковый запрос</string>
+    <string name="chat_inline_search_close_cd">Закрыть поиск</string>
+    <plurals name="chat_inline_search_match_announcement">
+        <item quantity="one">Совпадение %1$d из %2$d</item>
+        <item quantity="few">Совпадение %1$d из %2$d</item>
+        <item quantity="many">Совпадение %1$d из %2$d</item>
+        <item quantity="other">Совпадение %1$d из %2$d</item>
+    </plurals>
+    <string name="chat_inline_search_next_cd">Следующее совпадение</string>
+    <string name="chat_inline_search_no_matches_announcement">Совпадений не найдено</string>
+    <string name="chat_inline_search_older_logs">Искать в более старых журналах</string>
+    <string name="chat_inline_search_open_cd">Поиск в беседе</string>
+    <string name="chat_inline_search_placeholder">Поиск сообщений…</string>
+    <string name="chat_inline_search_prev_cd">Предыдущее совпадение</string>
     <string name="chat_jump_to_bottom_cd">Перейти к последним сообщениям</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d новое сообщение</item>
