@@ -1853,6 +1853,10 @@
     <string name="world_touch_cockpit_external_display_fallback">External Display</string>
     <string name="world_touch_cockpit_hud_free_badge">HUD-Free Projection</string>
     <string name="world_touch_cockpit_hud_visible_badge">HUD Projection On</string>
+    <string name="world_touch_cockpit_orbit_down">Orbit Down</string>
+    <string name="world_touch_cockpit_orbit_left">Orbit Left</string>
+    <string name="world_touch_cockpit_orbit_right">Orbit Right</string>
+    <string name="world_touch_cockpit_orbit_up">Orbit Up</string>
     <string name="world_touch_cockpit_preset_behind">Behind</string>
     <string name="world_touch_cockpit_preset_front">Front</string>
     <string name="world_touch_cockpit_preset_overhead">Overhead</string>

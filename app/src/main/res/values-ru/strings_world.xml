@@ -1965,6 +1965,10 @@
     <string name="world_touch_cockpit_external_display_fallback">Внешний экран</string>
     <string name="world_touch_cockpit_hud_free_badge">Проекция без HUD</string>
     <string name="world_touch_cockpit_hud_visible_badge">Проекция HUD вкл.</string>
+    <string name="world_touch_cockpit_orbit_down">Повернуть вниз</string>
+    <string name="world_touch_cockpit_orbit_left">Повернуть влево</string>
+    <string name="world_touch_cockpit_orbit_right">Повернуть вправо</string>
+    <string name="world_touch_cockpit_orbit_up">Повернуть вверх</string>
     <string name="world_touch_cockpit_preset_behind">Сзади</string>
     <string name="world_touch_cockpit_preset_front">Спереди</string>
     <string name="world_touch_cockpit_preset_overhead">Сверху</string>

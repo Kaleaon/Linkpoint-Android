@@ -27,6 +27,7 @@ internal class GlesDrawnObject(
     val animeshRootLocalId: Long? = null,
     val ownerAvatarLocalId: Long? = null,
     val riggedSkin: LlMesh.MeshSkin? = null,
+    val jointBounds: MeshSkinner.JointBounds? = null,
     val cpuSkinningFaces: List<MeshFace?>? = null,
     val baseFlexMesh: List<MeshFace>? = null,
     val isGpuSkinned: Boolean = false,
@@ -40,7 +41,7 @@ internal class GlesDrawnObject(
     val meshAssetId: String? = null,
     val meshLod: String? = null,
     val geometryKind: String = "Prim",
-    val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+    var localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
 ) {
     val tx = FloatArray(16)
     var worldCenterPos: Vec3 = Vec3.ZERO

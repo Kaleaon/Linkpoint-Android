@@ -947,6 +947,23 @@ class SharedAvatarPoseCoordinator(
         out: FloatArray? = null,
     ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
 
+    /**
+     * Evaluate posed local-space union bounds `[cx, cy, cz, hx, hy, hz]` into [outCenterHalfExtents]
+     * (length >= [MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE]) from precomputed [jointBounds] and a
+     * flattened bone palette [flatPalette], in O(activeJoints) time with zero heap allocations.
+     */
+    fun evaluatePosedBounds(
+        jointBounds: MeshSkinner.JointBounds,
+        flatPalette: FloatArray,
+        outCenterHalfExtents: FloatArray,
+        margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+    ): Boolean = MeshSkinner.evaluatePosedBounds(
+        jointBounds = jointBounds,
+        flatPalette = flatPalette,
+        outCenterHalfExtents = outCenterHalfExtents,
+        margin = margin,
+    )
+
     /** Reusable scratch output for [attachmentWorldTransformInto] to avoid per-call allocations. */
     class AttachmentWorldTransformScratch {
         var px: Float = 0f
