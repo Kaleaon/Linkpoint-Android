@@ -236,6 +236,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -2001,6 +2002,11 @@ class ViewerHost(
         chatLogStoreRef = it
         MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
     }
+
+    /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
+    val notecardDraftStore = NotecardDraftStore(
+        rootDir = File(app.filesDir, "notecard_drafts"),
+    )
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
     )
@@ -3140,6 +3146,8 @@ class ViewerHost(
     @Volatile private var retainedRemember: Boolean = false
 
     @Volatile private var wasConnected = false
+    private val _observedConnected = MutableStateFlow(false)
+    internal val observedConnectedForTesting: StateFlow<Boolean> = _observedConnected.asStateFlow()
 
     @Volatile private var lastDisconnectWasKick = false
 
@@ -4070,6 +4078,7 @@ class ViewerHost(
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
                         autoReconnectController.cancel()
+                        _observedConnected.value = true
                         lastDisconnectNotice.value = null
                         bugReporter.onLoginCompleted()
                         val selfId = session.selfId
@@ -4255,6 +4264,7 @@ class ViewerHost(
                             syncActiveGridSelection()
                         }
                         wasConnected = false
+                        _observedConnected.value = false
                     }
                 } catch (ce: CancellationException) {
                     throw ce
