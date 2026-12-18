@@ -50,9 +50,11 @@ import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProcessMemorySampler
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -77,7 +79,9 @@ import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.UnifiedMemorySnapshot
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
+import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,6 +157,42 @@ data class WorldStats(
     val shaderVariantsWarmed: Int = 0,
     /** Background Filament shader variant warmups scheduled via `Material.compile`. */
     val shaderVariantsScheduled: Int = 0,
+    /** Rolling median (p50) frame duration in milliseconds. */
+    val frameTimeP50Ms: Float = 0f,
+    /** Rolling 95th-percentile (p95) frame duration in milliseconds. */
+    val frameTimeP95Ms: Float = 0f,
+    /** Rolling 99th-percentile (p99) frame duration in milliseconds. */
+    val frameTimeP99Ms: Float = 0f,
+    /** Rolling dropped/janky frame count across the active telemetry window. */
+    val jankCount: Int = 0,
+    /** Rolling UI-to-swap latency in milliseconds from Android FrameMetrics when active. */
+    val uiToSwapMs: Float = 0f,
+    /** True when Android Window.OnFrameMetricsAvailableListener callbacks are actively feeding percentiles. */
+    val frameMetricsActive: Boolean = false,
+    /** Rolling average scene-sync phase time in milliseconds. */
+    val syncPhaseMs: Float = 0f,
+    /** Rolling average avatar pose/skinning phase time in milliseconds. */
+    val avatarSkinPhaseMs: Float = 0f,
+    /** Rolling average 3D HUD/UI phase time in milliseconds. */
+    val uiPhaseMs: Float = 0f,
+    /** Rolling average frame-end/swap phase time in milliseconds. */
+    val swapPhaseMs: Float = 0f,
+    /** Estimated per-frame draw calls submitted by the active backend. */
+    val drawCalls: Int = 0,
+    /** Estimated per-frame triangles submitted by the active backend. */
+    val triangles: Int = 0,
+    /** GPU texture + media texture memory in MiB. */
+    val textureMemoryMb: Int = 0,
+    /** Cached GPU geometry buffer memory estimate in MiB. */
+    val geometryMemoryMb: Int = 0,
+    /** Active shadow-map GPU buffer memory estimate in MiB. */
+    val shadowMemoryMb: Int = 0,
+    /** Total tracked GPU memory (textures + geometry + shadows) in MiB. */
+    val trackedGpuMemoryMb: Int = 0,
+    /** Throttled native heap PSS from Debug.MemoryInfo in MiB (`-1` when unmeasured). */
+    val nativePssMb: Int = -1,
+    /** Throttled graphics PSS from Debug.MemoryInfo in MiB (`-1` when unmeasured). */
+    val graphicsPssMb: Int = -1,
 )
 
 /**
@@ -1299,6 +1339,18 @@ class WorldRenderer(
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
+    private val frameTelemetry = FramePacingTelemetry()
+    private val windowFrameMetrics = WindowFrameMetricsBridge(
+        telemetry = frameTelemetry,
+        targetFpsProvider = { currentVSyncDecision.targetFps },
+    )
+    private val processMemorySampler = ProcessMemorySampler()
+    private var frameSyncPhaseNanos: Long = 0L
+    private var frameAvatarSkinPhaseNanos: Long = 0L
+    private var frameUiPhaseNanos: Long = 0L
+    private var frameSwapPhaseNanos: Long = 0L
+    private var cachedSceneDrawCalls: Int = 0
+    private var cachedSceneTriangles: Int = 0
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val bgPrepWorker = BackgroundFramePrepWorker(
@@ -2980,6 +3032,7 @@ class WorldRenderer(
             onAttachSurface = { surfaceView ->
                 attachedSurface = surfaceView
                 displayPowerMonitor.updateDisplay(surfaceView.display)
+                windowFrameMetrics.attach(surfaceView)
                 vsyncDirty = true
             },
         )
@@ -3221,6 +3274,18 @@ class WorldRenderer(
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
             )
+            frameTelemetry.recordRenderLoopFrame(
+                frameResult = frameResult,
+                syncNanos = frameSyncPhaseNanos,
+                avatarSkinNanos = frameAvatarSkinPhaseNanos,
+                uiNanos = frameUiPhaseNanos,
+                swapNanos = frameSwapPhaseNanos,
+                drawCalls = cachedSceneDrawCalls,
+                triangles = cachedSceneTriangles,
+                targetFps = decision.targetFps,
+                nowNanos = frameTimeNanos,
+            )
+            val _ = processMemorySampler.maybeScheduleSample(frameTimeNanos)
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
                 cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -3241,6 +3306,10 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 targetFps = decision.targetFps,
                 workNanos = skippedWorkNanos,
+            )
+            frameTelemetry.recordSkippedFrame(
+                targetFps = decision.targetFps,
+                nowNanos = frameTimeNanos,
             )
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
@@ -3626,6 +3695,36 @@ class WorldRenderer(
         }
     }
 
+    private fun sampleUnifiedMemory(): UnifiedMemorySnapshot {
+        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed
+        val geometryBytes = primCache.totalEstimatedBytes +
+            meshCache.totalEstimatedBytes +
+            riggedMeshCache.totalEstimatedBytes +
+            sculptCache.totalEstimatedBytes
+        val sunMapSize = appliedSunShadowOptions?.mapSize?.coerceIn(512, appliedSunMaxMapSize.coerceAtLeast(512)) ?: 0
+        val shadowBytes = UnifiedMemorySnapshot.estimateShadowBufferBytes(
+            sunShadowsActive = appliedSunShadowCaster == true,
+            sunMapSize = sunMapSize,
+            sunCascades = appliedSunCascades,
+            spotShadowMapSizes = appliedLightShadowMapSize.values,
+        )
+        return UnifiedMemorySnapshot(
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBytes,
+            nativePssKb = processMemorySampler.nativePssKb,
+            graphicsPssKb = processMemorySampler.graphicsPssKb,
+        )
+    }
+
+    private fun currentFrameTelemetrySnapshot(nowNanos: Long): app.linkpoint.core.diagnostics.FrameTelemetrySnapshot = frameTelemetry.snapshot(
+        memory = sampleUnifiedMemory(),
+        fps = stats.fps,
+        targetFps = stats.targetFps,
+        meanFrameMs = stats.frameTimeMs,
+        nowNanos = nowNanos,
+    )
+
     private fun updateFpsStatsWindow(frameTimeNanos: Long) {
         val windowNanos = frameTimeNanos - fpsClock
         if (windowNanos > 1_000_000_000L) {
@@ -3634,10 +3733,35 @@ class WorldRenderer(
             } else {
                 0f
             }
+            val snap = frameTelemetry.snapshot(
+                memory = sampleUnifiedMemory(),
+                fps = frames,
+                targetFps = currentVSyncDecision.targetFps.roundToInt(),
+                meanFrameMs = avgFrameMs,
+                nowNanos = frameTimeNanos,
+            )
             stats = stats.copy(
                 fps = frames,
-                vramUsedMb = ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed) / (1024L * 1024L)).toInt(),
+                vramUsedMb = snap.trackedGpuMemoryMb,
                 frameTimeMs = avgFrameMs,
+                frameTimeP50Ms = snap.p50FrameMs,
+                frameTimeP95Ms = snap.p95FrameMs,
+                frameTimeP99Ms = snap.p99FrameMs,
+                jankCount = snap.jankCount,
+                uiToSwapMs = snap.uiToSwapMs,
+                frameMetricsActive = snap.frameMetricsActive,
+                syncPhaseMs = snap.syncPhaseMs,
+                avatarSkinPhaseMs = snap.avatarSkinPhaseMs,
+                uiPhaseMs = snap.uiPhaseMs,
+                swapPhaseMs = snap.swapPhaseMs,
+                drawCalls = snap.drawCalls,
+                triangles = snap.triangles,
+                textureMemoryMb = snap.textureMemoryMb,
+                geometryMemoryMb = snap.geometryMemoryMb,
+                shadowMemoryMb = snap.shadowMemoryMb,
+                trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
+                nativePssMb = snap.nativePssMb,
+                graphicsPssMb = snap.graphicsPssMb,
             )
             frames = 0
             fpsClock = frameTimeNanos
@@ -3673,8 +3797,10 @@ class WorldRenderer(
         if (!started) {
             started = true
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+            frameTelemetry.reset()
             vsyncDirty = true
             displayPowerMonitor.start(attachedSurface?.display)
+            windowFrameMetrics.start(attachedSurface)
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -3691,6 +3817,8 @@ class WorldRenderer(
         started = false
         lastFrame = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+        windowFrameMetrics.stop()
+        frameTelemetry.reset()
         projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
@@ -4043,7 +4171,9 @@ class WorldRenderer(
                         activeAspect = aspect,
                     )
                     if (!pictureInPictureMode && session.rlva.canShowHud()) {
+                        val uiRenderStartNs = System.nanoTime()
                         hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                        frameUiPhaseNanos += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
                     }
                     val hdrRequest = pendingHdrCapture.getAndSet(null)
                     if (hdrRequest != null) {
@@ -4051,7 +4181,9 @@ class WorldRenderer(
                     }
                 }
             } finally {
+                val swapStartNs = System.nanoTime()
                 renderer.endFrame()
+                frameSwapPhaseNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
             if (cubemapRenderedThisFrame) {
                 cubemapCapture.markFrameRendered(frameCubemapToken)
@@ -4133,6 +4265,18 @@ class WorldRenderer(
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
             )
+            frameTelemetry.recordRenderLoopFrame(
+                frameResult = frameResult,
+                syncNanos = frameSyncPhaseNanos,
+                avatarSkinNanos = frameAvatarSkinPhaseNanos,
+                uiNanos = frameUiPhaseNanos,
+                swapNanos = frameSwapPhaseNanos,
+                drawCalls = cachedSceneDrawCalls,
+                triangles = cachedSceneTriangles,
+                targetFps = decision.targetFps,
+                nowNanos = frameTimeNanos,
+            )
+            val _ = processMemorySampler.maybeScheduleSample(frameTimeNanos)
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
                 cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -4170,6 +4314,10 @@ class WorldRenderer(
                 targetFps = decision.targetFps,
                 workNanos = skippedWorkNanos,
             )
+            frameTelemetry.recordSkippedFrame(
+                targetFps = decision.targetFps,
+                nowNanos = frameTimeNanos,
+            )
             performanceHintController.reportActualWorkDuration(
                 totalDurationNanos = frameResult.adpfTotalDurationNanos,
                 cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -4195,21 +4343,7 @@ class WorldRenderer(
                 forceSync = true
             }
         }
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            stats = stats.copy(
-                fps = frames,
-                vramUsedMb = ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed) / (1024L * 1024L)).toInt(),
-                frameTimeMs = avgFrameMs,
-            )
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        updateFpsStatsWindow(frameTimeNanos)
     }
 
     // ---- per-frame update ---------------------------------------------------------------------
@@ -4327,6 +4461,9 @@ class WorldRenderer(
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     private fun update(dt: Float, now: Long) {
+        frameSyncPhaseNanos = 0L
+        frameAvatarSkinPhaseNanos = 0L
+        frameUiPhaseNanos = 0L
         val activeRegionHandle = session.region.value?.handle ?: 0L
         if (activeRegionHandle != lastFreezeRegionHandle) {
             val previousFreezeRegion = lastFreezeRegionHandle
@@ -4492,6 +4629,7 @@ class WorldRenderer(
             batterySaver = effectiveBatterySaver,
         )
         var posesUpdatedThisFrame = false
+        val syncPhaseStartNs = System.nanoTime()
         if (shouldSyncNow) {
             lastStructuralVersion = structuralVer
             lastMaterialCompletionVersion = materialVer
@@ -4517,17 +4655,22 @@ class WorldRenderer(
             }
         }
         staticInstancePool.flushDirtyBatches()
+        frameSyncPhaseNanos += (System.nanoTime() - syncPhaseStartNs).coerceAtLeast(0L)
         if (!frozen) {
+            val avatarSkinStartNs = System.nanoTime()
             updateAvatarsEveryFrame(simDt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
+            frameAvatarSkinPhaseNanos += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
             stepDynamicEffects()
         }
         syncBeacon(now)
+        val uiSyncStartNs = System.nanoTime()
         hudRenderer.sync(
             structuralVersion = structuralVer,
             motionBatch = motionBatch,
             mediaFrameCreated = mediaFrameCreated,
             allowStreamPoll = shouldSyncNow,
         )
+        frameUiPhaseNanos += (System.nanoTime() - uiSyncStartNs).coerceAtLeast(0L)
         syncLights(dt, shouldSyncNow)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
@@ -5499,6 +5642,19 @@ class WorldRenderer(
             reclaimUnusedRetiredMaterials()
         }
         reclaimRetiredGeometry()
+        var sceneDrawCalls = staticInstancePool.totalBatchDrawCalls
+        var sceneTriangles = staticInstancePool.totalTriangles
+        for (d in drawn.values) {
+            val faceCount = d.faces.size
+            for (fi in 0 until faceCount) {
+                if (!d.appliedHidden[fi]) {
+                    sceneDrawCalls++
+                    sceneTriangles += d.faces[fi].indexCount / 3
+                }
+            }
+        }
+        cachedSceneDrawCalls = sceneDrawCalls
+        cachedSceneTriangles = sceneTriangles
         stats = stats.copy(
             objectsInRegion = session.scene.size,
             drawn = drawn.size + staticInstancePool.totalInstanceCount,
@@ -8114,6 +8270,12 @@ class WorldRenderer(
         var totalInstanceCount: Int = 0
             private set
 
+        var totalBatchDrawCalls: Int = 0
+            private set
+
+        var totalTriangles: Int = 0
+            private set
+
         var hasPreviewMips: Boolean = false
             private set
 
@@ -8354,6 +8516,17 @@ class WorldRenderer(
                 }
             }
             dirtyBatchCoordinator.clearDirtyBatches()
+            var batchDraws = 0
+            var batchTris = 0
+            for (batch in batches.values) {
+                val faceCount = batch.faces.size
+                batchDraws += faceCount
+                for (fi in 0 until faceCount) {
+                    batchTris += (batch.faces[fi].indexCount / 3) * batch.memberIds.size
+                }
+            }
+            totalBatchDrawCalls = batchDraws
+            totalTriangles = batchTris
             totalInstanceCount = instanceCount
             hasPreviewMips = anyPreview
         }
@@ -8494,6 +8667,8 @@ class WorldRenderer(
             memberToIndex.clear()
             memberMeshLod.clear()
             totalInstanceCount = 0
+            totalBatchDrawCalls = 0
+            totalTriangles = 0
             hasPreviewMips = false
             preparedStaticCandidateCache.clear()
         }
@@ -11773,6 +11948,7 @@ class WorldRenderer(
             includeAllRegionObjects = includeAllRegionObjects,
             extraFaceBuilder = ::buildFilamentFacesDiag,
             pipelineTelemetry = pipelineTelemetry,
+            frameTelemetry = currentFrameTelemetrySnapshot(System.nanoTime()),
         )
     }
 
@@ -11795,6 +11971,8 @@ class WorldRenderer(
         bgPrepWorker.shutdown()
         pickingSupport.clearSculptFaceCache()
         stop()
+        windowFrameMetrics.destroy()
+        processMemorySampler.close()
         performanceHintController.close()
         val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)

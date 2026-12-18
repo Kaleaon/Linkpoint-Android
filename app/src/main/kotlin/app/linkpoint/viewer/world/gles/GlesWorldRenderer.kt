@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.FrameTelemetrySnapshot
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
@@ -144,9 +145,11 @@ import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProcessMemorySampler
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -167,6 +170,8 @@ import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.UnifiedMemorySnapshot
+import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -218,6 +223,17 @@ class GlesWorldRenderer(
     private var shaders: GlesShaderLibrary? = null
     private val uniformBuffers = GlesUniformBuffers()
     private val drawShadowState = GlesDrawShadowState()
+    private val frameTelemetry = FramePacingTelemetry()
+    private val windowFrameMetrics = WindowFrameMetricsBridge(
+        telemetry = frameTelemetry,
+        targetFpsProvider = { currentVSyncDecision.targetFps },
+    )
+    private val processMemorySampler = ProcessMemorySampler()
+    private var frameSyncPhaseNanos: Long = 0L
+    private var frameAvatarSkinPhaseNanos: Long = 0L
+    private var frameUiPhaseNanos: Long = 0L
+    private var frameDrawCalls: Int = 0
+    private var frameTriangles: Int = 0
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
     private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
@@ -1059,8 +1075,39 @@ class GlesWorldRenderer(
                     refractionPassActive = false,
                 )
             },
+            frameTelemetry = currentFrameTelemetrySnapshot(System.nanoTime()),
         )
     }
+
+    private fun sampleUnifiedMemory(): UnifiedMemorySnapshot {
+        val tex = textures
+        val textureBytes = if (tex != null) tex.textureBytesUsed + tex.mediaTextureBytesUsed else 0L
+        val geometryBytes = primCache.totalEstimatedBytes +
+            meshCache.totalEstimatedBytes +
+            riggedMeshCache.totalEstimatedBytes +
+            sculptCache.totalEstimatedBytes
+        val env = envPasses
+        val shadowBytes = UnifiedMemorySnapshot.estimateShadowBufferBytes(
+            sunShadowsActive = env?.shadowActiveThisFrame == true,
+            sunMapSize = env?.shadowMapSize ?: 0,
+            sunCascades = 1,
+        )
+        return UnifiedMemorySnapshot(
+            textureBytes = textureBytes,
+            geometryBytes = geometryBytes,
+            shadowBufferBytes = shadowBytes,
+            nativePssKb = processMemorySampler.nativePssKb,
+            graphicsPssKb = processMemorySampler.graphicsPssKb,
+        )
+    }
+
+    private fun currentFrameTelemetrySnapshot(nowNanos: Long): FrameTelemetrySnapshot = frameTelemetry.snapshot(
+        memory = sampleUnifiedMemory(),
+        fps = stats.fps,
+        targetFps = stats.targetFps,
+        meanFrameMs = stats.frameTimeMs,
+        nowNanos = nowNanos,
+    )
 
     override fun attach(sv: WorldSurfaceView) {
         SurfaceCallbackPolicy.attach(
@@ -1081,6 +1128,7 @@ class GlesWorldRenderer(
             onAttachSurface = { surfaceView ->
                 attachedSurface = surfaceView
                 displayPowerMonitor.updateDisplay(surfaceView.display)
+                windowFrameMetrics.attach(surfaceView)
                 vsyncDirty = true
             },
         )
@@ -1151,9 +1199,11 @@ class GlesWorldRenderer(
         if (!started && !destroyed) {
             started = true
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+            frameTelemetry.reset()
             presentationPacing.reset()
             vsyncDirty = true
             displayPowerMonitor.start(attachedSurface?.display)
+            windowFrameMetrics.start(attachedSurface)
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -1165,6 +1215,8 @@ class GlesWorldRenderer(
         started = false
         lastFrameNanos = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+        windowFrameMetrics.stop()
+        frameTelemetry.reset()
         presentationPacing.reset()
         projectedLabels.reset()
         displayPowerMonitor.stop()
@@ -1493,6 +1545,18 @@ class GlesWorldRenderer(
             displayRefreshHz = decision.displayRefreshHz,
             swapInterval = glContext.appliedSwapInterval.coerceAtLeast(1),
         )
+        frameTelemetry.recordRenderLoopFrame(
+            frameResult = frameResult,
+            syncNanos = frameSyncPhaseNanos,
+            avatarSkinNanos = frameAvatarSkinPhaseNanos,
+            uiNanos = frameUiPhaseNanos,
+            swapNanos = swapWaitNanos,
+            drawCalls = frameDrawCalls,
+            triangles = frameTriangles,
+            targetFps = decision.targetFps,
+            nowNanos = frameTimeNanos,
+        )
+        val _ = processMemorySampler.maybeScheduleSample(frameTimeNanos)
         performanceHintController.reportActualWorkDuration(
             totalDurationNanos = frameResult.adpfTotalDurationNanos,
             cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -1521,10 +1585,17 @@ class GlesWorldRenderer(
                 } else {
                     0f
                 }
+            val snap = frameTelemetry.snapshot(
+                memory = sampleUnifiedMemory(),
+                fps = frames,
+                targetFps = decision.targetFps.roundToInt(),
+                meanFrameMs = avgFrameMs,
+                nowNanos = frameTimeNanos,
+            )
             stats =
                 stats.copy(
                     fps = frames,
-                    vramUsedMb = ((tex.textureBytesUsed + tex.mediaTextureBytesUsed) / (1024L * 1024L)).toInt(),
+                    vramUsedMb = snap.trackedGpuMemoryMb,
                     frameTimeMs = avgFrameMs,
                     engineLabel = glContext.engineLabel,
                     predictivePreloadedMips = tex.previewMipCount,
@@ -1533,6 +1604,24 @@ class GlesWorldRenderer(
                     maxRenderScalePercent = appliedRenderScalePercent(),
                     vsyncStatus = decision.statusBadge,
                     targetFps = decision.targetFps.roundToInt(),
+                    frameTimeP50Ms = snap.p50FrameMs,
+                    frameTimeP95Ms = snap.p95FrameMs,
+                    frameTimeP99Ms = snap.p99FrameMs,
+                    jankCount = snap.jankCount,
+                    uiToSwapMs = snap.uiToSwapMs,
+                    frameMetricsActive = snap.frameMetricsActive,
+                    syncPhaseMs = snap.syncPhaseMs,
+                    avatarSkinPhaseMs = snap.avatarSkinPhaseMs,
+                    uiPhaseMs = snap.uiPhaseMs,
+                    swapPhaseMs = snap.swapPhaseMs,
+                    drawCalls = snap.drawCalls,
+                    triangles = snap.triangles,
+                    textureMemoryMb = snap.textureMemoryMb,
+                    geometryMemoryMb = snap.geometryMemoryMb,
+                    shadowMemoryMb = snap.shadowMemoryMb,
+                    trackedGpuMemoryMb = snap.trackedGpuMemoryMb,
+                    nativePssMb = snap.nativePssMb,
+                    graphicsPssMb = snap.graphicsPssMb,
                 )
             frames = 0
             fpsClock = frameTimeNanos
@@ -1543,6 +1632,9 @@ class GlesWorldRenderer(
         dt: Float,
         nowNanos: Long,
     ) {
+        frameSyncPhaseNanos = 0L
+        frameAvatarSkinPhaseNanos = 0L
+        frameUiPhaseNanos = 0L
         val regionHandle = session.region.value?.handle ?: 0L
         if (regionHandle != lastRegionHandle) {
             val previousRegion = lastRegionHandle
@@ -1700,6 +1792,7 @@ class GlesWorldRenderer(
         }
 
         if (!frozen) {
+            val avatarPoseStartNs = System.nanoTime()
             avatarTracker.updatePoses(
                 scene = session.scene,
                 dt = simDt,
@@ -1721,6 +1814,7 @@ class GlesWorldRenderer(
                     GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
                 },
             )
+            frameAvatarSkinPhaseNanos += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
         }
 
         val structuralVer = session.scene.structuralVersion
@@ -1747,6 +1841,7 @@ class GlesWorldRenderer(
                 structuralVer != lastStructuralVersion ||
                 nowNanos - lastSyncNanos > 200_000_000L
         hudStreamPollAllowed = shouldRunSceneSync
+        val syncPhaseStartNs = System.nanoTime()
         if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
@@ -1755,7 +1850,9 @@ class GlesWorldRenderer(
             if (!frozen && patchActiveMovingTransforms(nowNanos)) {
                 sunShadowSceneMotionDirty = true
             }
+            val uiHudSyncStartNs = System.nanoTime()
             updateWornHuds()
+            frameUiPhaseNanos += (System.nanoTime() - uiHudSyncStartNs).coerceAtLeast(0L)
             syncLights(activePose.eye)
             syncWaterPrims(nowNanos / 1_000_000L)
         } else {
@@ -1775,11 +1872,15 @@ class GlesWorldRenderer(
                 textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
+        frameSyncPhaseNanos += (System.nanoTime() - syncPhaseStartNs).coerceAtLeast(0L)
 
         if (!frozen) {
+            val dynamicGeomStartNs = System.nanoTime()
             stepDynamicGeometry(simDt, nowNanos)
+            frameAvatarSkinPhaseNanos += (System.nanoTime() - dynamicGeomStartNs).coerceAtLeast(0L)
             stepParticles(simDt)
         }
+        val uiLabelsStartNs = System.nanoTime()
         projectedLabels.update(
             session = session,
             pose = pose,
@@ -1801,6 +1902,7 @@ class GlesWorldRenderer(
             avatarPoseProvider = { avatarTracker.poseFor(it) },
             hideSelfAttachments = cameraRig.mode == CameraMode.MOUSELOOK && renderDebugFilter.hideSelfInMouselook,
         )
+        frameUiPhaseNanos += (System.nanoTime() - uiLabelsStartNs).coerceAtLeast(0L)
     }
 
     /**
@@ -3381,6 +3483,8 @@ class GlesWorldRenderer(
     }
 
     private fun renderFrame(frameTimeNanos: Long) {
+        frameDrawCalls = 0
+        frameTriangles = 0
         val lib = shaders ?: return
         lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
         val tex = textures ?: return
@@ -3737,9 +3841,9 @@ class GlesWorldRenderer(
                     viewportHeight = viewportHeight,
                 )
             }
-            if (!pictureInPictureMode &&
-                session.rlva.canShowHud() &&
-                hudPass?.syncAndDraw(
+            if (!pictureInPictureMode && session.rlva.canShowHud()) {
+                val uiHudDrawStartNs = System.nanoTime()
+                val hudChanged = hudPass?.syncAndDraw(
                     program = lib[GlesShaderProgramId.HUD],
                     visibleHudIds = effectiveVisibleHudIds,
                     transformFor = ::hudTransformFor,
@@ -3750,8 +3854,10 @@ class GlesWorldRenderer(
                     mediaFrameCreated = hudMediaFrameCreatedThisFrame,
                     allowStreamPoll = hudStreamPollAllowed,
                 ) == true
-            ) {
-                attachedSurface?.invalidateVirtualNodes()
+                frameUiPhaseNanos += (System.nanoTime() - uiHudDrawStartNs).coerceAtLeast(0L)
+                if (hudChanged) {
+                    attachedSurface?.invalidateVirtualNodes()
+                }
             }
             hudMediaFrameCreatedThisFrame = false
             hudStreamPollAllowed = false
@@ -4948,6 +5054,8 @@ class GlesWorldRenderer(
                     )
                 }
                 GlesGeometryBuilder.drawMesh(prog, item.mesh)
+                frameDrawCalls++
+                frameTriangles += item.mesh.indexCount / 3
                 continue
             }
 
@@ -5183,6 +5291,8 @@ class GlesWorldRenderer(
             }
 
             GlesGeometryBuilder.drawMesh(prog, item.mesh)
+            frameDrawCalls++
+            frameTriangles += item.mesh.indexCount / 3
         }
 
         if (drawShadowState.shouldRestoreTextureUnit0()) {
@@ -5567,6 +5677,8 @@ class GlesWorldRenderer(
         cubemapCapture.onLifecycleStoppedOrDestroyed()
         trimDispatcher.cancel()
         stop()
+        windowFrameMetrics.destroy()
+        processMemorySampler.close()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
         }

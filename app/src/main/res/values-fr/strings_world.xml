@@ -2048,7 +2048,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Touche : Marche · Maintenez : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Atta: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_draw_load">Rendu : %1$s appels · %2$s KTris</string>
+    <string name="world_world_performance_memory_detail">Mém. : Tex %1$s · Geo %2$s · Shd %3$s · PSS %4$s/%5$s</string>
+    <string name="world_world_performance_percentiles_jank">P50/95/99 : %1$s/%2$s/%3$s · Saccades : %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
+    <string name="world_world_performance_phases">Phase : sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Date de réponse: %1$sm/%2$st (faut %3$s) · Ptcl: %4$s · Précharge: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scène : %1$s/%2$s tiré (exterminé par %3$s) · Feux %4$s · Eau %5$s</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchronisation: %3$s · CSM=%4$s · IBL=%5$s</string>

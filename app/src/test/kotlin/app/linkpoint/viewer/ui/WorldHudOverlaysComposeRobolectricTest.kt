@@ -21,12 +21,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -290,6 +292,79 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = closeBtn.performClick()
         composeRule.waitForIdle()
         assertTrue("Close button must invoke onDisableOverlay", closed)
+    }
+
+    @Test
+    fun performanceMonitorOverlayDisplaysPercentilesPhasesDrawLoadAndUnifiedMemory() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 58,
+                        targetFps = 60,
+                        frameTimeMs = 17.2f,
+                        frameTimeP50Ms = 16.4f,
+                        frameTimeP95Ms = 21.8f,
+                        frameTimeP99Ms = 28.9f,
+                        jankCount = 3,
+                        syncPhaseMs = 2.4f,
+                        avatarSkinPhaseMs = 1.8f,
+                        uiPhaseMs = 0.6f,
+                        swapPhaseMs = 3.1f,
+                        drawCalls = 412,
+                        triangles = 185_400,
+                        vramUsedMb = 194,
+                        textureMemoryMb = 142,
+                        geometryMemoryMb = 36,
+                        shadowMemoryMb = 16,
+                        trackedGpuMemoryMb = 194,
+                        nativePssMb = 310,
+                        graphicsPssMb = 228,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_percentiles_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_draw_load_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_memory_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("412", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("185.4", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("310MB", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("228MB", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun performanceMonitorOverlayShowsEmDashForUnmeasuredTelemetry() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_percentiles_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_draw_load_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_memory_row")
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
     }
 
     @Test

@@ -63,6 +63,37 @@ internal fun WorldPerformanceMonitorOverlay(
         "—"
     }
     val fpsText = if (stats.fps > 0) "${stats.fps}" else "—"
+    val p50Text = formatOptionalMs(stats.frameTimeP50Ms)
+    val p95Text = formatOptionalMs(stats.frameTimeP95Ms)
+    val p99Text = formatOptionalMs(stats.frameTimeP99Ms)
+    val jankText = if (stats.fps > 0 || stats.frameTimeP50Ms > 0f || stats.jankCount > 0) {
+        LocaleFormatters.formatInteger(stats.jankCount)
+    } else {
+        "—"
+    }
+    val syncPhaseText = formatOptionalMs(stats.syncPhaseMs)
+    val skinPhaseText = formatOptionalMs(stats.avatarSkinPhaseMs)
+    val uiPhaseText = formatOptionalMs(stats.uiPhaseMs)
+    val swapPhaseText = formatOptionalMs(stats.swapPhaseMs)
+    val drawCallsText = if (stats.drawCalls > 0) {
+        LocaleFormatters.formatInteger(stats.drawCalls)
+    } else {
+        "—"
+    }
+    val kTrisText = if (stats.triangles > 0) {
+        LocaleFormatters.formatDecimal(stats.triangles / 1000f, decimals = 1)
+    } else {
+        "—"
+    }
+    val hasGpuBreakdown = stats.trackedGpuMemoryMb > 0 ||
+        stats.textureMemoryMb > 0 ||
+        stats.geometryMemoryMb > 0 ||
+        stats.shadowMemoryMb > 0
+    val texMemText = if (hasGpuBreakdown) "${LocaleFormatters.formatInteger(stats.textureMemoryMb)}MB" else "—"
+    val geoMemText = if (hasGpuBreakdown) "${LocaleFormatters.formatInteger(stats.geometryMemoryMb)}MB" else "—"
+    val shdMemText = if (hasGpuBreakdown) "${LocaleFormatters.formatInteger(stats.shadowMemoryMb)}MB" else "—"
+    val nativePssText = if (stats.nativePssMb >= 0) "${LocaleFormatters.formatInteger(stats.nativePssMb)}MB" else "—"
+    val graphicsPssText = if (stats.graphicsPssMb >= 0) "${LocaleFormatters.formatInteger(stats.graphicsPssMb)}MB" else "—"
     val syncLabel = when {
         stats.batterySaverActive -> "Eco ${stats.maxRenderScalePercent}%"
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
@@ -120,6 +151,40 @@ internal fun WorldPerformanceMonitorOverlay(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Text(
+                text = stringResource(
+                    R.string.world_world_performance_percentiles_jank,
+                    p50Text,
+                    p95Text,
+                    p99Text,
+                    jankText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurface,
+                modifier = Modifier.testTag("world_perf_overlay_percentiles_row"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_world_performance_phases,
+                    syncPhaseText,
+                    skinPhaseText,
+                    uiPhaseText,
+                    swapPhaseText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_phases_row"),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_world_performance_draw_load,
+                    drawCallsText,
+                    kTrisText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurface,
+                modifier = Modifier.testTag("world_perf_overlay_draw_load_row"),
+            )
+            Text(
                 text = stringResource(R.string.world_world_performance_scene_drawn_culled_lights_water, stats.drawn, stats.objectsInRegion, stats.culled, stats.lights, stats.waterPrims),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurface,
@@ -145,6 +210,19 @@ internal fun WorldPerformanceMonitorOverlay(
             )
             Text(
                 text = stringResource(
+                    R.string.world_world_performance_memory_detail,
+                    texMemText,
+                    geoMemText,
+                    shdMemText,
+                    nativePssText,
+                    graphicsPssText,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_memory_row"),
+            )
+            Text(
+                text = stringResource(
                     R.string.world_world_performance_queue_m_t_fail_ptcl,
                     stats.meshesPending,
                     stats.texturesPending,
@@ -159,4 +237,10 @@ internal fun WorldPerformanceMonitorOverlay(
             )
         }
     }
+}
+
+private fun formatOptionalMs(valueMs: Float): String = if (valueMs > 0f && valueMs.isFinite()) {
+    LocaleFormatters.formatMilliseconds(valueMs)
+} else {
+    "—"
 }

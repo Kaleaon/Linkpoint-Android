@@ -2231,7 +2231,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_draw_load">الرسم: %1$s استدعاء · %2$s KTris</string>
+    <string name="world_world_performance_memory_detail">الذاكرة: Tex %1$s · Geo %2$s · Shd %3$s · PSS %4$s/%5$s</string>
+    <string name="world_world_performance_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · تقطع: %4$s</string>
     <string name="world_world_performance_perf_fps">الأداء [%1$s] · %2$s/%3$s إطار/ث · %4$s</string>
+    <string name="world_world_performance_phases">المراحل: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">الانتظار: %1$sm/%2$st (%3$s فشل) · جسيمات: %4$s · تحميل مسبق: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">المشهد: %1$s/%2$s مرسوم (%3$s مستبعد) · %4$s أضواء · %5$s ماء</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · مزامنة: %3$s · CSM=%4$s · IBL=%5$s</string>

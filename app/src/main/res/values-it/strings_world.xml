@@ -2048,7 +2048,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tocca: Cammina · Tieni premuto: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s ogg.%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatar: %1$s · Acc.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
+    <string name="world_world_performance_draw_load">Draw: %1$s chiamate · %2$s KTris</string>
+    <string name="world_world_performance_memory_detail">Mem: Tex %1$s · Geo %2$s · Shd %3$s · PSS %4$s/%5$s</string>
+    <string name="world_world_performance_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PREST [%1$s] · %2$s/%3$s FPS · %4$s</string>
+    <string name="world_world_performance_phases">Fase: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Coda: %1$sm/%2$st (%3$s err.) · Part.: %4$s · Precar.: %5$s/%6$s · HUD 3D=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Scena: %1$s/%2$s dis. (%3$s escl.) · %4$s luci · %5$s acqua</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>

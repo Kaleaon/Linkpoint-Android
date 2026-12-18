@@ -1926,7 +1926,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">탭: 도보 · 파악: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 개체%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">아바타: %1$s · Att: %2$s · GPU 스킨: %3$s · 젤리: %4$s</string>
+    <string name="world_world_performance_draw_load">드로우: %1$s 호출 · %2$s KTris</string>
+    <string name="world_world_performance_memory_detail">메모리: Tex %1$s · Geo %2$s · Shd %3$s · PSS %4$s/%5$s</string>
+    <string name="world_world_performance_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 버벅임: %4$s</string>
     <string name="world_world_performance_perf_fps">성능 [%1$s] · %2$s/%3$s FPS · %4$s</string>
+    <string name="world_world_performance_phases">단계: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">큐: %1$sm/%2$st (%3$s 실패) · Ptcl: %4$s · 선하: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">장면: %1$s/%2$s 그려 (%3$s culled) · %4$s 빛 · %5$s 물</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · 동기화: %3$s · CSM=%4$s · IBL=%5$s</string>

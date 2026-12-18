@@ -11,6 +11,9 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -18,6 +21,7 @@ import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.sqrt
 import kotlin.math.tan
 
@@ -354,6 +358,33 @@ data class RenderPipelineTelemetry(
     val shaderVariantsScheduled: Int = 0,
 )
 
+data class FrameTelemetrySnapshot(
+    val fps: Int = 0,
+    val targetFps: Int = 60,
+    val meanFrameMs: Float = 0f,
+    val p50FrameMs: Float = 0f,
+    val p95FrameMs: Float = 0f,
+    val p99FrameMs: Float = 0f,
+    val jankCount: Int = 0,
+    val totalFrames: Int = 0,
+    val uiToSwapMs: Float = 0f,
+    val frameMetricsActive: Boolean = false,
+    val syncPhaseMs: Float = 0f,
+    val avatarSkinPhaseMs: Float = 0f,
+    val uiPhaseMs: Float = 0f,
+    val swapPhaseMs: Float = 0f,
+    val drawCalls: Int = 0,
+    val triangles: Int = 0,
+    val textureMemoryMb: Int = 0,
+    val geometryMemoryMb: Int = 0,
+    val shadowMemoryMb: Int = 0,
+    val trackedGpuMemoryMb: Int = 0,
+    val nativePssMb: Int = -1,
+    val graphicsPssMb: Int = -1,
+) {
+    val kTris: Float get() = triangles / 1000f
+}
+
 data class SceneDiagnosticsSnapshot(
     val timestampMs: Long = System.currentTimeMillis(),
     val regionName: String,
@@ -380,6 +411,7 @@ data class SceneDiagnosticsSnapshot(
     val objects: List<SceneObjectDiagnostics>,
     val missingNameRequests: List<Pair<Long, UUID?>> = emptyList(),
     val pipelineTelemetry: RenderPipelineTelemetry? = null,
+    val frameTelemetry: FrameTelemetrySnapshot? = null,
 )
 
 data class RayTestableEntity(
@@ -738,8 +770,275 @@ object SceneDiagnosticsAnalyzer {
 }
 
 object SceneDiagnosticsFormatter {
+    const val JSON_SCHEMA_VERSION: Int = 1
+
+    private val compactJson = Json {
+        encodeDefaults = true
+        prettyPrint = false
+    }
+
+    private val prettyJson = Json {
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
     private fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
     private fun f3(v: Float): String = String.format(Locale.US, "%.3f", v)
+
+    private fun safeRound(v: Float, scale: Double): Double {
+        if (!v.isFinite()) return 0.0
+        val rounded = round(v.toDouble() * scale) / scale
+        return if (rounded == 0.0) 0.0 else rounded
+    }
+
+    private fun r2(v: Float): Double = safeRound(v, 100.0)
+    private fun r3(v: Float): Double = safeRound(v, 1000.0)
+
+    @Serializable
+    private data class SceneDiagnosticsJsonPayload(
+        val schemaVersion: Int,
+        val timestampMs: Long,
+        val region: RegionJson,
+        val camera: CameraJson,
+        val counts: CountsJson,
+        val environment: EnvironmentJson,
+        val pipelineTelemetry: PipelineTelemetryJson?,
+        val frameTelemetry: FrameTelemetryJson?,
+        val materials: List<MaterialStatusJson>,
+        val labelCounts: Map<String, Int>,
+        val suspectCount: Int,
+    )
+
+    @Serializable
+    private data class RegionJson(
+        val name: String,
+        val waterHeightMeters: Double,
+    )
+
+    @Serializable
+    private data class CameraJson(
+        val mode: String,
+        val fovDegrees: Double,
+        val drawDistanceMeters: Double,
+        val eye: List<Double>,
+        val lookAt: List<Double>,
+    )
+
+    @Serializable
+    private data class CountsJson(
+        val drawn: Int,
+        val inSightTotal: Int,
+        val regionObjects: Int,
+        val avatars: Int,
+        val attachments: Int,
+        val particles: Int,
+        val lights: Int,
+    )
+
+    @Serializable
+    private data class EnvironmentJson(
+        val skyEnabled: Boolean,
+        val cloudsActive: Boolean,
+        val starsActive: Boolean,
+        val terrainActive: Boolean,
+        val waterActive: Boolean,
+    )
+
+    @Serializable
+    private data class PipelineTelemetryJson(
+        val backendLabel: String,
+        val postProcessingEnabled: Boolean,
+        val toneMapping: String,
+        val bloomEnabled: Boolean,
+        val bloomStrength: Double,
+        val bloomLevels: Int,
+        val bloomHighlightClamp: Double,
+        val viewFogEnabled: Boolean,
+        val viewFogIblColor: Boolean,
+        val dynamicResolutionEnabled: Boolean,
+        val maxRenderScalePercent: Int,
+        val auroraSkyActive: Boolean,
+        val godRaysActive: Boolean,
+        val godRaysStrength: Double,
+        val refractionPassActive: Boolean,
+        val shaderVariantsWarmed: Int,
+        val shaderVariantsScheduled: Int,
+    )
+
+    @Serializable
+    private data class FramePhasesJson(
+        val syncMs: Double,
+        val avatarSkinMs: Double,
+        val uiMs: Double,
+        val swapMs: Double,
+    )
+
+    @Serializable
+    private data class DrawLoadJson(
+        val drawCalls: Int,
+        val triangles: Int,
+        val kTris: Double,
+    )
+
+    @Serializable
+    private data class MemoryAccountingJson(
+        val textureMb: Int,
+        val geometryMb: Int,
+        val shadowMb: Int,
+        val trackedGpuMb: Int,
+        val nativePssMb: Int?,
+        val graphicsPssMb: Int?,
+    )
+
+    @Serializable
+    private data class FrameTelemetryJson(
+        val fps: Int,
+        val targetFps: Int,
+        val meanFrameMs: Double,
+        val p50FrameMs: Double,
+        val p95FrameMs: Double,
+        val p99FrameMs: Double,
+        val jankCount: Int,
+        val totalFrames: Int,
+        val uiToSwapMs: Double,
+        val frameMetricsActive: Boolean,
+        val phases: FramePhasesJson,
+        val drawLoad: DrawLoadJson,
+        val memory: MemoryAccountingJson,
+    )
+
+    @Serializable
+    private data class MaterialStatusJson(
+        val name: String,
+        val source: String,
+        val sizeBytes: Int,
+        val compileMs: Long,
+        val error: String?,
+    )
+
+    /**
+     * Exports a deterministic, versioned JSON representation of [snapshot] for automated
+     * performance regression harnesses. Omits PII and device-identifying strings and sanitizes
+     * free-text fields via [BugReportSanitizer].
+     */
+    fun toJson(
+        snapshot: SceneDiagnosticsSnapshot,
+        prettyPrint: Boolean = false,
+    ): String {
+        val rawLabelCounts = HashMap<String, Int>()
+        var suspectCount = 0
+        for (obj in snapshot.objects) {
+            var isSuspect = false
+            for (lbl in obj.labels) {
+                rawLabelCounts[lbl.tag] = (rawLabelCounts[lbl.tag] ?: 0) + 1
+                if (lbl.isSuspect) isSuspect = true
+            }
+            if (isSuspect) suspectCount++
+        }
+        val sortedLabelCounts = LinkedHashMap<String, Int>(rawLabelCounts.size)
+        for (tag in rawLabelCounts.keys.sorted()) {
+            sortedLabelCounts[tag] = rawLabelCounts.getValue(tag)
+        }
+
+        val payload = SceneDiagnosticsJsonPayload(
+            schemaVersion = JSON_SCHEMA_VERSION,
+            timestampMs = snapshot.timestampMs,
+            region = RegionJson(
+                name = BugReportSanitizer.sanitize(snapshot.regionName),
+                waterHeightMeters = r2(snapshot.waterHeight),
+            ),
+            camera = CameraJson(
+                mode = BugReportSanitizer.sanitize(snapshot.cameraMode),
+                fovDegrees = r2(snapshot.fovDegrees),
+                drawDistanceMeters = r2(snapshot.drawDistanceMeters),
+                eye = listOf(r2(snapshot.cameraEye.x), r2(snapshot.cameraEye.y), r2(snapshot.cameraEye.z)),
+                lookAt = listOf(r2(snapshot.cameraLookAt.x), r2(snapshot.cameraLookAt.y), r2(snapshot.cameraLookAt.z)),
+            ),
+            counts = CountsJson(
+                drawn = snapshot.drawnCount,
+                inSightTotal = snapshot.inSightTotalCount,
+                regionObjects = snapshot.regionObjectCount,
+                avatars = snapshot.avatarsCount,
+                attachments = snapshot.attachmentsCount,
+                particles = snapshot.particlesCount,
+                lights = snapshot.lightsCount,
+            ),
+            environment = EnvironmentJson(
+                skyEnabled = snapshot.skyEnabled,
+                cloudsActive = snapshot.cloudsActive,
+                starsActive = snapshot.starsActive,
+                terrainActive = snapshot.terrainActive,
+                waterActive = snapshot.waterActive,
+            ),
+            pipelineTelemetry = snapshot.pipelineTelemetry?.let { pt ->
+                PipelineTelemetryJson(
+                    backendLabel = BugReportSanitizer.sanitize(pt.backendLabel),
+                    postProcessingEnabled = pt.postProcessingEnabled,
+                    toneMapping = BugReportSanitizer.sanitize(pt.toneMapping),
+                    bloomEnabled = pt.bloomEnabled,
+                    bloomStrength = r3(pt.bloomStrength),
+                    bloomLevels = pt.bloomLevels,
+                    bloomHighlightClamp = r2(pt.bloomHighlightClamp),
+                    viewFogEnabled = pt.viewFogEnabled,
+                    viewFogIblColor = pt.viewFogIblColor,
+                    dynamicResolutionEnabled = pt.dynamicResolutionEnabled,
+                    maxRenderScalePercent = pt.maxRenderScalePercent,
+                    auroraSkyActive = pt.auroraSkyActive,
+                    godRaysActive = pt.godRaysActive,
+                    godRaysStrength = r3(pt.godRaysStrength),
+                    refractionPassActive = pt.refractionPassActive,
+                    shaderVariantsWarmed = pt.shaderVariantsWarmed,
+                    shaderVariantsScheduled = pt.shaderVariantsScheduled,
+                )
+            },
+            frameTelemetry = snapshot.frameTelemetry?.let { ft ->
+                FrameTelemetryJson(
+                    fps = ft.fps,
+                    targetFps = ft.targetFps,
+                    meanFrameMs = r2(ft.meanFrameMs),
+                    p50FrameMs = r2(ft.p50FrameMs),
+                    p95FrameMs = r2(ft.p95FrameMs),
+                    p99FrameMs = r2(ft.p99FrameMs),
+                    jankCount = ft.jankCount,
+                    totalFrames = ft.totalFrames,
+                    uiToSwapMs = r2(ft.uiToSwapMs),
+                    frameMetricsActive = ft.frameMetricsActive,
+                    phases = FramePhasesJson(
+                        syncMs = r2(ft.syncPhaseMs),
+                        avatarSkinMs = r2(ft.avatarSkinPhaseMs),
+                        uiMs = r2(ft.uiPhaseMs),
+                        swapMs = r2(ft.swapPhaseMs),
+                    ),
+                    drawLoad = DrawLoadJson(
+                        drawCalls = ft.drawCalls,
+                        triangles = ft.triangles,
+                        kTris = r2(ft.kTris),
+                    ),
+                    memory = MemoryAccountingJson(
+                        textureMb = ft.textureMemoryMb,
+                        geometryMb = ft.geometryMemoryMb,
+                        shadowMb = ft.shadowMemoryMb,
+                        trackedGpuMb = ft.trackedGpuMemoryMb,
+                        nativePssMb = ft.nativePssMb.takeIf { it >= 0 },
+                        graphicsPssMb = ft.graphicsPssMb.takeIf { it >= 0 },
+                    ),
+                )
+            },
+            materials = snapshot.materialStatuses.map { m ->
+                MaterialStatusJson(
+                    name = BugReportSanitizer.sanitize(m.name),
+                    source = BugReportSanitizer.sanitize(m.source),
+                    sizeBytes = m.sizeBytes,
+                    compileMs = m.compileMs,
+                    error = m.error?.let { BugReportSanitizer.sanitize(it) },
+                )
+            },
+            labelCounts = sortedLabelCounts,
+            suspectCount = suspectCount,
+        )
+        val serializer = if (prettyPrint) prettyJson else compactJson
+        return serializer.encodeToString(payload)
+    }
 
     fun toFullSceneMarkdown(snapshot: SceneDiagnosticsSnapshot): String = toMarkdown(snapshot = snapshot, maxDetailedObjects = Int.MAX_VALUE, fullScene = true)
 
