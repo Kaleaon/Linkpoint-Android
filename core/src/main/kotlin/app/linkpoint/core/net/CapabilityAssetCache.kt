@@ -182,7 +182,7 @@ internal class CapabilityAssetCache<T>(
 
     /** Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads). */
     fun trimMemory() {
-        val snapshot = ArrayList(cache.entries)
+        val snapshot = cache.entries.toList()
         var removedAny = false
         for ((id, d) in snapshot) {
             if (d.isCompletedSuccess() && cache.remove(id, d)) {
@@ -327,7 +327,7 @@ internal class CapabilityAssetCache<T>(
             lruBytes.clear()
             totalCachedBytes = 0L
         }
-        val snapshot = ArrayList(cache.values)
+        val snapshot = cache.values.toList()
         cache.clear()
         if (snapshot.isNotEmpty()) bumpCompletionVersion()
         for (deferred in snapshot) {
