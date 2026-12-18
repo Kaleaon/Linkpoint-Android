@@ -57,10 +57,10 @@ data class PrivacyShieldState(
         maskedLabel: String = MASKED_BALANCE_FALLBACK,
         locale: Locale = Locale.getDefault(),
     ): String = if (isActive) {
-        maskedLabel
+        LocaleFormatters.isolateLtr(maskedLabel, locale)
     } else {
         balance?.let { LocaleFormatters.formatLinden(it, locale = locale) }
-            ?: LocaleFormatters.isolateLtr("L$ —", locale)
+            ?: LocaleFormatters.lindenFallback(locale)
     }
 
     companion object {

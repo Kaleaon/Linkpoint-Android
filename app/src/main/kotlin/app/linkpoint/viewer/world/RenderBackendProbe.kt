@@ -113,12 +113,21 @@ data class RenderBackendStatus(
     val showFallbackBanner: Boolean
         get() = fallbackOccurred && !noticeDismissed
 
-    /** True when PBR material and terrain paths are auto-disabled because Vulkan < 1.2 was detected. */
+    /** True when PBR material and terrain paths are auto-disabled because Filament is running on Vulkan < 1.2. */
     val pbrAutoDisabledForVulkan: Boolean
-        get() = RenderBackendProbe.isPbrAutoDisabledForVulkan(vulkanCapability)
+        get() = RenderBackendProbe.isPbrAutoDisabledForVulkan(
+            vulkanCapability = vulkanCapability,
+            activeBackend = activeBackend,
+            activeFilamentApi = activeFilamentApi,
+        )
 
-    /** Effective PBR enablement combining the user preference with the Vulkan < 1.2 auto-fallback policy. */
-    fun effectivePbrEnabled(userEnabled: Boolean): Boolean = RenderBackendProbe.resolveEffectivePbrEnabled(userEnabled, vulkanCapability)
+    /** Effective PBR enablement combining the user preference with the active-backend Vulkan < 1.2 auto-fallback policy. */
+    fun effectivePbrEnabled(userEnabled: Boolean): Boolean = RenderBackendProbe.resolveEffectivePbrEnabled(
+        userEnabled = userEnabled,
+        vulkanCapability = vulkanCapability,
+        activeBackend = activeBackend,
+        activeFilamentApi = activeFilamentApi,
+    )
 }
 
 /**
@@ -150,17 +159,32 @@ object RenderBackendProbe {
     /** Packed Vulkan 1.2.0 version (`VK_MAKE_VERSION(1, 2, 0)`). */
     const val VULKAN_1_2_VERSION: Int = (1 shl 22) or (2 shl 12)
 
-    /** Returns true when PBR material and terrain paths should be auto-disabled for a Vulkan < 1.2 driver. */
-    fun isPbrAutoDisabledForVulkan(vulkanCapability: VulkanCapabilityInfo): Boolean = vulkanCapability.isVulkanBelow12
+    /**
+     * Returns true when PBR material and terrain paths should be auto-disabled because Filament is
+     * actively running on a Vulkan < 1.2 driver.
+     */
+    fun isPbrAutoDisabledForVulkan(
+        vulkanCapability: VulkanCapabilityInfo,
+        activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+        activeFilamentApi: FilamentBackendApi = FilamentBackendApi.VULKAN,
+    ): Boolean = activeBackend == RenderEngineBackend.FILAMENT &&
+        activeFilamentApi == FilamentBackendApi.VULKAN &&
+        vulkanCapability.isVulkanBelow12
 
     /**
      * Resolve effective PBR material and terrain enablement from the persisted [userEnabled]
-     * preference and detected [vulkanCapability].
+     * preference, active render backend/API, and detected [vulkanCapability].
      */
     fun resolveEffectivePbrEnabled(
         userEnabled: Boolean,
         vulkanCapability: VulkanCapabilityInfo,
-    ): Boolean = userEnabled && !isPbrAutoDisabledForVulkan(vulkanCapability)
+        activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+        activeFilamentApi: FilamentBackendApi = FilamentBackendApi.VULKAN,
+    ): Boolean = userEnabled && !isPbrAutoDisabledForVulkan(
+        vulkanCapability = vulkanCapability,
+        activeBackend = activeBackend,
+        activeFilamentApi = activeFilamentApi,
+    )
 
     /** Minimum Android API level (Android 11 / API 30) for automatic Vulkan backend selection. */
     const val MIN_VULKAN_AUTO_SDK_INT: Int = Build.VERSION_CODES.R

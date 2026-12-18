@@ -5,7 +5,9 @@ import android.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +23,9 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.UploadQuoteExpiredException
+import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -33,7 +38,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -521,5 +528,293 @@ class ChangeThumbnailSheetRobolectricTest {
                 oversized.recycle()
             }
         }
+    }
+
+    @Test
+    fun clearThumbnailButtonDisabledWhenNoThumbnailIsSet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folderWithoutThumb = InventoryFolder(
+            id = UUID.fromString("00000000-0000-4000-8000-000000002001"),
+            parentId = rootId,
+            name = "Empty Folder",
+            typeDefault = -1,
+            version = 1,
+            thumbnailId = Messages.NULL_UUID,
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChangeThumbnailSheet(
+                    host = app.host,
+                    target = ChangeThumbnailTarget.GeneralFolder(folderWithoutThumb),
+                    onDismiss = {},
+                    onStatusMessage = { _, _ -> },
+                    aisSupportedOverride = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun clearThumbnailButtonEnabledForLocalOnlyOutfitPreview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val localOnlyOutfitId = UUID.fromString("00000000-0000-4000-8000-000000002002")
+        val localBitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.MAGENTA)
+        }
+        try {
+            assertTrue(app.host.saveOutfitThumbnail(localOnlyOutfitId, localBitmap))
+            val outfit = InventoryFolder(
+                id = localOnlyOutfitId,
+                parentId = myOutfitsId,
+                name = "Local Preview Outfit",
+                typeDefault = 47,
+                version = 1,
+                thumbnailId = null,
+            )
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ChangeThumbnailSheet(
+                        host = app.host,
+                        target = ChangeThumbnailTarget.OutfitFolder(outfit),
+                        onDismiss = {},
+                        onStatusMessage = { _, _ -> },
+                        aisSupportedOverride = false,
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("change_thumbnail_clear")
+                        .performScrollTo()
+                        .assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            val _ = composeRule.onNodeWithTag("change_thumbnail_clear")
+                .performScrollTo()
+                .assertIsEnabled()
+        } finally {
+            val _ = app.host.deleteOutfitThumbnail(localOnlyOutfitId)
+            if (!localBitmap.isRecycled) {
+                localBitmap.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun clearThumbnailRequiresConfirmationAndCancelDoesNotDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val outfit = InventoryFolder(
+            id = outfitFolderId,
+            parentId = myOutfitsId,
+            name = "Cyber Streetwear",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = syncedThumbId,
+        )
+        val updateCalls = AtomicInteger(0)
+        val dismissed = AtomicBoolean(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChangeThumbnailSheet(
+                    host = app.host,
+                    target = ChangeThumbnailTarget.OutfitFolder(outfit),
+                    onDismiss = { dismissed.set(true) },
+                    onStatusMessage = { _, _ -> },
+                    aisSupportedOverride = true,
+                    onUpdateThumbnail = {
+                        val _ = updateCalls.incrementAndGet()
+                        true
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear_cancel").assertIsDisplayed()
+        assertEquals(0, updateCalls.get())
+        assertFalse(dismissed.get())
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear_cancel").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("change_thumbnail_clear_confirm").assertDoesNotExist()
+        assertEquals(0, updateCalls.get())
+        assertFalse(dismissed.get())
+    }
+
+    @Test
+    fun clearThumbnailDeletesOnlyAfterConfirmation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val outfit = InventoryFolder(
+            id = outfitFolderId,
+            parentId = myOutfitsId,
+            name = "Cyber Streetwear",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = syncedThumbId,
+        )
+        val updateCalls = AtomicInteger(0)
+        var lastUpdatedId: UUID? = syncedThumbId
+        val dismissed = AtomicBoolean(false)
+        var statusText: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChangeThumbnailSheet(
+                    host = app.host,
+                    target = ChangeThumbnailTarget.OutfitFolder(outfit),
+                    onDismiss = { dismissed.set(true) },
+                    onStatusMessage = { msg, _ -> statusText = msg },
+                    aisSupportedOverride = true,
+                    onUpdateThumbnail = { newId ->
+                        val _ = updateCalls.incrementAndGet()
+                        lastUpdatedId = newId
+                        true
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear_confirm").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) { dismissed.get() }
+        assertEquals(1, updateCalls.get())
+        assertNull(lastUpdatedId)
+        assertEquals(
+            app.getString(R.string.thumbnail_status_cleared, outfit.name),
+            statusText,
+        )
+    }
+
+    @Test
+    fun mapThumbnailErrorMessageCoversCauseChainWithoutLeakingRawDetails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        val wrappedExpired = RuntimeException(
+            "outer wrapper",
+            UploadQuoteExpiredException("HTTP 404 uploader https://sim.example/cap/1234 expired"),
+        )
+        val expiredMsg = mapThumbnailErrorMessage(app, wrappedExpired)
+        assertEquals(app.getString(R.string.thumbnail_error_quote_expired), expiredMsg)
+        assertFalse(expiredMsg.contains("404"))
+        assertFalse(expiredMsg.contains("sim.example"))
+
+        val ioMsg = mapThumbnailErrorMessage(app, IOException("HTTP 502 Bad Gateway: LLSD parse error"))
+        assertEquals(app.getString(R.string.thumbnail_error_network), ioMsg)
+        assertFalse(ioMsg.contains("502"))
+        assertFalse(ioMsg.contains("LLSD"))
+
+        val stateMsg = mapThumbnailErrorMessage(app, IllegalStateException("AISv3 missing for $syncedThumbId"))
+        assertEquals(app.getString(R.string.thumbnail_error_unavailable), stateMsg)
+        assertFalse(stateMsg.contains(syncedThumbId.toString()))
+
+        val argMsg = mapThumbnailErrorMessage(app, IllegalArgumentException("Folder $outfitFolderId missing"))
+        assertEquals(app.getString(R.string.thumbnail_error_invalid_target), argMsg)
+        assertFalse(argMsg.contains(outfitFolderId.toString()))
+
+        val unknownMsg = mapThumbnailErrorMessage(app, RuntimeException("Raw internal failure 500"))
+        assertEquals(app.getString(R.string.thumbnail_error_unknown), unknownMsg)
+        assertFalse(unknownMsg.contains("500"))
+    }
+
+    @Test
+    fun clearFailureDisplaysFriendlyLocalizedErrorWithoutRawUuidOrHttpCode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val outfit = InventoryFolder(
+            id = outfitFolderId,
+            parentId = myOutfitsId,
+            name = "Cyber Streetwear",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = syncedThumbId,
+        )
+        val rawDetail = "HTTP 500 for folder $outfitFolderId: malformed LLSD payload"
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChangeThumbnailSheet(
+                    host = app.host,
+                    target = ChangeThumbnailTarget.OutfitFolder(outfit),
+                    onDismiss = {},
+                    onStatusMessage = { _, _ -> },
+                    aisSupportedOverride = true,
+                    onUpdateThumbnail = { throw IllegalArgumentException(rawDetail) },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("change_thumbnail_clear_confirm").performClick()
+
+        val expectedStatus = app.getString(
+            R.string.thumbnail_status_update_failed,
+            outfit.name,
+            app.getString(R.string.thumbnail_error_invalid_target),
+        )
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("change_thumbnail_inline_status")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithText(expectedStatus).performScrollTo().assertIsDisplayed()
+        composeRule.onNode(hasText("HTTP 500", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText(outfitFolderId.toString(), substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun captureAndUploadExplainsMissingUploadCapabilityInline() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val outfit = InventoryFolder(
+            id = outfitFolderId,
+            parentId = myOutfitsId,
+            name = "Cyber Streetwear",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = syncedThumbId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChangeThumbnailSheet(
+                    host = app.host,
+                    target = ChangeThumbnailTarget.OutfitFolder(outfit),
+                    onDismiss = {},
+                    onStatusMessage = { _, _ -> },
+                    aisSupportedOverride = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("change_thumbnail_capture_upload")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.thumbnail_status_upload_cap_unavailable),
+        ).performScrollTo().assertIsDisplayed()
     }
 }

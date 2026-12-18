@@ -68,6 +68,89 @@ class TextureData(
 
 object TextureOps {
     /**
+     * Iteratively 2×2 box-filter an oversized [J2kImage] until both dimensions fit within
+     * [targetMaxDimension]. Images that already fit are returned unchanged with zero allocations.
+     *
+     * When [usage] is [TextureUsage.TANGENT_NORMAL] and [img] has at least 3 channels, averaged RGB
+     * tangent-space normals are renormalized to unit length (with linear alpha averaging when 4
+     * channels are present), matching [buildNormalMipChain].
+     */
+    fun downsampleToMaxDimension(
+        img: J2kImage,
+        targetMaxDimension: Int,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    ): J2kImage {
+        val limit = targetMaxDimension.coerceAtLeast(1)
+        val c = img.components
+        if (img.width <= 0 || img.height <= 0 || c <= 0 || (img.width <= limit && img.height <= limit)) {
+            return img
+        }
+        val renormalizeNormals = usage == TextureUsage.TANGENT_NORMAL && c >= 3
+        val scaleToSigned = 2.0f / 255.0f
+        var cw = img.width
+        var ch = img.height
+        var cur = img.data
+        while (cw > limit || ch > limit) {
+            val nw = max(1, cw / 2)
+            val nh = max(1, ch / 2)
+            val next = ByteArray(nw * nh * c)
+            for (y in 0 until nh) {
+                val y0 = minOf(2 * y, ch - 1)
+                val y1 = minOf(2 * y + 1, ch - 1)
+                for (x in 0 until nw) {
+                    val x0 = minOf(2 * x, cw - 1)
+                    val x1 = minOf(2 * x + 1, cw - 1)
+                    val i00 = (y0 * cw + x0) * c
+                    val i10 = (y0 * cw + x1) * c
+                    val i01 = (y1 * cw + x0) * c
+                    val i11 = (y1 * cw + x1) * c
+                    val dst = (y * nw + x) * c
+                    if (renormalizeNormals) {
+                        val rSum = (cur[i00].toInt() and 0xFF) + (cur[i10].toInt() and 0xFF) +
+                            (cur[i01].toInt() and 0xFF) + (cur[i11].toInt() and 0xFF)
+                        val gSum = (cur[i00 + 1].toInt() and 0xFF) + (cur[i10 + 1].toInt() and 0xFF) +
+                            (cur[i01 + 1].toInt() and 0xFF) + (cur[i11 + 1].toInt() and 0xFF)
+                        val bSum = (cur[i00 + 2].toInt() and 0xFF) + (cur[i10 + 2].toInt() and 0xFF) +
+                            (cur[i01 + 2].toInt() and 0xFF) + (cur[i11 + 2].toInt() and 0xFF)
+                        var nx = (rSum * scaleToSigned - 4.0f) * 0.25f
+                        var ny = (gSum * scaleToSigned - 4.0f) * 0.25f
+                        var nz = (bSum * scaleToSigned - 4.0f) * 0.25f
+                        val lenSq = nx * nx + ny * ny + nz * nz
+                        if (lenSq < 1e-4f) {
+                            nx = 0.0f
+                            ny = 0.0f
+                            nz = 1.0f
+                        } else {
+                            val invLen = 1.0f / sqrt(lenSq)
+                            nx *= invLen
+                            ny *= invLen
+                            nz *= invLen
+                        }
+                        next[dst] = ((nx * 0.5f + 0.5f) * 255.0f).roundToInt().coerceIn(0, 255).toByte()
+                        next[dst + 1] = ((ny * 0.5f + 0.5f) * 255.0f).roundToInt().coerceIn(0, 255).toByte()
+                        next[dst + 2] = ((nz * 0.5f + 0.5f) * 255.0f).roundToInt().coerceIn(0, 255).toByte()
+                        if (c >= 4) {
+                            val aSum = (cur[i00 + 3].toInt() and 0xFF) + (cur[i10 + 3].toInt() and 0xFF) +
+                                (cur[i01 + 3].toInt() and 0xFF) + (cur[i11 + 3].toInt() and 0xFF)
+                            next[dst + 3] = ((aSum + 2) shr 2).coerceIn(0, 255).toByte()
+                        }
+                    } else {
+                        for (k in 0 until c) {
+                            val sum = (cur[i00 + k].toInt() and 0xFF) + (cur[i10 + k].toInt() and 0xFF) +
+                                (cur[i01 + k].toInt() and 0xFF) + (cur[i11 + k].toInt() and 0xFF)
+                            next[dst + k] = ((sum + 2) ushr 2).toByte()
+                        }
+                    }
+                }
+            }
+            cur = next
+            cw = nw
+            ch = nh
+        }
+        return J2kImage(cw, ch, c, cur)
+    }
+
+    /**
      * Expand a decoded image to RGBA, flip it so row 0 is the bottom, and optionally build
      * the CPU mip chain. Pass [generateCpuMipChain] = false when the GPU generates hardware
      * mipmaps (`glGenerateMipmap` / `Texture.generateMipmaps`), saving CPU box-filtering & RAM.
@@ -79,9 +162,10 @@ object TextureOps {
         targetMaxDimension: Int = max(img.width, img.height),
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): TextureData {
-        val w = img.width
-        val h = img.height
-        val c = img.components
+        val capped = downsampleToMaxDimension(img, targetMaxDimension, usage)
+        val w = capped.width
+        val h = capped.height
+        val c = capped.components
         val rgba = ByteArray(w * h * 4)
         var hasAlpha = false
         var hasOpaque = false
@@ -92,7 +176,7 @@ object TextureOps {
                 val d = (y * w + x) * 4
                 when (c) {
                     1 -> {
-                        val g = img.data[s]
+                        val g = capped.data[s]
                         rgba[d] = g
                         rgba[d + 1] = g
                         rgba[d + 2] = g
@@ -100,25 +184,25 @@ object TextureOps {
                     }
 
                     2 -> {
-                        val g = img.data[s]
+                        val g = capped.data[s]
                         rgba[d] = g
                         rgba[d + 1] = g
                         rgba[d + 2] = g
-                        rgba[d + 3] = img.data[s + 1]
+                        rgba[d + 3] = capped.data[s + 1]
                     }
 
                     3 -> {
-                        rgba[d] = img.data[s]
-                        rgba[d + 1] = img.data[s + 1]
-                        rgba[d + 2] = img.data[s + 2]
+                        rgba[d] = capped.data[s]
+                        rgba[d + 1] = capped.data[s + 1]
+                        rgba[d + 2] = capped.data[s + 2]
                         rgba[d + 3] = -1
                     }
 
                     else -> {
-                        rgba[d] = img.data[s]
-                        rgba[d + 1] = img.data[s + 1]
-                        rgba[d + 2] = img.data[s + 2]
-                        rgba[d + 3] = img.data[s + 3]
+                        rgba[d] = capped.data[s]
+                        rgba[d + 1] = capped.data[s + 1]
+                        rgba[d + 2] = capped.data[s + 2]
+                        rgba[d + 3] = capped.data[s + 3]
                     }
                 }
                 if (c == 2 || c == 4) {
@@ -658,6 +742,8 @@ class TextureFetcher(
     val httpConcurrencyLimit: Int get() = httpGate.maxPermits
     private val stagedRawBytes = AtomicLong(0L)
 
+    internal val currentStagedRawBytes: Long get() = stagedRawBytes.get()
+
     private val fullCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
     private val mipCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
     private val requestedTargets = ConcurrentHashMap<UsageCacheKey, Int>()
@@ -926,7 +1012,13 @@ class TextureFetcher(
                             val effectiveTarget = clampedTarget.coerceAtMost(effectiveMax)
                             val discard = J2kHeader.discardLevelsFor(bytesToDecode, effectiveTarget)
                             val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, effectiveMax)
-                            isPartialTarget = effectiveTarget < effectiveMax && discard > fullDiscard
+                            val targetDims = J2kHeader.effectiveDimensionsFor(bytesToDecode, effectiveTarget)
+                            val fullDims = J2kHeader.effectiveDimensionsFor(bytesToDecode, effectiveMax)
+                            isPartialTarget = effectiveTarget < effectiveMax && if (targetDims != null && fullDims != null) {
+                                targetDims.first < fullDims.first || targetDims.second < fullDims.second
+                            } else {
+                                discard > fullDiscard
+                            }
                             val img = J2kDecoder.decode(
                                 bytesToDecode,
                                 discardLevels = discard,
@@ -1067,21 +1159,44 @@ class TextureFetcher(
             if (cap == null && !hasLocalRaw(id, cacheKey)) return null
             val reqGen = generation.get()
             return runCatching {
-                val rawBytes = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
-                withContext(Dispatchers.Default) {
-                    val activeMax = maxDimension.coerceAtLeast(1)
-                    val discard = J2kHeader.discardLevelsFor(rawBytes, activeMax)
-                    val img = J2kDecoder.decode(
-                        rawBytes,
-                        discardLevels = discard,
-                        maxSourcePixels = maxSourcePixels,
-                    )
-                    TextureOps.fromImage(
-                        img = img,
-                        isPreviewMip = false,
-                        generateCpuMipChain = false,
-                        targetMaxDimension = activeMax,
-                    )
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                var stagedBytes = 0L
+                val rawSize = rawBytes!!.size.toLong()
+                if (tryReserveStagedBytes(rawSize)) {
+                    stagedBytes = rawSize
+                } else if (diskCache != null && diskCache.enabled) {
+                    rawBytes = null
+                }
+                try {
+                    worldDecodeGate.withPermit {
+                        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                        val bytesToDecode = rawBytes
+                            ?: readDiskCachedRaw(cacheKey)
+                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                        rawBytes = null
+                        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                        withContext(Dispatchers.Default) {
+                            if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                            val activeMax = maxDimension.coerceAtLeast(1)
+                            val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
+                            val img = J2kDecoder.decode(
+                                bytesToDecode,
+                                discardLevels = discard,
+                                maxSourcePixels = maxSourcePixels,
+                            )
+                            TextureOps.fromImage(
+                                img = img,
+                                isPreviewMip = false,
+                                generateCpuMipChain = false,
+                                targetMaxDimension = activeMax,
+                            )
+                        }
+                    }
+                } finally {
+                    if (stagedBytes > 0L) {
+                        stagedRawBytes.addAndGet(-stagedBytes)
+                    }
                 }
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -1249,7 +1364,13 @@ class TextureFetcher(
                             val effectiveTarget = clampedTarget.coerceAtMost(effectiveMax)
                             val mipDiscard = J2kHeader.discardLevelsFor(bytesToDecode, effectiveTarget)
                             val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, effectiveMax)
-                            isPreview = mipDiscard > fullDiscard
+                            val targetDims = J2kHeader.effectiveDimensionsFor(bytesToDecode, effectiveTarget)
+                            val fullDims = J2kHeader.effectiveDimensionsFor(bytesToDecode, effectiveMax)
+                            isPreview = effectiveTarget < effectiveMax && if (targetDims != null && fullDims != null) {
+                                targetDims.first < fullDims.first || targetDims.second < fullDims.second
+                            } else {
+                                mipDiscard > fullDiscard
+                            }
                             val img = J2kDecoder.decode(
                                 bytesToDecode,
                                 discardLevels = mipDiscard,
@@ -1453,22 +1574,23 @@ class TextureFetcher(
         existingCompressed: TextureData? = null,
         isSuperseded: () -> Boolean = { false },
     ): TextureData {
-        if (img.width > 0 && img.height > 0 && usage == TextureUsage.TANGENT_NORMAL) {
-            val topDown = TextureOps.toTopDownRgba(img)
+        val cappedImg = TextureOps.downsampleToMaxDimension(img, targetMaxDimension, usage)
+        if (cappedImg.width > 0 && cappedImg.height > 0 && usage == TextureUsage.TANGENT_NORMAL) {
+            val topDown = TextureOps.toTopDownRgba(cappedImg)
             val targetFormat = if (topDown.hasAlpha) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
             if (existingCompressed != null &&
                 existingCompressed.pixelFormat == targetFormat &&
                 existingCompressed.usage == TextureUsage.TANGENT_NORMAL &&
                 existingCompressed.isTopDown &&
-                existingCompressed.width == img.width &&
-                existingCompressed.height == img.height &&
+                existingCompressed.width == cappedImg.width &&
+                existingCompressed.height == cappedImg.height &&
                 existingCompressed.hasAlpha == topDown.hasAlpha &&
                 existingCompressed.isFullyTransparent == topDown.isFullyTransparent &&
                 existingCompressed.levels.isNotEmpty()
             ) {
                 return TextureData(
-                    width = img.width,
-                    height = img.height,
+                    width = cappedImg.width,
+                    height = cappedImg.height,
                     hasAlpha = topDown.hasAlpha,
                     levels = existingCompressed.levels,
                     isFullyTransparent = topDown.isFullyTransparent,
@@ -1484,20 +1606,20 @@ class TextureFetcher(
             }
             val levels = compressor?.compressMipChain(
                 rgbaTopDown = topDown.rgba,
-                width = img.width,
-                height = img.height,
+                width = cappedImg.width,
+                height = cappedImg.height,
                 format = targetFormat,
                 usage = TextureUsage.TANGENT_NORMAL,
             )?.takeIf { it.isNotEmpty() }
                 ?: TextureOps.buildNormalMipChain(
                     rgbaTopDown = topDown.rgba,
-                    w = img.width,
-                    h = img.height,
+                    w = cappedImg.width,
+                    h = cappedImg.height,
                     hasAlpha = topDown.hasAlpha,
                 )
             return TextureData(
-                width = img.width,
-                height = img.height,
+                width = cappedImg.width,
+                height = cappedImg.height,
                 hasAlpha = topDown.hasAlpha,
                 levels = levels,
                 isFullyTransparent = topDown.isFullyTransparent,
@@ -1508,22 +1630,22 @@ class TextureFetcher(
                 isTopDown = true,
             )
         }
-        if (profile.isEnabled && compressor != null && img.width > 0 && img.height > 0) {
-            val topDown = TextureOps.toTopDownRgba(img)
+        if (profile.isEnabled && compressor != null && cappedImg.width > 0 && cappedImg.height > 0) {
+            val topDown = TextureOps.toTopDownRgba(cappedImg)
             val targetFormat = profile.formatFor(topDown.hasAlpha)
             if (targetFormat.isCompressed) {
                 if (existingCompressed != null &&
                     existingCompressed.pixelFormat == targetFormat &&
                     existingCompressed.usage == usage &&
-                    existingCompressed.width == img.width &&
-                    existingCompressed.height == img.height &&
+                    existingCompressed.width == cappedImg.width &&
+                    existingCompressed.height == cappedImg.height &&
                     existingCompressed.hasAlpha == topDown.hasAlpha &&
                     existingCompressed.isFullyTransparent == topDown.isFullyTransparent &&
                     existingCompressed.levels.isNotEmpty()
                 ) {
                     return TextureData(
-                        width = img.width,
-                        height = img.height,
+                        width = cappedImg.width,
+                        height = cappedImg.height,
                         hasAlpha = topDown.hasAlpha,
                         levels = existingCompressed.levels,
                         isFullyTransparent = topDown.isFullyTransparent,
@@ -1539,15 +1661,15 @@ class TextureFetcher(
                 }
                 val compressedLevels = compressor.compressMipChain(
                     rgbaTopDown = topDown.rgba,
-                    width = img.width,
-                    height = img.height,
+                    width = cappedImg.width,
+                    height = cappedImg.height,
                     format = targetFormat,
                     usage = usage,
                 )
                 if (!compressedLevels.isNullOrEmpty()) {
                     return TextureData(
-                        width = img.width,
-                        height = img.height,
+                        width = cappedImg.width,
+                        height = cappedImg.height,
                         hasAlpha = topDown.hasAlpha,
                         levels = compressedLevels,
                         isFullyTransparent = topDown.isFullyTransparent,
@@ -1561,7 +1683,7 @@ class TextureFetcher(
             }
         }
         return TextureOps.fromImage(
-            img = img,
+            img = cappedImg,
             isPreviewMip = isPreviewMip,
             generateCpuMipChain = generateCpuMipChain,
             targetMaxDimension = targetMaxDimension,
@@ -1579,6 +1701,7 @@ class TextureFetcher(
         val decoded = CompressedTextureCacheCodec.decode(blob, targetMaxDimension) ?: return null
         if (decoded.usage != usage) return null
         if (decoded.pixelFormat != expectedPixelFormatFor(decoded.hasAlpha, usage, profile)) return null
+        if (decoded.width > targetMaxDimension || decoded.height > targetMaxDimension) return null
         return decoded
     }
 
@@ -1808,20 +1931,23 @@ object J2kHeader {
         return (safeMax shr shift).coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM, safeMax)
     }
 
-    /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
-    internal fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
-        val (w, h) = size(b) ?: return 0
-        val target = max(1, maxDimension)
-        var d = 0
-        var m = max(w, h)
-        while (m > target) {
-            m = (m + 1) / 2
-            d++
-        }
-        return d
+    private data class HeaderInfo(
+        val width: Int,
+        val height: Int,
+        val xsiz: Long,
+        val ysiz: Long,
+        val xosiz: Long,
+        val yosiz: Long,
+        val decompositionLevels: Int?,
+    )
+
+    private fun ceilDivPow2Long(value: Long, shift: Int): Long {
+        if (shift <= 0) return value
+        val step = 1L shl shift.coerceAtMost(30)
+        return (value + step - 1L) ushr shift.coerceAtMost(30)
     }
 
-    fun size(b: ByteArray): Pair<Int, Int>? {
+    private fun parseHeader(b: ByteArray): HeaderInfo? {
         fun u16(p: Int) = ((b[p].toInt() and 0xFF) shl 8) or (b[p + 1].toInt() and 0xFF)
         fun u32(p: Int) = (u16(p) shl 16) or u16(p + 2)
         fun u32Long(p: Int) = u32(p).toLong() and 0xFFFFFFFFL
@@ -1861,6 +1987,84 @@ object J2kHeader {
         val yo = u32Long(p + 20)
         val w = xsiz - xo
         val h = ysiz - yo
-        return if (w in 1L..Int.MAX_VALUE.toLong() && h in 1L..Int.MAX_VALUE.toLong()) w.toInt() to h.toInt() else null
+        if (w !in 1L..Int.MAX_VALUE.toLong() || h !in 1L..Int.MAX_VALUE.toLong()) return null
+
+        var codLevels: Int? = null
+        val lsiz = u16(p + 4)
+        if (lsiz >= 38 && p + 4 + lsiz <= end) {
+            var q = p + 4 + lsiz
+            while (q + 2 <= end) {
+                val marker = u16(q)
+                q += 2
+                if (marker == 0xFF90 || marker == 0xFFD9 || marker == 0xFF93) break
+                if (marker == 0xFF4F || marker == 0xFF92 || marker in 0xFF30..0xFF3F) continue
+                if ((marker and 0xFF00) != 0xFF00) break
+                if (q + 2 > end) break
+                val len = u16(q)
+                if (len < 2 || q + len > end) break
+                if (marker == 0xFF52) {
+                    if (len >= 12) {
+                        codLevels = b[q + 7].toInt() and 0xFF
+                    }
+                    break
+                }
+                q += len
+            }
+        }
+        return HeaderInfo(
+            width = w.toInt(),
+            height = h.toInt(),
+            xsiz = xsiz,
+            ysiz = ysiz,
+            xosiz = xo,
+            yosiz = yo,
+            decompositionLevels = codLevels,
+        )
     }
+
+    /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
+    internal fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
+        val (w, h) = size(b) ?: return 0
+        val target = max(1, maxDimension)
+        var d = 0
+        var m = max(w, h)
+        while (m > target) {
+            m = (m + 1) / 2
+            d++
+        }
+        return d
+    }
+
+    /**
+     * Reads the main-header COD decomposition level count (`SPcod.levels`) without decoding tile
+     * packets, or returns `null` if the codestream header is invalid or lacks a main-header COD.
+     */
+    fun decompositionLevels(b: ByteArray): Int? = parseHeader(b)?.decompositionLevels
+
+    /**
+     * Computes the effective `(width, height)` produced after COD-clamped J2K decoding and
+     * iterative 2×2 post-cap downsampling to [targetMaxDimension].
+     */
+    internal fun effectiveDimensionsFor(b: ByteArray, targetMaxDimension: Int): Pair<Int, Int>? {
+        val info = parseHeader(b) ?: return null
+        val target = max(1, targetMaxDimension)
+        var rawDiscard = 0
+        var m = max(info.width, info.height)
+        while (m > target) {
+            m = (m + 1) / 2
+            rawDiscard++
+        }
+        val clampedDiscard = info.decompositionLevels?.let { minOf(rawDiscard, it) } ?: rawDiscard
+        var w = (ceilDivPow2Long(info.xsiz, clampedDiscard) - ceilDivPow2Long(info.xosiz, clampedDiscard))
+            .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        var h = (ceilDivPow2Long(info.ysiz, clampedDiscard) - ceilDivPow2Long(info.yosiz, clampedDiscard))
+            .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        while (w > target || h > target) {
+            w = max(1, w / 2)
+            h = max(1, h / 2)
+        }
+        return w to h
+    }
+
+    fun size(b: ByteArray): Pair<Int, Int>? = parseHeader(b)?.let { it.width to it.height }
 }

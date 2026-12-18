@@ -53,9 +53,24 @@
     <string name="chat_im_compose_title">新しいメッセージ</string>
     <string name="chat_im_compose_uuid_source">直接UUID</string>
     <string name="chat_im_empty_message">メッセージはまだありません。フレンド、近くの住人、またはディレクトリの住人と新しい会話を始めましょう。</string>
+    <string name="chat_im_inbox_filter_clear_cd">会話フィルターをクリア</string>
+    <string name="chat_im_inbox_filter_empty">\"%1$s\" に一致する会話はありません。</string>
+    <string name="chat_im_inbox_filter_placeholder">会話をフィルター…</string>
+    <string name="chat_im_inbox_filter_reset">フィルターをクリア</string>
     <string name="chat_im_inbox_heading">会話</string>
     <string name="chat_im_new_message">新しいメッセージ</string>
     <string name="chat_im_new_message_cd">新しいインスタントメッセージを開始</string>
+    <string name="chat_inline_search_clear_cd">検索クエリをクリア</string>
+    <string name="chat_inline_search_close_cd">検索を閉じる</string>
+    <plurals name="chat_inline_search_match_announcement">
+        <item quantity="other">%2$d件中%1$d件目の一致</item>
+    </plurals>
+    <string name="chat_inline_search_next_cd">次の一致</string>
+    <string name="chat_inline_search_no_matches_announcement">一致が見つかりません</string>
+    <string name="chat_inline_search_older_logs">古いログを検索</string>
+    <string name="chat_inline_search_open_cd">会話内を検索</string>
+    <string name="chat_inline_search_placeholder">メッセージを検索…</string>
+    <string name="chat_inline_search_prev_cd">前の一致</string>
     <string name="chat_jump_to_bottom_cd">最新のメッセージへ移動</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="other">新着メッセージ %1$d 件</item>

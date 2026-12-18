@@ -65,9 +65,26 @@
     <string name="chat_im_compose_title">Nova mensagem</string>
     <string name="chat_im_compose_uuid_source">UUID direto</string>
     <string name="chat_im_empty_message">Nenhuma mensagem ainda. Inicie uma nova conversa com um amigo, residente próximo ou do diretório.</string>
+    <string name="chat_im_inbox_filter_clear_cd">Limpar filtro de conversas</string>
+    <string name="chat_im_inbox_filter_empty">Nenhuma conversa corresponde a \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_placeholder">Filtrar conversas…</string>
+    <string name="chat_im_inbox_filter_reset">Limpar filtro</string>
     <string name="chat_im_inbox_heading">Conversas</string>
     <string name="chat_im_new_message">Nova mensagem</string>
     <string name="chat_im_new_message_cd">Iniciar uma nova mensagem instantânea</string>
+    <string name="chat_inline_search_clear_cd">Limpar consulta de busca</string>
+    <string name="chat_inline_search_close_cd">Fechar busca</string>
+    <plurals name="chat_inline_search_match_announcement">
+        <item quantity="one">Ocorrência %1$d de %2$d</item>
+        <item quantity="many">Ocorrência %1$d de %2$d</item>
+        <item quantity="other">Ocorrência %1$d de %2$d</item>
+    </plurals>
+    <string name="chat_inline_search_next_cd">Próxima ocorrência</string>
+    <string name="chat_inline_search_no_matches_announcement">Nenhuma ocorrência encontrada</string>
+    <string name="chat_inline_search_older_logs">Buscar em registros antigos</string>
+    <string name="chat_inline_search_open_cd">Buscar na conversa</string>
+    <string name="chat_inline_search_placeholder">Buscar mensagens…</string>
+    <string name="chat_inline_search_prev_cd">Ocorrência anterior</string>
     <string name="chat_jump_to_bottom_cd">Ir para as mensagens mais recentes</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d nova mensagem</item>

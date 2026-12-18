@@ -1666,7 +1666,7 @@ internal fun ObjectDetailsSummary(
             if (obj.light != null) add("Light")
             if (obj.isAnimesh) add("Animesh")
             if (resolvedMedia != null) add("Shared Media")
-            if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
+            if (props?.isForSale == true) add("For Sale ${LocaleFormatters.isolateLtr("L$${props.salePrice}")} (${props.saleTypeLabel})")
         }.joinToString(" · ")
 
     Column(
@@ -1693,7 +1693,7 @@ internal fun ObjectDetailsSummary(
             }
             DetailRow(
                 "Sale",
-                if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",
+                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
             )
         }
         DetailRow(

@@ -3064,6 +3064,10 @@ data class ParcelInfo(
     val otherCleanTime: Int = 0,
     /** Global parcel UUID when provided by the simulator (`ParcelProperties.ParcelID` or `RemoteParcelRequest`). */
     val parcelId: UUID? = null,
+    /** When true, visitors cannot see the parcel's music stream URL (`MediaData.ObscureMusic`). */
+    val obscureMusic: Boolean = false,
+    /** When true, visitors cannot see the parcel's media URL (`MediaData.ObscureMedia`). */
+    val obscureMedia: Boolean = false,
 )
 
 /** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
@@ -3155,7 +3159,7 @@ object ParcelUpdateFlags {
             LANDING_TYPE
 }
 
-/** Official Second Life ParcelFlags bits (llparcel.h). */
+/** Official Second Life ParcelFlags bits (`indra/llinventory/llparcelflags.h`). */
 object ParcelFlags {
     const val ALLOW_FLY = 0x00000001L
     const val ALLOW_OTHER_SCRIPTS = 0x00000002L
@@ -3168,15 +3172,18 @@ object ParcelFlags {
     const val USE_ACCESS_LIST = 0x00000200L
     const val USE_BAN_LIST = 0x00000400L
     const val USE_PASS_LIST = 0x00000800L
-    const val SHOW_DIRECTORY = 0x00002000L
-    const val ALLOW_DEED_TO_GROUP = 0x00008000L
+    const val SHOW_DIRECTORY = 0x00001000L
+    const val ALLOW_DEED_TO_GROUP = 0x00002000L
+    const val SOUND_LOCAL = 0x00008000L
     const val RESTRICT_PUSHOBJECT = 0x00200000L
-    const val ALLOW_ALL_OBJECT_ENTRY = 0x00800000L
-    const val ALLOW_GROUP_OBJECT_ENTRY = 0x01000000L
+    const val DENY_ANONYMOUS = 0x00400000L
     const val ALLOW_GROUP_SCRIPTS = 0x02000000L
     const val CREATE_GROUP_OBJECTS = 0x04000000L
-    const val ALLOW_VOICE_CHAT = 0x08000000L
-    const val USE_ESTATE_VOICE_CHAN = 0x10000000L
+    const val ALLOW_ALL_OBJECT_ENTRY = 0x08000000L
+    const val ALLOW_GROUP_OBJECT_ENTRY = 0x10000000L
+    const val ALLOW_VOICE_CHAT = 0x20000000L
+    const val USE_ESTATE_VOICE_CHAN = 0x40000000L
+    const val DENY_AGEUNVERIFIED = 0x80000000L
 }
 
 /** One entry in a parcel's Allowed Residents (flags=1) or Banned Residents (flags=2) list. */

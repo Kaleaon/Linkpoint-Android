@@ -5,11 +5,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.EventDirectoryInfo
+import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
+import app.linkpoint.viewer.BackgroundNotificationManager
+import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -596,9 +602,10 @@ class LocaleFormattersTest {
             )
 
             val systemZeroReceipt = TransactionsLogic.formatReceiptText(systemZero, zoneId = ZoneOffset.UTC, locale = locale)
+            val expectedFallback = LocaleFormatters.lindenFallback(locale)
             assertTrue(
-                "Expected placeholder 'Amount: L$ —' for $locale in:\n$systemZeroReceipt",
-                systemZeroReceipt.contains("Amount: L$ —"),
+                "Expected placeholder 'Amount: $expectedFallback' for $locale in:\n$systemZeroReceipt",
+                systemZeroReceipt.contains("Amount: $expectedFallback"),
             )
         }
     }
@@ -732,6 +739,91 @@ class LocaleFormattersTest {
         assertEquals(12.25f, LocaleFormatters.parseDecimalFloat(isolatedPositive, ar)!!, 0.001f)
         assertEquals(12.5, LocaleFormatters.parseDecimalDouble(isolatedArabicIndic, ar)!!, 0.001)
     }
+
+    @Test
+    fun directionalArrowAndLindenFallbackAdaptToRtlAndLiveLocaleSwitches() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val ar = Locale.forLanguageTag("ar")
+        val arEg = Locale.forLanguageTag("ar-EG")
+        val he = Locale.forLanguageTag("he")
+
+        assertEquals("→", LocaleFormatters.directionalArrow(enUs))
+        assertEquals("→", LocaleFormatters.directionalArrow(Locale.GERMANY))
+        assertEquals("→", LocaleFormatters.directionalArrow(Locale.FRANCE))
+        assertEquals("←", LocaleFormatters.directionalArrow(ar))
+        assertEquals("←", LocaleFormatters.directionalArrow(arEg))
+        assertEquals("←", LocaleFormatters.directionalArrow(he))
+
+        assertEquals("L$ —", LocaleFormatters.lindenFallback(enUs))
+        assertEquals("L$ —", LocaleFormatters.lindenFallback(Locale.GERMANY))
+        assertEquals("\u2066L$ —\u2069", LocaleFormatters.lindenFallback(ar))
+        assertEquals("\u2066L$ —\u2069", LocaleFormatters.lindenFallback(arEg))
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(enUs)
+            assertEquals("→", LocaleFormatters.directionalArrow())
+            assertEquals("L$ —", LocaleFormatters.lindenFallback())
+            assertEquals("3D Mesh (.dae → glTF 2.0 / LLMesh)", UploadAssetKind.MESH.title)
+            assertEquals("Audio Clip (.wav → Vorbis)", UploadAssetKind.SOUND.title)
+
+            Locale.setDefault(ar)
+            assertEquals("←", LocaleFormatters.directionalArrow())
+            assertEquals("\u2066L$ —\u2069", LocaleFormatters.lindenFallback())
+            assertEquals("3D Mesh (.dae ← glTF 2.0 / LLMesh)", UploadAssetKind.MESH.title)
+            assertEquals("Audio Clip (.wav ← Vorbis)", UploadAssetKind.SOUND.title)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun auditedCurrencyAndArrowSurfacesIsolateAndMirrorInArabicWhilePreservingLtr() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val ar = Locale.forLanguageTag("ar")
+
+        // PrivacyShieldState: real balance, null fallback, and masked balance
+        val shieldOff = PrivacyShieldState(manualEnabled = false)
+        val shieldOn = PrivacyShieldState(manualEnabled = true)
+        assertEquals("L$ 4250", shieldOff.formatBalance(4250, locale = enUs))
+        assertEquals("L$ —", shieldOff.formatBalance(null, locale = enUs))
+        assertEquals("L$ ••••", shieldOn.formatBalance(4250, locale = enUs))
+        assertEquals("\u2066L$ 4250\u2069", shieldOff.formatBalance(4250, locale = ar))
+        assertEquals("\u2066L$ —\u2069", shieldOff.formatBalance(null, locale = ar))
+        assertEquals("\u2066L$ ••••\u2069", shieldOn.formatBalance(4250, locale = ar))
+
+        // BuyLandModalDefaults: shortfall currency isolation
+        val shortfallReason = ParcelPurchaseValidationResult.InsufficientBalance(
+            required = 2_000,
+            available = 750,
+        )
+        assertEquals(
+            "Insufficient L$ balance (short by L$ 1,250).",
+            BuyLandModalDefaults.validationSummary(shortfallReason, locale = enUs),
+        )
+        val arShortfall = LocaleFormatters.formatLinden(1_250, locale = ar)
+        assertEquals(
+            "Insufficient L$ balance (short by $arShortfall).",
+            BuyLandModalDefaults.validationSummary(shortfallReason, locale = ar),
+        )
+
+        // BackgroundNotificationManager: script teleport arrow mirroring & BiDi name isolation
+        val tpRequest = ScriptTeleportRequestEvent(
+            objectName = "Teleporter Pad",
+            simName = "Sandbox Plaza",
+            x = 128,
+            y = 64,
+            z = 25,
+        )
+        assertEquals(
+            "Teleporter Pad → Sandbox Plaza (128, 64, 25)",
+            BackgroundNotificationManager.formatScriptTeleportRequestLine(tpRequest, locale = enUs),
+        )
+        assertEquals(
+            "\u2068Teleporter Pad\u2069 ← \u2068Sandbox Plaza\u2069 (128, 64, 25)",
+            BackgroundNotificationManager.formatScriptTeleportRequestLine(tpRequest, locale = ar),
+        )
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -777,6 +869,67 @@ class LocaleFormattersRtlRobolectricTest {
         )
         assertTrue(duplicateWarning.contains("\u2068Alice Resident\u2069"))
         assertTrue(duplicateWarning.contains("\u206614:30:00\u2069"))
+
+        val pendingTpChip = arResources.getString(
+            R.string.social_chat_im_chip_pending_tp,
+            LocaleFormatters.isolateBidi("Alice Resident", ar),
+        )
+        assertTrue(pendingTpChip.contains("\u2068Alice Resident\u2069"))
+
+        val estateBanConfirm = arResources.getString(
+            R.string.radar_estate_ban_confirm_message,
+            LocaleFormatters.isolateBidi("Bob Resident", ar),
+        )
+        assertTrue(estateBanConfirm.contains("\u2068Bob Resident\u2069"))
+
+        val scriptOwnerSubtitle = arResources.getString(
+            R.string.shell_notification_center_owner,
+            LocaleFormatters.isolateBidi("Vendor Prim", ar),
+            LocaleFormatters.isolateBidi("Alice Resident", ar),
+        )
+        assertTrue(scriptOwnerSubtitle.contains("\u2068Vendor Prim\u2069"))
+        assertTrue(scriptOwnerSubtitle.contains("\u2068Alice Resident\u2069"))
+
+        val groupNoticeSubject = arResources.getString(
+            R.string.notif_group_notice_subject,
+            LocaleFormatters.isolateBidi("Builders Guild", ar),
+        )
+        assertTrue(groupNoticeSubject.contains("\u2068Builders Guild\u2069"))
+    }
+
+    @Test
+    fun eventCalendarCoverChargeIsolatesLindenAmountInArabicAndPreservesLtr() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val ar = Locale.forLanguageTag("ar")
+        val eventInfo = EventDirectoryInfo(
+            eventId = 99L,
+            creator = "Alice Resident",
+            name = "Live Jazz",
+            category = "Music",
+            description = "Evening set",
+            date = "2026-06-15",
+            dateUtc = 1_781_535_600L,
+            durationMinutes = 60L,
+            cover = 1L,
+            amount = 250L,
+            simName = "Jazz Island",
+            globalX = 256_128.0,
+            globalY = 256_064.0,
+            globalZ = 25.0,
+            eventFlags = 0L,
+        )
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(enUs)
+            val enDraft = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo))
+            assertTrue(enDraft.description.contains("Cover: L$250"))
+
+            Locale.setDefault(ar)
+            val arDraft = requireNotNull(EventCalendarIntents.fromEventDirectoryInfo(eventInfo))
+            assertTrue(arDraft.description.contains("Cover: \u2066L$250\u2069"))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test

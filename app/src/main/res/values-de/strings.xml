@@ -1402,6 +1402,14 @@
     <string name="system_dialog_unblock_object">Objekt entsperren</string>
     <string name="system_dialog_unblock_owner">Eigentümer entsperren</string>
     <string name="system_dialog_unknown_fallback">Unbekannt</string>
+    <string name="thumbnail_clear_confirm_action">Vorschaubild entfernen</string>
+    <string name="thumbnail_clear_confirm_body">Aktuelles Vorschaubild für %1$s entfernen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="thumbnail_clear_confirm_title">Vorschaubild entfernen?</string>
+    <string name="thumbnail_error_invalid_target">Dieses Objekt oder dieser Ordner kann derzeit nicht aktualisiert werden.</string>
+    <string name="thumbnail_error_network">Ein Netzwerk- oder Serverfehler ist aufgetreten. Bitte versuche es erneut.</string>
+    <string name="thumbnail_error_quote_expired">Das Upload-Angebot ist abgelaufen. Nimm das Bild erneut auf oder wähle es neu aus.</string>
+    <string name="thumbnail_error_unavailable">Der Vorschaubild-Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut.</string>
+    <string name="thumbnail_error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="thumbnail_picker_dialog_title">Vorschaubild-Textur auswählen</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">AISv3-Vorschaubild-Synchronisierung in diesem Grid nicht verfügbar · Nur lokale Vorschau</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D-Ansicht oder Gerätefoto · L$10 Upload-Gebühr</string>
