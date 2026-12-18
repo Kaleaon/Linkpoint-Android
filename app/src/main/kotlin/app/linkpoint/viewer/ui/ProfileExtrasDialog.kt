@@ -441,83 +441,16 @@ fun ProfileExtrasDialog(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            // Portrait & metadata header
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                ProfileTexturePreview(
-                                    host = host,
-                                    textureId = p?.imageId,
-                                    contentDescription = stringResource(R.string.social_profile_extras_picture_cd, resolvedTitle),
-                                    isAvatarPortrait = true,
-                                    previewSize = 88.dp,
-                                    modifier = Modifier
-                                        .size(88.dp)
-                                        .testTag("profile_sl_portrait"),
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.social_profile_extras_born, p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                    p?.partnerId?.let { pid ->
-                                        val pName = knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
-                                        ThemedButton(
-                                            onClick = { host.openProfile(pid, pName) },
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("profile_partner_btn"),
-                                            variant = ThemedButtonVariant.TEXT,
-                                        ) {
-                                            Text(
-                                                stringResource(R.string.social_profile_extras_partner, pName),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    if (p != null) {
-                                        val published = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
-                                        Text(
-                                            text = stringResource(
-                                                if (published) {
-                                                    R.string.social_profile_listed_in_search
-                                                } else {
-                                                    R.string.social_profile_hidden_from_search
-                                                },
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                        )
-                                    }
-                                    ThemedButton(
-                                        onClick = {
-                                            if (copyTextToClipboard(context, "Resident UUID", id.toString())) {
-                                                setStatus("Copied resident UUID to clipboard.")
-                                            } else {
-                                                setStatus("Could not access clipboard.", isError = true)
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("profile_copy_uuid_btn"),
-                                        variant = ThemedButtonVariant.TEXT,
-                                    ) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
+                            ProfileAboutHeader(
+                                host = host,
+                                profile = p,
+                                resolvedTitle = resolvedTitle,
+                                partnerName = p?.partnerId?.let { pid ->
+                                    knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                },
+                                residentId = id,
+                                onStatus = { message, isError -> setStatus(message, isError) },
+                            )
 
                             if (!editingBio) {
                                 ThemedSectionTitle(stringResource(R.string.social_profile_portrait_second_life))
@@ -2069,6 +2002,97 @@ private fun ProfilePortraitEditCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileAboutHeader(
+    host: ViewerHost,
+    profile: AvatarProfile?,
+    resolvedTitle: String,
+    partnerName: String?,
+    residentId: UUID,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val p = profile
+    // Portrait & metadata header
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ProfileTexturePreview(
+            host = host,
+            textureId = p?.imageId,
+            contentDescription = stringResource(R.string.social_profile_extras_picture_cd, resolvedTitle),
+            isAvatarPortrait = true,
+            previewSize = 88.dp,
+            modifier = Modifier
+                .size(88.dp)
+                .testTag("profile_sl_portrait"),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.social_profile_extras_born, p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            p?.partnerId?.let { pid ->
+                val pName = partnerName ?: presidentId.toString()
+                ThemedButton(
+                    onClick = { host.openProfile(pid, pName) },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("profile_partner_btn"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(
+                        stringResource(R.string.social_profile_extras_partner, pName),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (p != null) {
+                val published = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                Text(
+                    text = stringResource(
+                        if (published) {
+                            R.string.social_profile_listed_in_search
+                        } else {
+                            R.string.social_profile_hidden_from_search
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedButton(
+                onClick = {
+                    if (copyTextToClipboard(context, "Resident UUID", residentId.toString())) {
+                        onStatus("Copied resident UUID to clipboard.", false)
+                    } else {
+                        onStatus("Could not access clipboard.", true)
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_copy_uuid_btn"),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
             }
         }
     }

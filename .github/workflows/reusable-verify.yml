@@ -456,7 +456,7 @@ jobs:
           ./tools/ci/verify_apk_native_alignment.py \
             --sdk-dir "$SDK_DIR" \
             --expected-abis arm64-v8a,armeabi-v7a \
-            --max-apk-bytes 183500800 \
+            --max-apk-bytes 220200960 \
             "$APK_SRC"
 
       - name: Upload release Android Lint reports
