@@ -1466,6 +1466,14 @@
     <string name="system_dialog_unblock_object">Разблокировать объект</string>
     <string name="system_dialog_unblock_owner">Разблокировать владельца</string>
     <string name="system_dialog_unknown_fallback">Неизвестно</string>
+    <string name="thumbnail_clear_confirm_action">Очистить миниатюру</string>
+    <string name="thumbnail_clear_confirm_body">Удалить текущую миниатюру для %1$s? Это действие нельзя отменить.</string>
+    <string name="thumbnail_clear_confirm_title">Очистить миниатюру?</string>
+    <string name="thumbnail_error_invalid_target">Этот элемент или папку сейчас нельзя обновить.</string>
+    <string name="thumbnail_error_network">Произошла ошибка сети или сервера. Повторите попытку.</string>
+    <string name="thumbnail_error_quote_expired">Срок действия расчёта загрузки истёк. Повторите съёмку или выбор изображения.</string>
+    <string name="thumbnail_error_unavailable">Служба миниатюр сейчас недоступна. Повторите попытку позже.</string>
+    <string name="thumbnail_error_unknown">Произошла ошибка. Повторите попытку.</string>
     <string name="thumbnail_picker_dialog_title">Выбрать текстуру миниатюры</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Синхронизация миниатюр AISv3 недоступна в этой сети · Только локальный предпросмотр</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D-вид или фото с устройства · Комиссия загрузки L$10</string>

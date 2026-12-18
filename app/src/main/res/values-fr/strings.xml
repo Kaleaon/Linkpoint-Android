@@ -1429,6 +1429,14 @@
     <string name="system_dialog_unblock_object">Débloquer l\'objet</string>
     <string name="system_dialog_unblock_owner">Débloquer le propriétaire</string>
     <string name="system_dialog_unknown_fallback">Inconnu</string>
+    <string name="thumbnail_clear_confirm_action">Effacer la miniature</string>
+    <string name="thumbnail_clear_confirm_body">Supprimer la miniature actuelle de %1$s ? Cette action est irréversible.</string>
+    <string name="thumbnail_clear_confirm_title">Effacer la miniature ?</string>
+    <string name="thumbnail_error_invalid_target">Cet élément ou ce dossier ne peut pas être mis à jour pour le moment.</string>
+    <string name="thumbnail_error_network">Une erreur réseau ou serveur s\'est produite. Veuillez réessayer.</string>
+    <string name="thumbnail_error_quote_expired">Le devis de téléversement a expiré. Veuillez capturer ou sélectionner l\'image à nouveau.</string>
+    <string name="thumbnail_error_unavailable">Le service de miniatures est actuellement indisponible. Veuillez réessayer plus tard.</string>
+    <string name="thumbnail_error_unknown">Une erreur est survenue. Veuillez réessayer.</string>
     <string name="thumbnail_picker_dialog_title">Choisir une texture de miniature</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Synchronisation de miniatures AISv3 indisponible sur cette grille · Aperçu local uniquement</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vue 3D ou photo de l\'appareil · Frais d\'import de L$10</string>
