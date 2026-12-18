@@ -79,6 +79,12 @@ class SrgbDecodeTest {
         val guardedBaseDecode = Regex(
             """if\s*\(\s*materialParams\.uUseTexture\s*>\s*1\.5\s*\)\s*\{\s*tex\.rgb\s*=\s*srgbToLinear\(tex\.rgb\);\s*\}""",
         )
+        val guardedProjDiffuseDecode = Regex(
+            """if\s*\(\s*materialParams\.uUseProjector\s*>\s*1\.5\s*\)\s*\{\s*projPlcol\.rgb\s*=\s*srgbToLinear\(projPlcol\.rgb\);\s*\}""",
+        )
+        val guardedProjAmbDecode = Regex(
+            """if\s*\(\s*materialParams\.uUseProjector\s*>\s*1\.5\s*\)\s*\{\s*projAmbTex\.rgb\s*=\s*srgbToLinear\(projAmbTex\.rgb\);\s*\}""",
+        )
         for ((name, src) in allLitMats()) {
             assertEquals(
                 "$name: base-colour software sRGB decode must appear strictly inside uUseTexture > 1.5 RGB565 guard",
@@ -99,9 +105,25 @@ class SrgbDecodeTest {
                 "$name: emissive texture must not unconditionally software-decode sampler call",
                 src.contains("srgbToLinear(texture(materialParams_uEmissiveMap"),
             )
-            assertFalse(
-                "$name: spot projector texture must rely on hardware sRGB decode",
-                src.contains("srgbToLinear(projPlcol.rgb)") || src.contains("srgbToLinear(projAmbTex.rgb)"),
+            assertEquals(
+                "$name: spot projector diffuse software sRGB decode must appear strictly inside uUseProjector > 1.5 guard",
+                1,
+                guardedProjDiffuseDecode.findAll(src).count(),
+            )
+            assertEquals(
+                "$name: hardware sRGB projector diffuse path must not apply unguarded srgbToLinear(projPlcol.rgb)",
+                1,
+                src.split("srgbToLinear(projPlcol.rgb)").size - 1,
+            )
+            assertEquals(
+                "$name: spot projector ambient software sRGB decode must appear strictly inside uUseProjector > 1.5 guard",
+                1,
+                guardedProjAmbDecode.findAll(src).count(),
+            )
+            assertEquals(
+                "$name: hardware sRGB projector ambient path must not apply unguarded srgbToLinear(projAmbTex.rgb)",
+                1,
+                src.split("srgbToLinear(projAmbTex.rgb)").size - 1,
             )
             assertTrue(
                 "$name: base colour multiplies factor uniform",
@@ -149,11 +171,18 @@ class SrgbDecodeTest {
     @Test
     fun allLitMaterialsUseSoftwareSrgbOnlyForWaterFogColor() {
         val callPattern = Regex("""(?<!vec3\s)srgbToLinear\(([^)]*)\)""")
+        val expectedCalls = listOf(
+            "tex.rgb",
+            "emissiveTex",
+            "projPlcol.rgb",
+            "projAmbTex.rgb",
+            "materialParams.uWaterFogColor",
+        ).sorted()
         for ((name, src) in allLitMats()) {
-            val calls = callPattern.findAll(src).map { it.groupValues[1].trim() }.toList()
+            val calls = callPattern.findAll(src).map { it.groupValues[1].trim() }.toList().sorted()
             assertEquals(
-                "$name: srgbToLinear must be called strictly for RGB565-guarded tex.rgb/emissiveTex and uWaterFogColor",
-                listOf("tex.rgb", "emissiveTex", "materialParams.uWaterFogColor"),
+                "$name: srgbToLinear must be called strictly for fallback-guarded tex.rgb/emissiveTex/projPlcol.rgb/projAmbTex.rgb and uWaterFogColor",
+                expectedCalls,
                 calls,
             )
         }

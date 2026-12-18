@@ -184,6 +184,11 @@ class GpuTextures(
             colorSpace: TextureColorSpace,
         ): GpuTexture = createFilamentMediaTexture(width, height, backgroundColorArgb, colorSpace)
 
+        override fun resolveMediaTextureView(
+            texture: GpuTexture,
+            colorSpace: TextureColorSpace,
+        ): GpuTexture = GpuTextures.resolveMediaTextureView(texture = texture, colorSpace = colorSpace)
+
         override fun estimateMediaBytes(texture: GpuTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L
 
         override fun mediaTextureExceedsCap(texture: GpuTexture): Boolean {
@@ -503,6 +508,7 @@ class GpuTextures(
             colorSpace = colorSpace,
             supportsSrgb8A8 = supportsSrgb8A8,
         )
+        val requiresShaderSrgbDecode = requiresShaderSrgbDecode(colorSpace, internalFormat)
         val t =
             Texture
                 .Builder()
@@ -519,7 +525,13 @@ class GpuTextures(
             uploadStagingPool.release(descriptor.storage as? ByteBuffer)
             throw err
         }
-        return GpuTexture(t, hasAlpha = true, width = safeW, height = safeH)
+        return GpuTexture(
+            texture = t,
+            hasAlpha = true,
+            width = safeW,
+            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
+            height = safeH,
+        )
     }
 
     /** Drop media textures idle longer than [ObjectMediaPlayback.MAX_INACTIVE_MS] (the viewer's 30 s rule). */
@@ -544,6 +556,7 @@ class GpuTextures(
             if (compressedType != null && d.levels.isNotEmpty()) {
                 val levels = d.levels.size.coerceAtLeast(1)
                 val internalFormat = filamentInternalFormat(d.pixelFormat, colorSpace, ::isCompressedSrgbSupported)
+                requiresShaderSrgbDecode = requiresShaderSrgbDecode(colorSpace, internalFormat)
                 val tex =
                     Texture
                         .Builder()
@@ -603,12 +616,12 @@ class GpuTextures(
                     allowCompactRgb565 = allowCompactRgb565,
                     supportsRgb565 = supportsRgb565,
                 )
-                requiresShaderSrgbDecode = colorSpace == TextureColorSpace.SRGB && useRgb565
                 val internalFormat = resolveUncompressedInternalFormat(
                     colorSpace = colorSpace,
                     useCompactRgb565 = useRgb565,
                     supportsSrgb8A8 = supportsSrgb8A8,
                 )
+                requiresShaderSrgbDecode = requiresShaderSrgbDecode(colorSpace, internalFormat)
                 val mipPlan = resolveUncompressedMipPlan(
                     requestedLevels = requestedLevels,
                     formatMipmappable = isUncompressedFormatMipmappable(internalFormat),
@@ -647,14 +660,9 @@ class GpuTextures(
         if (!d.isPreviewMip) {
             sharedPool?.consumeAfterGpuUpload(id)
         }
-        return GpuTexture(
-            t,
-            d.hasAlpha,
-            d.width,
-            d.isFullyTransparent,
-            isPreviewMip = d.isPreviewMip,
-            targetMaxDimension = d.targetMaxDimension,
-            pixelFormat = d.pixelFormat,
+        return buildUploadedGpuTexture(
+            texture = t,
+            data = d,
             requiresShaderSrgbDecode = requiresShaderSrgbDecode,
         )
     }
@@ -774,6 +782,72 @@ class GpuTextures(
             useCompactRgb565 = false,
             supportsSrgb8A8 = supportsSrgb8A8,
         )
+
+        /**
+         * Returns true when an upload requested in [TextureColorSpace.SRGB] resolved to a linear
+         * Filament [Texture.InternalFormat] (such as fallback `RGBA8`, compacted `RGB565`, or
+         * linear compressed ASTC/ETC2) and therefore requires in-shader `srgbToLinear` decoding.
+         * Hardware sRGB formats (`SRGB8_A8`, `SRGB8_ALPHA8_ASTC_4x4`, `ETC2_EAC_SRGBA8`,
+         * `ETC2_SRGB8`) and all [TextureColorSpace.LINEAR] uploads return false.
+         */
+        internal fun requiresShaderSrgbDecode(
+            colorSpace: TextureColorSpace,
+            internalFormat: Texture.InternalFormat,
+        ): Boolean {
+            if (colorSpace != TextureColorSpace.SRGB) return false
+            return when (internalFormat) {
+                Texture.InternalFormat.SRGB8_A8,
+                Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4,
+                Texture.InternalFormat.ETC2_EAC_SRGBA8,
+                Texture.InternalFormat.ETC2_SRGB8,
+                -> false
+
+                else -> true
+            }
+        }
+
+        /**
+         * Construct a [GpuTexture] from an uploaded Filament [Texture] and its decoded [TextureData],
+         * preserving exact non-square [TextureData.width] and [TextureData.height].
+         */
+        internal fun buildUploadedGpuTexture(
+            texture: Texture,
+            data: TextureData,
+            requiresShaderSrgbDecode: Boolean,
+        ): GpuTexture = GpuTexture(
+            texture = texture,
+            hasAlpha = data.hasAlpha,
+            width = data.width,
+            isFullyTransparent = data.isFullyTransparent,
+            isPreviewMip = data.isPreviewMip,
+            targetMaxDimension = data.targetMaxDimension,
+            pixelFormat = data.pixelFormat,
+            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
+            height = data.height,
+        )
+
+        /**
+         * Return a [GpuTexture] view for [colorSpace] when a single linear fallback `RGBA8` media
+         * texture is shared across lookups on GPUs without `SRGB8_A8` support.
+         */
+        internal fun resolveMediaTextureView(
+            texture: GpuTexture,
+            colorSpace: TextureColorSpace,
+        ): GpuTexture = if (colorSpace == TextureColorSpace.LINEAR && texture.requiresShaderSrgbDecode) {
+            GpuTexture(
+                texture = texture.texture,
+                hasAlpha = texture.hasAlpha,
+                width = texture.width,
+                isFullyTransparent = texture.isFullyTransparent,
+                isPreviewMip = texture.isPreviewMip,
+                targetMaxDimension = texture.targetMaxDimension,
+                pixelFormat = texture.pixelFormat,
+                requiresShaderSrgbDecode = false,
+                height = texture.height,
+            )
+        } else {
+            texture
+        }
 
         /** Exact GPU byte accounting for an uploaded texture (half of RGBA8 when compacted to RGB565). */
         internal fun estimateGpuBytes(

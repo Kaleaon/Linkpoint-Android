@@ -3,13 +3,18 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,11 +27,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -282,6 +291,117 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             assertTrue("${pack.key} checkbox should toggle to checked", checked)
+        }
+    }
+
+    @Test
+    fun themedSurfaceRendersAllRolesAndPreservesContrastAcrossAllPacks() {
+        val samplePacks = listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.LCARS,
+        )
+        var activePack by mutableStateOf(samplePacks.first())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    for (role in ThemedSurfaceRole.entries) {
+                        ThemedSurface(
+                            role = role,
+                            modifier = Modifier.testTag("themed_surface_${role.name.lowercase()}"),
+                        ) {
+                            Text("Role ${role.name}")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in samplePacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+            for (role in ThemedSurfaceRole.entries) {
+                val _ = composeRule.onNodeWithTag("themed_surface_${role.name.lowercase()}").assertIsDisplayed()
+            }
+        }
+
+        // Verify pure-Kotlin style resolution & WCAG AA text contrast across all 21 layout packs.
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            for (role in ThemedSurfaceRole.entries) {
+                val style = resolveThemedSurfaceStyle(look, cs, role = role)
+                val bg = when {
+                    style.containerColor == Color.Transparent -> cs.surface
+                    style.containerColor.alpha < 1f -> style.containerColor.compositeOver(cs.surface)
+                    else -> style.containerColor
+                }
+                val ratio = ColorContrast.contrastRatio(style.contentColor, bg)
+                assertTrue(
+                    "${pack.key}/${role.name} content contrast ($ratio) must meet WCAG AA",
+                    ratio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+            val snackStyle = resolveLinkpointSnackbarStyle(look, cs)
+            assertEquals("${pack.key} snackbar shape must match look.panelShape", look.panelShape, snackStyle.shape)
+            assertTrue(
+                "${pack.key} snackbar text contrast must meet WCAG AA",
+                ColorContrast.contrastRatio(snackStyle.contentColor, snackStyle.containerColor) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "${pack.key} snackbar action contrast must meet WCAG AA",
+                ColorContrast.contrastRatio(snackStyle.actionContentColor, snackStyle.containerColor) >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun linkpointSnackbarHostRendersPackChromeAndEnforces48DpTouchTargets() {
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        var activePack by mutableStateOf(packs.first())
+        val hostState = SnackbarHostState()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                LaunchedEffect(Unit) {
+                    val _ = hostState.showSnackbar(
+                        message = "Landmark saved",
+                        actionLabel = "Undo",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                LinkpointSnackbarHost(hostState = hostState)
+            }
+        }
+
+        for (pack in packs) {
+            activePack = pack
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+            val actionBounds = composeRule.onNodeWithTag("undo_snackbar_action").getUnclippedBoundsInRoot()
+            val dismissBounds = composeRule.onNodeWithTag("undo_snackbar_dismiss").getUnclippedBoundsInRoot()
+            assertTrue("${pack.key} snackbar action height >= 48dp", actionBounds.height >= 48.dp)
+            assertTrue("${pack.key} snackbar action width >= 48dp", actionBounds.width >= 48.dp)
+            assertTrue("${pack.key} snackbar dismiss height >= 48dp", dismissBounds.height >= 48.dp)
+            assertTrue("${pack.key} snackbar dismiss width >= 48dp", dismissBounds.width >= 48.dp)
         }
     }
 }

@@ -156,7 +156,7 @@ object ObjectDecoder {
             val te = r.bin2()
             val c = Bytes(d)
             val localId = c.u32()
-            c.u8()
+            val state = c.u8()
             val avatar = c.u8() != 0
             val collisionPlane = if (avatar) Vec4(c.f32(), c.f32(), c.f32(), c.f32()) else null
             val pos = Vec3(c.f32(), c.f32(), c.f32())
@@ -179,6 +179,7 @@ object ObjectDecoder {
                 acceleration = acc,
                 angularVelocity = angVel,
                 collisionPlane = collisionPlane,
+                attachmentPoint = AttachmentPoint.fromState(state),
             )
         }
         return out

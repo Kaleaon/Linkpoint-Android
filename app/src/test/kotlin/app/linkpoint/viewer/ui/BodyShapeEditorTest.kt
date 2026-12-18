@@ -5,7 +5,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import org.junit.Assert.assertEquals
@@ -871,5 +873,40 @@ class BodyShapeEditorTest {
         assertFalse(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = false, isSyncInProgress = false))
         assertFalse(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = true, isSyncInProgress = true))
         assertFalse(BodyShapeEditorLogic.canEditBodyShapeSliders(hydrated = false, isSyncInProgress = true))
+    }
+
+    @Test
+    fun sliderSummaryResReturnsNoPreviewNoteOnlyForClassicMorphOnlyShapeSliders() {
+        val expectedUnmappedIds = setOf(518, 664, 15, 22, 5, 12, 13)
+        for (spec in VisualParams.EDITABLE_SLIDERS) {
+            val summaryRes = BodyShapeEditorLogic.sliderSummaryRes(spec)
+            if (spec.id in expectedUnmappedIds) {
+                assertEquals(
+                    "Expected no-preview summary for unmapped slider ${spec.label} (${spec.id})",
+                    R.string.settings_outfits_appearance_classic_morph_no_preview,
+                    summaryRes,
+                )
+            } else {
+                assertNull(
+                    "Expected no extra summary for active slider ${spec.label} (${spec.id})",
+                    summaryRes,
+                )
+            }
+        }
+
+        // Hover is handled outside activeParams and must not receive the classic-morph-only note.
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        assertNull(BodyShapeEditorLogic.sliderSummaryRes(hoverSpec))
+
+        // Non-shape wearables must never receive the shape classic-morph-only note.
+        val nonShapeSpec = ShapeSliderSpec(
+            id = 999,
+            paramIndex = 0,
+            label = "Test Non-Shape",
+            category = "Skin",
+            wearableType = WearableType.SKIN,
+            hasLocalVisualEffect = false,
+        )
+        assertNull(BodyShapeEditorLogic.sliderSummaryRes(nonShapeSpec))
     }
 }
