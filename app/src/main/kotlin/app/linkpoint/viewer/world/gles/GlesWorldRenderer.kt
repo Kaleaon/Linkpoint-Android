@@ -5897,7 +5897,13 @@ internal fun computeGlesInitialPosedHalfExtents(
     if (!MeshSkinner.evaluatePosedBounds(jointBounds, flat, boundsScratch, margin = margin)) {
         return fallback
     }
-    return Vec3(boundsScratch[3], boundsScratch[4], boundsScratch[5])
+    val hx = abs(boundsScratch[0]) + abs(boundsScratch[3])
+    val hy = abs(boundsScratch[1]) + abs(boundsScratch[4])
+    val hz = abs(boundsScratch[2]) + abs(boundsScratch[5])
+    if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
+        return fallback
+    }
+    return Vec3(hx, hy, hz)
 }
 
 internal fun updateGlesPosedBoundsFromPalette(
@@ -5910,9 +5916,12 @@ internal fun updateGlesPosedBoundsFromPalette(
     if (!MeshSkinner.evaluatePosedBounds(jb, flatPalette, boundsScratch, margin = margin)) {
         return false
     }
-    val hx = boundsScratch[3]
-    val hy = boundsScratch[4]
-    val hz = boundsScratch[5]
+    val hx = abs(boundsScratch[0]) + abs(boundsScratch[3])
+    val hy = abs(boundsScratch[1]) + abs(boundsScratch[4])
+    val hz = abs(boundsScratch[2]) + abs(boundsScratch[5])
+    if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
+        return false
+    }
     if (abs(d.localHalfExtents.x - hx) <= 1e-4f &&
         abs(d.localHalfExtents.y - hy) <= 1e-4f &&
         abs(d.localHalfExtents.z - hz) <= 1e-4f
