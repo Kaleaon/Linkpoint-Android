@@ -45,6 +45,11 @@ object LocaleRefreshCoordinator {
                 if (nm != null) {
                     VoiceCallNotifications.ensureChannels(context, nm)
                 }
+                VoiceCallNotifications.refreshActiveNotifications(context)
+            },
+            refreshMcpApprovalNotifications = {
+                val host = app?.hostOrNull
+                host?.mcpApprovalNotifications?.refreshActiveNotification()
             },
             refreshUpdateNotifications = {
                 UpdateNotifications.ensureChannel(context)
@@ -96,6 +101,7 @@ object LocaleRefreshCoordinator {
     internal fun refreshInternal(
         refreshBackgroundNotifications: () -> Unit,
         refreshVoiceCallNotifications: () -> Unit = {},
+        refreshMcpApprovalNotifications: () -> Unit = {},
         refreshUpdateNotifications: () -> Unit = {},
         refreshViewerService: () -> Unit,
         refreshParcelAudioMedia: () -> Unit = {},
@@ -109,6 +115,7 @@ object LocaleRefreshCoordinator {
     ) {
         val _ = runCatching { refreshBackgroundNotifications() }
         val _ = runCatching { refreshVoiceCallNotifications() }
+        val _ = runCatching { refreshMcpApprovalNotifications() }
         val _ = runCatching { refreshUpdateNotifications() }
         val _ = runCatching { refreshViewerService() }
         val _ = runCatching { refreshParcelAudioMedia() }

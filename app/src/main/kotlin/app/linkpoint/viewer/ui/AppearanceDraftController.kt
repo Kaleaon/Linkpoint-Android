@@ -219,15 +219,6 @@ internal class AppearanceDraftController(
         it.restoreSlotSnapshot(slot, previousWearable, previousParams, wasSlotDirty, itemId)
     }
 
-    fun restoreStateSnapshot(snapshot: BodyShapeEditorState) {
-        updateLocked {
-            snapshot.copy(
-                baselineParams = snapshot.baselineParams?.copyOf(),
-                params = snapshot.params.copyOf(),
-            )
-        }
-    }
-
     private inline fun updateLocked(transform: (BodyShapeEditorState) -> BodyShapeEditorState) {
         synchronized(lock) {
             val _ = commitLocked(transform(_state.value))
