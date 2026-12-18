@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -392,6 +393,37 @@ object AvatarRig {
     /** Convenience overload extracting joint position overrides from a single [LlMesh.MeshSkin]. */
     fun extractJointPositionOverrides(skin: LlMesh.MeshSkin): Map<String, Vec3> = if (skin.altInverseBind == null) emptyMap() else extractJointPositionOverrides(listOf(skin))
 
+    private fun clampPelvisOffset(pelvisOffsetZ: Float): Float = if (pelvisOffsetZ.isFinite()) {
+        pelvisOffsetZ.coerceIn(-MAX_JOINT_POS_OVERRIDE_METERS, MAX_JOINT_POS_OVERRIDE_METERS)
+    } else {
+        0f
+    }
+
+    /**
+     * Extract a deterministic unscaled vertical pelvis offset (meters) aggregated from worn rigged
+     * [skins]. Ignores null, zero, and non-finite `pelvisOffset` values, clamps valid values to
+     * `[-3.0f, 3.0f]`, and averages all remaining non-zero offsets so iteration order cannot cause
+     * jitter.
+     */
+    fun extractPelvisOffset(skins: Iterable<LlMesh.MeshSkin>): Float {
+        var sum = 0.0
+        var count = 0
+        for (skin in skins) {
+            val raw = skin.pelvisOffset ?: continue
+            if (!raw.isFinite() || raw == 0f) continue
+            sum += raw.coerceIn(-MAX_JOINT_POS_OVERRIDE_METERS, MAX_JOINT_POS_OVERRIDE_METERS).toDouble()
+            count++
+        }
+        return if (count > 0) (sum / count).toFloat() else 0f
+    }
+
+    /** Convenience overload extracting the clamped pelvis offset from a single [LlMesh.MeshSkin]. */
+    fun extractPelvisOffset(skin: LlMesh.MeshSkin): Float {
+        val raw = skin.pelvisOffset ?: return 0f
+        if (!raw.isFinite() || raw == 0f) return 0f
+        return raw.coerceIn(-MAX_JOINT_POS_OVERRIDE_METERS, MAX_JOINT_POS_OVERRIDE_METERS)
+    }
+
     /**
      * Procedural local rotations for [motion] at [phaseSeconds] — the locomotion
      * pose `.anim` blends start from (see [AnimationPlayer.evaluate]'s
@@ -533,11 +565,13 @@ object AvatarRig {
         avatarScaleZ: Float,
         hoverZ: Float = 0f,
         motion: AvatarMotionPose = AvatarMotionPose.STAND,
+        pelvisOffsetZ: Float = 0f,
     ): Float {
         val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val hScale = clampedH / REST_HEIGHT
         val clampedHover = if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + clampedHover
+        val clampedPelvisOffset = clampPelvisOffset(pelvisOffsetZ)
+        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + clampedHover + clampedPelvisOffset
         val staticPostureOffsetZ = when (motion) {
             AvatarMotionPose.SIT -> -0.30f * hScale
             AvatarMotionPose.CROUCH -> -0.32f * hScale
@@ -812,6 +846,7 @@ object AvatarRig {
         proceduralRotations: Map<String, Quat>? = null,
         indexedJointPosOverrides: IndexedJointPosOverrides? = null,
         useWorkspaceAnim: Boolean = false,
+        pelvisOffsetZ: Float = 0f,
     ): AvatarPose {
         val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val visualParamsDriveHeight = shapeMorph?.hasVisualParams == true
@@ -947,15 +982,16 @@ object AvatarRig {
         val avgLegZ = -0.5f * (leftLegZ + rightLegZ)
 
         // Now add `.anim` position tracks sparsely on top of the static local offsets.
-        var animControlsPelvisPos = false
+        var animPelvisPosWeight = 0f
         if (useWorkspaceAnim) {
             val animPosCount = workspace.animPosCount
             if (animPosCount > 0) {
                 val animPosJointIndices = workspace.animPosJointIndices
                 val animPos = workspace.animPos
+                val animPosWeights = workspace.animPosWeights
                 for (k in 0 until animPosCount) {
                     val idx = animPosJointIndices[k]
-                    if (idx == IDX_PELVIS) animControlsPelvisPos = true
+                    if (idx == IDX_PELVIS) animPelvisPosWeight = animPosWeights[k].coerceIn(0f, 1f)
                     val i3 = idx * 3
                     val k3 = k * 3
                     val pIdx = parentIndex[idx]
@@ -974,7 +1010,9 @@ object AvatarRig {
         } else if (blendedPose != null && blendedPose.positions.isNotEmpty()) {
             for ((name, animOff) in blendedPose.positions) {
                 val idx = JOINT_INDEX[name] ?: continue
-                if (idx == IDX_PELVIS) animControlsPelvisPos = true
+                if (idx == IDX_PELVIS) {
+                    animPelvisPosWeight = (blendedPose.positionWeights[name] ?: 1f).coerceIn(0f, 1f)
+                }
                 val i3 = idx * 3
                 val pIdx = parentIndex[idx]
                 if (pIdx < 0) {
@@ -1005,11 +1043,12 @@ object AvatarRig {
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
         )
-        val pelvisBaseZ = groundedSoleZ + effectiveSoleToPelvis + resolvedHover
+        val resolvedPelvisOffsetZ = clampPelvisOffset(pelvisOffsetZ)
+        val pelvisBaseZ = groundedSoleZ + effectiveSoleToPelvis + resolvedHover + resolvedPelvisOffsetZ
 
-        val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, legHeightScale)
-        val effectivePelvisOffsetZ = if (animControlsPelvisPos) 0f else pelvisOffsetZ
-        val pelvisZ = pelvisBaseZ + effectivePelvisOffsetZ
+        val proceduralPelvisZ = proceduralPelvisOffsetZ(motion, phaseSeconds, legHeightScale)
+        val effectiveProceduralPelvisZ = proceduralPelvisZ * (1f - animPelvisPosWeight)
+        val pelvisZ = pelvisBaseZ + effectiveProceduralPelvisZ
 
         // Reset local rotations to identity (0, 0, 0, 1) and apply procedural rotations,
         // unless `useWorkspaceAnim` is set (in which case `workspace.localRot` already holds
@@ -1096,43 +1135,14 @@ object AvatarRig {
 
         // `.anim` joint constraints solve in-place AFTER the keyframed pose is known,
         // updating world positions and rotations without composing intermediate TRS matrices.
-        if (useWorkspaceAnim) {
-            if (workspace.animConstraints.isNotEmpty()) {
-                AnimConstraints.applyInPlace(
-                    workspace = workspace,
-                    pelvisZ = pelvisZ,
-                    constraints = workspace.animConstraints,
-                    sampleTimesSec = workspace.animConstraintSampleTimes,
-                    priorities = workspace.animConstraintPriorities,
-                    sequenceIds = workspace.animConstraintSequenceIds,
-                    trackWeights = workspace.animConstraintTrackWeights,
-                    collisionPlane = collisionPlane,
-                    avatarWorldPos = avatarWorldPos,
-                )
-            } else {
-                workspace.constraintStateCount = 0
-            }
-        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
-            workspace.animJointPriority.fill(Int.MIN_VALUE)
-            workspace.animJointWeight.fill(0f)
-            if (blendedPose.jointPriorities.isNotEmpty()) {
-                for ((jointName, pri) in blendedPose.jointPriorities) {
-                    val idx = JOINT_INDEX[jointName] ?: continue
-                    val w = blendedPose.jointWeights[jointName] ?: 0f
-                    workspace.animJointPriority[idx] = pri
-                    workspace.animJointWeight[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
-                }
-            }
-            AnimConstraints.applyInPlace(
-                workspace = workspace,
-                pelvisZ = pelvisZ,
-                applications = blendedPose.constraints,
-                collisionPlane = collisionPlane,
-                avatarWorldPos = avatarWorldPos,
-            )
-        } else {
-            workspace.constraintStateCount = 0
-        }
+        applyPoseConstraints(
+            workspace = workspace,
+            pelvisZ = pelvisZ,
+            useWorkspaceAnim = useWorkspaceAnim,
+            blendedPose = blendedPose,
+            collisionPlane = collisionPlane,
+            avatarWorldPos = avatarWorldPos,
+        )
 
         // Compose all 157 column-major 4x4 TRS matrices once directly into the flat buffer.
         val worldPos = workspace.worldPos
@@ -1167,6 +1177,7 @@ object AvatarRig {
         poserOverrides: Map<String, Quat> = emptyMap(),
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        pelvisOffsetZ: Float = 0f,
     ): AvatarPose = computePoseInto(
         workspace = AvatarPoseWorkspace(),
         avatarScaleZ = avatarScaleZ,
@@ -1179,6 +1190,7 @@ object AvatarRig {
         poserOverrides = poserOverrides,
         collisionPlane = collisionPlane,
         avatarWorldPos = avatarWorldPos,
+        pelvisOffsetZ = pelvisOffsetZ,
     )
 
     /**
@@ -1197,6 +1209,7 @@ object AvatarRig {
         useWorkspaceAnim: Boolean = false,
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        pelvisOffsetZ: Float = 0f,
     ): AvatarPose {
         val count = JOINTS.size
         val worldScale = workspace.worldScale
@@ -1273,7 +1286,7 @@ object AvatarRig {
             }
         }
 
-        val pelvisZ = 0f
+        val pelvisZ = clampPelvisOffset(pelvisOffsetZ)
 
         // When `useWorkspaceAnim` is false, reset local rotations to identity (0, 0, 0, 1) and
         // layer only `blendedPose` rotations without humanoid procedural rotations.
@@ -1310,30 +1323,14 @@ object AvatarRig {
         workspace.hasExtraPos = false
         runTransformFk(workspace, pelvisZ, startIdx = 0)
 
-        if (useWorkspaceAnim) {
-            if (workspace.animConstraints.isNotEmpty()) {
-                AnimConstraints.applyInPlace(
-                    workspace = workspace,
-                    pelvisZ = pelvisZ,
-                    constraints = workspace.animConstraints,
-                    sampleTimesSec = workspace.animConstraintSampleTimes,
-                    collisionPlane = collisionPlane,
-                    avatarWorldPos = avatarWorldPos,
-                )
-            } else {
-                workspace.constraintStateCount = 0
-            }
-        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
-            AnimConstraints.applyInPlace(
-                workspace = workspace,
-                pelvisZ = pelvisZ,
-                applications = blendedPose.constraints,
-                collisionPlane = collisionPlane,
-                avatarWorldPos = avatarWorldPos,
-            )
-        } else {
-            workspace.constraintStateCount = 0
-        }
+        applyPoseConstraints(
+            workspace = workspace,
+            pelvisZ = pelvisZ,
+            useWorkspaceAnim = useWorkspaceAnim,
+            blendedPose = blendedPose,
+            collisionPlane = collisionPlane,
+            avatarWorldPos = avatarWorldPos,
+        )
 
         val worldPos = workspace.worldPos
         val worldRot = workspace.worldRot
@@ -1355,6 +1352,53 @@ object AvatarRig {
         return pose
     }
 
+    private fun applyPoseConstraints(
+        workspace: AvatarPoseWorkspace,
+        pelvisZ: Float,
+        useWorkspaceAnim: Boolean,
+        blendedPose: BlendedPose?,
+        collisionPlane: Vec4?,
+        avatarWorldPos: Vec3?,
+    ) {
+        if (useWorkspaceAnim) {
+            if (workspace.animConstraints.isNotEmpty()) {
+                AnimConstraints.applyInPlace(
+                    workspace = workspace,
+                    pelvisZ = pelvisZ,
+                    constraints = workspace.animConstraints,
+                    sampleTimesSec = workspace.animConstraintSampleTimes,
+                    priorities = workspace.animConstraintPriorities,
+                    sequenceIds = workspace.animConstraintSequenceIds,
+                    trackWeights = workspace.animConstraintTrackWeights,
+                    collisionPlane = collisionPlane,
+                    avatarWorldPos = avatarWorldPos,
+                )
+            } else {
+                workspace.constraintStateCount = 0
+            }
+        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+            workspace.animJointPriority.fill(Int.MIN_VALUE)
+            workspace.animJointWeight.fill(0f)
+            if (blendedPose.jointPriorities.isNotEmpty()) {
+                for ((jointName, pri) in blendedPose.jointPriorities) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val w = blendedPose.jointWeights[jointName] ?: 0f
+                    workspace.animJointPriority[idx] = pri
+                    workspace.animJointWeight[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
+                }
+            }
+            AnimConstraints.applyInPlace(
+                workspace = workspace,
+                pelvisZ = pelvisZ,
+                applications = blendedPose.constraints,
+                collisionPlane = collisionPlane,
+                avatarWorldPos = avatarWorldPos,
+            )
+        } else {
+            workspace.constraintStateCount = 0
+        }
+    }
+
     /** Compute a rigged Animesh skeleton in object bind space. */
     fun computeAnimeshPose(
         blendedPose: BlendedPose? = null,
@@ -1362,6 +1406,7 @@ object AvatarRig {
         indexedJointPosOverrides: IndexedJointPosOverrides? = null,
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        pelvisOffsetZ: Float = 0f,
     ): AvatarPose = computeAnimeshPoseInto(
         workspace = AvatarPoseWorkspace(),
         blendedPose = blendedPose,
@@ -1370,6 +1415,7 @@ object AvatarRig {
         useWorkspaceAnim = false,
         collisionPlane = collisionPlane,
         avatarWorldPos = avatarWorldPos,
+        pelvisOffsetZ = pelvisOffsetZ,
     )
 
     /** Write intrinsic Z * Y * X Euler angles (radians) as a unit quaternion into `out[jointIdx * 4 .. +3]`. */
@@ -1516,6 +1562,7 @@ class AvatarPoseWorkspace {
     internal val animPosJointIndices = IntArray(jointCount)
     internal var animPosCount: Int = 0
     internal val animPos = FloatArray(jointCount * 3)
+    internal val animPosWeights = FloatArray(jointCount)
     internal val animJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
     internal val animJointWeight = FloatArray(jointCount)
     internal val constraintJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
@@ -1748,24 +1795,311 @@ object MeshSkinner {
         return out
     }
 
+    /** Number of scratch floats written by [evaluatePosedBounds]: `[cx, cy, cz, hx, hy, hz]`. */
+    const val POSED_BOUNDS_SCRATCH_SIZE: Int = 6
+
+    /** Default safety margin (meters) added to posed half-extents to absorb inter-frame motion. */
+    const val DEFAULT_POSED_BOUNDS_MARGIN: Float = 0.15f
+
+    /** Minimum clamped posed half-extent (meters) so degenerate meshes keep a valid non-zero box. */
+    const val MIN_POSED_HALF_EXTENT: Float = 0.02f
+
+    /** Maximum clamped posed half-extent (meters) guarding against extreme or corrupt transforms. */
+    const val MAX_POSED_HALF_EXTENT: Float = 256f
+
+    /**
+     * Compact per-joint bind-space bounding boxes precomputed once for a rigged mesh or
+     * [AvatarBodyMesh].
+     *
+     * Each entry `i` in [activeJointIndices] references a joint index into [LlMesh.MeshSkin.jointNames]
+     * whose bind-space AABB `[minX, minY, minZ, maxX, maxY, maxZ]` is stored at `jointMinMax[i * 6 .. i * 6 + 5]`.
+     * Vertices with no valid positive joint weight are collected into [uninfluencedMinMax] so
+     * partially weighted meshes never shrink their bounds.
+     */
+    class JointBounds(
+        val activeJointIndices: IntArray,
+        val jointMinMax: FloatArray,
+        val uninfluencedMinMax: FloatArray? = null,
+    ) {
+        val activeJointCount: Int get() = activeJointIndices.size
+    }
+
+    /**
+     * Precompute compact per-joint bind-space bounding boxes across [faces] for a skin with
+     * [skinJointCount] joints. Each finite vertex contributes to the box of every influencing joint
+     * with positive weight (`> 1e-6f`); uninfluenced vertices contribute to a static fallback box.
+     *
+     * Returns `null` when [faces] contain no finite vertices.
+     */
+    fun computeJointBounds(
+        faces: List<MeshFace>,
+        skinJointCount: Int,
+    ): JointBounds? {
+        val safeJointCount = skinJointCount.coerceAtLeast(0)
+        val jointUsed = BooleanArray(safeJointCount)
+        val rawMinMax = FloatArray(safeJointCount * 6)
+        for (j in 0 until safeJointCount) {
+            val base = j * 6
+            rawMinMax[base] = Float.MAX_VALUE
+            rawMinMax[base + 1] = Float.MAX_VALUE
+            rawMinMax[base + 2] = Float.MAX_VALUE
+            rawMinMax[base + 3] = -Float.MAX_VALUE
+            rawMinMax[base + 4] = -Float.MAX_VALUE
+            rawMinMax[base + 5] = -Float.MAX_VALUE
+        }
+        var activeCount = 0
+        var hasUninfluenced = false
+        var uMinX = Float.MAX_VALUE
+        var uMinY = Float.MAX_VALUE
+        var uMinZ = Float.MAX_VALUE
+        var uMaxX = -Float.MAX_VALUE
+        var uMaxY = -Float.MAX_VALUE
+        var uMaxZ = -Float.MAX_VALUE
+
+        for (face in faces) {
+            val n = face.vertexCount
+            if (n <= 0) continue
+            val pos = face.positions
+            if (pos.size < n * 3) continue
+            val joints = face.skinJoints
+            val weights = face.skinWeights
+            val hasSkinData = safeJointCount > 0 &&
+                joints != null &&
+                weights != null &&
+                joints.size >= n * 4 &&
+                weights.size >= n * 4
+
+            for (v in 0 until n) {
+                val p3 = v * 3
+                val vx = pos[p3]
+                val vy = pos[p3 + 1]
+                val vz = pos[p3 + 2]
+                if (!vx.isFinite() || !vy.isFinite() || !vz.isFinite()) continue
+
+                var influenced = false
+                if (hasSkinData) {
+                    val base = v * 4
+                    for (k in 0 until 4) {
+                        val w = weights[base + k]
+                        if (!w.isFinite() || w <= 1e-6f) continue
+                        val jIdx = joints[base + k]
+                        if (jIdx !in 0 until safeJointCount) continue
+                        if (!jointUsed[jIdx]) {
+                            jointUsed[jIdx] = true
+                            activeCount++
+                        }
+                        val b = jIdx * 6
+                        if (vx < rawMinMax[b]) rawMinMax[b] = vx
+                        if (vy < rawMinMax[b + 1]) rawMinMax[b + 1] = vy
+                        if (vz < rawMinMax[b + 2]) rawMinMax[b + 2] = vz
+                        if (vx > rawMinMax[b + 3]) rawMinMax[b + 3] = vx
+                        if (vy > rawMinMax[b + 4]) rawMinMax[b + 4] = vy
+                        if (vz > rawMinMax[b + 5]) rawMinMax[b + 5] = vz
+                        influenced = true
+                    }
+                }
+                if (!influenced) {
+                    hasUninfluenced = true
+                    if (vx < uMinX) uMinX = vx
+                    if (vy < uMinY) uMinY = vy
+                    if (vz < uMinZ) uMinZ = vz
+                    if (vx > uMaxX) uMaxX = vx
+                    if (vy > uMaxY) uMaxY = vy
+                    if (vz > uMaxZ) uMaxZ = vz
+                }
+            }
+        }
+
+        if (activeCount == 0 && !hasUninfluenced) return null
+
+        val activeJointIndices = IntArray(activeCount)
+        val compactMinMax = FloatArray(activeCount * 6)
+        var outIdx = 0
+        for (j in 0 until safeJointCount) {
+            if (!jointUsed[j]) continue
+            activeJointIndices[outIdx] = j
+            rawMinMax.copyInto(
+                destination = compactMinMax,
+                destinationOffset = outIdx * 6,
+                startIndex = j * 6,
+                endIndex = j * 6 + 6,
+            )
+            outIdx++
+        }
+        val uninfluenced = if (hasUninfluenced) {
+            floatArrayOf(uMinX, uMinY, uMinZ, uMaxX, uMaxY, uMaxZ)
+        } else {
+            null
+        }
+        return JointBounds(
+            activeJointIndices = activeJointIndices,
+            jointMinMax = compactMinMax,
+            uninfluencedMinMax = uninfluenced,
+        )
+    }
+
+    /**
+     * Evaluate posed local-space union bounds in O(activeJoints) time with zero heap allocations.
+     *
+     * Transforms each active joint's bind-space AABB in [jointBounds] by its column-major 4x4
+     * affine matrix in [flatPalette] (Arvo's affine AABB transform), unions any static
+     * [JointBounds.uninfluencedMinMax] fallback box, adds [margin], clamps half-extents into
+     * `[minHalfExtent, maxHalfExtent]`, and writes `[cx, cy, cz, hx, hy, hz]` into
+     * [outCenterHalfExtents] (length >= [POSED_BOUNDS_SCRATCH_SIZE]).
+     *
+     * Non-finite matrix entries or transformed coordinates are skipped safely. Returns `true`
+     * when valid finite bounds were written, or `false` otherwise.
+     */
+    fun evaluatePosedBounds(
+        jointBounds: JointBounds,
+        flatPalette: FloatArray,
+        outCenterHalfExtents: FloatArray,
+        margin: Float = DEFAULT_POSED_BOUNDS_MARGIN,
+        minHalfExtent: Float = MIN_POSED_HALF_EXTENT,
+        maxHalfExtent: Float = MAX_POSED_HALF_EXTENT,
+    ): Boolean {
+        if (outCenterHalfExtents.size < POSED_BOUNDS_SCRATCH_SIZE) return false
+        val safeMargin = if (margin.isFinite() && margin > 0f) margin else 0f
+        val safeMinHalf = if (minHalfExtent.isFinite() && minHalfExtent > 0f) minHalfExtent else MIN_POSED_HALF_EXTENT
+        val safeMaxHalf = if (maxHalfExtent.isFinite() && maxHalfExtent >= safeMinHalf) maxHalfExtent else MAX_POSED_HALF_EXTENT
+
+        var uMinX = Float.MAX_VALUE
+        var uMinY = Float.MAX_VALUE
+        var uMinZ = Float.MAX_VALUE
+        var uMaxX = -Float.MAX_VALUE
+        var uMaxY = -Float.MAX_VALUE
+        var uMaxZ = -Float.MAX_VALUE
+        var any = false
+
+        val activeJoints = jointBounds.activeJointIndices
+        val boxes = jointBounds.jointMinMax
+        val paletteJointCount = flatPalette.size / 16
+
+        for (i in activeJoints.indices) {
+            val jIdx = activeJoints[i]
+            if (jIdx !in 0 until paletteJointCount) continue
+            val mOff = jIdx * 16
+            val m0 = flatPalette[mOff]
+            val m1 = flatPalette[mOff + 1]
+            val m2 = flatPalette[mOff + 2]
+            val m4 = flatPalette[mOff + 4]
+            val m5 = flatPalette[mOff + 5]
+            val m6 = flatPalette[mOff + 6]
+            val m8 = flatPalette[mOff + 8]
+            val m9 = flatPalette[mOff + 9]
+            val m10 = flatPalette[mOff + 10]
+            val m12 = flatPalette[mOff + 12]
+            val m13 = flatPalette[mOff + 13]
+            val m14 = flatPalette[mOff + 14]
+            if (!m0.isFinite() || !m1.isFinite() || !m2.isFinite() ||
+                !m4.isFinite() || !m5.isFinite() || !m6.isFinite() ||
+                !m8.isFinite() || !m9.isFinite() || !m10.isFinite() ||
+                !m12.isFinite() || !m13.isFinite() || !m14.isFinite()
+            ) {
+                continue
+            }
+
+            val bOff = i * 6
+            val bMinX = boxes[bOff]
+            val bMinY = boxes[bOff + 1]
+            val bMinZ = boxes[bOff + 2]
+            val bMaxX = boxes[bOff + 3]
+            val bMaxY = boxes[bOff + 4]
+            val bMaxZ = boxes[bOff + 5]
+
+            val cx = (bMinX + bMaxX) * 0.5f
+            val cy = (bMinY + bMaxY) * 0.5f
+            val cz = (bMinZ + bMaxZ) * 0.5f
+            val hx = (bMaxX - bMinX) * 0.5f
+            val hy = (bMaxY - bMinY) * 0.5f
+            val hz = (bMaxZ - bMinZ) * 0.5f
+
+            val tcx = m0 * cx + m4 * cy + m8 * cz + m12
+            val tcy = m1 * cx + m5 * cy + m9 * cz + m13
+            val tcz = m2 * cx + m6 * cy + m10 * cz + m14
+            val thx = abs(m0) * hx + abs(m4) * hy + abs(m8) * hz
+            val thy = abs(m1) * hx + abs(m5) * hy + abs(m9) * hz
+            val thz = abs(m2) * hx + abs(m6) * hy + abs(m10) * hz
+
+            val jMinX = tcx - thx
+            val jMinY = tcy - thy
+            val jMinZ = tcz - thz
+            val jMaxX = tcx + thx
+            val jMaxY = tcy + thy
+            val jMaxZ = tcz + thz
+            if (!jMinX.isFinite() || !jMinY.isFinite() || !jMinZ.isFinite() ||
+                !jMaxX.isFinite() || !jMaxY.isFinite() || !jMaxZ.isFinite()
+            ) {
+                continue
+            }
+            if (jMinX < uMinX) uMinX = jMinX
+            if (jMinY < uMinY) uMinY = jMinY
+            if (jMinZ < uMinZ) uMinZ = jMinZ
+            if (jMaxX > uMaxX) uMaxX = jMaxX
+            if (jMaxY > uMaxY) uMaxY = jMaxY
+            if (jMaxZ > uMaxZ) uMaxZ = jMaxZ
+            any = true
+        }
+
+        val uninfluenced = jointBounds.uninfluencedMinMax
+        if (uninfluenced != null && uninfluenced.size >= 6) {
+            val fMinX = uninfluenced[0]
+            val fMinY = uninfluenced[1]
+            val fMinZ = uninfluenced[2]
+            val fMaxX = uninfluenced[3]
+            val fMaxY = uninfluenced[4]
+            val fMaxZ = uninfluenced[5]
+            if (fMinX.isFinite() && fMinY.isFinite() && fMinZ.isFinite() &&
+                fMaxX.isFinite() && fMaxY.isFinite() && fMaxZ.isFinite()
+            ) {
+                if (fMinX < uMinX) uMinX = fMinX
+                if (fMinY < uMinY) uMinY = fMinY
+                if (fMinZ < uMinZ) uMinZ = fMinZ
+                if (fMaxX > uMaxX) uMaxX = fMaxX
+                if (fMaxY > uMaxY) uMaxY = fMaxY
+                if (fMaxZ > uMaxZ) uMaxZ = fMaxZ
+                any = true
+            }
+        }
+
+        if (!any) return false
+
+        val outCx = (uMinX + uMaxX) * 0.5f
+        val outCy = (uMinY + uMaxY) * 0.5f
+        val outCz = (uMinZ + uMaxZ) * 0.5f
+        val rawHx = (uMaxX - uMinX) * 0.5f + safeMargin
+        val rawHy = (uMaxY - uMinY) * 0.5f + safeMargin
+        val rawHz = (uMaxZ - uMinZ) * 0.5f + safeMargin
+        if (!outCx.isFinite() || !outCy.isFinite() || !outCz.isFinite() ||
+            !rawHx.isFinite() || !rawHy.isFinite() || !rawHz.isFinite()
+        ) {
+            return false
+        }
+
+        outCenterHalfExtents[0] = outCx
+        outCenterHalfExtents[1] = outCy
+        outCenterHalfExtents[2] = outCz
+        outCenterHalfExtents[3] = rawHx.coerceIn(safeMinHalf, safeMaxHalf)
+        outCenterHalfExtents[4] = rawHy.coerceIn(safeMinHalf, safeMaxHalf)
+        outCenterHalfExtents[5] = rawHz.coerceIn(safeMinHalf, safeMaxHalf)
+        return true
+    }
+
     /**
      * Static per-skin bind invariants computed once per [LlMesh.MeshSkin]:
      * - [jointIndices]: index into [AvatarRig.JOINTS] for each skin joint, or `-1` for unknown/custom joints.
      * - [preparedBind]: flat `jointCount * 16` array storing `diag(scale) * inverseBind[j] * bindShape`
      *   (with `diag(scale)` baked when collision-volume rest scale applies, or plain `inverseBind[j] * bindShape`).
-     * - [pelvisOffset]: finite pelvis Z offset (or `0f` when absent/non-finite).
      */
     internal class PreparedSkin(
         val jointIndices: IntArray,
         val preparedBind: FloatArray,
-        val pelvisOffset: Float,
     )
 
     internal fun prepareSkin(skin: LlMesh.MeshSkin): PreparedSkin {
         val count = skin.jointNames.size
         val jointIndices = IntArray(count)
         val preparedBind = FloatArray(count * 16)
-        val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
         val referenceUnitScale = detectReferenceUnitScale(skin)
         val tmp = FloatArray(16)
         for (j in 0 until count) {
@@ -1795,19 +2129,18 @@ object MeshSkinner {
             }
             tmp.copyInto(preparedBind, destinationOffset = base, startIndex = 0, endIndex = 16)
         }
-        return PreparedSkin(jointIndices, preparedBind, pelvisOff)
+        return PreparedSkin(jointIndices, preparedBind)
     }
 
     /**
      * Multiply column-major 4x4 matrix at [aOffset] in [aFlat] by the 4x4 matrix at [bOffset]
-     * in [bFlat], add [pelvisDeltaZ] to `out[outOffset + 14]`, and enforce affine row 3 `(0, 0, 0, 1)`.
+     * in [bFlat], and enforce affine row 3 `(0, 0, 0, 1)`.
      */
     private fun mul4AffineFromFlat(
         aFlat: FloatArray,
         aOffset: Int,
         bFlat: FloatArray,
         bOffset: Int,
-        pelvisDeltaZ: Float,
         out: FloatArray,
         outOffset: Int,
     ) {
@@ -1861,7 +2194,7 @@ object MeshSkinner {
         b3 = bFlat[bOffset + 15]
         out[outOffset + 12] = a0 * b0 + a4 * b1 + a8 * b2 + a12 * b3
         out[outOffset + 13] = a1 * b0 + a5 * b1 + a9 * b2 + a13 * b3
-        out[outOffset + 14] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3 + pelvisDeltaZ
+        out[outOffset + 14] = a2 * b0 + a6 * b1 + a10 * b2 + a14 * b3
         out[outOffset + 15] = 1f
     }
 
@@ -1878,12 +2211,11 @@ object MeshSkinner {
         val needed = count * 16
         val dst = if (outFlat != null && outFlat.size >= needed) outFlat else FloatArray(needed)
         val poseMatrices = pose.matricesFlat
-        val pelvisDeltaZ = if (prepared.pelvisOffset != 0f) prepared.pelvisOffset * pose.heightScale else 0f
         for (j in 0 until count) {
             val idx = jointIndices[j]
             val aOffset = if (idx >= 0) idx * 16 else 0
             val base = j * 16
-            mul4AffineFromFlat(poseMatrices, aOffset, preparedBind, base, pelvisDeltaZ, dst, base)
+            mul4AffineFromFlat(poseMatrices, aOffset, preparedBind, base, dst, base)
         }
         return dst
     }
@@ -1906,12 +2238,11 @@ object MeshSkinner {
         val jointIndices = prepared.jointIndices
         val preparedBind = prepared.preparedBind
         val poseMatrices = pose.matricesFlat
-        val pelvisDeltaZ = if (prepared.pelvisOffset != 0f) prepared.pelvisOffset * pose.heightScale else 0f
         return Array(jointIndices.size) { j ->
             val idx = jointIndices[j]
             val aOffset = if (idx >= 0) idx * 16 else 0
             val mat = FloatArray(16)
-            mul4AffineFromFlat(poseMatrices, aOffset, preparedBind, j * 16, pelvisDeltaZ, mat, 0)
+            mul4AffineFromFlat(poseMatrices, aOffset, preparedBind, j * 16, mat, 0)
             mat
         }
     }
@@ -2164,10 +2495,6 @@ object MeshSkinner {
         val joints = face.skinJoints
         val weights = face.skinWeights
         val fallback = mul4(pose.pelvisMatrix(), skin.bindShape)
-        val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
-        if (pelvisOff != 0f) {
-            fallback[14] += pelvisOff * pose.heightScale
-        }
 
         for (v in 0 until n) {
             val p3 = v * 3

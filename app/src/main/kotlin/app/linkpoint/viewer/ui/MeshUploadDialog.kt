@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
@@ -105,6 +106,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1329,11 +1331,7 @@ fun AssetUploadScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        onClick = { val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { parseError = ctx.getString(R.string.picker_photo_unavailable) } },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -1344,7 +1342,7 @@ fun AssetUploadScreen(
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
                     ThemedButton(
-                        onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
+                        onClick = { val _ = documentPicker.safeLaunch(arrayOf("image/*", "*/*")) { parseError = ctx.getString(R.string.picker_file_unavailable) } },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_file_btn"),
@@ -1357,7 +1355,7 @@ fun AssetUploadScreen(
                 }
             } else {
                 ThemedButton(
-                    onClick = { documentPicker.launch(mimeFilterForKind(kind)) },
+                    onClick = { val _ = documentPicker.safeLaunch(mimeFilterForKind(kind)) { parseError = ctx.getString(R.string.picker_file_unavailable) } },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1418,7 +1416,7 @@ fun AssetUploadScreen(
                     },
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
-                        glbSaver.launch(suggested)
+                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
                     },
                 )
             } else {
@@ -1671,7 +1669,7 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                    .widthIn(max = effectiveResponsiveMaxWidth(if (isWide) 1160.dp else 720.dp, LocalLinkpointLook.current.measure))
                     .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
