@@ -5174,6 +5174,7 @@ internal fun InventoryLandmarkInspectorSheet(
                             CrystalLoader(
                                 size = 16.dp,
                                 variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
                             )
                             Text(
                                 text = stringResource(R.string.world_map_landmarks_resolving),
