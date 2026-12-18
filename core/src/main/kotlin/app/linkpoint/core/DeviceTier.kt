@@ -128,6 +128,9 @@ data class DeviceTierDefaults(
     val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
     val chatLogGlobalMaxBytes: Long = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
+    val systemSearchIndexingEnabled: Boolean = true,
+    val appSearchMaxLandmarks: Int = STANDARD_APPSEARCH_MAX_LANDMARKS,
+    val appSearchMaxFriends: Int = STANDARD_APPSEARCH_MAX_FRIENDS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -280,6 +283,12 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 4L * 1024L * 1024L
         const val STANDARD_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val HIGH_END_MEDIA_FRAME_QUEUE_MAX_BYTES: Long = 32L * 1024L * 1024L
+        const val CONSTRAINED_APPSEARCH_MAX_LANDMARKS: Int = 64
+        const val STANDARD_APPSEARCH_MAX_LANDMARKS: Int = 128
+        const val HIGH_END_APPSEARCH_MAX_LANDMARKS: Int = 256
+        const val CONSTRAINED_APPSEARCH_MAX_FRIENDS: Int = 64
+        const val STANDARD_APPSEARCH_MAX_FRIENDS: Int = 256
+        const val HIGH_END_APPSEARCH_MAX_FRIENDS: Int = 512
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -363,6 +372,9 @@ data class DeviceTierDefaults(
             outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
             chatLogGlobalMaxBytes = CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES,
+            systemSearchIndexingEnabled = false,
+            appSearchMaxLandmarks = CONSTRAINED_APPSEARCH_MAX_LANDMARKS,
+            appSearchMaxFriends = CONSTRAINED_APPSEARCH_MAX_FRIENDS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -444,6 +456,9 @@ data class DeviceTierDefaults(
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
+            systemSearchIndexingEnabled = true,
+            appSearchMaxLandmarks = STANDARD_APPSEARCH_MAX_LANDMARKS,
+            appSearchMaxFriends = STANDARD_APPSEARCH_MAX_FRIENDS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -525,6 +540,9 @@ data class DeviceTierDefaults(
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
+            systemSearchIndexingEnabled = true,
+            appSearchMaxLandmarks = HIGH_END_APPSEARCH_MAX_LANDMARKS,
+            appSearchMaxFriends = HIGH_END_APPSEARCH_MAX_FRIENDS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
