@@ -1105,7 +1105,7 @@ fun ProfileExtrasDialog(
                                                 if (detail == null) {
                                                     setStatus(
                                                         context.getString(
-                                                            R.string.social_profile_error_load_pick_details,
+                                                            R.string.social_profile_status_load_item_failed,
                                                             pk.name.ifBlank {
                                                                 context.getString(R.string.social_profile_pick_fallback_name)
                                                             },
@@ -1477,7 +1477,7 @@ fun ProfileExtrasDialog(
                                                 if (detail == null) {
                                                     setStatus(
                                                         context.getString(
-                                                            R.string.social_profile_error_load_pick_details,
+                                                            R.string.social_profile_status_load_item_failed,
                                                             ad.name.ifBlank {
                                                                 context.getString(R.string.social_profile_listing_fallback_name)
                                                             },
@@ -2101,9 +2101,9 @@ private fun ProfileAboutHeader(
             ThemedButton(
                 onClick = {
                     if (copyTextToClipboard(context, "Resident UUID", residentId.toString())) {
-                        onStatus("Copied resident UUID to clipboard.", false)
+                        onStatus(context.getString(R.string.social_profile_status_copied_uuid), false)
                     } else {
-                        onStatus("Could not access clipboard.", true)
+                        onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)
                     }
                 },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),

@@ -231,6 +231,7 @@ class BuildManifestIntegrityTest {
                 "keyboard",
                 "navigation",
                 "fontScale",
+                "colorMode",
             )
         val forbiddenFlags = setOf("locale", "layoutDirection")
 
@@ -978,10 +979,52 @@ class BuildManifestIntegrityTest {
         )
     }
 
+    private fun extractBalancedBlock(source: String, headerPattern: Regex): String? {
+        val match = headerPattern.find(source) ?: return null
+        val block = StringBuilder()
+        var depth = 0
+        var started = false
+        for (i in match.range.last until source.length) {
+            val ch = source[i]
+            if (!started) {
+                if (ch == '{') {
+                    started = true
+                    depth = 1
+                }
+                continue
+            }
+            when (ch) {
+                '{' -> {
+                    depth++
+                    block.append(ch)
+                }
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return block.toString()
+                    }
+                    block.append(ch)
+                }
+
+                else -> block.append(ch)
+            }
+        }
+        return null
+    }
+
     @Test
     fun externalDebugKeystoreIsOptionalIsolatedFromReleaseAndOutsideRepo() {
         val root = repoRoot()
-        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        val signingScriptPath = "gradle/signing.gradle.kts"
+        val modulePaths = listOf("app/build.gradle.kts", "wear/build.gradle.kts", "macrobenchmark/build.gradle.kts")
+        val scriptsByPath =
+            (listOf(signingScriptPath) + modulePaths).associateWith { relPath ->
+                val file = File(root, relPath)
+                assertTrue("$relPath must exist", file.isFile)
+                stripGradleComments(Files.readString(file.toPath()))
+            }
+        val signingScript = scriptsByPath.getValue(signingScriptPath)
         for (prop in listOf(
             "DEBUG_KEYSTORE_PATH",
             "DEBUG_KEYSTORE_PASSWORD",
@@ -989,35 +1032,84 @@ class BuildManifestIntegrityTest {
             "DEBUG_KEY_PASSWORD",
         )) {
             assertTrue(
-                "app/build.gradle.kts must read optional $prop",
-                Regex(Regex.escape("\"$prop\"")).find(appBuild) != null,
+                "gradle/signing.gradle.kts must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(signingScript) != null,
+            )
+        }
+        for (prop in listOf(
+            "RELEASE_KEYSTORE_PATH",
+            "RELEASE_STORE_PASSWORD",
+            "RELEASE_KEY_ALIAS",
+            "RELEASE_KEY_PASSWORD",
+        )) {
+            assertTrue(
+                "gradle/signing.gradle.kts must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(signingScript) != null,
             )
         }
         assertTrue(
-            "app/build.gradle.kts must read debug signing via configuration-cache-safe providers",
-            Regex("""providers\.gradleProperty""").find(appBuild) != null &&
-                Regex("""providers\.environmentVariable""").find(appBuild) != null,
+            "gradle/signing.gradle.kts must read debug signing via configuration-cache-safe providers",
+            Regex("""providers\.gradleProperty""").find(signingScript) != null &&
+                Regex("""providers\.environmentVariable""").find(signingScript) != null,
         )
         assertTrue(
-            "app/build.gradle.kts must reject debug keystore paths inside the repository tree",
-            Regex("""startsWith\(repoRootCanonical\)""").find(appBuild) != null,
+            "gradle/signing.gradle.kts must reject debug keystore paths inside the repository tree",
+            Regex("""startsWith\(repoRootCanonical\)""").find(signingScript) != null,
         )
         assertTrue(
-            "app/build.gradle.kts must fail fast on partial debug signing configuration",
-            Regex("""Partial external debug signing configuration""").find(appBuild) != null,
+            "gradle/signing.gradle.kts must fail fast on partial debug signing configuration",
+            Regex("""Partial external debug signing configuration""").find(signingScript) != null,
         )
         assertTrue(
-            "app/build.gradle.kts must retain conditional root debug.keystore fallback when external vars are unset",
-            Regex("""file\("debug\.keystore"\)""").find(appBuild) != null &&
-                Regex("""if\s*\(localDebugKeystore\.isFile\)""").find(appBuild) != null &&
-                Regex("""keyAlias\s*=\s*"androiddebugkey"""").find(appBuild) != null,
+            "gradle/signing.gradle.kts must enforce -PrequireReleaseSigning=true fail-closed validation",
+            Regex("""requireReleaseSigning""").find(signingScript) != null,
         )
-        assertTrue(
-            "release buildType must remain strictly bound to release signingConfig only",
-            Regex("""if \(hasReleaseSigning\)""").find(appBuild) != null &&
-                Regex("""signingConfig = signingConfigs\.getByName\("release"\)""").find(appBuild) != null &&
-                Regex("""requireReleaseSigning""").find(appBuild) != null,
-        )
+
+        for ((path, script) in scriptsByPath) {
+            assertTrue(
+                "$path must not retain a repo-local debug.keystore fallback",
+                Regex("""localDebugKeystore""").find(script) == null &&
+                    Regex("""file\("debug\.keystore"\)""").find(script) == null &&
+                    Regex(""""androiddebugkey"""").find(script) == null,
+            )
+        }
+
+        for (path in modulePaths) {
+            val script = scriptsByPath.getValue(path)
+            assertTrue(
+                "$path must apply shared gradle/signing.gradle.kts",
+                Regex("""apply\(from\s*=\s*rootProject\.file\("gradle/signing\.gradle\.kts"\)\)""").find(script) != null,
+            )
+            assertTrue(
+                "$path must wire shared DEBUG_KEYSTORE_* signingConfigs when hasDebugSigning is true",
+                Regex("""extra\["linkpointHasDebugSigning"]""").find(script) != null &&
+                    Regex("""if\s*\(hasDebugSigning\)""").find(script) != null &&
+                    Regex("""getByName\("debug"\)""").find(script) != null,
+            )
+        }
+
+        for (releaseModule in listOf("app/build.gradle.kts", "wear/build.gradle.kts")) {
+            val script = scriptsByPath.getValue(releaseModule)
+            assertTrue(
+                "$releaseModule must conditionally wire release signingConfig only when hasReleaseSigning is true",
+                Regex("""extra\["linkpointHasReleaseSigning"]""").find(script) != null &&
+                    Regex("""if\s*\(hasReleaseSigning\)""").find(script) != null &&
+                    Regex("""create\("release"\)""").find(script) != null &&
+                    Regex("""signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(script) != null,
+            )
+            val buildTypesBlock = extractBalancedBlock(script, Regex("""\bbuildTypes\s*\{"""))
+            assertTrue("$releaseModule must declare a buildTypes block", buildTypesBlock != null)
+            val releaseBlock = extractBalancedBlock(buildTypesBlock!!, Regex("""\brelease\s*\{"""))
+            assertTrue("$releaseModule must declare a release buildType block", releaseBlock != null)
+            assertTrue(
+                "$releaseModule release buildType must never reference debug signingConfig",
+                Regex("""signingConfigs\.getByName\("debug"\)""").find(releaseBlock!!) == null,
+            )
+            assertTrue(
+                "$releaseModule release buildType must bind release signingConfig conditionally",
+                Regex("""if\s*\(hasReleaseSigning\)\s*\{\s*signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(releaseBlock) != null,
+            )
+        }
     }
 
     @Test
@@ -1084,11 +1176,13 @@ class BuildManifestIntegrityTest {
             "app/build.gradle.kts must preserve ARM release abiFilters",
             Regex("""abiFilters\s*\+=\s*listOf\("arm64-v8a",\s*"armeabi-v7a"\)""").find(appBuild) != null,
         )
+        val appBuildStripped = stripGradleComments(appBuild)
         assertTrue(
-            "app/build.gradle.kts must conditionally configure debug signing only when root debug.keystore exists",
-            Regex("""file\("debug\.keystore"\)""").find(appBuild) != null &&
-                Regex("""if\s*\(localDebugKeystore\.isFile\)""").find(appBuild) != null &&
-                Regex("""keyAlias\s*=\s*"androiddebugkey"""").find(appBuild) != null,
+            "app/build.gradle.kts must delegate signing to gradle/signing.gradle.kts without any repo-local debug.keystore fallback",
+            Regex("""apply\(from\s*=\s*rootProject\.file\("gradle/signing\.gradle\.kts"\)\)""").find(appBuildStripped) != null &&
+                Regex("""localDebugKeystore""").find(appBuildStripped) == null &&
+                Regex("""file\("debug\.keystore"\)""").find(appBuildStripped) == null &&
+                Regex(""""androiddebugkey"""").find(appBuildStripped) == null,
         )
 
         val gradleProps = Files.readString(File(root, "gradle.properties").toPath())

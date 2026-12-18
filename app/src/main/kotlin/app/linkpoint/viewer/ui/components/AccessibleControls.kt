@@ -2146,6 +2146,37 @@ fun ThemedInlineStatusBanner(
 }
 
 /**
+ * Compact theme-aware inline status text applying [Modifier.linkpointPoliteStatus]
+ * (`LiveRegionMode.Polite`, default) or [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA22 & ARIA19) and
+ * SC 3.3.1 (Error Identification).
+ */
+@Composable
+fun ThemedInlineStatusText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.error,
+    style: TextStyle = MaterialTheme.typography.bodySmall,
+    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
+    announcement: String? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val liveRegionModifier = when (liveRegionMode) {
+        LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(announcement = announcement)
+        else -> Modifier.linkpointPoliteStatus(announcement = announcement)
+    }
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+        modifier = modifier.then(liveRegionModifier),
+    )
+}
+
+/**
  * Shared accessible dropdown selector wrapping a clickable [Surface] and [DropdownMenu] with
  * `Role.Button`, explicit field [label] and [selectedValue] semantics, `"Expanded"` / `"Collapsed"`
  * `stateDescription` (WCAG 2.2 SC 4.1.2, Technique G10), `48.dp` minimum height, and

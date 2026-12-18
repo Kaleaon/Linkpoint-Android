@@ -80,7 +80,18 @@ class SharedWorldPickingSupport(
     }
 
     fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return null
+        if (o.isAvatar) return null
+        if (PCode.isFoliage(o.pcode)) {
+            val detailTier = MeshLod.selectDetail(distance, meshRadius(o), lodFactorProvider())
+            val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+            val key = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mirrorMask = 0)
+            sharedPool.getGeometry(key)?.faces?.let { return it }
+            val built = FoliageMeshGenerator.build(o, detailTier = detailTier)
+            if (built.isEmpty()) return null
+            val _ = sharedPool.putGeometry(key, built)
+            return built
+        }
+        if (o.pcode != PCode.PRIM) return null
         val s = o.sculpt ?: return WorldPicker.primFaces(o.params)
         if (s.kind != SculptKind.MESH) {
             val key = "${s.assetId}:${s.type}"

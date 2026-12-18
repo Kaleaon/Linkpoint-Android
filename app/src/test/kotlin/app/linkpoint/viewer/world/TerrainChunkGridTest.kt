@@ -4,6 +4,7 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -141,18 +142,20 @@ class TerrainChunkGridTest {
                     val mesh = TerrainChunkGrid.buildChunkMesh(heights, cx, cy, step = step)
                     val expectedW = (b.xEnd - b.xStart + step - 1) / step + 1
                     val expectedH = (b.yEnd - b.yStart + step - 1) / step + 1
-                    assertEquals(expectedW * expectedH, mesh.vertexCount)
-                    assertEquals((expectedW - 1) * (expectedH - 1) * 6, mesh.indices.size)
+                    val expectedVerts = TerrainChunkGrid.chunkVertexCount(expectedW, expectedH)
+                    val expectedIndices = TerrainChunkGrid.chunkIndexCount(expectedW, expectedH)
+                    assertEquals(expectedVerts, mesh.vertexCount)
+                    assertEquals(expectedIndices, mesh.indices.size)
                     assertTrue(mesh.vertexCount <= 65535)
                     assertTrue(mesh.indices.all { it in 0 until mesh.vertexCount })
                     assertTrue(mesh.normals.all { it.isFinite() })
 
-                    // First vertex sits at (xStart, yStart) and last vertex reaches exact (xEnd, yEnd).
+                    // First surface vertex sits at (xStart, yStart) and last surface vertex reaches exact (xEnd, yEnd).
                     assertEquals(b.xStart.toFloat(), mesh.positions[0], 1e-6f)
                     assertEquals(b.yStart.toFloat(), mesh.positions[1], 1e-6f)
-                    val last = (mesh.vertexCount - 1) * 3
-                    assertEquals(b.xEnd.toFloat(), mesh.positions[last], 1e-6f)
-                    assertEquals(b.yEnd.toFloat(), mesh.positions[last + 1], 1e-6f)
+                    val lastSurface = (expectedW * expectedH - 1) * 3
+                    assertEquals(b.xEnd.toFloat(), mesh.positions[lastSurface], 1e-6f)
+                    assertEquals(b.yEnd.toFloat(), mesh.positions[lastSurface + 1], 1e-6f)
                 }
             }
 
@@ -219,6 +222,134 @@ class TerrainChunkGridTest {
                 AdaptiveFrameGovernor.BudgetTier.FULL,
                 minStep = TerrainLodPolicy.STEP_MEDIUM,
             ),
+        )
+    }
+
+    @Test
+    fun terrainLodPolicyAssignsDistanceRingsWithHysteresisBudgetTierAndMinStep() {
+        val ultraLod = GraphicsPreset.ULTRA.lodFactor
+        val full = AdaptiveFrameGovernor.BudgetTier.FULL
+
+        // Initial ring assignment (no previousStep): near <= 64m -> 1, mid <= 128m -> 2, far > 128m -> 4.
+        assertEquals(TerrainLodPolicy.STEP_FULL, TerrainLodPolicy.selectChunkStep(0f, ultraLod, full))
+        assertEquals(TerrainLodPolicy.STEP_FULL, TerrainLodPolicy.selectChunkStep(64f, ultraLod, full))
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, TerrainLodPolicy.selectChunkStep(65f, ultraLod, full))
+        assertEquals(TerrainLodPolicy.STEP_MEDIUM, TerrainLodPolicy.selectChunkStep(128f, ultraLod, full))
+        assertEquals(TerrainLodPolicy.STEP_COARSE, TerrainLodPolicy.selectChunkStep(129f, ultraLod, full))
+
+        // Hysteresis around near/mid boundary (64m +/- 8m): no thrashing inside [56m, 72m].
+        assertEquals(
+            TerrainLodPolicy.STEP_FULL,
+            TerrainLodPolicy.selectChunkStep(70f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_FULL),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_MEDIUM,
+            TerrainLodPolicy.selectChunkStep(73f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_FULL),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_MEDIUM,
+            TerrainLodPolicy.selectChunkStep(58f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_MEDIUM),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_FULL,
+            TerrainLodPolicy.selectChunkStep(55f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_MEDIUM),
+        )
+
+        // Hysteresis around mid/far boundary (128m +/- 8m): no thrashing inside [120m, 136m].
+        assertEquals(
+            TerrainLodPolicy.STEP_MEDIUM,
+            TerrainLodPolicy.selectChunkStep(135f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_MEDIUM),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_COARSE,
+            TerrainLodPolicy.selectChunkStep(137f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_MEDIUM),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_COARSE,
+            TerrainLodPolicy.selectChunkStep(122f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_COARSE),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_MEDIUM,
+            TerrainLodPolicy.selectChunkStep(119f, ultraLod, full, previousStep = TerrainLodPolicy.STEP_COARSE),
+        )
+
+        // BudgetTier and ES2 minStep clamp the finest allowed stride even at distance = 0m.
+        assertEquals(
+            TerrainLodPolicy.STEP_MEDIUM,
+            TerrainLodPolicy.selectChunkStep(0f, ultraLod, AdaptiveFrameGovernor.BudgetTier.BALANCED),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_COARSE,
+            TerrainLodPolicy.selectChunkStep(0f, ultraLod, AdaptiveFrameGovernor.BudgetTier.CONSERVE),
+        )
+        assertEquals(
+            TerrainLodPolicy.STEP_MEDIUM,
+            TerrainLodPolicy.selectChunkStep(0f, ultraLod, full, minStep = TerrainLodPolicy.STEP_MEDIUM),
+        )
+
+        // Shadow casting distance gating with hysteresis around 96m +/- 8m.
+        assertTrue(TerrainLodPolicy.shouldCastShadows(96f, previouslyCasting = null))
+        assertFalse(TerrainLodPolicy.shouldCastShadows(97f, previouslyCasting = null))
+        assertTrue(TerrainLodPolicy.shouldCastShadows(103f, previouslyCasting = true))
+        assertFalse(TerrainLodPolicy.shouldCastShadows(105f, previouslyCasting = true))
+        assertFalse(TerrainLodPolicy.shouldCastShadows(90f, previouslyCasting = false))
+        assertTrue(TerrainLodPolicy.shouldCastShadows(87f, previouslyCasting = false))
+    }
+
+    @Test
+    fun skirtGeometryPreservesBorderNormalsUvsAdaptsToSlopeAndCutsFarTriangles() {
+        val n = Heightmap.SIZE
+        // Flat coastal region for minimal skirt drop check.
+        val flatHeights = FloatArray(n * n) { 20.5f }
+        val flatMesh = TerrainChunkGrid.buildChunkMesh(flatHeights, 2, 2, step = TerrainLodPolicy.STEP_FULL)
+        val w = 33
+        val h = 33
+        val surfaceVerts = w * h
+        assertEquals(TerrainChunkGrid.chunkVertexCount(w, h), flatMesh.vertexCount)
+        assertTrue("Skirted chunk must fit 16-bit USHORT", flatMesh.vertexCount <= 65535)
+        assertTrue(flatMesh.indices.all { it in 0 until flatMesh.vertexCount })
+
+        // Verify south skirt vertices drop by MIN_SKIRT_DEPTH_METERS on flat terrain and copy normals/UVs.
+        for (li in 0 until w) {
+            val topVert = li
+            val botVert = surfaceVerts + li
+            assertEquals(flatMesh.positions[topVert * 3], flatMesh.positions[botVert * 3], 1e-6f)
+            assertEquals(flatMesh.positions[topVert * 3 + 1], flatMesh.positions[botVert * 3 + 1], 1e-6f)
+            val drop = flatMesh.positions[topVert * 3 + 2] - flatMesh.positions[botVert * 3 + 2]
+            assertEquals(TerrainChunkGrid.MIN_SKIRT_DEPTH_METERS, drop, 1e-5f)
+            for (c in 0 until 3) {
+                assertEquals(flatMesh.normals[topVert * 3 + c], flatMesh.normals[botVert * 3 + c], 1e-6f)
+            }
+            for (c in 0 until 2) {
+                assertEquals(flatMesh.uvs[topVert * 2 + c], flatMesh.uvs[botVert * 2 + c], 1e-6f)
+            }
+        }
+
+        // Steep cliff terrain must increase skirt drop to hide cracks (bounded by MAX_SKIRT_DEPTH_METERS).
+        val cliffHeights = FloatArray(n * n) { idx ->
+            val x = idx % n
+            if (x >= 96) 30f else 20f
+        }
+        val cliffMesh = TerrainChunkGrid.buildChunkMesh(cliffHeights, 3, 2, step = TerrainLodPolicy.STEP_MEDIUM)
+        val w2 = 17
+        val h2 = 17
+        val westSkirtStart = w2 * h2 + 2 * w2
+        val topWestVert = 0
+        val botWestVert = westSkirtStart
+        val cliffDrop = cliffMesh.positions[topWestVert * 3 + 2] - cliffMesh.positions[botWestVert * 3 + 2]
+        assertTrue("Steep cliff skirt drop ($cliffDrop) must exceed flat minimum", cliffDrop > 1.0f)
+        assertTrue(
+            "Steep cliff skirt drop ($cliffDrop) must stay <= MAX_SKIRT_DEPTH_METERS",
+            cliffDrop <= TerrainChunkGrid.MAX_SKIRT_DEPTH_METERS + 1e-5f,
+        )
+
+        // Verify far chunk (step = 4) submits 75% to 93.7% fewer triangles than near chunk (step = 1).
+        val nearTriangles = TerrainChunkGrid.buildChunkMesh(flatHeights, 2, 2, step = TerrainLodPolicy.STEP_FULL).indices.size / 3
+        val farTriangles = TerrainChunkGrid.buildChunkMesh(flatHeights, 2, 2, step = TerrainLodPolicy.STEP_COARSE).indices.size / 3
+        val reduction = 1f - (farTriangles.toFloat() / nearTriangles.toFloat())
+        assertTrue(
+            "Far chunk triangle reduction ($reduction) should be between 75% and 93.7%",
+            reduction in 0.75f..0.937f,
         )
     }
 }

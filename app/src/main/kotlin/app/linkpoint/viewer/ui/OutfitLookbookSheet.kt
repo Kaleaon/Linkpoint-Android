@@ -744,6 +744,9 @@ fun OutfitLookbookSheet(
                                             val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                             host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
                                         },
+                                        onEditWearableItem = { worn ->
+                                            host.requestWearableEdit(worn.wearableType, worn.itemId)
+                                        },
                                     )
                                 }
                                 OutfitFolderActionBar(

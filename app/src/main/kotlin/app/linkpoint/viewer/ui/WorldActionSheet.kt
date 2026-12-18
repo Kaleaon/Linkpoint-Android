@@ -96,6 +96,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -257,7 +258,7 @@ internal fun WorldActionAccordionSection(
     }
 }
 
-internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): String? = when (progress) {
+internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
     is UnpackProgressState.Done -> progress.summary
     is UnpackProgressState.Unconfirmed -> progress.reason
@@ -301,6 +302,8 @@ internal fun resolveObjectOwnerName(
 }
 
 internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+    obj.isTree -> "Tree"
+    obj.isGrass -> "Grass"
     obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
     obj.sculpt != null -> "Sculpt"
     obj.pcode == PCode.PRIM -> "Prim"
@@ -507,15 +510,15 @@ fun WorldActionSheet(
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
+    val context = LocalContext.current
     var trackingUnpack by remember(hit) { mutableStateOf(unpackProgress is UnpackProgressState.Working) }
-
     LaunchedEffect(unpackProgress, trackingUnpack) {
         if (unpackProgress is UnpackProgressState.Working) {
             trackingUnpack = true
         }
         if (trackingUnpack) {
             worldActionUnpackStatusMessage(unpackProgress)?.let { message ->
-                statusMsg = message
+                statusMsg = message.asString(context)
             }
         }
     }
@@ -609,7 +612,7 @@ fun WorldActionSheet(
                                             session.offerTeleport(targetId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_teleport_offer_sent)
+                                        statusMsg = context.getString(R.string.world_action_status_tp_offer_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
@@ -624,7 +627,7 @@ fun WorldActionSheet(
                                             session.sendFriendRequest(targetId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_friend_request_sent)
+                                        statusMsg = context.getString(R.string.world_action_status_friend_request_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
@@ -666,7 +669,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                                statusMsg = context.getString(R.string.world_action_beacon_set)
+                                statusMsg = context.getString(R.string.world_action_status_beacon_set)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
@@ -852,12 +855,12 @@ fun WorldActionSheet(
                             },
                             onClick = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = context.getString(R.string.world_action_touch_blocked_rlva_max, maxTouchDist)
+                                    statusMsg = context.getString(R.string.world_action_status_touch_blocked_rlva, maxTouchDist)
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
                                 ) {
-                                    statusMsg = context.getString(R.string.world_action_touched_face, hit.faceIndex)
+                                    statusMsg = context.getString(R.string.world_action_status_touched_face, hit.faceIndex)
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
@@ -982,7 +985,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                                statusMsg = context.getString(R.string.world_action_beacon_set)
+                                statusMsg = context.getString(R.string.world_action_status_beacon_set)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
@@ -1101,7 +1104,7 @@ fun WorldActionSheet(
                                         if (ok) {
                                             onDismiss()
                                         } else {
-                                            statusMsg = context.getString(R.string.world_action_detach_blocked_rlva)
+                                            statusMsg = context.getString(R.string.world_action_status_detach_blocked_rlva)
                                         }
                                     }
                                 },
@@ -1142,7 +1145,7 @@ fun WorldActionSheet(
                                         }
                                     ) {
                                         worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->
-                                            statusMsg = message
+                                            statusMsg = message.asString(context)
                                         }
                                     }
                                 },
@@ -1156,7 +1159,7 @@ fun WorldActionSheet(
                                             session.takeObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_take_request_sent)
+                                        statusMsg = context.getString(R.string.world_action_status_take_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
@@ -1169,7 +1172,7 @@ fun WorldActionSheet(
                                             session.takeCopyObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_take_copy_request_sent)
+                                        statusMsg = context.getString(R.string.world_action_status_take_copy_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
@@ -1493,7 +1496,7 @@ fun WorldActionSheet(
                                             session.trashObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_move_to_trash_sent)
+                                        statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
                                         onDismiss()
                                     }
                                 },
@@ -1566,7 +1569,7 @@ fun WorldActionSheet(
                                     session.renameObject(obj.localId, editName, editDesc)
                                 }
                             ) {
-                                statusMsg = context.getString(R.string.world_action_updated_name_description)
+                                statusMsg = context.getString(R.string.world_action_status_updated_name_desc)
                                 showEdit = false
                             }
                         },
@@ -1578,8 +1581,8 @@ fun WorldActionSheet(
 
             statusMsg?.let {
                 val isUnpackAlert = trackingUnpack && (
-                    it == (unpackProgress as? UnpackProgressState.Error)?.reason ||
-                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason
+                    it == (unpackProgress as? UnpackProgressState.Error)?.reason?.asString() ||
+                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString()
                     )
                 Text(
                     text = it,
@@ -1621,7 +1624,7 @@ fun WorldActionSheet(
                         session.returnObject(worldActionRoot.localId)
                     }
                 ) {
-                    statusMsg = context.getString(R.string.world_action_return_request_sent)
+                    statusMsg = context.getString(R.string.world_action_status_return_sent)
                 }
             },
             onDismiss = { showReturnConfirmDialog = false },
@@ -1676,7 +1679,7 @@ internal fun ObjectDetailsSummary(
             if (obj.light != null) add("Light")
             if (obj.isAnimesh) add("Animesh")
             if (resolvedMedia != null) add("Shared Media")
-            if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
+            if (props?.isForSale == true) add("For Sale ${LocaleFormatters.isolateLtr("L$${props.salePrice}")} (${props.saleTypeLabel})")
         }.joinToString(" · ")
 
     Column(
@@ -1703,7 +1706,7 @@ internal fun ObjectDetailsSummary(
             }
             DetailRow(
                 "Sale",
-                if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",
+                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
             )
         }
         DetailRow("Distance", "%.2f m".format(hit.distance))
@@ -1969,17 +1972,18 @@ fun ObjectDetailsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val detailsContext = LocalContext.current
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 ThemedButton(
                     enabled = !touchBlockedByRlva,
                     onClick = {
                         if (touchBlockedByRlva) {
-                            feedback = context.getString(R.string.world_action_touch_blocked_rlva_max, maxTouchDist)
+                            feedback = detailsContext.getString(R.string.world_action_status_touch_blocked_rlva, maxTouchDist)
                         } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
                                 val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                             }
                         ) {
-                            feedback = context.getString(R.string.world_action_touched_object, displayName)
+                            feedback = detailsContext.getString(R.string.world_action_status_touched_object, displayName)
                         }
                     },
                     modifier = Modifier
@@ -2081,7 +2085,7 @@ fun ObjectDetailsDialog(
                 ThemedButton(
                     onClick = {
                         host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                        feedback = context.getString(R.string.world_action_beacon_set)
+                        feedback = detailsContext.getString(R.string.world_action_status_beacon_set)
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
                     variant = ThemedButtonVariant.OUTLINED,

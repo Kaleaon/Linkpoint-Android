@@ -204,6 +204,7 @@
     <string name="settings_auto_replace_replacement_label">Замена</string>
     <string name="settings_auto_replace_save">Сохранить</string>
     <string name="settings_auto_replace_screen_title">Настройки автозамены</string>
+    <string name="settings_auto_replace_xml_error">Ошибка XML</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Выкл. — надиктованный текст остаётся в поле ввода для проверки перед отправкой</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Вкл. — голосовой ввод в 3D-чате отправляется сразу после распознавания</string>
     <string name="settings_auto_send_dictated_chat_title">Автоотправка надиктованных сообщений</string>
@@ -447,6 +448,8 @@
     <string name="settings_dev_activate_perf_overlay">Включить оверлей монитора производительности</string>
     <string name="settings_dev_auto_crash_capture">Автосбор сбоев и ошибок</string>
     <string name="settings_dev_export_bug_reports_cd">Экспортировать все собранные отчёты об ошибках в «Загрузки»</string>
+    <string name="settings_dev_export_failed">Ошибка экспорта: %1$s</string>
+    <string name="settings_dev_export_saved">Сохранено в %1$s</string>
     <string name="settings_dev_export_session_log_cd">Экспортировать лог текущей сессии и телеметрии в «Загрузки»</string>
     <string name="settings_dev_open_bug_reports_cd">Открыть полный раздел отчётов об ошибках и диагностики шейдеров</string>
     <string name="settings_dev_open_mcp_cd">Открыть центр управления сервером MCP</string>
@@ -770,6 +773,9 @@
     <string name="settings_large_type_title">Крупный шрифт</string>
     <string name="settings_local_region_access_device_only">Только это устройство</string>
     <string name="settings_local_region_access_share_lan">Открыть в Wi-Fi и локальной сети</string>
+    <string name="settings_local_region_copied_invite_code">Код приглашения локального региона скопирован в буфер обмена</string>
+    <string name="settings_local_region_copied_login_url">URL входа локального региона скопирован в буфер обмена</string>
+    <string name="settings_local_region_copied_pairing_uri">URI сопряжения локального региона скопирован в буфер обмена</string>
     <string name="settings_local_region_device_summary">Подключиться может только это приложение на этом устройстве</string>
     <string name="settings_local_region_disabled_summary">Запустите или остановите симулятор на этом устройстве</string>
     <string name="settings_local_region_enabled_summary">Уведомление на переднем плане держит регион доступным во время работы Linkpoint</string>
@@ -790,6 +796,8 @@
     <string name="settings_lovense_disable_action">Отключить Lovense</string>
     <string name="settings_lovense_discover_toys">Найти устройства</string>
     <string name="settings_lovense_discovered_toys_header">Найденные устройства (%1$d)</string>
+    <string name="settings_lovense_discovering">Поиск устройств…</string>
+    <string name="settings_lovense_discovery_error">Ошибка поиска: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Отключено по умолчанию — нет локального сетевого трафика и не требуются разрешения Bluetooth</string>
     <string name="settings_lovense_enable_summary_on">Передаёт разрешённые команды OwnerSay в Lovense Remote / Connect на телефоне или в LAN</string>
     <string name="settings_lovense_enable_title">Включить Lovense Standard API</string>
@@ -809,9 +817,11 @@
     <string name="settings_lovense_panel_title">Тактильная отдача Lovense (Standard API)</string>
     <string name="settings_lovense_panic_stop_action">АВАРИЙНЫЙ СТОП всех устройств в 1 касание</string>
     <string name="settings_lovense_panic_stop_engaged">АВАРИЙНЫЙ СТОП АКТИВЕН (Нажмите для повторной остановки)</string>
+    <string name="settings_lovense_pulse_error">Ошибка тестового импульса: %1$s</string>
     <string name="settings_lovense_resume_action">Возобновить тактильный вывод</string>
     <string name="settings_lovense_revoke">Отозвать</string>
     <string name="settings_lovense_save_endpoint">Сохранить адрес</string>
+    <string name="settings_lovense_sending_pulse">Отправка тестового импульса…</string>
     <string name="settings_lovense_sheet_disabled_body">Интеграция Lovense Standard API отключена по умолчанию. Включите её в Настройки → Тактильная отдача Lovense для передачи команд в Lovense Remote или Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">%1$d активная сессия · Лимит %2$d/20</item>
@@ -1083,8 +1093,6 @@
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
     <string name="settings_outfits_error_add_outfit">Не удалось добавить %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Не удалось удалить комплект «%1$s»</string>
-    <string name="settings_outfits_error_disconnected_save_shape">Нет подключения к гриду. Переподключитесь, чтобы сохранить и синхронизировать форму.</string>
-    <string name="settings_outfits_error_disconnected_save_wearable">Нет подключения к гриду. Переподключитесь, чтобы сохранить элемент одежды.</string>
     <string name="settings_outfits_error_load_outfit_folders">Не удалось загрузить папки комплектов.</string>
     <string name="settings_outfits_error_not_connected_grid">Нет подключения к гриду.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">Не удалось обновить папки комплектов.</string>
@@ -1107,13 +1115,8 @@
     <string name="settings_outfits_shape_discard_body">Ваши правки формы тела ещё не синхронизированы с сетью. Закрытие сейчас сбросит предпросмотр и отменит их.</string>
     <string name="settings_outfits_shape_discard_title">Отменить несохранённые изменения формы?</string>
     <string name="settings_outfits_status_deleted_outfit">Комплект «%1$s» удалён</string>
-    <string name="settings_outfits_status_discarded_changes">Несохранённые изменения отменены</string>
     <string name="settings_outfits_status_removed_outfit">Снято: %1$s</string>
     <string name="settings_outfits_status_renamed_outfit">Комплект переименован в «%1$s»</string>
-    <string name="settings_outfits_status_reset_shape_sliders">Локальные ползунки формы сброшены</string>
-    <string name="settings_outfits_status_restored_shape_sliders">Предыдущие ползунки формы восстановлены</string>
-    <string name="settings_outfits_status_saved_and_wearing">Сохранено и надето: «%1$s»</string>
-    <string name="settings_outfits_status_saved_wearable">Сохранено: %1$s</string>
     <string name="settings_panel_collapse_cd">Свернуть «%1$s»</string>
     <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
     <string name="settings_panel_state_collapsed">Свёрнуто</string>

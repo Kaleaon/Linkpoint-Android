@@ -190,6 +190,7 @@
     <string name="settings_auto_replace_replacement_label">Ersetzung</string>
     <string name="settings_auto_replace_save">Speichern</string>
     <string name="settings_auto_replace_screen_title">Auto-Ersetzen-Einstellungen</string>
+    <string name="settings_auto_replace_xml_error">XML-Fehler</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
@@ -419,6 +420,8 @@
     <string name="settings_dev_activate_perf_overlay">Leistungsmonitor-Overlay aktivieren</string>
     <string name="settings_dev_auto_crash_capture">Automatische Absturz- &amp; Fehlererfassung</string>
     <string name="settings_dev_export_bug_reports_cd">Alle erfassten Fehlerberichte in Downloads exportieren</string>
+    <string name="settings_dev_export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="settings_dev_export_saved">Gespeichert unter %1$s</string>
     <string name="settings_dev_export_session_log_cd">Aktuelle Sitzungs- und Telemetrie-Logdatei in Downloads exportieren</string>
     <string name="settings_dev_open_bug_reports_cd">Vollständige Fehlerberichte- und Shader-Diagnoseansicht öffnen</string>
     <string name="settings_dev_open_mcp_cd">MCP-Agent-Server-Kontrollzentrum öffnen</string>
@@ -732,6 +735,9 @@
     <string name="settings_large_type_title">Große Schrift</string>
     <string name="settings_local_region_access_device_only">Nur dieses Gerät</string>
     <string name="settings_local_region_access_share_lan">Im WLAN/LAN freigeben</string>
+    <string name="settings_local_region_copied_invite_code">Einladungscode der lokalen Region in die Zwischenablage kopiert</string>
+    <string name="settings_local_region_copied_login_url">Anmelde-URL der lokalen Region in die Zwischenablage kopiert</string>
+    <string name="settings_local_region_copied_pairing_uri">Kopplungs-URI der lokalen Region in die Zwischenablage kopiert</string>
     <string name="settings_local_region_device_summary">Nur diese App auf diesem Gerät kann sich verbinden</string>
     <string name="settings_local_region_disabled_summary">Simulator auf diesem Gerät starten oder stoppen</string>
     <string name="settings_local_region_enabled_summary">Eine Vordergrundbenachrichtigung hält die Region verfügbar, solange Linkpoint läuft</string>
@@ -752,6 +758,8 @@
     <string name="settings_lovense_disable_action">Lovense deaktivieren</string>
     <string name="settings_lovense_discover_toys">Entdecken Sie Spielzeug</string>
     <string name="settings_lovense_discovered_toys_header">Entdecktes Spielzeug (%1$d)</string>
+    <string name="settings_lovense_discovering">Geräte werden gesucht…</string>
+    <string name="settings_lovense_discovery_error">Suchfehler: %1$s</string>
     <string name="settings_lovense_enable_summary_off">Standardmäßig ausgeschaltet – kein lokaler Netzwerkverkehr und keine Bluetooth-Berechtigungen erforderlich</string>
     <string name="settings_lovense_enable_summary_on">Relais stimmten OwnerSay haptische Befehle zu Lovense Remote / Connect auf Ihrem Telefon oder LAN</string>
     <string name="settings_lovense_enable_title">Aktivieren Sie Lovense Standard API</string>
@@ -771,9 +779,11 @@
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard-API)</string>
     <string name="settings_lovense_panic_stop_action">1-Tipp NOT-AUS für alle Geräte</string>
     <string name="settings_lovense_panic_stop_engaged">PANIC STOP ENGAGED (Tap zum Re-Stop)</string>
+    <string name="settings_lovense_pulse_error">Testimpuls-Fehler: %1$s</string>
     <string name="settings_lovense_resume_action">Lebenslauf Haptische Ausgabe</string>
     <string name="settings_lovense_revoke">Widerruf</string>
     <string name="settings_lovense_save_endpoint">Endpunkt speichern</string>
+    <string name="settings_lovense_sending_pulse">Testimpuls wird gesendet…</string>
     <string name="settings_lovense_sheet_disabled_body">Die Integration der Standard-API von Lovense ist standardmäßig deaktiviert. Aktivieren Sie sie in Einstellungen → Lovense Haptics, um Skriptbefehle an Lovense Remote oder Lovense Connect weiterzuleiten.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="one">%1$d aktive Sitzung · Cap %2$d/20</item>
@@ -1023,8 +1033,6 @@
     <string name="settings_outfits_discard_slot_undo">Ungespeicherte Änderungen für %1$s verworfen</string>
     <string name="settings_outfits_error_add_outfit">%1$s konnte nicht hinzugefügt werden</string>
     <string name="settings_outfits_error_delete_outfit">Outfit „%1$s“ konnte nicht gelöscht werden</string>
-    <string name="settings_outfits_error_disconnected_save_shape">Vom Grid getrennt. Verbinde dich erneut, um deine Form zu speichern und zu synchronisieren.</string>
-    <string name="settings_outfits_error_disconnected_save_wearable">Vom Grid getrennt. Verbinde dich erneut, um dein Kleidungsstück zu speichern.</string>
     <string name="settings_outfits_error_load_outfit_folders">Outfit-Ordner konnten nicht geladen werden.</string>
     <string name="settings_outfits_error_not_connected_grid">Nicht mit einem Grid verbunden.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">Outfit-Ordner konnten nicht aktualisiert werden.</string>
@@ -1047,13 +1055,8 @@
     <string name="settings_outfits_shape_discard_body">Deine ungespeicherten Körperform-Bearbeitungen wurden noch nicht mit dem Grid synchronisiert. Durch das Schließen wird die Vorschau zurückgesetzt und die Änderungen werden verworfen.</string>
     <string name="settings_outfits_shape_discard_title">Ungespeicherte Formänderungen verwerfen?</string>
     <string name="settings_outfits_status_deleted_outfit">Outfit „%1$s“ gelöscht</string>
-    <string name="settings_outfits_status_discarded_changes">Ungespeicherte Änderungen verworfen</string>
     <string name="settings_outfits_status_removed_outfit">%1$s entfernt</string>
     <string name="settings_outfits_status_renamed_outfit">Outfit in „%1$s“ umbenannt</string>
-    <string name="settings_outfits_status_reset_shape_sliders">Lokale Form-Regler zurückgesetzt</string>
-    <string name="settings_outfits_status_restored_shape_sliders">Vorherige Form-Regler wiederhergestellt</string>
-    <string name="settings_outfits_status_saved_and_wearing">„%1$s“ gespeichert und angelegt</string>
-    <string name="settings_outfits_status_saved_wearable">%1$s gespeichert</string>
     <string name="settings_panel_collapse_cd">%1$s einklappen</string>
     <string name="settings_panel_expand_cd">%1$s ausklappen</string>
     <string name="settings_panel_state_collapsed">Eingeklappt</string>

@@ -237,7 +237,7 @@ internal fun WorldMapSimInfoCard(
                 SimInfoBadge(label = statusText, containerColor = statusColor.copy(alpha = 0.16f), contentColor = statusColor)
                 SimInfoBadge(label = snapshot.maturityLabel, containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
                 SimInfoBadge(
-                    label = snapshot.residentCount?.let { MapScreenAccessibility.formatResidentCount(it) } ?: "—",
+                    label = snapshot.residentCount?.let { MapScreenAccessibility.formatResidentCount(it).asString() } ?: "—",
                     containerColor = cs.surfaceContainerHigh,
                     contentColor = cs.onSurfaceVariant,
                 )
