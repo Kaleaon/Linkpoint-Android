@@ -129,9 +129,17 @@
     <string name="experiences_empty_blocked">No hay Experiencias bloqueadas.</string>
     <string name="experiences_empty_filtered">Ninguna Experiencia coincide con tu búsqueda.</string>
     <string name="experiences_filter_allowed">Permitidas (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Mostrar Experiencias permitidas, %1$d en total</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Mostrar Experiencias permitidas, %1$d en total</item>
+        <item quantity="many">Mostrar Experiencias permitidas, %1$d en total</item>
+        <item quantity="other">Mostrar Experiencias permitidas, %1$d en total</item>
+    </plurals>
     <string name="experiences_filter_blocked">Bloqueadas (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Mostrar Experiencias bloqueadas, %1$d en total</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Mostrar Experiencias bloqueadas, %1$d en total</item>
+        <item quantity="many">Mostrar Experiencias bloqueadas, %1$d en total</item>
+        <item quantity="other">Mostrar Experiencias bloqueadas, %1$d en total</item>
+    </plurals>
     <string name="experiences_forget">Olvidar</string>
     <string name="experiences_forget_cd">Olvidar la Experiencia %1$s</string>
     <string name="experiences_loading">Cargando Experiencias…</string>
@@ -358,7 +366,11 @@
     <string name="qr_nfc_error_failed">No se pudo escribir en la etiqueta NFC: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">Esta carga de emparejamiento no se puede escribir en una etiqueta NFC.</string>
     <string name="qr_nfc_error_not_writable">Esta etiqueta NFC es de solo lectura o no es compatible con NDEF.</string>
-    <string name="qr_nfc_error_too_small">La etiqueta NFC es demasiado pequeña (se necesitan %1$d bytes, %2$d disponibles).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">La etiqueta NFC es demasiado pequeña (se necesitan %1$d byte, %2$d disponibles).</item>
+        <item quantity="many">La etiqueta NFC es demasiado pequeña (se necesitan %1$d bytes, %2$d disponibles).</item>
+        <item quantity="other">La etiqueta NFC es demasiado pequeña (se necesitan %1$d bytes, %2$d disponibles).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Acerca una etiqueta NFC grabable a la parte trasera de tu dispositivo.</string>
     <string name="qr_nfc_waiting_title">Listo para escribir etiqueta NFC</string>
     <string name="qr_nfc_write_success">Escrito en la etiqueta NFC.</string>
@@ -618,7 +630,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Enviar informe de error de recuperación al punto de informes</string>
     <string name="shell_error_recovery_share_bug_report">Compartir informe de error</string>
     <string name="shell_error_recovery_show_technical_details">Mostrar detalles técnicos</string>
-    <string name="shell_error_recovery_tried_of_3_times">Tried %1$s de 3 veces</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>
@@ -792,7 +803,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_kill_switch_halted_desc">Todas las llamadas MCP y el piloto automático del avatar están detenidos. Rearma cuando estés listo.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Detiene al instante las llamadas MCP activas, limpia avisos pendientes, frena el movimiento y reinicia herramientas mutantes.</string>
     <string name="shell_mcp_live_audit_trail">Registro de auditoría en vivo (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Permisos por herramienta (%1$d herramientas)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Permisos por herramienta (%1$d herramienta)</item>
+        <item quantity="many">Permisos por herramienta (%1$d herramientas)</item>
+        <item quantity="other">Permisos por herramienta (%1$d herramientas)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Apunta tu proxy inverso o túnel a 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">URL del punto final de retransmisión</string>
     <string name="shell_mcp_relay_status_format">Estado de retransmisión: %1$s</string>

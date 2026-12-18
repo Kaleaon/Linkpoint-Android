@@ -121,9 +121,13 @@
     <string name="experiences_empty_blocked">차단된 익스피리언스가 없습니다.</string>
     <string name="experiences_empty_filtered">검색과 일치하는 익스피리언스가 없습니다.</string>
     <string name="experiences_filter_allowed">허용됨 (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">허용된 익스피리언스 표시, 총 %1$d개</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="other">허용된 익스피리언스 표시, 총 %1$d개</item>
+    </plurals>
     <string name="experiences_filter_blocked">차단됨 (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">차단된 익스피리언스 표시, 총 %1$d개</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="other">차단된 익스피리언스 표시, 총 %1$d개</item>
+    </plurals>
     <string name="experiences_forget">잊기</string>
     <string name="experiences_forget_cd">익스피리언스 %1$s 잊기</string>
     <string name="experiences_loading">익스피리언스를 불러오는 중…</string>
@@ -342,7 +346,9 @@
     <string name="qr_nfc_error_failed">NFC 태그에 쓸 수 없습니다: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">이 페어링 데이터는 NFC 태그에 쓸 수 없습니다.</string>
     <string name="qr_nfc_error_not_writable">이 NFC 태그는 읽기 전용이거나 NDEF를 지원하지 않습니다.</string>
-    <string name="qr_nfc_error_too_small">NFC 태그 용량이 부족합니다(%1$d바이트 필요, %2$d바이트 사용 가능).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="other">NFC 태그 용량이 부족합니다(%1$d바이트 필요, %2$d바이트 사용 가능).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">쓰기 가능한 NFC 태그를 기기 뒷면에 가까이 대세요.</string>
     <string name="qr_nfc_waiting_title">NFC 태그 쓰기 준비 완료</string>
     <string name="qr_nfc_write_success">NFC 태그에 기록되었습니다.</string>
@@ -596,7 +602,6 @@
     <string name="shell_error_recovery_send_report_cd">복구 오류 보고서를 보고 엔드포인트로 보내기</string>
     <string name="shell_error_recovery_share_bug_report">버그 리포트</string>
     <string name="shell_error_recovery_show_technical_details">기술 세부 정보 표시</string>
-    <string name="shell_error_recovery_tried_of_3_times">3 배의 %1$s</string>
     <string name="shell_error_recovery_view_chat">채팅하기</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 목적지 가이드</string>
     <string name="shell_grid_splash_endpoint_help">도움말</string>
@@ -768,7 +773,9 @@
     <string name="shell_mcp_kill_switch_halted_desc">모든 MCP 도구 호출과 아바타 자동 조종이 중지되었습니다. 준비되면 다시 활성화하세요.</string>
     <string name="shell_mcp_kill_switch_ready_desc">활성 MCP 호출을 즉시 중단하고 대기 중인 프롬프트를 비우며 이동과 변경 도구를 초기화합니다.</string>
     <string name="shell_mcp_live_audit_trail">실시간 감사 로그 (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">도구별 권한 (%1$d개 도구)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="other">도구별 권한 (%1$d개 도구)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">리버스 프록시 또는 터널을 127.0.0.1:%1$d로 연결하세요</string>
     <string name="shell_mcp_relay_endpoint_url">릴레이 엔드포인트 URL</string>
     <string name="shell_mcp_relay_status_format">릴레이 상태: %1$s</string>

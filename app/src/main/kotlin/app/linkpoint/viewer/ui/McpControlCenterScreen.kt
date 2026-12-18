@@ -1007,7 +1007,7 @@ fun McpControlCenterScreen(
 
         // ---- Per-Tool Permission Matrix ----
         item {
-            ThemedSectionTitle(stringResource(R.string.shell_mcp_per_tool_permissions, McpCatalog.TOOLS.size))
+            ThemedSectionTitle(pluralStringResource(R.plurals.shell_mcp_per_tool_permissions, McpCatalog.TOOLS.size, McpCatalog.TOOLS.size))
             ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
@@ -1251,19 +1251,22 @@ private fun AppFunctionsControlCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     val syncSummary = when {
-                        killEngaged -> stringResource(
-                            R.string.settings_mcp_appfunctions_kill_switch_summary,
+                        killEngaged -> pluralStringResource(
+                            R.plurals.settings_mcp_appfunctions_kill_switch_summary,
+                            syncState.totalFunctionCount,
                             syncState.totalFunctionCount,
                         )
 
-                        syncState.masterEnabled -> stringResource(
-                            R.string.settings_mcp_appfunctions_enabled_summary,
+                        syncState.masterEnabled -> pluralStringResource(
+                            R.plurals.settings_mcp_appfunctions_enabled_summary,
+                            syncState.totalFunctionCount,
                             syncState.enabledFunctionCount,
                             syncState.totalFunctionCount,
                         )
 
-                        else -> stringResource(
-                            R.string.settings_mcp_appfunctions_disabled_summary,
+                        else -> pluralStringResource(
+                            R.plurals.settings_mcp_appfunctions_disabled_summary,
+                            syncState.totalFunctionCount,
                             syncState.totalFunctionCount,
                         )
                     }
@@ -1282,8 +1285,9 @@ private fun AppFunctionsControlCard(
                     shape = look.cardShape,
                 ) {
                     Text(
-                        text = stringResource(
-                            R.string.settings_mcp_appfunctions_synced_badge,
+                        text = pluralStringResource(
+                            R.plurals.settings_mcp_appfunctions_synced_badge,
+                            syncState.totalFunctionCount,
                             syncState.enabledFunctionCount,
                             syncState.totalFunctionCount,
                         ),

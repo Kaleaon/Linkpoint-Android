@@ -40,7 +40,6 @@
     <string name="bom_layer_error_refresh_cof">Could not refresh Current Outfit folder.</string>
     <string name="bom_layer_error_remove">Cannot remove %1$s</string>
     <string name="bom_layer_error_reorder">Could not reorder layer</string>
-    <string name="bom_layer_manage_button">Manage BoM &amp; Clothing Layers</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 mesh-bound · %4$s</string>
     <string name="bom_layer_manager_title">Multi-Layer &amp; BoM Manager</string>
     <string name="bom_layer_mesh_attachments_title">Mesh &amp; HUD Attachments (%1$d)</string>
@@ -785,13 +784,25 @@
     <string name="settings_maturity_synced">Account maturity synced to %1$s.</string>
     <string name="settings_maturity_syncing">Syncing account maturity with grid…</string>
     <string name="settings_maturity_title">Account maturity</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Disabled · 0 of %1$d safe tools exposed to Android 17 agents.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">%1$d of %2$d safe tools synced to on-device agents (no foreground HTTP server needed).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Paused by Emergency Kill Switch · 0 of %1$d tools enabled.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Disabled · 0 of %1$d safe tool exposed to Android 17 agents.</item>
+        <item quantity="other">Disabled · 0 of %1$d safe tools exposed to Android 17 agents.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">%1$d of %2$d safe tool synced to on-device agents (no foreground HTTP server needed).</item>
+        <item quantity="other">%1$d of %2$d safe tools synced to on-device agents (no foreground HTTP server needed).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Paused by Emergency Kill Switch · 0 of %1$d tool enabled.</item>
+        <item quantity="other">Paused by Emergency Kill Switch · 0 of %1$d tools enabled.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Expose non-destructive MCP tools and Quick Routines to Gemini and Android 17 system agents using the per-tool permissions below.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Enable On-Device AppFunctions</string>
     <string name="settings_mcp_appfunctions_requires_api36">Android 16+ (API 36+) is required for system agent discovery; permissions stay synced and ready.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d tools synced</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d tool synced</item>
+        <item quantity="other">%1$d / %2$d tools synced</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">On-Device AI Agents (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">App Control &amp; Navigation</string>
     <string name="settings_mcp_category_creative">Weather &amp; Photography</string>
@@ -874,9 +885,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Active — plays looping ringtone in-app and via CallStyle when backgrounded unless Do Not Disturb is on</string>
     <string name="settings_notify_incoming_voice_calls_title">Incoming Voice Call Alerts</string>
     <string name="settings_outfit_bom_adds_alongside">Adds alongside existing attachments on the chosen point.</string>
-    <string name="settings_outfit_bom_dialogs_close">Close</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Links all currently worn body parts, wearables, BoM layers, and attachments into a new folder in My Outfits.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Edit in Body Shape Studio</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Outfit Name</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rebake</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Rebaking…</string>
@@ -889,11 +898,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Save as New Shape</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Shape Name</string>
     <string name="settings_outfit_bom_dialogs_take_off">Take Off</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Bakes on Mesh layer</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Modifiable</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">No-modify permission</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Required body part — wear a replacement to change this slot.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Slot: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (%2$s BoM layers) · %3$s classic slot(s) BoM-active</string>
     <string name="settings_outfit_bom_replaces_existing">Replaces existing attachments on the chosen point.</string>
@@ -1077,15 +1081,12 @@
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
     <string name="settings_parcel_admin_parcel_number">Parcel #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">You moved to another parcel (%1$s) while holding unsaved edits.</string>
-    <string name="settings_parcel_admin_pass_apply">Apply Pass Settings</string>
-    <string name="settings_parcel_admin_pass_confirmed">Updated parcel pass settings (confirmed by simulator).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Enter a positive duration in hours (e.g. 1 or 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Pass Duration (Hours)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Enter a whole number greater than 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">Pass Price (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Allow visitors to pay an entry fee for timed access to this parcel.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Sell Entry Passes</string>
-    <string name="settings_parcel_admin_pass_title">Entry Passes</string>
     <string name="settings_parcel_admin_permissions_confirmed">Applied parcel permissions (confirmed by simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: only the parcel owner or authorized group officers can modify parcel settings or return objects.</string>
     <string name="settings_parcel_admin_refresh_owners">Refresh</string>

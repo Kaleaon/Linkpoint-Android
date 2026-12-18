@@ -125,9 +125,15 @@
     <string name="experiences_empty_blocked">Keine blockierten Erlebnisse.</string>
     <string name="experiences_empty_filtered">Keine Erlebnisse entsprechen deiner Suche.</string>
     <string name="experiences_filter_allowed">Erlaubt (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Erlaubte Erlebnisse anzeigen, insgesamt %1$d</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Erlaubte Erlebnisse anzeigen, insgesamt %1$d</item>
+        <item quantity="other">Erlaubte Erlebnisse anzeigen, insgesamt %1$d</item>
+    </plurals>
     <string name="experiences_filter_blocked">Blockiert (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Blockierte Erlebnisse anzeigen, insgesamt %1$d</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Blockierte Erlebnisse anzeigen, insgesamt %1$d</item>
+        <item quantity="other">Blockierte Erlebnisse anzeigen, insgesamt %1$d</item>
+    </plurals>
     <string name="experiences_forget">Vergessen</string>
     <string name="experiences_forget_cd">Erlebnis %1$s vergessen</string>
     <string name="experiences_loading">Erlebnisse werden geladen…</string>
@@ -350,7 +356,10 @@
     <string name="qr_nfc_error_failed">NFC-Tag konnte nicht beschrieben werden: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">Diese Kopplungsdaten können nicht auf ein NFC-Tag geschrieben werden.</string>
     <string name="qr_nfc_error_not_writable">Dieses NFC-Tag ist schreibgeschützt oder nicht NDEF-kompatibel.</string>
-    <string name="qr_nfc_error_too_small">NFC-Tag ist zu klein (%1$d Byte benötigt, %2$d Byte verfügbar).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">NFC-Tag ist zu klein (%1$d Byte benötigt, %2$d Byte verfügbar).</item>
+        <item quantity="other">NFC-Tag ist zu klein (%1$d Byte benötigt, %2$d Byte verfügbar).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Halte ein beschreibbares NFC-Tag an die Rückseite deines Geräts.</string>
     <string name="qr_nfc_waiting_title">Bereit zum Beschreiben des NFC-Tags</string>
     <string name="qr_nfc_write_success">Auf NFC-Tag geschrieben.</string>
@@ -607,7 +616,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Wiederherstellungs-Fehlerbericht an Melde-Endpunkt senden</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Bericht</string>
     <string name="shell_error_recovery_show_technical_details">Technische Details anzeigen</string>
-    <string name="shell_error_recovery_tried_of_3_times">Versucht %1$s von 3 mal</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
@@ -780,7 +788,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_kill_switch_halted_desc">Alle MCP-Toolaufrufe und der Avatar-Autopilot sind gestoppt. Bei Bedarf erneut aktivieren.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Stoppt sofort aktive MCP-Aufrufe, leert ausstehende Anfragen, hält Bewegungen an und setzt Schreib-Tools zurück.</string>
     <string name="shell_mcp_live_audit_trail">Live-Audit-Protokoll (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Berechtigungen pro Tool (%1$d Tools)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Berechtigungen pro Tool (%1$d Tool)</item>
+        <item quantity="other">Berechtigungen pro Tool (%1$d Tools)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Leite deinen Reverse-Proxy/Tunnel auf 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">Relay-Endpunkt-URL</string>
     <string name="shell_mcp_relay_status_format">Relay-Status: %1$s</string>

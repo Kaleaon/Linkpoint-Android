@@ -231,7 +231,6 @@
     <string name="commerce_linden_payment_modal_transaction_history">거래 내역</string>
     <string name="commerce_linden_payment_modal_upload_fee">관련 상품</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">벤더 금액</string>
-    <string name="commerce_linden_payment_modal_your_balance">당신의 균형</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_upload_description">의 특징</string>
     <string name="commerce_mesh_upload_files_tga_j2k">파일 (.tga/.j2k)</string>
@@ -271,9 +270,7 @@
     <string name="commerce_object_buy_processing">기타…</string>
     <string name="commerce_object_buy_purchased">%1$s (%2$s) 구매</string>
     <string name="commerce_object_buy_purchased_contents_folder">구매된 내용</string>
-    <string name="commerce_object_buy_remaining_label">\"등록 : \"</string>
     <string name="commerce_object_buy_sale_type">\"판매 유형 : %1$s · \"</string>
-    <string name="commerce_object_buy_your_balance_label">\"당신의 균형: \"</string>
     <string name="commerce_payment_notice_balance_prefix">잔액: %1$s</string>
     <string name="commerce_payment_notice_balance_suffix">" · 잔액: L$ %1$d"</string>
     <string name="commerce_payment_notice_owner_prefix">소유자: %1$s</string>

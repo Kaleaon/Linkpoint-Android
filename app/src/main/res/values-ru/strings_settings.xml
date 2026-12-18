@@ -45,7 +45,6 @@
     <string name="bom_layer_error_refresh_cof">Не удалось обновить папку «Текущий образ».</string>
     <string name="bom_layer_error_remove">Невозможно снять %1$s</string>
     <string name="bom_layer_error_reorder">Не удалось изменить порядок слоя</string>
-    <string name="bom_layer_manage_button">Управление слоями BoM и одеждой</string>
     <string name="bom_layer_manager_subtitle">%1$s (%2$d BoM) · %3$d/11 на меше · %4$s</string>
     <string name="bom_layer_manager_title">Менеджер слоёв и BoM</string>
     <string name="bom_layer_mesh_attachments_title">Меш- и HUD-приложения (%1$d)</string>
@@ -814,13 +813,33 @@
     <string name="settings_maturity_synced">Возрастной рейтинг аккаунта синхронизирован: %1$s.</string>
     <string name="settings_maturity_syncing">Синхронизация возрастного рейтинга аккаунта с гридом…</string>
     <string name="settings_maturity_title">Возрастной рейтинг аккаунта</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="one">Отключено · 0 из %1$d безопасного инструмента открыто для агентов Android 17.</item>
+        <item quantity="few">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</item>
+        <item quantity="many">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</item>
+        <item quantity="other">Отключено · 0 из %1$d безопасных инструментов открыто для агентов Android 17.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="one">Синхронизировано %1$d из %2$d безопасного инструмента с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+        <item quantity="few">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+        <item quantity="many">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+        <item quantity="other">Синхронизировано %1$d из %2$d безопасных инструментов с локальными агентами (фоновый HTTP-сервер не требуется).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="one">Приостановлено аварийным выключателем · активно 0 из %1$d инструмента.</item>
+        <item quantity="few">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</item>
+        <item quantity="many">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</item>
+        <item quantity="other">Приостановлено аварийным выключателем · активно 0 из %1$d инструментов.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">Предоставляет безопасные инструменты MCP и быстрые сценарии для Gemini и системных агентов Android 17 согласно разрешениям ниже.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">Включить локальные AppFunctions</string>
     <string name="settings_mcp_appfunctions_requires_api36">Для обнаружения системными агентами требуется Android 16+ (API 36+); разрешения остаются синхронизированными и готовыми.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d инстр. синхронизировано</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="one">%1$d / %2$d инстр. синхронизировано</item>
+        <item quantity="few">%1$d / %2$d инстр. синхронизировано</item>
+        <item quantity="many">%1$d / %2$d инстр. синхронизировано</item>
+        <item quantity="other">%1$d / %2$d инстр. синхронизировано</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">Локальные ИИ-агенты (AppFunctions)</string>
     <string name="settings_mcp_category_app_control">Управление приложением и навигация</string>
     <string name="settings_mcp_category_creative">Погода и фотография</string>
@@ -905,9 +924,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Вкл. — воспроизводит мелодию звонка в приложении и через CallStyle в фоне, если не включён режим «Не беспокоить»</string>
     <string name="settings_notify_incoming_voice_calls_title">Оповещения о входящих голосовых звонках</string>
     <string name="settings_outfit_bom_adds_alongside">Добавляет рядом с существующими креплениями в выбранной точке.</string>
-    <string name="settings_outfit_bom_dialogs_close">Закрыть</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Создаёт ссылки на все надетые части тела, одежду, слои BoM и вложения в новой папке в «Моих нарядах».</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Редактировать в Студии формы тела</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Название наряда</string>
     <string name="settings_outfit_bom_dialogs_rebake">Перезапечь</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Перезапекание…</string>
@@ -920,11 +937,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">Сохранить как новую форму</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Название формы</string>
     <string name="settings_outfit_bom_dialogs_take_off">Снять</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">Слой Bakes on Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">Изменяемый</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">Без права изменения</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">Обязательная часть тела — наденьте замену, чтобы изменить этот слот.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">Слот: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Носимые слои и Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s носимых (%2$s слоёв BoM) · %3$s класс. слотов с BoM</string>
     <string name="settings_outfit_bom_replaces_existing">Заменяет существующие крепления в выбранной точке.</string>
@@ -1112,15 +1124,12 @@
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
     <string name="settings_parcel_admin_parcel_number">Участок #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Вы перешли на другой участок (%1$s), не сохранив изменения.</string>
-    <string name="settings_parcel_admin_pass_apply">Применить настройки пропусков</string>
-    <string name="settings_parcel_admin_pass_confirmed">Настройки пропусков участка обновлены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Введите положительную длительность в часах (например, 1 или 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">Длительность пропуска (часы)</string>
     <string name="settings_parcel_admin_pass_price_invalid">Введите целое число больше 0 L$.</string>
     <string name="settings_parcel_admin_pass_price_label">Цена пропуска (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Разрешить посетителям оплачивать входной сбор для временного доступа на этот участок.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Продавать пропуска</string>
-    <string name="settings_parcel_admin_pass_title">Входные пропуска</string>
     <string name="settings_parcel_admin_permissions_confirmed">Права участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_readonly_notice">Только чтение: изменять настройки участка или возвращать объекты могут только владелец или уполномоченные офицеры группы.</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>

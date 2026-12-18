@@ -241,7 +241,6 @@
     <string name="commerce_linden_payment_modal_transaction_history">تاريخ المعاملات</string>
     <string name="commerce_linden_payment_modal_upload_fee">حمولة أعلى</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">مبالغ البائع</string>
-    <string name="commerce_linden_payment_modal_your_balance">رصيدك</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_upload_description">الوصف</string>
     <string name="commerce_mesh_upload_files_tga_j2k">الملفات (.tga/.j2k)</string>
@@ -286,9 +285,7 @@
     <string name="commerce_object_buy_processing">تجهيز…</string>
     <string name="commerce_object_buy_purchased">تم شراء %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">المحتويات</string>
-    <string name="commerce_object_buy_remaining_label">\"أبقى\"</string>
     <string name="commerce_object_buy_sale_type">\"النوع المبيع: %1$s\"</string>
-    <string name="commerce_object_buy_your_balance_label">توازنك:</string>
     <string name="commerce_payment_notice_balance_prefix">الرصيد: %1$s</string>
     <string name="commerce_payment_notice_balance_suffix">" · الرصيد: L$ %1$d"</string>
     <string name="commerce_payment_notice_owner_prefix">المالك: %1$s</string>

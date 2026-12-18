@@ -237,7 +237,6 @@
     <string name="commerce_linden_payment_modal_transaction_history">История транзакций</string>
     <string name="commerce_linden_payment_modal_upload_fee">Плата за загрузку</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Суммы продавца</string>
-    <string name="commerce_linden_payment_modal_your_balance">Ваш баланс</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_upload_description">Описание</string>
     <string name="commerce_mesh_upload_files_tga_j2k">Файлы (.tga/.j2k)</string>
@@ -280,9 +279,7 @@
     <string name="commerce_object_buy_processing">Обработка…</string>
     <string name="commerce_object_buy_purchased">Куплено: %1$s (%2$s)</string>
     <string name="commerce_object_buy_purchased_contents_folder">Купленное содержимое</string>
-    <string name="commerce_object_buy_remaining_label">"Остаток: "</string>
     <string name="commerce_object_buy_sale_type">"Тип продажи: %1$s · "</string>
-    <string name="commerce_object_buy_your_balance_label">"Ваш баланс: "</string>
     <string name="commerce_payment_notice_balance_prefix">Баланс: %1$s</string>
     <string name="commerce_payment_notice_balance_suffix">" · Баланс: L$ %1$d"</string>
     <string name="commerce_payment_notice_owner_prefix">Владелец: %1$s</string>

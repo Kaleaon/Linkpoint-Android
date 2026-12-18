@@ -39,7 +39,6 @@
     <string name="bom_layer_error_refresh_cof">현재 의상 폴더를 새로고침할 수 없습니다.</string>
     <string name="bom_layer_error_remove">%1$s을(를) 제거할 수 없습니다</string>
     <string name="bom_layer_error_reorder">레이어 순서를 변경할 수 없습니다</string>
-    <string name="bom_layer_manage_button">BoM 및 의상 레이어 관리</string>
     <string name="bom_layer_manager_subtitle">%1$s (BoM %2$d) · 메시 연결 %3$d/11 · %4$s</string>
     <string name="bom_layer_manager_title">멀티 레이어 및 BoM 관리자</string>
     <string name="bom_layer_mesh_attachments_title">메시 및 HUD 부착물 (%1$d)</string>
@@ -766,13 +765,21 @@
     <string name="settings_maturity_synced">계정 등급이 %1$s(으)로 동기화되었습니다.</string>
     <string name="settings_maturity_syncing">그리드와 계정 등급을 동기화하는 중…</string>
     <string name="settings_maturity_title">계정 등급</string>
-    <string name="settings_mcp_appfunctions_disabled_summary">비활성화됨 · Android 17 에이전트에 노출된 안전한 도구 %1$d개 중 0개.</string>
-    <string name="settings_mcp_appfunctions_enabled_summary">안전한 도구 %2$d개 중 %1$d개가 기기 내 에이전트와 동기화됨(포그라운드 HTTP 서버 불필요).</string>
-    <string name="settings_mcp_appfunctions_kill_switch_summary">긴급 킬 스위치로 일시 중지됨 · 도구 %1$d개 중 0개 활성화됨.</string>
+    <plurals name="settings_mcp_appfunctions_disabled_summary">
+        <item quantity="other">비활성화됨 · Android 17 에이전트에 노출된 안전한 도구 %1$d개 중 0개.</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_enabled_summary">
+        <item quantity="other">안전한 도구 %2$d개 중 %1$d개가 기기 내 에이전트와 동기화됨(포그라운드 HTTP 서버 불필요).</item>
+    </plurals>
+    <plurals name="settings_mcp_appfunctions_kill_switch_summary">
+        <item quantity="other">긴급 킬 스위치로 일시 중지됨 · 도구 %1$d개 중 0개 활성화됨.</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_master_switch_summary">아래 도구별 권한을 사용하여 비파괴적 MCP 도구와 빠른 루틴을 Gemini 및 Android 17 시스템 에이전트에 노출합니다.</string>
     <string name="settings_mcp_appfunctions_master_switch_title">기기 내 AppFunctions 사용</string>
     <string name="settings_mcp_appfunctions_requires_api36">시스템 에이전트 검색에는 Android 16 이상(API 36+)이 필요하며, 권한은 동기화된 상태로 유지됩니다.</string>
-    <string name="settings_mcp_appfunctions_synced_badge">%1$d / %2$d개 도구 동기화됨</string>
+    <plurals name="settings_mcp_appfunctions_synced_badge">
+        <item quantity="other">%1$d / %2$d개 도구 동기화됨</item>
+    </plurals>
     <string name="settings_mcp_appfunctions_title">기기 내 AI 에이전트(AppFunctions)</string>
     <string name="settings_mcp_category_app_control">앱 제어 및 탐색</string>
     <string name="settings_mcp_category_creative">날씨 및 사진</string>
@@ -851,9 +858,7 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">켜짐 — 방해 금지가 꺼져 있으면 앱 내에서 벨소리를 반복 재생하고 백그라운드에서는 CallStyle로 알립니다</string>
     <string name="settings_notify_incoming_voice_calls_title">수신 음성 통화 알림</string>
     <string name="settings_outfit_bom_adds_alongside">선택한 부착 지점의 기존 부착물과 함께 추가합니다.</string>
-    <string name="settings_outfit_bom_dialogs_close">닫기</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">현재 착용된 본체 부품, 착용할 수 있는, BoM 레이어 및 첨부 파일에 My Outfits의 새로운 폴더에 연결됩니다.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">체형 스튜디오에서 편집</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">제품 이름</string>
     <string name="settings_outfit_bom_dialogs_rebake">리베이크</string>
     <string name="settings_outfit_bom_dialogs_rebaking">다시 굽는 중…</string>
@@ -866,11 +871,6 @@
     <string name="settings_outfit_bom_dialogs_save_shape_title">새 모양으로 저장</string>
     <string name="settings_outfit_bom_dialogs_shape_name">모양 이름</string>
     <string name="settings_outfit_bom_dialogs_take_off">기타 제품</string>
-    <string name="settings_outfit_bom_dialogs_wearable_bom_badge">메쉬 층에 굽기</string>
-    <string name="settings_outfit_bom_dialogs_wearable_modifiable">옵션 정보</string>
-    <string name="settings_outfit_bom_dialogs_wearable_no_modify">자주 묻는 질문</string>
-    <string name="settings_outfit_bom_dialogs_wearable_required_body_part">필수 바디 부품 -이 슬롯을 변경하기 위해 교체를 착용하십시오.</string>
-    <string name="settings_outfit_bom_dialogs_wearable_slot_detail">구멍: %1$s</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">착용할 수 있는 &amp; 메시에 Bakes</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s 착용 가능 (%2$s BoM 층) · %3$s 클래식 슬롯 (s) BoM-active</string>
     <string name="settings_outfit_bom_replaces_existing">선택한 부착 지점의 기존 부착물을 교체합니다.</string>
@@ -1052,15 +1052,12 @@
     <string name="settings_parcel_admin_parcel_name">파스텔 이름</string>
     <string name="settings_parcel_admin_parcel_number">구획 #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">저장하지 않은 편집 내용이 있는 상태에서 다른 구획(%1$s)(으)로 이동했습니다.</string>
-    <string name="settings_parcel_admin_pass_apply">입장권 설정 적용</string>
-    <string name="settings_parcel_admin_pass_confirmed">토지 입장권 설정이 업데이트되었습니다(시뮬레이터 확인됨).</string>
     <string name="settings_parcel_admin_pass_hours_invalid">양수 시간 값을 입력하세요(예: 1 또는 2.5).</string>
     <string name="settings_parcel_admin_pass_hours_label">입장권 유효 시간(시간)</string>
     <string name="settings_parcel_admin_pass_price_invalid">0 L$보다 큰 정수를 입력하세요.</string>
     <string name="settings_parcel_admin_pass_price_label">입장권 가격(L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">방문객이 입장료를 지불하고 이 토지에 일정 시간 출입할 수 있도록 허용합니다.</string>
     <string name="settings_parcel_admin_pass_sell_switch">입장권 판매</string>
-    <string name="settings_parcel_admin_pass_title">입장권</string>
     <string name="settings_parcel_admin_permissions_confirmed">적용 소포 허가 ( simulator에 의해 확인).</string>
     <string name="settings_parcel_admin_readonly_notice">읽기 전용 : 소포 소유자 또는 공인 그룹 임원은 소포 설정 또는 반환 개체를 수정할 수 있습니다.</string>
     <string name="settings_parcel_admin_refresh_owners">새로고침</string>

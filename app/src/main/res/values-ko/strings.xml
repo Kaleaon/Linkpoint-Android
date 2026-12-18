@@ -793,14 +793,7 @@
     <string name="notecard_copy_unknown_error">알 수 없는 오류</string>
     <string name="notecard_copying_item">복사 중…</string>
     <string name="notecard_editor_attach_item">항목 첨부</string>
-    <plurals name="notecard_editor_preserved_items_count">
-        <item quantity="other">포함된 항목 %1$d개 — 저장 시 유지됩니다.</item>
-    </plurals>
-    <plurals name="notecard_editor_preserved_items_named">
-        <item quantity="other">포함된 항목 %1$d개 — 저장 시 유지됩니다: %2$s</item>
-    </plurals>
     <string name="notecard_editor_remove_item">제거</string>
-    <string name="notecard_editor_remove_item_cd">%1$s 제거</string>
     <string name="notecard_embedded_items_header">포함된 항목 (%1$d)</string>
     <string name="notecard_embedded_slurls_header">포함된 SLurl 목적지</string>
     <string name="notecard_empty_body">이 노트카드는 비어 있습니다.</string>
@@ -1265,7 +1258,6 @@
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
     <string name="voice_action_call_back">다시 걸기</string>
     <string name="voice_action_earpiece">수화기</string>
-    <string name="voice_action_hang_up">통화 종료</string>
     <string name="voice_action_mute">음소거</string>
     <string name="voice_action_speaker">스피커</string>
     <string name="voice_action_unmute">음소거 해제</string>

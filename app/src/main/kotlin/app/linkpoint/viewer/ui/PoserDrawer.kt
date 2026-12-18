@@ -436,7 +436,7 @@ private fun PoserPublishAndCaptureSection(
             }
             if (snack != null) {
                 val msg = writeResult.fold(
-                    onSuccess = { ctx.getString(R.string.world_poser_export_success, compiled.jointCount) },
+                    onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
                     onFailure = { err ->
                         ctx.getString(R.string.world_poser_export_failed, err.message ?: "I/O error")
                     },
@@ -561,7 +561,7 @@ private fun PoserPublishAndCaptureSection(
                 showCaptureDialog.value = false
                 if (snack != null) {
                     val msg = if (result.updatedBones.isNotEmpty()) {
-                        ctx.getString(R.string.world_poser_capture_success, result.updatedBones.size)
+                        ctx.resources.getQuantityString(R.plurals.world_poser_capture_success, result.updatedBones.size, result.updatedBones.size)
                     } else {
                         ctx.getString(R.string.world_poser_capture_no_pose)
                     }

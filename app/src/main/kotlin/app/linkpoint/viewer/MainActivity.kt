@@ -143,7 +143,7 @@ class MainActivity :
     override fun onHandoffActivityDataRequested(
         requestInfo: HandoffActivityDataRequestInfo,
     ): HandoffActivityData? {
-        if (Build.VERSION.SDK_INT < 37 || !::host.isInitialized) return null
+        if (!::host.isInitialized) return null
         val payload = host.buildHandoffPayload(includeLocalRelease = true) ?: return null
         val extras = HandoffPayloadCodec.toPersistableBundle(payload)
         val builder = HandoffActivityData.Builder(componentName)

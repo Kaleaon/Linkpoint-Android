@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,8 +126,9 @@ internal fun ScriptDialogInteractionContent(
                 supportingText = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(
-                                R.string.world_script_dialog_byte_count,
+                            text = pluralStringResource(
+                                R.plurals.world_script_dialog_byte_count,
+                                byteState.maxBytes,
                                 byteState.byteCount,
                                 byteState.maxBytes,
                             ),

@@ -129,9 +129,17 @@
     <string name="experiences_empty_blocked">Nessuna Esperienza bloccata.</string>
     <string name="experiences_empty_filtered">Nessuna Esperienza corrisponde alla ricerca.</string>
     <string name="experiences_filter_allowed">Consentite (%1$d)</string>
-    <string name="experiences_filter_allowed_cd">Mostra Esperienze consentite, %1$d in totale</string>
+    <plurals name="experiences_filter_allowed_cd">
+        <item quantity="one">Mostra Esperienze consentite, %1$d in totale</item>
+        <item quantity="many">Mostra Esperienze consentite, %1$d in totale</item>
+        <item quantity="other">Mostra Esperienze consentite, %1$d in totale</item>
+    </plurals>
     <string name="experiences_filter_blocked">Bloccate (%1$d)</string>
-    <string name="experiences_filter_blocked_cd">Mostra Esperienze bloccate, %1$d in totale</string>
+    <plurals name="experiences_filter_blocked_cd">
+        <item quantity="one">Mostra Esperienze bloccate, %1$d in totale</item>
+        <item quantity="many">Mostra Esperienze bloccate, %1$d in totale</item>
+        <item quantity="other">Mostra Esperienze bloccate, %1$d in totale</item>
+    </plurals>
     <string name="experiences_forget">Dimentica</string>
     <string name="experiences_forget_cd">Dimentica Esperienza %1$s</string>
     <string name="experiences_loading">Caricamento Esperienze…</string>
@@ -358,7 +366,11 @@
     <string name="qr_nfc_error_failed">Impossibile scrivere sul tag NFC: %1$s</string>
     <string name="qr_nfc_error_invalid_payload">Questo payload di associazione non può essere scritto su un tag NFC.</string>
     <string name="qr_nfc_error_not_writable">Questo tag NFC è di sola lettura o non compatibile con NDEF.</string>
-    <string name="qr_nfc_error_too_small">Il tag NFC è troppo piccolo (%1$d byte richiesti, %2$d disponibili).</string>
+    <plurals name="qr_nfc_error_too_small">
+        <item quantity="one">Il tag NFC è troppo piccolo (%1$d byte richiesti, %2$d disponibili).</item>
+        <item quantity="many">Il tag NFC è troppo piccolo (%1$d byte richiesti, %2$d disponibili).</item>
+        <item quantity="other">Il tag NFC è troppo piccolo (%1$d byte richiesti, %2$d disponibili).</item>
+    </plurals>
     <string name="qr_nfc_waiting_body">Avvicina un tag NFC scrivibile al retro del dispositivo.</string>
     <string name="qr_nfc_waiting_title">Pronto per scrivere il tag NFC</string>
     <string name="qr_nfc_write_success">Scritto sul tag NFC.</string>
@@ -618,7 +630,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Invia segnalazione errore di ripristino all’endpoint di segnalazione</string>
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
     <string name="shell_error_recovery_show_technical_details">Mostra dettagli tecnici</string>
-    <string name="shell_error_recovery_tried_of_3_times">Tentato %1$s volte su 3</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
@@ -792,7 +803,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_kill_switch_halted_desc">Tutte le chiamate MCP e il pilota automatico avatar sono fermi. Riarma quando sei pronto.</string>
     <string name="shell_mcp_kill_switch_ready_desc">Interrompe subito le chiamate MCP attive, cancella le richieste in sospeso, ferma il movimento e azzera gli strumenti.</string>
     <string name="shell_mcp_live_audit_trail">Registro di controllo in tempo reale (%1$d)</string>
-    <string name="shell_mcp_per_tool_permissions">Permessi per strumento (%1$d strumenti)</string>
+    <plurals name="shell_mcp_per_tool_permissions">
+        <item quantity="one">Permessi per strumento (%1$d strumento)</item>
+        <item quantity="many">Permessi per strumento (%1$d strumenti)</item>
+        <item quantity="other">Permessi per strumento (%1$d strumenti)</item>
+    </plurals>
     <string name="shell_mcp_public_url_hint">Indirizza il tuo proxy inverso/tunnel verso 127.0.0.1:%1$d</string>
     <string name="shell_mcp_relay_endpoint_url">URL endpoint relay</string>
     <string name="shell_mcp_relay_status_format">Stato relay: %1$s</string>
