@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -3467,6 +3468,7 @@ internal fun WorldMapTile(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
+            .themedEnabledState(isOnline)
             .border(
                 width = if (isCurrent) 2.dp else 0.5.dp,
                 color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),

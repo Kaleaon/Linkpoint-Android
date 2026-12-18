@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -731,8 +732,7 @@ fun WorldAoDrawer(
                                 folderName?.let { folder ->
                                     { Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 },
-                                modifier =
-                                Modifier
+                                modifier = Modifier.themedEnabledState(!importingNotecard)
                                     .clickable(enabled = !importingNotecard, role = Role.Button) {
                                         scope.launch {
                                             importingNotecard = true

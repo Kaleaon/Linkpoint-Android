@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -558,16 +559,18 @@ fun SnapshotPreviewSheet(
                         ) {
                             SnapshotFramingMode.entries.forEach { mode ->
                                 val selected = framingMode == mode
+                                val framingEnabled = !isUploadingOrQuoting
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .themedEnabledState(framingEnabled)
                                         .clip(segShape)
                                         .background(
                                             if (selected) cs.primaryContainer else Color.Transparent,
                                         )
                                         .selectable(
                                             selected = selected,
-                                            enabled = !isUploadingOrQuoting,
+                                            enabled = framingEnabled,
                                             role = Role.RadioButton,
                                             onClick = {
                                                 if (framingMode != mode) {

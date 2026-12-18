@@ -1397,7 +1397,7 @@ fun SkinRadioIndicator(
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
-internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.45f
+internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_CONTROL_ALPHA
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -54,7 +54,6 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -467,21 +466,7 @@ fun ThemedTextField(
         maxLines = maxLines,
         minLines = minLines,
         shape = shape ?: look.inputShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = look.inputContainer,
-            unfocusedContainerColor = look.inputContainer,
-            focusedBorderColor = look.inputFocusedBorder,
-            unfocusedBorderColor = look.inputUnfocusedBorder,
-            focusedTextColor = look.inputTextColor,
-            unfocusedTextColor = look.inputTextColor,
-            focusedPlaceholderColor = look.inputPlaceholderColor,
-            unfocusedPlaceholderColor = look.inputPlaceholderColor,
-            focusedLabelColor = look.inputFocusedBorder,
-            unfocusedLabelColor = look.inputPlaceholderColor,
-            cursorColor = look.inputFocusedBorder,
-            errorBorderColor = cs.error,
-            errorLabelColor = cs.error,
-        ),
+        colors = themedTextFieldColors(look = look, colorScheme = cs),
     )
 }
 
@@ -546,21 +531,7 @@ fun ThemedTextField(
         maxLines = maxLines,
         minLines = minLines,
         shape = shape ?: look.inputShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = look.inputContainer,
-            unfocusedContainerColor = look.inputContainer,
-            focusedBorderColor = look.inputFocusedBorder,
-            unfocusedBorderColor = look.inputUnfocusedBorder,
-            focusedTextColor = look.inputTextColor,
-            unfocusedTextColor = look.inputTextColor,
-            focusedPlaceholderColor = look.inputPlaceholderColor,
-            unfocusedPlaceholderColor = look.inputPlaceholderColor,
-            focusedLabelColor = look.inputFocusedBorder,
-            unfocusedLabelColor = look.inputPlaceholderColor,
-            cursorColor = look.inputFocusedBorder,
-            errorBorderColor = cs.error,
-            errorLabelColor = cs.error,
-        ),
+        colors = themedTextFieldColors(look = look, colorScheme = cs),
     )
 }
 
@@ -2121,6 +2092,62 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     )
 }
 
+internal data class ThemedDropdownMenuItemStyle(
+    val shape: Shape,
+    val containerColor: Color,
+    val borderColor: Color?,
+    val itemColors: MenuItemColors,
+)
+
+internal fun resolveThemedDropdownMenuItemStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    selected: Boolean?,
+    enabled: Boolean,
+    colors: MenuItemColors,
+    defaultColors: MenuItemColors,
+): ThemedDropdownMenuItemStyle {
+    val isSelected = selected == true
+    val tokens = resolveThemedControlStateTokens(look = look, colorScheme = colorScheme)
+    val containerColor = if (isSelected) {
+        if (enabled) {
+            tokens.selectedContainerColor
+        } else {
+            tokens.selectedContainerColor.copy(alpha = ThemedControlStateTokens.DISABLED_CONTENT_ALPHA)
+        }
+    } else {
+        Color.Transparent
+    }
+    val borderColor = if (isSelected) {
+        if (enabled) {
+            tokens.selectedIndicatorColor
+        } else {
+            tokens.selectedIndicatorColor.copy(alpha = ThemedControlStateTokens.DISABLED_CONTENT_ALPHA)
+        }
+    } else {
+        null
+    }
+    val hasCustomColors = colors != defaultColors
+    val resolvedItemColors = if (isSelected && !hasCustomColors) {
+        MenuItemColors(
+            textColor = tokens.selectedContentColor,
+            leadingIconColor = tokens.selectedContentColor,
+            trailingIconColor = tokens.selectedContentColor,
+            disabledTextColor = tokens.disabledMenuItemContentColor,
+            disabledLeadingIconColor = tokens.disabledMenuItemContentColor,
+            disabledTrailingIconColor = tokens.disabledMenuItemContentColor,
+        )
+    } else {
+        colors
+    }
+    return ThemedDropdownMenuItemStyle(
+        shape = look.tileShape,
+        containerColor = containerColor,
+        borderColor = borderColor,
+        itemColors = resolvedItemColors,
+    )
+}
+
 /**
  * Focus-ring-aware wrapper around Material 3 [DropdownMenuItem].
  *
@@ -2128,7 +2155,8 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
  * [Modifier.linkpointFocusRingIndicator] using the active look's [app.linkpoint.viewer.theme.ResolvedLook.tileShape]
  * while enforcing a >= 48.dp minimum height (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
  * Optional [selected] and [stateDescription] expose selection or state semantics to assistive
- * technologies (WCAG 2.2 SC 4.1.2).
+ * technologies (WCAG 2.2 SC 4.1.2). When [selected] is `true`, applies a themed selected container
+ * tint, accent border, and contrast-verified content color unless overridden via [colors].
  */
 @Composable
 fun ThemedDropdownMenuItem(
@@ -2146,6 +2174,16 @@ fun ThemedDropdownMenuItem(
     stateDescription: String? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val defaultColors = MenuDefaults.itemColors()
+    val itemStyle = resolveThemedDropdownMenuItemStyle(
+        look = look,
+        colorScheme = cs,
+        selected = selected,
+        enabled = enabled,
+        colors = colors,
+        defaultColors = defaultColors,
+    )
     val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -2163,9 +2201,25 @@ fun ThemedDropdownMenuItem(
         )
         .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
         .minimumInteractiveComponentSize()
-        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
+        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = itemStyle.shape)
+        .then(
+            if (itemStyle.containerColor != Color.Transparent) {
+                Modifier
+                    .clip(itemStyle.shape)
+                    .background(itemStyle.containerColor, itemStyle.shape)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (itemStyle.borderColor != null) {
+                Modifier.border(1.dp, itemStyle.borderColor, itemStyle.shape)
+            } else {
+                Modifier
+            },
+        )
 
-    CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
+    CompositionLocalProvider(LocalFocusRingShape provides itemStyle.shape) {
         DropdownMenuItem(
             text = text,
             onClick = {
@@ -2178,7 +2232,7 @@ fun ThemedDropdownMenuItem(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             enabled = enabled,
-            colors = colors,
+            colors = itemStyle.itemColors,
             contentPadding = resolvedContentPadding,
             interactionSource = resolvedInteractionSource,
         )
