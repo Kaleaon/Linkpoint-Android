@@ -16037,7 +16037,7 @@ class ViewerSession(
                         }
                     } finally {
                         if (mutationToken != null) {
-                            val _ = pendingLayerOrderMutations.remove(mutationToken)
+                            releaseWearableLayerOrderMutation(mutationToken)
                         }
                     }
                 }
@@ -16045,7 +16045,7 @@ class ViewerSession(
             }
         } finally {
             if (mutationToken != null && !handedOffToCofSync) {
-                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                releaseWearableLayerOrderMutation(mutationToken)
             }
         }
     }
@@ -16102,7 +16102,7 @@ class ViewerSession(
             }
         } finally {
             if (mutationToken != null) {
-                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                releaseWearableLayerOrderMutation(mutationToken)
             }
         }
     }
@@ -16142,6 +16142,12 @@ class ViewerSession(
             if (reconciled != current) {
                 _wornWearables.value = reconciled
             }
+        }
+    }
+
+    private fun releaseWearableLayerOrderMutation(token: Any) {
+        if (pendingLayerOrderMutations.remove(token) && pendingLayerOrderMutations.isEmpty()) {
+            reconcileWornWearablesWithCof()
         }
     }
 
@@ -18810,35 +18816,39 @@ class ViewerSession(
         val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
         val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[wearableType]
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
-        syncWearableCofLinks(
-            newItem = newItem,
-            replacedIds = replacedIds,
-            wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
-            slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
-                preSyncSlotOrder?.let { slot to it }
-            },
-        )
-        val updatedWearables = _wornWearables.updateAndGet { current ->
-            WearableLayerOrderPlanner.planReplacement(
-                currentWearables = current,
-                slot = wearableType,
-                newWorn = newWorn,
-                replacedItemId = existingInSlot?.itemId,
-            )
+        val mutationToken = if (wearableType.allowsMultipleLayers) Any() else null
+        if (mutationToken != null) {
+            val _ = pendingLayerOrderMutations.add(mutationToken)
         }
-        transmitWornWearables(updatedWearables)
-        if (wearableType.allowsMultipleLayers) {
-            val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
-            if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
-                val mutationToken = Any()
-                pendingLayerOrderMutations.add(mutationToken)
-                try {
+        try {
+            syncWearableCofLinks(
+                newItem = newItem,
+                replacedIds = replacedIds,
+                wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
+                slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
+                    preSyncSlotOrder?.let { slot to it }
+                },
+            )
+            val updatedWearables = _wornWearables.updateAndGet { current ->
+                WearableLayerOrderPlanner.planReplacement(
+                    currentWearables = current,
+                    slot = wearableType,
+                    newWorn = newWorn,
+                    replacedItemId = existingInSlot?.itemId,
+                )
+            }
+            transmitWornWearables(updatedWearables)
+            if (wearableType.allowsMultipleLayers) {
+                val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
+                if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
                     val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
                         cofCoordinator.syncWearableLayerOrder(wearableType, postSyncSlotOrder)
                     }
-                } finally {
-                    pendingLayerOrderMutations.remove(mutationToken)
                 }
+            }
+        } finally {
+            if (mutationToken != null) {
+                releaseWearableLayerOrderMutation(mutationToken)
             }
         }
 
