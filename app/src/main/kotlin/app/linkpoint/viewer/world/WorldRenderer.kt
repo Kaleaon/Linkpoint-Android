@@ -1834,6 +1834,9 @@ class WorldRenderer(
     /** When true, viewport touch controller defers single-tap confirmation to detect double-taps. */
     @Volatile override var doubleTapLandEnabled: Boolean = false
 
+    /** Live Shared Media enabled flag synced from `AudioSettings.mediaOn`. */
+    @Volatile override var sharedMediaEnabled: Boolean = true
+
     /** Callback invoked on the main thread when a 3D viewport double-tap resolves to a world position. */
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
 
@@ -2293,6 +2296,7 @@ class WorldRenderer(
         activateVirtualPrim = hudRenderer::activateVirtualPrim,
         onHudMediaPickProvider = { onHudMediaPick },
         onHudClickActionProvider = { onHudClickAction },
+        mediaEnabledProvider = { sharedMediaEnabled },
         onHudStateMutated = onHudStateMutated,
     )
     private val viewportPicker = SharedViewportPickCoordinator(
