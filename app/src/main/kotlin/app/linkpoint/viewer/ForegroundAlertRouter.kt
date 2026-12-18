@@ -367,6 +367,7 @@ class ForegroundAlertRouter(
                 }
                 for (notice in notices) {
                     if (seenNoticeIds.add(notice.id)) {
+                        if (isGroupMuted(notice.groupId)) continue
                         dispatch(AlertEventClassifier.classifyGroupNotice(notice))
                     }
                 }

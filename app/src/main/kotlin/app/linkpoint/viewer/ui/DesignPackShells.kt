@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
@@ -229,7 +230,7 @@ internal fun PipBoyConsoleShell(
                                 forceScroll = true,
                                 modifier = Modifier
                                     .drawBehind {
-                                        val stroke = 1.5.dp.toPx()
+                                        val stroke = chromeRuleWidth.toPx()
                                         drawLine(
                                             color = borderColor.copy(alpha = 0.75f),
                                             start = Offset(0f, size.height - stroke / 2f),
@@ -250,7 +251,7 @@ internal fun PipBoyConsoleShell(
                                         .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
                                         .drawBehind {
                                             if (active) {
-                                                val s = 1.5.dp.toPx()
+                                                val s = chromeRuleWidth.toPx()
                                                 // Fill notched tab opening into console screen
                                                 drawRect(
                                                     color = tabBg,
@@ -291,54 +292,50 @@ internal fun PipBoyConsoleShell(
                                 }
                             }
                         } else {
-                            HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.7f))
+                            HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                         }
                     }
                 },
                 bottomBar = {
-                    Surface(
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
                         color = cs.surface,
                         border = chromeBorder,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_pipboy_telemetry_bar"),
+                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                     ) {
-                        Column(
+                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .safeBottomBarPadding(),
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                PipBoyTelemetryCell(
-                                    label = "MOD",
-                                    value = localizedTabLabel(state.selectedDestination, ShellTabLabelCasing.UPPERCASE),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                PipBoyLinkGaugeCell(
-                                    statusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
-                                    modifier = Modifier.weight(1.15f),
-                                )
-                                PipBoyTelemetryCell(
-                                    label = "L$",
-                                    value = state.balance.removePrefix("L$").trim().ifBlank { "—" },
-                                    modifier = Modifier.weight(0.9f),
-                                )
-                                PipBoyTelemetryCell(
-                                    label = "CRT",
-                                    value = if (crtEnabled) "ON" else "OFF",
-                                    modifier = Modifier.weight(0.75f),
-                                )
-                            }
+                            PipBoyTelemetryCell(
+                                label = "MOD",
+                                value = localizedTabLabel(state.selectedDestination, ShellTabLabelCasing.UPPERCASE),
+                                borderWidth = chromeRuleWidth,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PipBoyLinkGaugeCell(
+                                statusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
+                                borderWidth = chromeRuleWidth,
+                                modifier = Modifier.weight(1.15f),
+                            )
+                            PipBoyTelemetryCell(
+                                label = "L$",
+                                value = state.balance.removePrefix("L$").trim().ifBlank { "—" },
+                                borderWidth = chromeRuleWidth,
+                                modifier = Modifier.weight(0.9f),
+                            )
+                            PipBoyTelemetryCell(
+                                label = "CRT",
+                                value = if (crtEnabled) "ON" else "OFF",
+                                borderWidth = chromeRuleWidth,
+                                modifier = Modifier.weight(0.75f),
+                            )
                         }
                     }
                 },
@@ -353,6 +350,7 @@ internal fun PipBoyConsoleShell(
 private fun PipBoyTelemetryCell(
     label: String,
     value: String,
+    borderWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -360,7 +358,7 @@ private fun PipBoyTelemetryCell(
     Row(
         modifier = modifier
             .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
-            .border(1.dp, cs.outlineVariant, cellShape)
+            .border(borderWidth, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,6 +383,7 @@ private fun PipBoyTelemetryCell(
 @Composable
 private fun PipBoyLinkGaugeCell(
     statusLabel: String,
+    borderWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -393,7 +392,7 @@ private fun PipBoyLinkGaugeCell(
     Column(
         modifier = modifier
             .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
-            .border(1.dp, cs.outlineVariant, cellShape)
+            .border(borderWidth, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -580,79 +579,71 @@ internal fun StargateCommandShell(
                 }
             },
             bottomBar = {
-                Surface(
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
                     color = cs.surfaceContainerLow,
                     border = chromeBorder,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .testTag("shell_stargate_dock"),
+                    modifier = Modifier.testTag("shell_stargate_dock"),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .safeBottomBarPadding(),
-                    ) {
-                        HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
-                        AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                                vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
-                            Box(
-                                modifier = itemModifier
-                                    .defaultMinSize(minHeight = 52.dp)
-                                    .clip(navShape)
-                                    .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
-                                    .border(
-                                        width = if (active) 1.25.dp else 0.75.dp,
-                                        color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
-                                        shape = navShape,
-                                    )
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    )
-                                    .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                contentAlignment = Alignment.Center,
+                    HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                    AdaptiveCompactNavBar(
+                        items = NavDestination.COMPACT_ITEMS,
+                        selectedItem = state.selectedDestination.compactSelection(),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                    ) { dest, itemModifier, isScrollable ->
+                        val active = state.selectedDestination.compactSelection() == dest
+                        Box(
+                            modifier = itemModifier
+                                .defaultMinSize(minHeight = 52.dp)
+                                .clip(navShape)
+                                .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                .border(
+                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.6f).coerceAtLeast(0.75.dp),
+                                    color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
+                                    shape = navShape,
+                                )
+                                .shellTabSelectable(
+                                    selected = active,
+                                    shape = navShape,
+                                    onClick = { state.onSelectDestination(dest) },
+                                )
+                                .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                .testTag("nav_tab_${dest.testTagKey}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(if (active) 18.dp else 8.dp)
-                                            .height(2.5.dp)
-                                            .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                                    )
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                        iconSize = 18.dp,
-                                        active = active,
-                                    )
-                                    Text(
-                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) cs.primary else cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        softWrap = !isScrollable,
-                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (active) 18.dp else 8.dp)
+                                        .height(2.5.dp)
+                                        .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                                )
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    iconSize = 18.dp,
+                                    active = active,
+                                )
+                                Text(
+                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) cs.primary else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = !isScrollable,
+                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -883,7 +874,7 @@ internal fun LiquidGlassShell(
                                                 .clip(navShape)
                                                 .background(cs.primaryContainer.copy(alpha = 0.85f))
                                                 .border(
-                                                    1.dp,
+                                                    chromeRuleWidth,
                                                     cs.outlineVariant,
                                                     navShape,
                                                 )
@@ -1031,6 +1022,7 @@ internal fun M3ExpressiveShell(
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     TopAppBar(
+                        modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = cs.surfaceContainerLow,
@@ -1063,21 +1055,18 @@ internal fun M3ExpressiveShell(
             },
             bottomBar = {
                 if (rememberShouldScrollCompactNavBar()) {
-                    Surface(
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         border = chromeBorder,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_m3_expressive_dock"),
+                        modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
                             forceScroll = true,
-                            modifier = Modifier.safeBottomBarPadding(),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                                 vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 8.dp),

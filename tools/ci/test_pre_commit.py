@@ -217,7 +217,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         self._git(repo, "add", "gradle/libs.versions.toml")
 
         # Modify filament only in the working tree (unstaged).
-        unstaged_content = staged_content.replace('filament = "1.81.1"', 'filament = "1.82.0"', 1)
+        unstaged_content = staged_content.replace('filament = "1.82.0"', 'filament = "1.83.0"', 1)
         self.assertNotEqual(staged_content, unstaged_content)
         catalog.write_text(unstaged_content, encoding="utf-8")
 
@@ -233,7 +233,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         repo = self._create_git_fixture()
         catalog = repo / "gradle/libs.versions.toml"
         original = catalog.read_text(encoding="utf-8")
-        updated = original.replace('filament = "1.81.1"', 'filament = "1.82.0"', 1)
+        updated = original.replace('filament = "1.82.0"', 'filament = "1.83.0"', 1)
         self.assertNotEqual(original, updated)
         catalog.write_text(updated, encoding="utf-8")
         self._git(repo, "add", "gradle/libs.versions.toml")
@@ -434,41 +434,60 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 self.assertFalse((repo / ".gradlew-calls.log").exists())
 
     def test_gradle_invocation_includes_android_test_compile_and_strict_verification(self) -> None:
-        repo = self._create_git_fixture()
-        kt_file = repo / "app/src/androidTest/kotlin/Dummy.kt"
-        kt_file.parent.mkdir(parents=True, exist_ok=True)
-        kt_file.write_text("class Dummy\n", encoding="utf-8")
-        self._git(repo, "add", "app/src/androidTest/kotlin/Dummy.kt")
-
-        result = self._run_pre_commit_without_matc(repo)
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        wear_tasks = (
+            ":wear:testDebugUnitTest",
+            ":wear:checkDebugAarMetadata",
+            ":wear:checkReleaseAarMetadata",
+            ":wear:lintDebug",
+            ":wear:lintRelease",
         )
-        gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(gradle_calls), 2)
-        main_args = gradle_calls[0].split()
-        for expected in (
-            "spotlessCheck",
-            ":core:test",
-            ":core:compileBenchmarkTestKotlin",
-            ":core:compileLiveTestKotlin",
-            ":mockgrid:test",
-            ":app:verifyDesignTokensParity",
-            ":app:testNativeTexcomp",
-            ":app:testNativeJ2k",
-            ":app:testDebugUnitTest",
-            ":app:compileDebugAndroidTestKotlin",
-            ":app:checkDebugAarMetadata",
-            ":app:checkReleaseAarMetadata",
-            ":app:lintDebug",
-            ":app:lintRelease",
-            "--dependency-verification=strict",
-            "--build-cache",
-        ):
-            self.assertIn(expected, main_args)
-        self.assertIn(":mockgrid:runOar", gradle_calls[1].split())
+        for include_wear in (False, True):
+            with self.subTest(include_wear=include_wear):
+                repo = self._create_git_fixture()
+                if include_wear:
+                    wear_build = repo / "wear/build.gradle.kts"
+                    wear_build.parent.mkdir(parents=True, exist_ok=True)
+                    wear_build.write_text("// stub wear build\n", encoding="utf-8")
+                kt_file = repo / "app/src/androidTest/kotlin/Dummy.kt"
+                kt_file.parent.mkdir(parents=True, exist_ok=True)
+                kt_file.write_text("class Dummy\n", encoding="utf-8")
+                self._git(repo, "add", "app/src/androidTest/kotlin/Dummy.kt")
+
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(gradle_calls), 2)
+                main_args = gradle_calls[0].split()
+                for expected in (
+                    "spotlessCheck",
+                    ":core:test",
+                    ":core:settingsTest",
+                    ":core:compileBenchmarkTestKotlin",
+                    ":core:compileLiveTestKotlin",
+                    ":mockgrid:test",
+                    ":app:verifyDesignTokensParity",
+                    ":app:testNativeTexcomp",
+                    ":app:testNativeJ2k",
+                    ":app:testDebugUnitTest",
+                    ":app:compileDebugAndroidTestKotlin",
+                    ":app:checkDebugAarMetadata",
+                    ":app:checkReleaseAarMetadata",
+                    ":app:lintDebug",
+                    ":app:lintRelease",
+                    "--dependency-verification=strict",
+                    "--build-cache",
+                ):
+                    self.assertIn(expected, main_args)
+                for wear_task in wear_tasks:
+                    if include_wear:
+                        self.assertIn(wear_task, main_args)
+                    else:
+                        self.assertNotIn(wear_task, main_args)
+                self.assertIn(":mockgrid:runOar", gradle_calls[1].split())
 
     def test_python_tests_unset_git_local_env_vars_without_affecting_later_hook_steps(self) -> None:
         repo = self._create_git_fixture()
