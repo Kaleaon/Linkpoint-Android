@@ -4,11 +4,18 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AddCustomGridDialog
@@ -148,12 +155,27 @@ class LocalGridNsdTest {
 
         // Nearby section, discovered grid row, QR scan button, and manual fields are all shown.
         val _ = composeRule.onNodeWithTag("custom_grid_nearby_section").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("custom_grid_nearby_item_0").assertIsDisplayed()
+        val nearbyItem = composeRule.onNodeWithTag("custom_grid_nearby_item_0")
+        val _ = nearbyItem.assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("custom_grid_scan_qr_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("custom_grid_uri_input").assertIsDisplayed()
 
+        // Nearby grid row enforces >= 48.dp touch targets and accepts keyboard/D-pad focus.
+        val nearbyBounds = nearbyItem.getUnclippedBoundsInRoot()
+        assertTrue(
+            "custom_grid_nearby_item_0 width (${nearbyBounds.width}) must be >= 48.dp",
+            nearbyBounds.width >= 48.dp,
+        )
+        assertTrue(
+            "custom_grid_nearby_item_0 height (${nearbyBounds.height}) must be >= 48.dp",
+            nearbyBounds.height >= 48.dp,
+        )
+        val _ = nearbyItem.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = nearbyItem.assertIsFocused()
+
         // Tapping the nearby grid populates both Login URI and Grid Label fields.
-        val _ = composeRule.onNodeWithTag("custom_grid_nearby_item_0").performClick()
+        val _ = nearbyItem.performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("custom_grid_uri_input").assertTextContains("http://192.168.1.42:9000/login")
         val _ = composeRule.onNodeWithTag("custom_grid_label_input").assertTextContains("LAN Meetup Sim")

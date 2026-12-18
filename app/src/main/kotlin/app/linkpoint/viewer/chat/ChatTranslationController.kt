@@ -463,6 +463,69 @@ class ChatTranslationController(
         return result
     }
 
+    /**
+     * Outcome returned by [translateAdHoc], pairing the raw [TranslationResult] with the
+     * governance and network metadata needed to surface a model download prompt when a pack is
+     * missing.
+     */
+    data class AdHocTranslationOutcome(
+        val result: TranslationResult,
+        val isMeteredConnection: Boolean,
+        val wifiOnlyEnabled: Boolean,
+        val isLowStorage: Boolean,
+    )
+
+    /**
+     * Translates arbitrary on-demand text (such as OCR text from Visual Lens) into the user's
+     * configured target language using the shared [MlKitChatTranslationEngine] and
+     * [TranslationModelGovernance] rules while preserving embedded SLURLs and URLs verbatim.
+     */
+    suspend fun translateAdHoc(
+        text: String,
+        allowMeteredDownload: Boolean = false,
+    ): AdHocTranslationOutcome {
+        val targetLang = SupportedTranslationLanguages.normalizeCode(targetLanguageProvider()) ?: "en"
+        val wifiOnly = wifiOnlyProvider()
+        val metered = isMeteredNetworkProvider()
+        val lowStorage = governance?.hasSufficientFreeDisk() == false
+        val canDownloadNow = !lowStorage && (allowMeteredDownload || !wifiOnly || !metered)
+        val firstAttempt = engine.translate(
+            text = text,
+            targetLanguage = targetLang,
+            allowDownload = false,
+            requireWifi = wifiOnly && !allowMeteredDownload,
+        )
+        val resolved = when (firstAttempt) {
+            is TranslationResult.ModelDownloadRequired -> {
+                if (!canDownloadNow) {
+                    firstAttempt
+                } else {
+                    evictExcessModelsBeforeDownload(
+                        setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
+                    )
+                    engine.translate(
+                        text = text,
+                        targetLanguage = targetLang,
+                        sourceLanguageHint = firstAttempt.sourceLanguage,
+                        allowDownload = true,
+                        requireWifi = wifiOnly && !allowMeteredDownload,
+                    )
+                }
+            }
+
+            else -> firstAttempt
+        }
+        if (resolved is TranslationResult.Translated) {
+            governance?.recordUsage(resolved.sourceLanguage, resolved.targetLanguage)
+        }
+        return AdHocTranslationOutcome(
+            result = resolved,
+            isMeteredConnection = metered,
+            wifiOnlyEnabled = wifiOnly,
+            isLowStorage = lowStorage,
+        )
+    }
+
     /** Confirms a pending offline model download prompt (optionally allowing metered network). */
     fun confirmPendingModelDownload(allowMetered: Boolean = true) {
         val prompt = _pendingDownloadPrompt.value ?: return
