@@ -122,6 +122,7 @@ string:social_chat_local
 string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
+string:social_recent_filter_chat
 string:tab_chat
 string:tab_inventory_rail
 string:world_build_studio_pbr_tex_normal_short
@@ -166,6 +167,7 @@ string:shell_root_split_cockpit_label
 string:social_chat_local
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
+string:social_recent_filter_chat
 string:tab_inventory_rail
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
@@ -232,6 +234,7 @@ string:social_chat_messages
 string:social_info_inventory_sort_alpha
 string:social_people_hub_tab_contacts
 string:social_people_message
+string:social_recent_filter_chat
 string:tab_inventory_rail
 string:tab_transactions
 string:upload_kind_animation_folder
@@ -321,6 +324,10 @@ string:social_info_inventory_sort_alpha
 string:social_info_teleport
 string:social_profile_extras_partner
 string:social_profile_extras_web
+string:social_recent_filter_chat
+string:social_recent_filter_im
+string:social_recent_sort_name
+string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_live_count
 string:sound_audio_profile_neutral
@@ -393,6 +400,9 @@ string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_partner
 string:social_profile_extras_web
+string:social_recent_filter_chat
+string:social_recent_filter_im
+string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
@@ -434,8 +444,12 @@ string:world_world_performance_vram_mb_sync_csm_ibl
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:social_recent_filter_im
+string:social_recent_source_im
 
 [values-ko]
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:social_recent_filter_im
+string:social_recent_source_im
