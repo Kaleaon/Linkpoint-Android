@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,24 +30,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -272,7 +273,6 @@ internal fun AnimationExplorerPanelContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val offlineBanner = stringResource(R.string.world_animation_explorer_offline_hint)
     val activeCount = remember(rows, hideOwned) {
         AnimationExplorerLogic.filterRows(rows, AnimationExplorerTab.ACTIVE, hideOwned).size
@@ -280,6 +280,15 @@ internal fun AnimationExplorerPanelContent(
     val recentCount = remember(rows, hideOwned) {
         AnimationExplorerLogic.filterRows(rows, AnimationExplorerTab.RECENT, hideOwned).size
     }
+    val activeTabLabel = stringResource(R.string.world_animation_explorer_tab_active, activeCount)
+    val recentTabLabel = stringResource(R.string.world_animation_explorer_tab_recent, recentCount)
+    val tabs = remember(activeTabLabel, recentTabLabel) {
+        listOf(
+            SubViewEntry(id = TAB_ACTIVE_ID, label = activeTabLabel),
+            SubViewEntry(id = TAB_RECENT_ID, label = recentTabLabel),
+        )
+    }
+    val selectedTabId = if (selectedTab == AnimationExplorerTab.ACTIVE) TAB_ACTIVE_ID else TAB_RECENT_ID
     val visibleRows = remember(rows, selectedTab, hideOwned) {
         AnimationExplorerLogic.filterRows(rows, selectedTab, hideOwned)
     }
@@ -304,89 +313,50 @@ internal fun AnimationExplorerPanelContent(
         },
         modifier = modifier.testTag("animation_explorer_panel"),
     ) {
-        // Single-row control bar: segmented Active/Recent tabs + Hide owned toggle
-        Row(
+        // Segmented Active/Recent tabs + dedicated Hide owned switch row so narrow screens never clip
+        ThemedSegmentedSubViewBar(
+            entries = tabs,
+            selectedId = selectedTabId,
+            onSelect = { id ->
+                onSelectTab(
+                    if (id == TAB_RECENT_ID) {
+                        AnimationExplorerTab.RECENT
+                    } else {
+                        AnimationExplorerTab.ACTIVE
+                    },
+                )
+            },
+            hideOnLcars = false,
+            scrollable = false,
+            testTagProvider = { "animation_explorer_tab_${it.id}" },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = look.buttonShape,
-                color = cs.surface,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier.testTag("animation_explorer_tabs"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AnimationExplorerTabChip(
-                        label = stringResource(R.string.world_animation_explorer_tab_active, activeCount),
-                        isSelected = selectedTab == AnimationExplorerTab.ACTIVE,
-                        onClick = { onSelectTab(AnimationExplorerTab.ACTIVE) },
-                        modifier = Modifier.testTag("animation_explorer_tab_active"),
-                    )
-                    AnimationExplorerTabChip(
-                        label = stringResource(R.string.world_animation_explorer_tab_recent, recentCount),
-                        isSelected = selectedTab == AnimationExplorerTab.RECENT,
-                        onClick = { onSelectTab(AnimationExplorerTab.RECENT) },
-                        modifier = Modifier.testTag("animation_explorer_tab_recent"),
-                    )
-                }
-            }
+                .padding(top = 6.dp),
+        )
 
-            Row(
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(look.buttonShape)
-                    .toggleable(
-                        value = hideOwned,
-                        role = Role.Switch,
-                        onValueChange = onToggleHideOwned,
-                    )
-                    .padding(horizontal = 6.dp)
-                    .testTag("animation_explorer_hide_owned_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_animation_explorer_hide_owned),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                ThemedSwitch(
-                    checked = hideOwned,
-                    onCheckedChange = null,
-                )
-            }
-        }
+        ThemedSwitchRow(
+            title = stringResource(R.string.world_animation_explorer_hide_owned),
+            checked = hideOwned,
+            onCheckedChange = onToggleHideOwned,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .testTag("animation_explorer_hide_owned_toggle"),
+        )
 
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
 
         // Scrollable list of animation rows
         if (visibleRows.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .testTag("animation_explorer_empty"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (selectedTab == AnimationExplorerTab.ACTIVE) {
-                        stringResource(R.string.world_animation_explorer_empty_active)
-                    } else {
-                        stringResource(R.string.world_animation_explorer_empty_recent)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            LinkpointStateBlock(
+                message = if (selectedTab == AnimationExplorerTab.ACTIVE) {
+                    stringResource(R.string.world_animation_explorer_empty_active)
+                } else {
+                    stringResource(R.string.world_animation_explorer_empty_recent)
+                },
+                kind = StateBlockKind.EMPTY,
+                scrollable = false,
+                modifier = Modifier.testTag("animation_explorer_empty"),
+            )
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -439,37 +409,8 @@ internal fun AnimationExplorerPanelContent(
     }
 }
 
-@Composable
-private fun AnimationExplorerTabChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.buttonShape)
-            .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.2f) else Color.Transparent)
-            .semantics {
-                selected = isSelected
-            }
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
+private const val TAB_ACTIVE_ID = "active"
+private const val TAB_RECENT_ID = "recent"
 
 @Composable
 private fun AnimationExplorerRowItem(
@@ -537,123 +478,104 @@ private fun AnimationExplorerRowItem(
                 )
             }
             if (!expanded && row.active) {
-                AnimationExplorerPillAction(
-                    label = stringResource(R.string.world_animation_explorer_action_stop),
-                    enabled = isConnected,
-                    containerColor = cs.surface,
-                    contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant,
+                ThemedButton(
                     onClick = onStop,
-                    modifier = Modifier.testTag("animation_explorer_quick_stop_${row.animationId}"),
-                )
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("animation_explorer_quick_stop_${row.animationId}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_animation_explorer_action_stop),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
         if (expanded) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val blacklistEnabled = row.canRevokeOrBlacklist && !row.isBlacklisted
+            ThemedFlowActionRow(
+                modifier = Modifier.padding(top = 10.dp),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
-                AnimationExplorerPillAction(
-                    label = if (row.isPreviewing) {
-                        stringResource(R.string.world_animation_explorer_action_preview_stop)
-                    } else {
-                        stringResource(R.string.world_animation_explorer_action_preview)
-                    },
-                    enabled = true,
-                    containerColor = if (row.isPreviewing) cs.primaryContainer.copy(alpha = 0.2f) else cs.surface,
-                    contentColor = if (row.isPreviewing) cs.primary else cs.onSurface,
-                    borderColor = if (row.isPreviewing) cs.primary.copy(alpha = 0.35f) else cs.outlineVariant,
+                ThemedButton(
                     onClick = onPreview,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_preview_${row.animationId}"),
-                )
-                AnimationExplorerPillAction(
-                    label = stringResource(R.string.world_animation_explorer_action_stop),
-                    enabled = isConnected && row.active,
-                    containerColor = cs.surface,
-                    contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant,
-                    onClick = onStop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_stop_${row.animationId}"),
-                )
-                AnimationExplorerPillAction(
-                    label = stringResource(R.string.world_animation_explorer_action_stop_revoke),
-                    enabled = isConnected && row.canRevokeOrBlacklist,
-                    containerColor = cs.primaryContainer.copy(alpha = 0.2f),
-                    contentColor = cs.primary,
-                    borderColor = cs.primary.copy(alpha = 0.35f),
-                    onClick = onStopAndRevoke,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("animation_explorer_action_stop_revoke_${row.animationId}"),
-                )
-                AnimationExplorerPillAction(
-                    label = if (row.isBlacklisted) {
-                        stringResource(R.string.world_animation_explorer_action_blacklisted)
+                    enabled = true,
+                    variant = if (row.isPreviewing) {
+                        ThemedButtonVariant.TONAL
                     } else {
-                        stringResource(R.string.world_animation_explorer_action_blacklist)
+                        ThemedButtonVariant.OUTLINED
                     },
-                    enabled = row.canRevokeOrBlacklist && !row.isBlacklisted,
-                    containerColor = cs.error.copy(alpha = 0.15f),
-                    contentColor = cs.error,
-                    borderColor = null,
-                    onClick = onBlacklist,
                     modifier = Modifier
-                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("animation_explorer_action_preview_${row.animationId}"),
+                ) {
+                    Text(
+                        text = if (row.isPreviewing) {
+                            stringResource(R.string.world_animation_explorer_action_preview_stop)
+                        } else {
+                            stringResource(R.string.world_animation_explorer_action_preview)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onStop,
+                    enabled = isConnected && row.active,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("animation_explorer_action_stop_${row.animationId}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_animation_explorer_action_stop),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onStopAndRevoke,
+                    enabled = isConnected && row.canRevokeOrBlacklist,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("animation_explorer_action_stop_revoke_${row.animationId}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_animation_explorer_action_stop_revoke),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onBlacklist,
+                    enabled = blacklistEnabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    border = BorderStroke(
+                        1.dp,
+                        if (blacklistEnabled) cs.error.copy(alpha = 0.55f) else cs.error.copy(alpha = 0.25f),
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("animation_explorer_action_blacklist_${row.animationId}"),
-                )
+                ) {
+                    Text(
+                        text = if (row.isBlacklisted) {
+                            stringResource(R.string.world_animation_explorer_action_blacklisted)
+                        } else {
+                            stringResource(R.string.world_animation_explorer_action_blacklist)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun AnimationExplorerPillAction(
-    label: String,
-    enabled: Boolean,
-    containerColor: Color,
-    contentColor: Color,
-    borderColor: Color?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val look = LocalLinkpointLook.current
-    val effectiveContainer = if (enabled) containerColor else containerColor.copy(alpha = 0.45f)
-    val effectiveContent = if (enabled) contentColor else contentColor.copy(alpha = 0.42f)
-    val effectiveBorder = borderColor?.let {
-        BorderStroke(1.dp, if (enabled) it else it.copy(alpha = 0.4f))
-    }
-    Surface(
-        shape = look.buttonShape,
-        color = effectiveContainer,
-        contentColor = effectiveContent,
-        border = effectiveBorder,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.buttonShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
