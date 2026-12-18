@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">已折叠</string>
+    <string name="a11y_state_expanded">已展开</string>
     <string name="action_cancel">取消</string>
     <string name="action_retry">重试</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
