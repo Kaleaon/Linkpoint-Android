@@ -64,6 +64,59 @@ class TierFilteredMaterialLoadingTest {
     }
 
     @Test
+    fun `coordinateRenderAttempt resolves optional materials after prepareAttempt downgrades tier to CONSTRAINED`() = runBlocking {
+        var currentTier = DeviceTier.STANDARD
+        val prepared = mutableListOf<String>()
+        val attached = mutableListOf<String>()
+        val warmed = mutableListOf<String>()
+
+        val engine = StagedMaterialPreloader.coordinateRenderAttempt(
+            shouldTrack = true,
+            isActive = MutableStateFlow(true),
+            beginAttempt = {},
+            completeAttempt = {},
+            needsCorePreload = false,
+            prepareAttempt = {
+                currentTier = DeviceTier.CONSTRAINED
+            },
+            resolveOptionalNames = {
+                RenderTierPolicy.forTier(currentTier)
+                    .filterOptionalMaterialNames(Materials.OPTIONAL_MATERIAL_NAMES)
+            },
+            preloadCore = { emptyMap() },
+            createEngine = { "filament-downgraded-constrained" },
+            requiresFirstFrame = { true },
+            attachFirstFrameListener = { _, onRendered -> onRendered() },
+            onEngineReady = {},
+            prepareOptional = { name ->
+                prepared += name
+                PreparedMaterialPayload(name, ByteArray(8) { 1 }, MobileMaterialCompiler.SOURCE_ASSET, 0L)
+            },
+            attachOptional = { _, name, _ ->
+                attached += name
+                true
+            },
+            warmOptionalVariant = { _, name ->
+                warmed += name
+            },
+        )
+
+        assertEquals("filament-downgraded-constrained", engine)
+        assertEquals(listOf("beacon", "weather_precip", "avatar_silhouette"), prepared)
+        assertEquals(listOf("beacon", "weather_precip", "avatar_silhouette"), attached)
+        assertEquals(listOf("beacon", "weather_precip", "avatar_silhouette"), warmed)
+        for (disabled in listOf(
+            RenderTierPolicy.MATERIAL_AURORA_SKY,
+            RenderTierPolicy.MATERIAL_GOD_RAYS,
+            RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
+        )) {
+            assertFalse("$disabled must not be prepared after downgrade", disabled in prepared)
+            assertFalse("$disabled must not be attached after downgrade", disabled in attached)
+            assertFalse("$disabled must not be warmed after downgrade", disabled in warmed)
+        }
+    }
+
+    @Test
     fun `Materials startup core and prim_mirror gating and warmCoreVariants filtering respect DeviceTier and isTwoPassBlendAllowed`() {
         assertFalse(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.CONSTRAINED))
         assertTrue(Materials.shouldLoadPrimMirrorAtStartup(DeviceTier.STANDARD))

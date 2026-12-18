@@ -14,6 +14,18 @@ enum class AvatarRenderOverride {
     ALWAYS_JELLYDOLL,
 }
 
+/** Per-attachment Avatar Rendering Cost (ARC) breakdown entry. */
+data class AttachmentComplexity(
+    val localId: Long,
+    val fullId: UUID? = null,
+    val attachItemId: UUID? = null,
+    val displayName: String? = null,
+    val attachmentPoint: Int = 0,
+    val score: Int,
+    val triangleEstimate: Int,
+    val isMesh: Boolean,
+)
+
 /** Evaluated complexity report for one avatar in the region. */
 data class AvatarComplexityReport(
     val avatarId: UUID,
@@ -22,6 +34,7 @@ data class AvatarComplexityReport(
     val attachmentCount: Int,
     val triangleEstimate: Int,
     val isJellyDoll: Boolean,
+    val attachments: List<AttachmentComplexity> = emptyList(),
 )
 
 /**
@@ -37,9 +50,16 @@ object AvatarComplexity {
     const val MAX_COMPLEXITY_LIMIT = 350_000
     const val BASE_SYSTEM_AVATAR_COST = 1_500
 
+    private class AttachmentAccumulator(
+        val root: SimObject,
+        var score: Int = 0,
+        var triangles: Int = 0,
+        var isMesh: Boolean = false,
+    )
+
     /**
      * Estimate ARC score for an avatar from its non-HUD body attachments and known decoded
-     * triangle counts.
+     * triangle counts, retaining per-attachment costs sorted descending by ARC score.
      */
     fun evaluate(
         avatar: SimObject,
@@ -48,9 +68,25 @@ object AvatarComplexity {
         maxComplexity: Int = DEFAULT_MAX_COMPLEXITY,
         isSelf: Boolean = false,
         override: AvatarRenderOverride = AvatarRenderOverride.AUTO,
+        nameLookup: ((SimObject) -> String?)? = null,
     ): AvatarComplexityReport {
         var score = BASE_SYSTEM_AVATAR_COST
         var totalTris = 2_400
+
+        val byLocalId = if (bodyAttachments.size > 1) {
+            HashMap<Long, SimObject>(bodyAttachments.size * 2).apply {
+                for (att in bodyAttachments) {
+                    this[att.localId] = att
+                }
+            }
+        } else {
+            null
+        }
+        val accumulators = if (bodyAttachments.isNotEmpty()) {
+            LinkedHashMap<Long, AttachmentAccumulator>(bodyAttachments.size * 2)
+        } else {
+            null
+        }
 
         for (att in bodyAttachments) {
             val tris = triangleLookup(att).coerceAtLeast(12)
@@ -69,6 +105,37 @@ object AvatarComplexity {
                 if (te.default.glow > 0f) partCost += 120
             }
             score += partCost
+
+            val root = resolveAttachmentRoot(att, avatar.localId, byLocalId)
+            val acc = accumulators!!.getOrPut(root.localId) { AttachmentAccumulator(root) }
+            acc.score += partCost
+            acc.triangles += tris
+            if (isMesh) acc.isMesh = true
+        }
+
+        val attachmentEntries = if (accumulators.isNullOrEmpty()) {
+            emptyList()
+        } else {
+            ArrayList<AttachmentComplexity>(accumulators.size).apply {
+                for (acc in accumulators.values) {
+                    val root = acc.root
+                    this += AttachmentComplexity(
+                        localId = root.localId,
+                        fullId = root.fullId,
+                        attachItemId = root.attachItemId,
+                        displayName = nameLookup?.invoke(root)?.takeIf { it.isNotBlank() },
+                        attachmentPoint = root.attachmentPoint,
+                        score = acc.score,
+                        triangleEstimate = acc.triangles,
+                        isMesh = acc.isMesh,
+                    )
+                }
+                sortWith(
+                    compareByDescending<AttachmentComplexity> { it.score }
+                        .thenByDescending { it.triangleEstimate }
+                        .thenBy { it.localId },
+                )
+            }
         }
 
         val jelly = when {
@@ -92,7 +159,24 @@ object AvatarComplexity {
             attachmentCount = bodyAttachments.size,
             triangleEstimate = totalTris,
             isJellyDoll = jelly,
+            attachments = attachmentEntries,
         )
+    }
+
+    private fun resolveAttachmentRoot(
+        obj: SimObject,
+        avatarLocalId: Long,
+        byLocalId: Map<Long, SimObject>?,
+    ): SimObject {
+        if (byLocalId == null || obj.parentId == avatarLocalId || obj.parentId == 0L) return obj
+        var current = obj
+        var hops = 0
+        while (hops < 16 && current.parentId != avatarLocalId && current.parentId != 0L) {
+            val parent = byLocalId[current.parentId] ?: break
+            current = parent
+            hops++
+        }
+        return current
     }
 
     /** Deterministic tinted pastel color per avatar UUID for JellyDoll impostors (RGB 0..1). */

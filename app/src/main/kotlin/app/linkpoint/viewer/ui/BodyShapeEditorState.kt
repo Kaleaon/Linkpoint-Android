@@ -670,7 +670,13 @@ internal data class BodyShapeEditorState(
             this
         }
 
-        is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking, is AppearanceSyncState.Idle -> this
+        is AppearanceSyncState.Idle -> if (syncPending) {
+            copy(syncPending = false, syncSaveAsNewPending = false)
+        } else {
+            this
+        }
+
+        is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> this
     }
 
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState {

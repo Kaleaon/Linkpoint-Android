@@ -456,7 +456,13 @@ class AsyncMaterialPreloadAndStagedInitTest {
         )
         assertTrue(
             "WorldScreen must preload tier-filtered core material payloads off main thread with targetApi",
-            worldScreen.contains("MobileMaterialCompiler.prepareCoreMaterialPayloads(\n                    ctx,\n                    names = initialCoreNames,\n                    targetApi = preFlightTargetApi,\n                )"),
+            worldScreen.contains(
+                "MobileMaterialCompiler.prepareCoreMaterialPayloads(\n" +
+                    "                    ctx,\n" +
+                    "                    names = Materials.selectCoreStartupMaterialNames(host.deviceTier),\n" +
+                    "                    targetApi = preFlightTargetApi,\n" +
+                    "                )",
+            ),
         )
         assertTrue(
             "WorldScreen must prepare optional materials asynchronously with targetApi",

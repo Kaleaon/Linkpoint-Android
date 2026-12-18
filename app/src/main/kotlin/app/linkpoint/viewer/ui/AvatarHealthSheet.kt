@@ -40,10 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +55,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.AvatarHealthSnapshot
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -85,13 +92,30 @@ fun AvatarHealthSheet(
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val connState by host.session.state.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
     val capabilities by host.session.capabilities.collectAsState()
     val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
+    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val objectProps by host.session.objectProperties.collectAsState()
+    val inv by host.session.inventory.collectAsState()
     val scriptControls by host.session.scriptControls.collectAsState()
+    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsState()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsState()
+    val selfId = host.session.selfId
+    val selfComplexity = remember(
+        rendererSelfComplexity,
+        structuralRevision,
+        maxAvatarComplexity,
+        objectProps,
+        selfId,
+    ) {
+        host.resolveSelfAvatarComplexity(rendererSelfComplexity)
+    }
+    var showAllComplexityAttachments by remember { mutableStateOf(false) }
     val snapshot = remember(appearanceRevision, scriptControls, connState) {
         if (isConnected) {
             runCatching { host.session.avatarHealthSnapshot() }.getOrElse { AvatarHealthSnapshot() }
@@ -296,6 +320,167 @@ fun AvatarHealthSheet(
                     .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
             )
+        }
+
+        // Self Avatar Complexity (ARC) breakdown & one-tap detach
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = cs.surfaceContainerLow,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("avatar_health_complexity_section"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_avatar_health_complexity_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                val complexityReport = selfComplexity
+                if (complexityReport == null) {
+                    Text(
+                        text = stringResource(R.string.world_avatar_health_complexity_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("avatar_health_complexity_status"),
+                    )
+                } else {
+                    SelfAvatarComplexityMetricsContent(
+                        report = complexityReport,
+                        maxAvatarComplexity = maxAvatarComplexity,
+                        modifier = Modifier.testTag("avatar_health_complexity_summary"),
+                    )
+                    val entries = complexityReport.attachments
+                    if (entries.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.world_avatar_health_complexity_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("avatar_health_complexity_status"),
+                        )
+                    } else {
+                        val visibleEntries = if (showAllComplexityAttachments || entries.size <= 5) {
+                            entries
+                        } else {
+                            entries.take(5)
+                        }
+                        val detachLabel = stringResource(R.string.world_avatar_health_complexity_detach)
+                        for ((idx, entry) in visibleEntries.withIndex()) {
+                            if (idx > 0) {
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                            }
+                            val resolvedName = resolveComplexityAttachmentName(
+                                entry = entry,
+                                host = host,
+                                inv = inv,
+                            )
+                            val pointLabel = if (entry.attachmentPoint > 0) {
+                                AttachmentPoints.nameOf(entry.attachmentPoint)
+                            } else {
+                                ""
+                            }
+                            val metricsLine = if (pointLabel.isNotBlank()) {
+                                stringResource(
+                                    R.string.world_avatar_health_complexity_entry_point_metrics,
+                                    pointLabel,
+                                    formatArcInteger(entry.score),
+                                    formatArcInteger(entry.triangleEstimate),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.world_avatar_health_complexity_entry_metrics,
+                                    formatArcInteger(entry.score),
+                                    formatArcInteger(entry.triangleEstimate),
+                                )
+                            }
+                            val isHeavy = isHeavyAttachmentComplexity(entry.score, maxAvatarComplexity)
+                            val detachCd = AccessibleControlsDefaults.formatEntityActionLabel(detachLabel, resolvedName)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .testTag("avatar_health_complexity_row_${entry.localId}"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = resolvedName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = metricsLine,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = if (isHeavy) cs.secondary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        val pointNameLower = pointLabel.lowercase()
+                                        val attachId = entry.attachItemId
+                                        val res = if (attachId != null) {
+                                            host.session.detachInventoryItemResult(
+                                                attachId,
+                                                pointNameLower.ifEmpty {
+                                                    host.session.resolveAttachmentPointName(attachId).orEmpty()
+                                                },
+                                            )
+                                        } else {
+                                            host.session.detachWornObjectResult(entry.localId, pointNameLower)
+                                        }
+                                        statusMessage = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                            ctx.getString(R.string.outfits_item_detached, resolvedName)
+                                        }
+                                    },
+                                    enabled = isConnected,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = detachCd }
+                                        .testTag("avatar_health_complexity_detach_${entry.localId}"),
+                                ) {
+                                    Text(detachLabel)
+                                }
+                            }
+                        }
+                        if (entries.size > 5) {
+                            ThemedButton(
+                                onClick = { showAllComplexityAttachments = !showAllComplexityAttachments },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("avatar_health_complexity_toggle_all"),
+                            ) {
+                                Text(
+                                    text = if (showAllComplexityAttachments) {
+                                        stringResource(R.string.world_avatar_health_complexity_show_less)
+                                    } else {
+                                        stringResource(R.string.world_avatar_health_complexity_show_all, entries.size)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Worn attachment script memory (AttachmentResources capability)
@@ -545,5 +730,24 @@ private fun AvatarHealthActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+internal fun resolveComplexityAttachmentName(
+    entry: AttachmentComplexity,
+    host: ViewerHost,
+    inv: InventoryState,
+): String {
+    entry.displayName?.takeIf { it.isNotBlank() }?.let { return it }
+    host.session.objectPropertiesFor(entry.localId, entry.fullId)?.name?.takeIf { it.isNotBlank() }?.let { return it }
+    entry.attachItemId?.let { itemId ->
+        inv.findItem(itemId)?.let { item ->
+            inv.resolveItem(item).name.ifBlank { item.name }.takeIf { it.isNotBlank() }?.let { return it }
+        }
+    }
+    return if (entry.attachmentPoint > 0) {
+        AttachmentPoints.nameOf(entry.attachmentPoint)
+    } else {
+        "Attachment"
     }
 }
