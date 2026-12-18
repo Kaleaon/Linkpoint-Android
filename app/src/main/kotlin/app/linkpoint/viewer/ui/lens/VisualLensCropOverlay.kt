@@ -104,22 +104,31 @@ fun VisualLensCropOverlay(
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
                 .semantics { contentDescription = cropSurfaceDesc }
-                .linkpointFocusable()
+                .linkpointFocusable(shape = look.cardShape)
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val step = 0.02f
-                    val (dx, dy) = when (event.key) {
+                    val step = 0.04f
+                    val delta = when (event.key) {
                         Key.DirectionLeft -> -step to 0f
+
                         Key.DirectionRight -> step to 0f
+
                         Key.DirectionUp -> 0f to -step
+
                         Key.DirectionDown -> 0f to step
+
+                        Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                            onConfirmScan()
+                            return@onKeyEvent true
+                        }
+
                         else -> return@onKeyEvent false
                     }
                     val updated = applyCropDrag(
                         current = latestCrop,
                         handle = CropDragHandle.MOVE,
-                        dx = dx,
-                        dy = dy,
+                        dx = delta.first,
+                        dy = delta.second,
                     )
                     latestCrop = updated
                     onCropChange(updated)

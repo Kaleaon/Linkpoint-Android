@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -133,6 +134,7 @@ fun EstateAdminTabs(
     onStatus: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val region by host.session.region.collectAsState()
     val estateAccess by host.session.estateAccess.collectAsState()
@@ -322,7 +324,7 @@ fun EstateAdminTabs(
                                     host.session.updateEstateAccess(activeListKind.addFlag, target.first)
                                 }
                             ) {
-                                onStatus("Updated estate list for ${target.second}.")
+                                onStatus(context.getString(R.string.world_estate_status_updated_list, target.second))
                                 searchQuery = ""
                             }
                         },
@@ -391,7 +393,7 @@ fun EstateAdminTabs(
                                                     host.session.updateEstateAccess(activeListKind.removeFlag, id)
                                                 }
                                             ) {
-                                                onStatus("Removed $label from estate list.")
+                                                onStatus(context.getString(R.string.world_estate_status_removed_from_list, label))
                                             }
                                         },
                                         enabled = canEdit,
@@ -567,7 +569,7 @@ fun EstateAdminTabs(
                                         )
                                     }
                                 ) {
-                                    onStatus("Applied region settings.")
+                                    onStatus(context.getString(R.string.world_estate_status_applied_region_settings))
                                 }
                             },
                             enabled = canEdit,
@@ -623,7 +625,7 @@ fun EstateAdminTabs(
                                         host.session.setRegionDebug(disableScripts, disableCollisions, disablePhysics)
                                     }
                                 ) {
-                                    onStatus("Applied region debug switches.")
+                                    onStatus(context.getString(R.string.world_estate_status_applied_debug_switches))
                                 }
                             },
                             enabled = canEdit,
@@ -709,7 +711,7 @@ fun EstateAdminTabs(
                                         onStatus(disconnectedMsg)
                                     } else {
                                         val _ = host.session.updateEstateInfo(name, nextFlags)
-                                        onStatus("Applied estate settings.")
+                                        onStatus(context.getString(R.string.world_estate_status_applied_estate_settings))
                                     }
                                 }
                             },
@@ -732,7 +734,7 @@ fun EstateAdminTabs(
                         host.session.requestEstateInfo()
                     }
                 ) {
-                    onStatus("Requested region and estate info.")
+                    onStatus(context.getString(R.string.world_estate_status_requested_info))
                 }
             },
             enabled = isConnected,
@@ -777,7 +779,7 @@ fun EstateAdminTabs(
                                                 host.session.teleportHomeUser(avatar.id)
                                             }
                                         ) {
-                                            onStatus("Sent $label home.")
+                                            onStatus(context.getString(R.string.world_estate_status_sent_home, label))
                                         }
                                     }
 
@@ -813,7 +815,7 @@ fun EstateAdminTabs(
                         host.session.updateEstateAccess(EstateAccessDeltaFlags.BANNED_AGENT_ADD, targetId)
                     }
                 ) {
-                    onStatus("Banned $label from estate.")
+                    onStatus(context.getString(R.string.world_estate_status_banned, label))
                     searchQuery = ""
                 }
             },
@@ -834,7 +836,7 @@ fun EstateAdminTabs(
                         host.session.kickEstateUser(targetId)
                     }
                 ) {
-                    onStatus("Kicked $label from estate.")
+                    onStatus(context.getString(R.string.world_estate_status_kicked, label))
                 }
             },
         )
@@ -854,7 +856,7 @@ fun EstateAdminTabs(
                         host.session.teleportHomeAllUsers()
                     }
                 ) {
-                    onStatus("Teleported all residents home.")
+                    onStatus(context.getString(R.string.world_estate_status_teleported_all_home))
                 }
             },
         )
@@ -874,7 +876,7 @@ fun EstateAdminTabs(
                         host.session.setRegionDebug(scripts, collisions, physics)
                     }
                 ) {
-                    onStatus("Applied region debug switches.")
+                    onStatus(context.getString(R.string.world_estate_status_applied_debug_switches))
                 }
             },
         )

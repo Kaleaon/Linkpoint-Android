@@ -727,6 +727,7 @@ object Geometry {
             }
             tBuf.fill(0f, 0, floatCount)
             bBuf.fill(0f, 0, floatCount)
+            var sawDegenerateUv = false
             var t = 0
             while (t + 2 < indices.size) {
                 val i0 = indices[t]
@@ -755,7 +756,10 @@ object Geometry {
                 val dv2 = uvs[uv2 + 1] - uvs[uv0 + 1]
 
                 val det = du1 * dv2 - du2 * dv1
-                if (!det.isFinite() || abs(det) <= 1e-12f) continue
+                if (!det.isFinite() || abs(det) <= 1e-12f) {
+                    sawDegenerateUv = true
+                    continue
+                }
                 val invDet = 1f / det
                 val tx = (dv2 * e1x - dv1 * e2x) * invDet
                 val ty = (dv2 * e1y - dv1 * e2y) * invDet
@@ -783,6 +787,55 @@ object Geometry {
                 bBuf[p2] += bx
                 bBuf[p2 + 1] += by
                 bBuf[p2 + 2] += bz
+            }
+            if (sawDegenerateUv) {
+                var dt = 0
+                while (dt + 2 < indices.size) {
+                    val i0 = indices[dt]
+                    val i1 = indices[dt + 1]
+                    val i2 = indices[dt + 2]
+                    dt += 3
+                    if (i0 < 0 || i0 >= vertexCount || i1 < 0 || i1 >= vertexCount || i2 < 0 || i2 >= vertexCount) {
+                        continue
+                    }
+                    val p0 = i0 * 3
+                    val p1 = i1 * 3
+                    val p2 = i2 * 3
+                    val has0 = tBuf[p0] != 0f || tBuf[p0 + 1] != 0f || tBuf[p0 + 2] != 0f
+                    val has1 = tBuf[p1] != 0f || tBuf[p1 + 1] != 0f || tBuf[p1 + 2] != 0f
+                    val has2 = tBuf[p2] != 0f || tBuf[p2 + 1] != 0f || tBuf[p2 + 2] != 0f
+                    val src = when {
+                        has0 -> p0
+                        has1 -> p1
+                        has2 -> p2
+                        else -> -1
+                    }
+                    if (src < 0) continue
+                    if (!has0) {
+                        tBuf[p0] = tBuf[src]
+                        tBuf[p0 + 1] = tBuf[src + 1]
+                        tBuf[p0 + 2] = tBuf[src + 2]
+                        bBuf[p0] = bBuf[src]
+                        bBuf[p0 + 1] = bBuf[src + 1]
+                        bBuf[p0 + 2] = bBuf[src + 2]
+                    }
+                    if (!has1) {
+                        tBuf[p1] = tBuf[src]
+                        tBuf[p1 + 1] = tBuf[src + 1]
+                        tBuf[p1 + 2] = tBuf[src + 2]
+                        bBuf[p1] = bBuf[src]
+                        bBuf[p1 + 1] = bBuf[src + 1]
+                        bBuf[p1 + 2] = bBuf[src + 2]
+                    }
+                    if (!has2) {
+                        tBuf[p2] = tBuf[src]
+                        tBuf[p2 + 1] = tBuf[src + 1]
+                        tBuf[p2 + 2] = tBuf[src + 2]
+                        bBuf[p2] = bBuf[src]
+                        bBuf[p2 + 1] = bBuf[src + 1]
+                        bBuf[p2 + 2] = bBuf[src + 2]
+                    }
+                }
             }
             tangents = tBuf
             bitangents = bBuf

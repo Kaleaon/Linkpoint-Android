@@ -126,6 +126,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -938,11 +939,13 @@ fun ChatLogHistorySheet(
                                             context.startActivity(chooser)
                                         }.onFailure { error ->
                                             if (error is CancellationException) throw error
-                                            statusMessage = "Share unavailable on this device."
+                                            statusMessage = context.getString(R.string.shell_logs_share_unavailable)
                                         }
                                 },
                                 onFailure = {
-                                    statusMessage = "Share failed: ${it.message ?: "unknown error"}"
+                                    val errDetail = it.message?.takeIf { m -> m.isNotBlank() }
+                                        ?: context.getString(R.string.shell_dest_unknown_error)
+                                    statusMessage = context.getString(R.string.shell_logs_share_failed, errDetail)
                                 },
                             )
                         }
@@ -1139,6 +1142,7 @@ fun ChatLogHistorySheet(
                                 Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .themedEnabledState(canNavigate)
                                     .clip(MaterialTheme.shapes.medium)
                                     .clickable(
                                         enabled = canNavigate,
@@ -1257,7 +1261,7 @@ fun ChatLogHistorySheet(
                                 )
                             filtered = emptyList()
                             reloadRevision++
-                            statusMessage = "Cleared saved logs."
+                            statusMessage = context.getString(R.string.shell_logs_cleared)
                         }
                     },
                 ) { Text(stringResource(R.string.social_presence_and_logs_clear)) }
