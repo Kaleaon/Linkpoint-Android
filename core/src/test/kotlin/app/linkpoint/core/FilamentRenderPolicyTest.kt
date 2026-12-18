@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentAntiAliasing
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentDofFilter
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -1921,6 +1922,126 @@ class FilamentRenderPolicyTest {
             assertFalse(plan.ssaoSsctEnabled)
             assertEquals(FilamentTaaQualityPlan.DISABLED, plan.taaOptions)
         }
+    }
+
+    @Test
+    fun `resolveDepthOfField adapts bokeh filter, ring counts, and CoC caps across device tiers and thermal states`() {
+        val disabledByUser = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = false,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(disabledByUser.enabled)
+        assertEquals(FilamentDofFilter.NONE, disabledByUser.filter)
+        assertFalse(disabledByUser.nativeResolution)
+
+        val constrained = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse("CONSTRAINED tier must disable DoF", constrained.enabled)
+        assertEquals(FilamentDofFilter.NONE, constrained.filter)
+        assertFalse(constrained.nativeResolution)
+
+        val capped = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = true,
+        )
+        assertFalse("capOptionalPostFx must disable DoF", capped.enabled)
+
+        val powerCapped = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
+        )
+        assertFalse("Constrained power policy must disable DoF", powerCapped.enabled)
+
+        val standard = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(standard.enabled)
+        assertEquals(FilamentDofFilter.NONE, standard.filter)
+        assertFalse(standard.nativeResolution)
+        assertEquals(3, standard.foregroundRingCount)
+        assertEquals(3, standard.backgroundRingCount)
+        assertEquals(3, standard.fastGatherRingCount)
+        assertEquals(24, standard.maxForegroundCoc)
+        assertEquals(24, standard.maxBackgroundCoc)
+        assertEquals(1.0f, standard.cocScale, 1e-5f)
+
+        val highEndNormal = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            thermalThrottling = false,
+        )
+        assertTrue(highEndNormal.enabled)
+        assertEquals(FilamentDofFilter.MEDIAN, highEndNormal.filter)
+        assertFalse("nativeResolution must stay false even on HIGH_END", highEndNormal.nativeResolution)
+        assertEquals(4, highEndNormal.foregroundRingCount)
+        assertEquals(4, highEndNormal.backgroundRingCount)
+        assertEquals(4, highEndNormal.fastGatherRingCount)
+        assertEquals(32, highEndNormal.maxForegroundCoc)
+        assertEquals(32, highEndNormal.maxBackgroundCoc)
+
+        val highEndThrottled = FilamentRenderPolicy.resolveDepthOfField(
+            requestedEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            thermalThrottling = true,
+            capOptionalPostFx = false,
+        )
+        assertTrue(highEndThrottled.enabled)
+        assertEquals(FilamentDofFilter.NONE, highEndThrottled.filter)
+        assertFalse(highEndThrottled.nativeResolution)
+        assertEquals(3, highEndThrottled.foregroundRingCount)
+        assertEquals(3, highEndThrottled.backgroundRingCount)
+        assertEquals(3, highEndThrottled.fastGatherRingCount)
+        assertEquals(24, highEndThrottled.maxForegroundCoc)
+        assertEquals(24, highEndThrottled.maxBackgroundCoc)
+    }
+
+    @Test
+    fun `resolveVignette clamps parameters, guards feather floor, and uses opaque black border`() {
+        val disabled = FilamentRenderPolicy.resolveVignette(enabled = false)
+        assertFalse(disabled.enabled)
+        assertEquals(0.5f, disabled.midPoint, 1e-5f)
+        assertEquals(0.5f, disabled.roundness, 1e-5f)
+        assertEquals(0.5f, disabled.feather, 1e-5f)
+        assertEquals(0f, disabled.colorR, 1e-5f)
+        assertEquals(0f, disabled.colorG, 1e-5f)
+        assertEquals(0f, disabled.colorB, 1e-5f)
+        assertEquals(1f, disabled.colorA, 1e-5f)
+
+        val clampedLow = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = -0.5f,
+            roundness = -1.0f,
+            feather = 0.0f,
+        )
+        assertTrue(clampedLow.enabled)
+        assertEquals(0.0f, clampedLow.midPoint, 1e-5f)
+        assertEquals(0.0f, clampedLow.roundness, 1e-5f)
+        assertEquals(0.05f, clampedLow.feather, 1e-5f)
+
+        val clampedHigh = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 2.5f,
+            roundness = 3.0f,
+            feather = 1.8f,
+        )
+        assertEquals(1.0f, clampedHigh.midPoint, 1e-5f)
+        assertEquals(1.0f, clampedHigh.roundness, 1e-5f)
+        assertEquals(1.0f, clampedHigh.feather, 1e-5f)
+
+        val nonFinite = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = Float.NaN,
+            roundness = Float.POSITIVE_INFINITY,
+            feather = Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(0.5f, nonFinite.midPoint, 1e-5f)
+        assertEquals(0.5f, nonFinite.roundness, 1e-5f)
+        assertEquals(0.5f, nonFinite.feather, 1e-5f)
     }
 
     @Test
