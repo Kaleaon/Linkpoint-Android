@@ -13,6 +13,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoResolution
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,5 +117,33 @@ class PhototoolsTierCapsComposeTest {
             host._deviceTier.value = previousTier
             if (!bitmap.isRecycled) bitmap.recycle()
         }
+    }
+
+    @Test
+    fun studioLightThermalCapNoticeNeedsLightOnAndCapActive() {
+        assertTrue(
+            shouldShowStudioLightThermalCapNotice(
+                studioLightEnabled = true,
+                thermalCapActive = true,
+            ),
+        )
+        assertFalse(
+            shouldShowStudioLightThermalCapNotice(
+                studioLightEnabled = true,
+                thermalCapActive = false,
+            ),
+        )
+        assertFalse(
+            shouldShowStudioLightThermalCapNotice(
+                studioLightEnabled = false,
+                thermalCapActive = true,
+            ),
+        )
+        assertFalse(
+            shouldShowStudioLightThermalCapNotice(
+                studioLightEnabled = false,
+                thermalCapActive = false,
+            ),
+        )
     }
 }

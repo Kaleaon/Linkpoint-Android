@@ -144,6 +144,15 @@ class SceneStore(
 
     val size: Int get() = objects.size
     fun get(localId: Long): SimObject? = objects[localId]
+
+    /**
+     * Allocation-free lookup using a pre-boxed [Long] key from a `List<Long>` / `Set<Long>`,
+     * avoiding `Long.valueOf` boxing on hot render-loop lookups for `localId`s outside the JVM
+     * `-128..127` integer cache.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun getByBoxedKey(boxedLocalId: Any): SimObject? = (objects as Map<Any, SimObject>)[boxedLocalId]
+
     fun snapshot(): List<SimObject> = objects.values.toList()
 
     /** Iterate live scene objects without allocating a snapshot list copy. */

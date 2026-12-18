@@ -2,11 +2,11 @@
 """CI and pre-commit guardrail enforcing the minimal import-build file budget.
 
 Enumerates tracked and staged files belonging to the minimal import-build tree:
-  - app/src/main/
+  - app/src/main/ (excluding app/src/main/design-tokens/)
   - app/src/debug/
   - core/src/main/
   - gradle/
-  - materials/
+  - materials/ (excluding materials/README.md)
   - required root, module, and material compilation build files
 
 Reports total file count, remaining headroom under the 999-file hard ceiling,
@@ -29,6 +29,8 @@ if _CI_DIR not in sys.path:
 
 from import_build_manifest import (  # noqa: E402
     IMPORT_BUILD_EXACT_FILES,
+    IMPORT_BUILD_EXCLUDED_EXACT_FILES,
+    IMPORT_BUILD_EXCLUDED_PREFIXES,
     IMPORT_BUILD_PREFIXES,
     enumerate_import_build_files,
     is_import_build_path,

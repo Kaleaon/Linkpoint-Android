@@ -467,6 +467,73 @@
     <string name="world_beacon_width_label">Largura das balizas</string>
     <string name="world_beacons_highlights_section">Balizas e destaques</string>
     <string name="world_beacons_highlights_subtitle">Destaque superfícies transparentes e localize objetos com scripts, físicos, de som, partículas ou mídia em 3D</string>
+    <plurals name="world_build_align_all_locked">
+        <item quantity="one">%1$d conjunto bloqueado ignorado</item>
+        <item quantity="many">%1$d conjuntos bloqueados ignorados</item>
+        <item quantity="other">%1$d conjuntos bloqueados ignorados</item>
+    </plurals>
+    <string name="world_build_align_already_aligned">Os conjuntos selecionados já estão alinhados</string>
+    <plurals name="world_build_align_already_aligned_with_skipped">
+        <item quantity="one">Já alinhado · %1$d bloqueado ignorado</item>
+        <item quantity="many">Já alinhado · %1$d bloqueados ignorados</item>
+        <item quantity="other">Já alinhado · %1$d bloqueados ignorados</item>
+    </plurals>
+    <string name="world_build_align_anchor_to_root">Ancorar à raiz (#%1$d)</string>
+    <string name="world_build_align_anchor_to_root_generic">Ancorar à raiz</string>
+    <string name="world_build_align_axis_section">Eixo do mundo</string>
+    <string name="world_build_align_distribute_action">Distribuir igualmente</string>
+    <string name="world_build_align_distribute_section">Espaçamento</string>
+    <string name="world_build_align_edge_center">Centro</string>
+    <string name="world_build_align_edge_max">Máx</string>
+    <string name="world_build_align_edge_min">Mín</string>
+    <string name="world_build_align_edge_section">Borda de alinhamento</string>
+    <string name="world_build_align_edit_kind">Alinhar</string>
+    <string name="world_build_align_mode_distribute">Distribuir</string>
+    <string name="world_build_align_mode_flush">Nivelar</string>
+    <string name="world_build_align_mode_section">Modo de alinhamento</string>
+    <string name="world_build_align_mode_stack">Empilhar</string>
+    <plurals name="world_build_align_redo_applied">
+        <item quantity="one">Alinhamento refeito (%1$d conjunto atualizado)</item>
+        <item quantity="many">Alinhamento refeito (%1$d conjuntos atualizados)</item>
+        <item quantity="other">Alinhamento refeito (%1$d conjuntos atualizados)</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute">
+        <item quantity="one">%1$d conjunto distribuído em %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos distribuídos em %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos distribuídos em %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_distribute_skipped">
+        <item quantity="one">%1$d conjunto distribuído em %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos distribuídos em %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos distribuídos em %2$s · %3$d ignorados</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush">
+        <item quantity="one">%1$d conjunto alinhado a %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos alinhados a %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos alinhados a %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_flush_skipped">
+        <item quantity="one">%1$d conjunto alinhado a %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos alinhados a %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos alinhados a %2$s · %3$d ignorados</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack">
+        <item quantity="one">%1$d conjunto empilhado em %2$s · Toque em Desfazer</item>
+        <item quantity="many">%1$d conjuntos empilhados em %2$s · Toque em Desfazer</item>
+        <item quantity="other">%1$d conjuntos empilhados em %2$s · Toque em Desfazer</item>
+    </plurals>
+    <plurals name="world_build_align_result_stack_skipped">
+        <item quantity="one">%1$d conjunto empilhado em %2$s · %3$d ignorados</item>
+        <item quantity="many">%1$d conjuntos empilhados em %2$s · %3$d ignorados</item>
+        <item quantity="other">%1$d conjuntos empilhados em %2$s · %3$d ignorados</item>
+    </plurals>
+    <string name="world_build_align_select_three_hint">Selecione 3 ou mais conjuntos para distribuir.</string>
+    <string name="world_build_align_select_two_hint">Selecione 2 ou mais prims para alinhar ou empilhar.</string>
+    <plurals name="world_build_align_undo_applied">
+        <item quantity="one">Alinhamento desfeito (%1$d conjunto restaurado)</item>
+        <item quantity="many">Alinhamento desfeito (%1$d conjuntos restaurados)</item>
+        <item quantity="other">Alinhamento desfeito (%1$d conjuntos restaurados)</item>
+    </plurals>
     <string name="world_build_axis_decrease_cd">Diminuir %1$s em %2$s</string>
     <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
@@ -787,6 +854,7 @@
     <string name="world_build_studio_size_x">Tamanho X</string>
     <string name="world_build_studio_size_y">Tamanho Y</string>
     <string name="world_build_studio_size_z">Tamanho Z</string>
+    <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_contents">Conteúdo</string>
     <string name="world_build_studio_tab_create">Criar</string>
     <string name="world_build_studio_tab_features">Recursos</string>
@@ -1331,6 +1399,7 @@
     <string name="world_phototools_studio_light_placement_key">Principal</string>
     <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato apenas local — nunca enviada à grade</string>
+    <string name="world_phototools_studio_light_thermal_cap">A proteção térmica está limitando a luz de estúdio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luz de estúdio</string>
     <string name="world_phototools_studio_portrait_backdrop">Retrato e fundo de estúdio</string>
     <string name="world_phototools_sun_azimuth">Azimute solar</string>
@@ -1432,6 +1501,7 @@
     <string name="world_quick_prefs_gyro_unavailable">Sensor de rotação indisponível neste dispositivo</string>
     <string name="world_quick_prefs_hover_text">Texto flutuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
+    <string name="world_quick_prefs_labels_hidden_by_privacy_shield">Oculto enquanto o Escudo de privacidade está ativo (preferência salva mantida)</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
     <string name="world_quick_prefs_land_owners">Proprietários de terreno</string>
     <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>
@@ -1462,6 +1532,24 @@
     <string name="world_radial_pie_state_rlva_blocked">Bloqueado por RLVa</string>
     <string name="world_radial_pie_state_unavailable">Indisponível</string>
     <string name="world_rlva_locked_state">Bloqueado pelo RLVa</string>
+    <string name="world_script_debug_action_clear_all_cd">Limpar todos os logs de depuração de script</string>
+    <string name="world_script_debug_action_clear_tab">Limpar aba</string>
+    <string name="world_script_debug_action_copy">Copiar</string>
+    <string name="world_script_debug_action_inspect">Inspecionar</string>
+    <string name="world_script_debug_action_mute">Silenciar</string>
+    <string name="world_script_debug_all_tab">Todos (%1$d)</string>
+    <string name="world_script_debug_badge_cd">Erro de script em %1$s (%2$d)</string>
+    <string name="world_script_debug_clear_on_close">Limpar ao fechar</string>
+    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copied_feedback">Copiado para a área de transferência</string>
+    <string name="world_script_debug_copy_line_cd">Copiar linha de erro</string>
+    <string name="world_script_debug_empty_body">Erros de execução LSL e avisos de DEBUG_CHANNEL aparecem aqui em vez do chat local.</string>
+    <string name="world_script_debug_empty_title">Nenhum erro de script</string>
+    <string name="world_script_debug_hud_chip">Depurar scripts</string>
+    <string name="world_script_debug_hud_chip_cd">Depurar scripts (%1$d)</string>
+    <string name="world_script_debug_mirror_local_chat">Espelhar no chat local</string>
+    <string name="world_script_debug_out_of_scene_hint">O objeto não está mais na cena ativa</string>
+    <string name="world_script_debug_title">Depuração de script</string>
     <string name="world_script_dialog_byte_count">%1$d / %2$d bytes (limite)</string>
     <string name="world_shared_media_action_details">Detalhes</string>
     <string name="world_shared_media_action_focus">Foco</string>

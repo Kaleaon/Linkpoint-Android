@@ -79,7 +79,31 @@ object PointerCapturePolicy {
         overlayOpen: Boolean,
         textInputFocused: Boolean,
         isInPip: Boolean = false,
-    ): Boolean = isMouselook && worldActive && windowHasFocus && !overlayOpen && !textInputFocused && !isInPip
+        dockedPanelOpen: Boolean = false,
+    ): Boolean = isMouselook &&
+        worldActive &&
+        windowHasFocus &&
+        !overlayOpen &&
+        !dockedPanelOpen &&
+        !textInputFocused &&
+        !isInPip
+}
+
+/**
+ * Scales raw captured-pointer `(dx, dy)` deltas by [sensitivity] and applies horizontal/vertical
+ * look inversion preferences so captured mouse look matches gamepad look in `WorldInputController`.
+ */
+inline fun scaleCapturedPointerDelta(
+    dx: Float,
+    dy: Float,
+    sensitivity: Float,
+    invertLookX: Boolean,
+    invertLookY: Boolean,
+    onResult: (scaledDx: Float, scaledDy: Float) -> Unit,
+) {
+    val signedDx = if (invertLookX) -dx else dx
+    val signedDy = if (invertLookY) -dy else dy
+    onResult(signedDx * sensitivity, signedDy * sensitivity)
 }
 
 /**

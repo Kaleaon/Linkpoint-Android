@@ -535,6 +535,21 @@ class SystemDialogAndCsubTest {
         assertEquals("S", RadarElevationLogic.computeCompassBearing(0f, -10f))
         assertEquals("W", RadarElevationLogic.computeCompassBearing(-10f, 0f))
         assertEquals("NE", RadarElevationLogic.computeCompassBearing(10f, 10f))
+
+        // Non-finite wire values are unknown, never a crash or a
+        // fabricated LEVEL/North; extreme deltas saturate.
+        assertNull(RadarElevationLogic.computeElevationDeltaMeters(Float.NaN, 22.0f))
+        assertNull(RadarElevationLogic.computeElevationDeltaMeters(22.0f, Float.NaN))
+        assertEquals(
+            Int.MAX_VALUE,
+            RadarElevationLogic.computeElevationDeltaMeters(Float.POSITIVE_INFINITY, 22.0f),
+        )
+        assertEquals(
+            Int.MIN_VALUE,
+            RadarElevationLogic.computeElevationDeltaMeters(Float.NEGATIVE_INFINITY, 22.0f),
+        )
+        assertNull(RadarElevationLogic.computeCompassBearing(Float.NaN, 10f))
+        assertNull(RadarElevationLogic.computeCompassBearing(10f, Float.POSITIVE_INFINITY))
     }
 
     @Test
