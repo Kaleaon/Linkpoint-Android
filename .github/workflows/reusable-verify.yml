@@ -529,13 +529,18 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
 
-      - name: Run Gradle Managed Device instrumentation and JNI tests
+      - name: Run Gradle Managed Device instrumentation, JNI, and macrobenchmark tests
         id: app-instrumentation-tests
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
+          :macrobenchmark:assembleBenchmark
+          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
           -Plinkpoint.debugAbis=x86_64
+          -Plinkpoint.benchmarkAbis=x86_64
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=1
           --dependency-verification=strict
           --build-cache
           --no-daemon
@@ -569,6 +574,17 @@ jobs:
           path: |
             app/build/outputs/managed_device_android_test_additional_output/debugAndroidTest/pixel6Api34Atd/**
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
+
+      - name: Upload macrobenchmark JSON and instrumentation reports
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-macrobenchmark-reports-${{ github.run_attempt }}
+          path: |
+            macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*.json
+            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
+            macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
           if-no-files-found: ignore
 
   wear-test-and-lint:
