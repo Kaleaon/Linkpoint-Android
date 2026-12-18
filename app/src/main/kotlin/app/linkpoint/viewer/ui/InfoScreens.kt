@@ -9457,11 +9457,20 @@ internal fun PostGroupNoticeDialogContent(
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
         inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
     }
-    var subject by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    var selectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fallbackSelectedItem by remember { mutableStateOf<InventoryItem?>(null) }
+    val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
+        val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: return@remember null
+        inv.items.values.asSequence().flatten().firstOrNull { it.id == parsedId }
+            ?: fallbackSelectedItem?.takeIf { it.id == parsedId }
+    }
     var pickerExpanded by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val cs = MaterialTheme.colorScheme
@@ -9469,6 +9478,8 @@ internal fun PostGroupNoticeDialogContent(
     ThemedDialog(
         title = stringResource(R.string.group_post_notice_title),
         onDismissRequest = onDismiss,
+        canDismiss = !hasUnsavedDraft,
+        onDismissBlocked = { showDiscardConfirm = true },
         scrollableBody = false,
         modifier = modifier,
         confirmButton = {
@@ -9493,7 +9504,7 @@ internal fun PostGroupNoticeDialogContent(
         },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = { if (hasUnsavedDraft) showDiscardConfirm = true else onDismiss() },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -9565,7 +9576,8 @@ internal fun PostGroupNoticeDialogContent(
                 if (selectedItem != null) {
                     ThemedButton(
                         onClick = {
-                            selectedItem = null
+                            selectedItemId = null
+                            fallbackSelectedItem = null
                             validationError = null
                         },
                         variant = ThemedButtonVariant.TEXT,
@@ -9610,11 +9622,24 @@ internal fun PostGroupNoticeDialogContent(
     if (pickerExpanded) {
         attachmentPickerSheet(
             { item ->
-                selectedItem = item
+                selectedItemId = item.id.toString()
+                fallbackSelectedItem = item
                 validationError = null
                 pickerExpanded = false
             },
             { pickerExpanded = false },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "group_post_notice_discard_confirm",
+            keepEditingTestTag = "group_post_notice_discard_keep_editing",
         )
     }
 }

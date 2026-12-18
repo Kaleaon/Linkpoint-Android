@@ -305,6 +305,10 @@
     <string name="error_recovery_reconnecting_attempt">Переподключение (попытка %1$d из %2$d)…</string>
     <string name="error_recovery_retrying">Повторная отправка неудачных запросов…</string>
     <string name="error_recovery_waiting_network">Ожидание сети для переподключения…</string>
+    <string name="form_discard_changes_body">У вас есть несохранённые изменения. Закрытие сейчас приведёт к их потере.</string>
+    <string name="form_discard_changes_confirm">Отменить изменения</string>
+    <string name="form_discard_changes_keep_editing">Продолжить редактирование</string>
+    <string name="form_discard_changes_title">Отменить несохранённые изменения?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>

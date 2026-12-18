@@ -290,6 +290,10 @@
     <string name="error_recovery_reconnecting_attempt">再接続(%2$dの%1$dを試みる)…</string>
     <string name="error_recovery_retrying">失敗したリクエストを再試行…</string>
     <string name="error_recovery_waiting_network">ネットワークが再接続するのを待ちます。</string>
+    <string name="form_discard_changes_body">未保存の変更があります。今閉じると変更は破棄されます。</string>
+    <string name="form_discard_changes_confirm">変更を破棄</string>
+    <string name="form_discard_changes_keep_editing">編集を続ける</string>
+    <string name="form_discard_changes_title">未保存の変更を破棄しますか？</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
