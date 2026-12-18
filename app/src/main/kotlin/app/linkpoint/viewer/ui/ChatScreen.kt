@@ -131,6 +131,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
@@ -3014,9 +3016,9 @@ private fun GroupsChat(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             if (noticeCount > 0) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.extraSmall,
-                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                ThemedSurface(
+                                                    role = ThemedSurfaceRole.BADGE,
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 ) {
                                                     Text(
@@ -3027,9 +3029,9 @@ private fun GroupsChat(
                                                 }
                                             }
                                             if (isActive) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.extraSmall,
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                ThemedSurface(
+                                                    role = ThemedSurfaceRole.BADGE,
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 ) {
                                                     Text(
@@ -4219,13 +4221,14 @@ internal fun TranscriptList(
                             )
                         }
                     }
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = bubbleBg,
-                        border = BorderStroke(1.dp, bubbleBorder),
+                    val bubbleLook = LocalLinkpointLook.current
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = bubbleBg,
+                        border = BorderStroke(bubbleLook.controlBorderWidth.coerceAtLeast(1.dp), bubbleBorder),
                         modifier = Modifier
                             .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
-                            .clip(MaterialTheme.shapes.medium)
+                            .clip(bubbleLook.cardShape)
                             .semantics {
                                 if (isKeywordMatch) {
                                     stateDescription = keywordAlertStateA11y
@@ -4369,10 +4372,11 @@ private fun QueuedChatBubble(
                 softWrap = false,
             )
         }
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = bubbleBg,
-            border = BorderStroke(1.dp, bubbleBorder),
+        val queuedLook = LocalLinkpointLook.current
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = bubbleBg,
+            border = BorderStroke(queuedLook.controlBorderWidth.coerceAtLeast(1.dp), bubbleBorder),
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Column(
@@ -4590,9 +4594,9 @@ private fun Composer(
                 } else {
                     stringResource(R.string.world_world_chat_bar_dictate_listening)
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.primaryContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.primaryContainer,
                     contentColor = cs.onPrimaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()

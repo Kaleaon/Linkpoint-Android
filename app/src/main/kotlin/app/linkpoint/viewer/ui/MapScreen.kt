@@ -113,6 +113,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
@@ -2908,7 +2909,7 @@ private fun MapInspectorQuickActionsSection(
             }
         }
 
-        SnackbarHost(snack)
+        LinkpointSnackbarHost(snack)
     }
 }
 
@@ -3948,7 +3949,7 @@ internal fun MiniMapView(
                 }
             }
         }
-        SnackbarHost(snack)
+        LinkpointSnackbarHost(snack)
     }
 }
 
