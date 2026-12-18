@@ -156,6 +156,14 @@ class RegionRestartSessionTest {
         }
         try {
             session.connect(login(sim))
+            // Drain FakeSim's auto RegionHandshake ("Testville", sent on
+            // CompleteAgentMovement) before injecting our own: connect()
+            // returns before it is necessarily processed, and a late
+            // auto-handshake would flip the previous region and make the
+            // same-region handshake below look like a region change.
+            val _ = session.region.awaitState(timeoutMs = 3_000L, what = "FakeSim auto-handshake") {
+                it?.name == "Testville"
+            }
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", UUID.randomUUID()), true))
             val _ = session.region.awaitState(timeoutMs = 3_000L, what = "Caledon Oxbridge handshake") {
                 it?.name == "Caledon Oxbridge"
@@ -244,6 +252,14 @@ class RegionRestartSessionTest {
         )
         try {
             session.connect(login(sim))
+            // Drain FakeSim's auto RegionHandshake ("Testville", sent on
+            // CompleteAgentMovement) before injecting our own: connect()
+            // returns before it is necessarily processed, and a late
+            // auto-handshake would flip the previous region and make the
+            // same-region handshake below look like a region change.
+            val _ = session.region.awaitState(timeoutMs = 3_000L, what = "FakeSim auto-handshake") {
+                it?.name == "Testville"
+            }
             val regionAId = UUID.randomUUID()
             val regionBId = UUID.randomUUID()
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", regionAId), true))
@@ -268,9 +284,14 @@ class RegionRestartSessionTest {
             // Same-region handshake must NOT clear active restart
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", regionAId, waterHeight = 21f), true))
             val _ = session.region.awaitState(timeoutMs = 3_000L, what = "same-region handshake processed") {
-                it?.waterHeight == 21f
+                it?.name == "Caledon Oxbridge" && it.waterHeight == 21f
             }
-            assertNotNull(session.regionRestartState.value)
+            assertNotNull(
+                "Same-region handshake must not clear restart state " +
+                    "(region=${session.region.value}, restart=${session.regionRestartState.value}, " +
+                    "notification=${session.notifications.value.firstOrNull { it.id == notifId }})",
+                session.regionRestartState.value,
+            )
 
             // Different-region handshake clears restart state and resolves notification
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Bay City Harbor", regionBId), true))

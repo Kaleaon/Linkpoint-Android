@@ -22154,10 +22154,18 @@ class ViewerSession(
         val regionIdChanged = newRegionId != null &&
             previousRegion?.regionId != null &&
             newRegionId != previousRegion.regionId
+        val matchesRestartRegion = newRegionName.isNotBlank() &&
+            activeRestart.regionName.isNotBlank() &&
+            newRegionName.equals(activeRestart.regionName, ignoreCase = true)
         val regionNameChangedVsRestart = newRegionName.isNotBlank() &&
             activeRestart.regionName.isNotBlank() &&
-            !newRegionName.equals(activeRestart.regionName, ignoreCase = true)
-        val regionNameChangedVsPrevious = newRegionName.isNotBlank() &&
+            !matchesRestartRegion
+        // Entering (or re-handshaking with) the restarting region itself is
+        // not leaving it: the vs-previous check must not clear the warning
+        // for the region the handshake just confirmed we are in. It still
+        // covers blank restart names, where vs-restart cannot fire.
+        val regionNameChangedVsPrevious = !matchesRestartRegion &&
+            newRegionName.isNotBlank() &&
             previousRegion?.name?.isNotBlank() == true &&
             !newRegionName.equals(previousRegion.name, ignoreCase = true)
         if (regionIdChanged || regionNameChangedVsRestart || regionNameChangedVsPrevious) {
