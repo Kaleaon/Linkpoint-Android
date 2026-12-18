@@ -1386,6 +1386,11 @@
     <string name="world_phototools_three_way_color_grading">3-Way 컬러 그레이딩</string>
     <string name="world_phototools_tint">색조</string>
     <string name="world_phototools_tone">톤: %1$s</string>
+    <string name="world_phototools_vignette_feather">페더</string>
+    <string name="world_phototools_vignette_midpoint">중간점</string>
+    <string name="world_phototools_vignette_roundness">둥글기</string>
+    <string name="world_phototools_vignette_summary">추가 패스 없는 사진 가장자리 어둡게</string>
+    <string name="world_phototools_vignette_title">렌즈 비네팅</string>
     <string name="world_phototools_white_balance">화이트 밸런스</string>
     <string name="world_phototools_wind_strength">공급 능력</string>
     <string name="world_places_action_copy_slurl">SLurl 복사</string>
