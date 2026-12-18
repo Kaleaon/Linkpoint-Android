@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.TerrainInfo
@@ -14,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -938,5 +940,237 @@ class TerrainPbrSliceAndArrayUploadTest {
         } finally {
             cache.clear()
         }
+    }
+
+    @Test
+    fun stagingPoolBoundsScaleDownForConstrainedTierAndResizeAtRuntime() {
+        val constrainedPool = createTerrainPbrStagingPool(DeviceTier.CONSTRAINED)
+        val expectedConstrainedSlab = 256 * 256 * 4
+        val expectedConstrainedTotal = expectedConstrainedSlab.toLong() * 4L
+        assertEquals(expectedConstrainedSlab, constrainedPool.maxRetainedSlabBytes)
+        assertEquals(expectedConstrainedTotal, constrainedPool.maxTotalRetainedBytes)
+
+        // 256 KiB slices pool up to 4 slabs (1 MiB total).
+        val smallBuffers = List(6) { constrainedPool.acquire(expectedConstrainedSlab) }
+        smallBuffers.forEach { constrainedPool.release(it) }
+        assertEquals(expectedConstrainedTotal, constrainedPool.pooledBytes)
+        assertEquals(4, constrainedPool.pooledCount)
+
+        // 1 MiB (512x512) slabs must not be retained in the constrained pool.
+        val oversized = constrainedPool.acquire(1 * 1024 * 1024)
+        constrainedPool.release(oversized)
+        assertEquals(expectedConstrainedTotal, constrainedPool.pooledBytes)
+        assertEquals(4, constrainedPool.pooledCount)
+
+        // Runtime tier resize on TerrainPbrArrayUploader updates stagingPool bounds cleanly.
+        val standardUploader = TerrainPbrArrayUploader(
+            dim = TERRAIN_PBR_ARRAY_DIMENSION,
+            supportsRgba8Mipmaps = false,
+            stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD),
+            createTexture = { d, plan -> FakeArrayTex(1, d, plan) },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, exec, cb -> exec.execute(cb) },
+            generateMipmaps = {},
+            destroyTexture = {},
+        )
+        assertEquals(TERRAIN_PBR_STAGING_MAX_SLAB_BYTES, standardUploader.stagingPool.maxRetainedSlabBytes)
+        assertEquals(TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES, standardUploader.stagingPool.maxTotalRetainedBytes)
+
+        standardUploader.updateStagingLimits(DeviceTier.CONSTRAINED)
+        assertEquals(expectedConstrainedSlab, standardUploader.stagingPool.maxRetainedSlabBytes)
+        assertEquals(expectedConstrainedTotal, standardUploader.stagingPool.maxTotalRetainedBytes)
+
+        standardUploader.destroy()
+        constrainedPool.clear()
+    }
+
+    @Test
+    fun moderateTrimClearsCpuMrAndOcclusionSlicesAndReFetchesCompanionChannelOnPartialUpdate() {
+        val dim = 2
+        val sliceBytes = dim * dim * 4
+        val pool = NativeBufferPool(
+            minSlabBytes = 256,
+            maxRetainedSlabBytes = 1024,
+            maxTotalRetainedBytes = 4L * 1024L,
+        )
+        val uploadedPayloads = mutableListOf<ByteArray>()
+        val uploader = TerrainPbrArrayUploader(
+            dim = dim,
+            supportsRgba8Mipmaps = false,
+            stagingPool = pool,
+            createTexture = { d, plan -> FakeArrayTex(1, d, plan) },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, buf, exec, cb ->
+                val copy = ByteArray(buf.remaining())
+                val _ = buf.get(copy)
+                uploadedPayloads += copy
+                exec.execute(cb)
+            },
+            generateMipmaps = {},
+            destroyTexture = {},
+        )
+
+        val mrId1 = UUID.fromString("88888888-0000-0000-0000-000000000001")
+        val mrId2 = UUID.fromString("88888888-0000-0000-0000-000000000002")
+        val occId1 = UUID.fromString("88888888-0000-0000-0000-000000000011")
+        val occId2 = UUID.fromString("88888888-0000-0000-0000-000000000012")
+        val matInitialId = UUID.fromString("88888888-0000-0000-0000-000000000101")
+        val matOccUpdatedId = UUID.fromString("88888888-0000-0000-0000-000000000102")
+        val matMrUpdatedId = UUID.fromString("88888888-0000-0000-0000-000000000103")
+
+        fun solidSlice(r: Int, g: Int, b: Int, a: Int): ByteArray = ByteArray(sliceBytes).also { out ->
+            for (p in 0 until dim * dim) {
+                out[p * 4] = r.toByte()
+                out[p * 4 + 1] = g.toByte()
+                out[p * 4 + 2] = b.toByte()
+                out[p * 4 + 3] = a.toByte()
+            }
+        }
+
+        val mrSlice1 = solidSlice(0x10, 0x20, 0x30, 0xFF)
+        val mrSlice2 = solidSlice(0x40, 0x50, 0x60, 0xFF)
+        val occSlice1 = solidSlice(0x70, 0x70, 0x70, 0xFF)
+        val occSlice2 = solidSlice(0x90, 0x90, 0x90, 0xFF)
+
+        val materials = mapOf(
+            matInitialId to GltfMaterial(
+                occlusionStrength = 0.8f,
+                textures = mapOf(
+                    TextureSlot.METALLIC_ROUGHNESS to mrId1,
+                    TextureSlot.OCCLUSION to occId1,
+                ),
+            ),
+            matOccUpdatedId to GltfMaterial(
+                occlusionStrength = 0.8f,
+                textures = mapOf(
+                    TextureSlot.METALLIC_ROUGHNESS to mrId1,
+                    TextureSlot.OCCLUSION to occId2,
+                ),
+            ),
+            matMrUpdatedId to GltfMaterial(
+                occlusionStrength = 0.8f,
+                textures = mapOf(
+                    TextureSlot.METALLIC_ROUGHNESS to mrId2,
+                    TextureSlot.OCCLUSION to occId2,
+                ),
+            ),
+        )
+        val availableSlices = mutableMapOf(
+            mrId1 to mrSlice1,
+            occId1 to occSlice1,
+        )
+        val mrLookups = mutableListOf<UUID>()
+        val occLookups = mutableListOf<UUID>()
+        val state = TerrainPbrLayerState()
+
+        fun tick(matId: UUID) {
+            reconcileTerrainPbrLayers(
+                info = TerrainInfo(
+                    detailTextureIds = List(4) { FaceAppearance.NULL_ID },
+                    startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                    heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+                    materialIds = listOf(matId, null, null, null),
+                ),
+                state = state,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                resolveDetailSlice = { null },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { id ->
+                    mrLookups += id
+                    availableSlices[id]
+                },
+                resolveOcclusionSlice = { id ->
+                    occLookups += id
+                    availableSlices[id]
+                },
+                uploadDetailSlice = { _, _ -> },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { slot, rgba -> uploader.uploadMrSlice(slot, rgba) },
+                uploadOcclusionSlice = { slot, rgba -> uploader.uploadOcclusionSlice(slot, rgba) },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateOcclusionUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                hasMrCompanionSlice = { slot -> uploader.hasMrRgbSlice(slot) },
+                hasOcclusionCompanionSlice = { slot -> uploader.hasOccAlphaSlice(slot) },
+            )
+        }
+
+        // 1. Initial upload populates both mrRgbSlices[0] and occAlphaSlices[0].
+        tick(matInitialId)
+        assertEquals(1, uploader.mrRgbSliceCount)
+        assertEquals(1, uploader.occAlphaSliceCount)
+        val initialMrTex = uploader.mrArrayTex!!
+
+        // 2. Moderate trim frees CPU slice caches without detaching GPU mrArrayTex.
+        uploader.clearCpuSlices()
+        assertEquals(0, uploader.mrRgbSliceCount)
+        assertEquals(0, uploader.occAlphaSliceCount)
+        assertSame("Moderate trim must keep GPU mrArrayTex bound", initialMrTex, uploader.mrArrayTex)
+
+        // 3. Steady-state tick does not re-fetch anything while slot channels are unchanged.
+        mrLookups.clear()
+        occLookups.clear()
+        tick(matInitialId)
+        assertTrue(mrLookups.isEmpty())
+        assertTrue(occLookups.isEmpty())
+
+        // 4. Updating ONLY occlusion on slot 0 after moderate trim must re-fetch companion mrId1 and composite both.
+        availableSlices.clear()
+        availableSlices[occId2] = occSlice2
+        uploadedPayloads.clear()
+        tick(matOccUpdatedId)
+        assertTrue("Companion MR must be re-requested when occlusion uploads with empty mrRgbSlices", mrId1 in mrLookups)
+        assertFalse("mrApplied[0] must clear while companion mrId1 re-fetches", state.mrApplied[0])
+        assertTrue(state.occlusionApplied[0])
+
+        availableSlices[mrId1] = mrSlice1
+        tick(matOccUpdatedId)
+        assertTrue(state.mrApplied[0])
+        assertTrue(state.occlusionApplied[0])
+        val compositedAfterOccUpdate = uploadedPayloads.last()
+        assertEquals(0x10.toByte(), compositedAfterOccUpdate[0])
+        assertEquals(0x20.toByte(), compositedAfterOccUpdate[1])
+        assertEquals(0x30.toByte(), compositedAfterOccUpdate[2])
+        assertEquals(0x90.toByte(), compositedAfterOccUpdate[3])
+
+        // 5. Moderate trim again, then update ONLY MR on slot 0 -> must re-fetch companion occId2 and composite both.
+        uploader.clearCpuSlices()
+        assertEquals(0, uploader.mrRgbSliceCount)
+        assertEquals(0, uploader.occAlphaSliceCount)
+        mrLookups.clear()
+        occLookups.clear()
+        availableSlices.clear()
+        availableSlices[mrId2] = mrSlice2
+        uploadedPayloads.clear()
+        tick(matMrUpdatedId)
+        assertTrue("Companion occlusion must be re-requested when MR uploads with empty occAlphaSlices", occId2 in occLookups)
+        assertTrue(state.mrApplied[0])
+        assertFalse("occlusionApplied[0] must clear while companion occId2 re-fetches", state.occlusionApplied[0])
+
+        availableSlices[occId2] = occSlice2
+        tick(matMrUpdatedId)
+        assertTrue(state.mrApplied[0])
+        assertTrue(state.occlusionApplied[0])
+        val compositedAfterMrUpdate = uploadedPayloads.last()
+        assertEquals(0x40.toByte(), compositedAfterMrUpdate[0])
+        assertEquals(0x50.toByte(), compositedAfterMrUpdate[1])
+        assertEquals(0x60.toByte(), compositedAfterMrUpdate[2])
+        assertEquals(0x90.toByte(), compositedAfterMrUpdate[3])
+
+        uploader.destroy()
     }
 }

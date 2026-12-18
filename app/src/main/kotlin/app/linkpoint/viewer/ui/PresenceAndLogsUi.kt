@@ -124,6 +124,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -521,6 +522,11 @@ fun PresenceSettingsDialog(
                             stringResource(R.string.social_presence_expand_away_busy_messages)
                         },
                         onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
+                    )
+                    .linkpointExpandableState(
+                        expanded = awayBusyMessagesExpanded,
+                        expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                        collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                     )
                     .testTag("presence_away_busy_messages_toggle"),
             ) {

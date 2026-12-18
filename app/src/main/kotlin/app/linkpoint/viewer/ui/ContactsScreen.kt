@@ -220,6 +220,7 @@ internal fun ContactsScreen(host: ViewerHost) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             val e = editing
             when {

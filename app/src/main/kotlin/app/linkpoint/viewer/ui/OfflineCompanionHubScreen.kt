@@ -193,6 +193,7 @@ internal fun OfflineCompanionHubScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("offline_hub_screen"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -766,6 +767,7 @@ private fun OfflineChatLogsTab(
                     }
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
                             modifier = Modifier
@@ -1107,6 +1109,7 @@ private fun OfflineLandmarkCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_card"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -1451,6 +1454,7 @@ private fun OfflineOutfitCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_hub_outfit_card_${entry.folderId}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

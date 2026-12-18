@@ -418,6 +418,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Tactile haptics active · %1$s SL Controls</string>
     <string name="settings_controls_subtitle_haptics_off">Tactile haptics off · %1$s SL Controls</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">Activate 3D Diagnostic HUD</string>
     <string name="settings_dev_activate_file_log_export">Activate File Log Export to Downloads</string>
     <string name="settings_dev_activate_perf_overlay">Activate Performance Monitor Overlay</string>
