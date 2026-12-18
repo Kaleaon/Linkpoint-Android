@@ -24,6 +24,8 @@ data class AvatarShapeMorph(
     val heightScale: Float = 1f,
     /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
     val hasVisualParams: Boolean = false,
+    /** Decoded wearable Shape Hover offset in meters from `IDX_HOVER` (`id = 11001`, range `-2.0f..+2.0f`). */
+    val shapeHoverZ: Float = 0f,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -88,6 +90,12 @@ data class ShapeSliderSpec(
     val valueMin: Float = 0f,
     /** Maximum float value in `avatar_lad.xml` for `LLWearable` serialization. */
     val valueMax: Float = 1f,
+    /**
+     * True when changing this slider visibly affects the local 3D avatar preview (via skeleton
+     * morphs, volume morphs, driven parameters, or [VisualParams.PARAM_ID_HOVER]). Classic-morph-only
+     * shape sliders set this to false while still persisting in `LLWearable` and wire params.
+     */
+    val hasLocalVisualEffect: Boolean = true,
 )
 
 /** Editable texture entry slot exposed for a wearable type in the Appearance editor. */
@@ -546,13 +554,32 @@ object VisualParams {
     }
 
     /**
-     * Resolve the live preview `hoverHeight` vector after a slider edit or reset.
+     * Combine Grid Hover (`AvatarAppearance.hoverHeight.z`) and wearable Shape Hover
+     * (`visualParams[IDX_HOVER]`), treating non-finite inputs as `0f` and clamping the
+     * resulting sum to `-2.0f..+2.0f`.
+     */
+    fun effectiveHoverHeightZ(gridHoverZ: Float, shapeHoverZ: Float): Float {
+        val safeGrid = if (gridHoverZ.isFinite()) gridHoverZ else 0f
+        val safeShape = if (shapeHoverZ.isFinite()) shapeHoverZ else 0f
+        return (safeGrid + safeShape).coerceIn(-2.0f, 2.0f)
+    }
+
+    /**
+     * Combine Grid Hover (`appearance.hoverHeight.z`) and wearable Shape Hover
+     * (`appearance.visualParams[IDX_HOVER]`), returning `0f` when [appearance] is `null`.
+     */
+    fun effectiveHoverHeightZ(appearance: AvatarAppearanceState?): Float {
+        if (appearance == null) return 0f
+        return effectiveHoverHeightZ(appearance.hoverHeight.z, hoverHeightZ(appearance.visualParams))
+    }
+
+    /**
+     * Resolve the live preview Grid Hover (`SceneStore.hoverHeight`) vector after a slider edit or reset.
      *
-     * When [editedSpec] is the `Hover` slider ([IDX_HOVER] / [PARAM_ID_HOVER]), recomputes Z from
-     * [visualParams]. When another slider is edited, preserves [previousHoverHeight] so unrelated
-     * edits do not clobber hover height. When [editedSpec] is `null` (e.g. Discard / Revert /
-     * Reset Neutral / Undo), preserves any active non-zero [activeGridHoverZ] (`AgentPreferences`
-     * Grid Hover Offset) instead of overwriting it with neutral shape bytes.
+     * Wearable Shape Hover (`IDX_HOVER` / `PARAM_ID_HOVER`) is rendered directly from
+     * `visualParams[IDX_HOVER]` via [decode] and [effectiveHoverHeightZ], so live shape preview
+     * must always preserve Grid Hover ([activeGridHoverZ] when finite and non-zero, otherwise
+     * [previousHoverHeight]) without writing Shape Hover into `SceneStore.hoverHeight`.
      */
     fun resolvePreviewHoverHeight(
         editedSpec: ShapeSliderSpec?,
@@ -560,20 +587,13 @@ object VisualParams {
         previousHoverHeight: Vec3 = Vec3.ZERO,
         activeGridHoverZ: Float? = null,
     ): Vec3 {
-        if (editedSpec != null) {
-            return if (editedSpec.paramIndex == IDX_HOVER || editedSpec.id == PARAM_ID_HOVER) {
-                Vec3(previousHoverHeight.x, previousHoverHeight.y, hoverHeightZ(visualParams))
-            } else {
-                previousHoverHeight
-            }
-        }
         val activeGridHover = activeGridHoverZ
-            ?.takeIf { it.isFinite() && kotlin.math.abs(it) > 0.005f }
+            ?.takeIf { it.isFinite() && abs(it) > 0.005f }
             ?.coerceIn(-2.0f, 2.0f)
         if (activeGridHover != null) {
             return Vec3(previousHoverHeight.x, previousHoverHeight.y, activeGridHover)
         }
-        return Vec3(previousHoverHeight.x, previousHoverHeight.y, hoverHeightZ(visualParams))
+        return previousHoverHeight
     }
 
     /** Decode a [visualParams] byte array of any length into an [AvatarShapeMorph]. */
@@ -710,6 +730,7 @@ object VisualParams {
             jointOffsets = offsets,
             heightScale = heightScale,
             hasVisualParams = true,
+            shapeHoverZ = hoverHeightZ(visualParams),
         )
     }
 
@@ -828,20 +849,6 @@ object VisualParams {
         }
 
         val wireById = parsed.wireParams.associateBy { it.id }
-        val sliders = parsed.sliders.map { s ->
-            val wp = wireById[s.id]
-            ShapeSliderSpec(
-                id = s.id,
-                paramIndex = s.wireIndex,
-                label = s.label,
-                category = s.category,
-                defaultNormalized = s.defaultNormalized,
-                sex = s.sex,
-                wearableParamId = s.id,
-                valueMin = wp?.min ?: 0f,
-                valueMax = wp?.max ?: 1f,
-            )
-        }
 
         val skelMap = HashMap<Int, CompiledSkeletonMorph>(parsed.skeletonMorphs.size)
         for (sm in parsed.skeletonMorphs) {
@@ -897,6 +904,23 @@ object VisualParams {
                     drivers = drvs.toTypedArray(),
                 )
             }
+        }
+
+        val activeParamIds = activeList.mapTo(HashSet(activeList.size)) { it.wire.id }
+        val sliders = parsed.sliders.map { s ->
+            val wp = wireById[s.id]
+            ShapeSliderSpec(
+                id = s.id,
+                paramIndex = s.wireIndex,
+                label = s.label,
+                category = s.category,
+                defaultNormalized = s.defaultNormalized,
+                sex = s.sex,
+                wearableParamId = s.id,
+                valueMin = wp?.min ?: 0f,
+                valueMax = wp?.max ?: 1f,
+                hasLocalVisualEffect = s.id in activeParamIds || s.id == PARAM_ID_HOVER,
+            )
         }
 
         return CompiledShapeTable(

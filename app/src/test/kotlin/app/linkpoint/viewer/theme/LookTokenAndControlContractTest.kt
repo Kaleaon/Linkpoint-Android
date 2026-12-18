@@ -1,14 +1,23 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -437,6 +446,191 @@ class LookTokenAndControlContractTest {
             "Screen files must use themed control wrappers instead of raw Material 3 controls:\n${violations.take(25).joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun screenFilesHaveZeroRawInteractiveSurfaceCallSites() {
+        // Verify parser detects raw interactive Surface calls while ignoring non-interactive containers and comments.
+        val syntheticViolations = findRawInteractiveSurfaceViolations(
+            relPath = "Synthetic.kt",
+            source = """
+                // Surface(onClick = {})
+                /* Surface(selected = true, onClick = {}) */
+                Surface(
+                    shape = look.panelShape,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier.clickable(onClick = {}),
+                ) {}
+                Surface(
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    onClick = {},
+                ) {}
+                Surface(selected = true, onClick = {}) {}
+                Surface(checked = false, onCheckedChange = {}) {}
+            """.trimIndent(),
+        )
+        assertEquals(
+            "Expected synthetic sample to report exactly 3 raw interactive Surface violations",
+            3,
+            syntheticViolations.size,
+        )
+
+        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val allowedWrapperFile = "components${File.separator}ThemedControls.kt"
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filterNot { it.relativeTo(uiDir).path == allowedWrapperFile }
+            .forEach { file ->
+                val rel = file.relativeTo(uiDir).path
+                violations += findRawInteractiveSurfaceViolations(rel, file.readText())
+            }
+
+        assertTrue(
+            "Screen files must use ThemedClickableSurface instead of raw interactive Material 3 Surface:\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun findRawInteractiveSurfaceViolations(relPath: String, source: String): List<String> {
+        val codeOnly = stripCommentsAndStringBodies(source)
+        val surfaceCallPattern = Regex("""(?<![A-Za-z0-9_.])Surface\s*\(""")
+        val interactiveArgPattern = Regex("""\b(onClick|selected|checked|onCheckedChange)\s*=""")
+        val violations = mutableListOf<String>()
+        var searchIndex = 0
+        while (searchIndex < codeOnly.length) {
+            val match = surfaceCallPattern.find(codeOnly, searchIndex) ?: break
+            val argsStart = match.range.last + 1
+            val topLevelArgs = StringBuilder()
+            var parenDepth = 1
+            var braceDepth = 0
+            var bracketDepth = 0
+            var i = argsStart
+            while (i < codeOnly.length && parenDepth > 0) {
+                val c = codeOnly[i]
+                when (c) {
+                    '(' -> parenDepth++
+
+                    ')' -> parenDepth--
+
+                    '{' -> braceDepth++
+
+                    '}' -> if (braceDepth > 0) braceDepth--
+
+                    '[' -> bracketDepth++
+
+                    ']' -> if (bracketDepth > 0) bracketDepth--
+
+                    else -> if (parenDepth == 1 && braceDepth == 0 && bracketDepth == 0) {
+                        topLevelArgs.append(c)
+                    }
+                }
+                i++
+            }
+            val interactiveMatch = interactiveArgPattern.find(topLevelArgs)
+            if (interactiveMatch != null) {
+                val lineNumber = 1 + codeOnly.take(match.range.first).count { it == '\n' }
+                violations += "$relPath:$lineNumber: raw interactive Surface(${interactiveMatch.groupValues[1]} = ...)"
+            }
+            searchIndex = argsStart
+        }
+        return violations
+    }
+
+    private fun stripCommentsAndStringBodies(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        val n = source.length
+        while (i < n) {
+            val c = source[i]
+            val next = if (i + 1 < n) source[i + 1] else '\u0000'
+            when {
+                c == '/' && next == '/' -> {
+                    i += 2
+                    while (i < n && source[i] != '\n') {
+                        i++
+                    }
+                }
+
+                c == '/' && next == '*' -> {
+                    var depth = 1
+                    i += 2
+                    while (i < n && depth > 0) {
+                        val cur = source[i]
+                        val nxt = if (i + 1 < n) source[i + 1] else '\u0000'
+                        when {
+                            cur == '/' && nxt == '*' -> {
+                                depth++
+                                i += 2
+                            }
+
+                            cur == '*' && nxt == '/' -> {
+                                depth--
+                                i += 2
+                            }
+
+                            else -> {
+                                if (cur == '\n') out.append('\n')
+                                i++
+                            }
+                        }
+                    }
+                }
+
+                c == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"' -> {
+                    out.append("\"\"")
+                    i += 3
+                    while (i < n) {
+                        if (source[i] == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
+                            i += 3
+                            break
+                        }
+                        if (source[i] == '\n') out.append('\n')
+                        i++
+                    }
+                }
+
+                c == '"' -> {
+                    out.append("\"\"")
+                    i++
+                    while (i < n) {
+                        val cur = source[i]
+                        if (cur == '\\' && i + 1 < n) {
+                            i += 2
+                        } else if (cur == '"') {
+                            i++
+                            break
+                        } else {
+                            if (cur == '\n') out.append('\n')
+                            i++
+                        }
+                    }
+                }
+
+                c == '\'' -> {
+                    out.append("''")
+                    i++
+                    while (i < n) {
+                        val cur = source[i]
+                        if (cur == '\\' && i + 1 < n) {
+                            i += 2
+                        } else if (cur == '\'') {
+                            i++
+                            break
+                        } else {
+                            i++
+                        }
+                    }
+                }
+
+                else -> {
+                    out.append(c)
+                    i++
+                }
+            }
+        }
+        return out.toString()
     }
 
     @Test
@@ -981,6 +1175,130 @@ class LookTokenAndControlContractTest {
         )
         assertEquals(Color.Transparent, transparentDisabled.containerColor)
         assertNull(transparentDisabled.border)
+    }
+
+    @Test
+    fun sliderTrackStyleMapsStargateArtDecoAndPressToPackNativeStyles() {
+        assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(LayoutPacks.STARGATE))
+        assertEquals(SliderTrackStyle.SHARP, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
+        assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.PRESS))
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(LookResolver.sliderTrackStyleFor(pack), resolved.sliderTrackStyle)
+            assertEquals(resolved.sliderTrackStyle, resolved.controlProfile.sliderTrackStyle)
+        }
+    }
+
+    @Test
+    fun dropdownContainerStyleResolvesElevatedShadowLcarsContrastBorderAndSurfaceTreatmentAcrossAll21Packs() {
+        var elevatedCount = 0
+        for (pack in LayoutPacks.ALL) {
+            if (pack.shadowPolicy == ShadowPolicy.ELEVATED) elevatedCount++
+            for (palette in listOf(Palettes.ALL.first(), Palettes.byKey("neon_cyber"), Palettes.byKey("lcars_amber"))) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val style = resolveThemedDropdownContainerStyle(look)
+
+                assertEquals("$tag surfaceTreatment must match look", look.surfaceTreatment, style.surfaceTreatment)
+                assertEquals("$tag showCrtBrackets must match CardStyle.CRT", pack.look.card == CardStyle.CRT, style.showCrtBrackets)
+
+                if (look.elevatedChrome) {
+                    assertTrue(
+                        "$tag elevated dropdown must have non-zero shadowElevation (was ${style.shadowElevation})",
+                        style.shadowElevation > 0.dp,
+                    )
+                } else {
+                    assertEquals("$tag non-elevated dropdown must have 0.dp shadowElevation", 0.dp, style.shadowElevation)
+                }
+
+                if (pack.look.card == CardStyle.CAP) {
+                    assertNotNull("$tag LCARS dropdown must resolve contrast-verified fallback border", style.border)
+                    val borderColor = (style.border?.brush as? SolidColor)?.value
+                    assertNotNull("$tag LCARS fallback border must use SolidColor", borderColor)
+                    assertMinContrast(
+                        "$tag LCARS dropdown fallback border vs panelSurface",
+                        borderColor!!,
+                        style.containerColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+        assertEquals("Expected 17 ShadowPolicy.ELEVATED packs", 17, elevatedCount)
+    }
+
+    @Test
+    fun motionResolverHandlesReducedProfileAndPreservesReducedEffectiveProfileWhenCollapsed() {
+        val directReduced = MotionResolver.resolve(MotionProfile.REDUCED)
+        assertEquals(MotionProfile.REDUCED, directReduced.requestedProfile)
+        assertEquals(MotionProfile.REDUCED, directReduced.effectiveProfile)
+        assertTrue(directReduced.isMotionCollapsed)
+        assertFalse(directReduced.isExpressiveActive)
+        assertFalse(directReduced.isSpringSettle)
+        assertEquals(0, directReduced.settleDurationMs)
+        assertEquals(0, directReduced.pressDurationMs)
+        assertEquals(0, directReduced.reflowDurationMs)
+        assertEquals(0, directReduced.toggleSlideDurationMs)
+        assertEquals(snap<Float>(), directReduced.settleSpec<Float>())
+        assertEquals(EnterTransition.None, directReduced.expandEnterTransition())
+        assertEquals(ExitTransition.None, directReduced.shrinkExitTransition())
+
+        for (profile in MotionProfile.entries) {
+            val collapsed = MotionResolver.collapsedFor(profile)
+            assertEquals(profile, collapsed.requestedProfile)
+            assertEquals(MotionProfile.REDUCED, collapsed.effectiveProfile)
+            assertTrue(collapsed.isMotionCollapsed)
+            assertEquals(0, collapsed.settleDurationMs)
+
+            val viaReducedFlag = MotionResolver.resolve(profile, reducedMotion = true)
+            assertEquals(MotionProfile.REDUCED, viaReducedFlag.effectiveProfile)
+            assertTrue(viaReducedFlag.isMotionCollapsed)
+
+            val viaPowerSuspended = MotionResolver.resolve(profile, powerOrThermalSuspended = true)
+            assertEquals(MotionProfile.REDUCED, viaPowerSuspended.effectiveProfile)
+            assertTrue(viaPowerSuspended.isMotionCollapsed)
+        }
+    }
+
+    @Test
+    fun skinSliderAlphaAndThemedIconButtonContainerStyleMatchPackContracts() {
+        assertEquals(1f, resolveSkinSliderAlpha(enabled = true), 0.0001f)
+        assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false), 0.0001f)
+        assertEquals(ChamferedCornerShape(8.dp), ChamferedCornerShape(8.dp))
+
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK, LayoutPacks.M3_EXPRESSIVE)) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val activeStyle = resolveThemedIconButtonContainerStyle(
+                look = look,
+                enabled = true,
+                activeContainer = true,
+                baseColors = transparentColors,
+                defaultColors = transparentColors,
+                hasCustomColors = false,
+                secondaryContainer = scheme.secondaryContainer,
+                onSecondaryContainer = scheme.onSecondaryContainer,
+                primary = scheme.primary,
+            )
+            assertEquals("${pack.key} active icon button must clip/fill with look.buttonShape", look.buttonShape, activeStyle.shape)
+            assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
+            assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
+            assertEquals(scheme.primary, activeStyle.borderColor)
+        }
     }
 
     private fun assertMinContrast(

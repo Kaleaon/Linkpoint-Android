@@ -77,7 +77,7 @@ data class PreparedMaterialPayload(
  */
 object MobileMaterialCompiler {
     private const val TAG = "MobileFilamat"
-    const val FILAMENT_VERSION = "1.81.1"
+    const val FILAMENT_VERSION = "1.82.0"
     private const val CACHE_DIR_NAME = "filamat_cache"
     internal const val DEFAULT_MAX_CACHE_BYTES = 16L * 1024L * 1024L
     internal const val SOURCE_ASSET = "Asset (.filamat)"
