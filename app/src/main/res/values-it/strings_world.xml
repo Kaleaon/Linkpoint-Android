@@ -1637,9 +1637,9 @@
     <string name="world_script_debug_out_of_scene_hint">L\'oggetto non è più nella scena attiva</string>
     <string name="world_script_debug_title">Debug script</string>
     <plurals name="world_script_dialog_byte_count">
-        <item quantity="one">%1$d / %2$d byte</item>
-        <item quantity="many">%1$d / %2$d byte</item>
-        <item quantity="other">%1$d / %2$d byte</item>
+        <item quantity="one">%1$d di %2$d byte</item>
+        <item quantity="many">%1$d di %2$d byte</item>
+        <item quantity="other">%1$d di %2$d byte</item>
     </plurals>
     <string name="world_shared_media_action_details">Dettagli</string>
     <string name="world_shared_media_action_focus">Metti a fuoco</string>

@@ -33,7 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1143,8 +1143,8 @@ private fun UnloadedFoldersBanner(
                 } else {
                     0f
                 }
-                LinearProgressIndicator(
-                    progress = { fraction },
+                ThemedLinearTrack(
+                    progress = fraction,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
@@ -1217,8 +1217,8 @@ private fun LinkManagerProgressBanner(
             } else {
                 0f
             }
-            LinearProgressIndicator(
-                progress = { fraction },
+            ThemedLinearTrack(
+                progress = fraction,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
