@@ -747,7 +747,7 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_animation")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
+        waitForPickerCondition("both animation picker items to load") {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty()
         }
@@ -755,7 +755,7 @@ class GestureEditorComposeRobolectricTest {
         // Refine query in two bursts to exercise coalescing.
         composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("Sal")
         composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("sa")
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
+        waitForPickerCondition("animation search to keep only the salsa item") {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${danceAnim.id}").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isEmpty()
         }
@@ -764,7 +764,7 @@ class GestureEditorComposeRobolectricTest {
         // Clear search and verify both items return.
         val _ = composeRule.onNodeWithTag("gesture_step_picker_search_clear")
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
+        waitForPickerCondition("cleared animation search to restore the wave item") {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${waveAnim.id}").fetchSemanticsNodes().isNotEmpty()
         }
         val _ = composeRule.onNodeWithTag("gesture_step_cancel_button")
@@ -775,11 +775,11 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
+        waitForPickerCondition("sound picker items to load") {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("gesture_step_picker_search").performTextInput("temple")
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
+        waitForPickerCondition("sound search to keep only the chime item") {
             composeRule.onAllNodesWithTag("gesture_step_picker_item_${chimeSound.id}").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("gesture_step_picker_item_${hornSound.id}").fetchSemanticsNodes().isEmpty()
         }
@@ -792,5 +792,45 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_steps_header")
             .performScrollTo()
             .assertTextContains("Steps (1/64)")
+    }
+
+    /**
+     * Waits for an async step-picker condition, pumping the main looper between polls.
+     *
+     * The picker filters on Dispatchers.Default from a LaunchedEffect inside a nested
+     * Dialog, so its result resumes through the Android main-thread dispatcher. Under
+     * Robolectric's paused looper, Compose's waitUntil only advances the test frame
+     * clock and sleeps on the main thread, which starves that posted resume forever;
+     * waitForIdle idles the looper and lets it land (the sibling picker test passes
+     * for exactly this reason). Same 10s budget and conditions as the waitUntil calls
+     * this replaces; on timeout the message names which picker surfaces were present
+     * so a future failure distinguishes "dialog never opened" from "filter never
+     * returned" from "items filtered out".
+     */
+    private fun waitForPickerCondition(description: String, condition: () -> Boolean) {
+        val deadlineNanos = System.nanoTime() + 10_000L * 1_000_000L
+        while (!condition()) {
+            composeRule.waitForIdle()
+            if (condition()) {
+                return
+            }
+            if (System.nanoTime() > deadlineNanos) {
+                val presentTags = listOf(
+                    "gesture_step_animation_dialog",
+                    "gesture_step_sound_dialog",
+                    "gesture_step_picker_search",
+                    "gesture_step_picker_loading",
+                    "gesture_step_picker_empty",
+                    "gesture_step_picker_error",
+                ).filter { tag ->
+                    composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                }
+                throw AssertionError(
+                    "Timed out after 10000 ms waiting for $description; " +
+                        "picker surfaces present: $presentTags",
+                )
+            }
+            Thread.sleep(10L)
+        }
     }
 }
