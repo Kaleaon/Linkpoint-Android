@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
@@ -73,6 +75,14 @@ class AsyncMaterialPreloadAndStagedInitTest {
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )
+
+        val constrainedCore = Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED)
+        assertEquals(14, constrainedCore.size)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedCore)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedCore)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedCore)
+        assertEquals(Materials.CORE_MATERIAL_NAMES, Materials.selectCoreStartupMaterialNames(DeviceTier.STANDARD))
+        assertEquals(Materials.CORE_MATERIAL_NAMES, Materials.selectCoreStartupMaterialNames(DeviceTier.HIGH_END))
     }
 
     @Test
@@ -445,8 +455,14 @@ class AsyncMaterialPreloadAndStagedInitTest {
             worldScreen.contains("LaunchedEffect(renderEngineBackend, filamentGraphicsApi)"),
         )
         assertTrue(
-            "WorldScreen must preload core material payloads off main thread with targetApi",
-            worldScreen.contains("MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi)"),
+            "WorldScreen must preload tier-filtered core material payloads off main thread with targetApi",
+            worldScreen.contains(
+                "MobileMaterialCompiler.prepareCoreMaterialPayloads(\n" +
+                    "                    ctx,\n" +
+                    "                    names = Materials.selectCoreStartupMaterialNames(host.deviceTier),\n" +
+                    "                    targetApi = preFlightTargetApi,\n" +
+                    "                )",
+            ),
         )
         assertTrue(
             "WorldScreen must prepare optional materials asynchronously with targetApi",

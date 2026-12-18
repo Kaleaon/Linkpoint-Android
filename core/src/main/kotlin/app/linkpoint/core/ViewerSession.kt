@@ -3653,11 +3653,58 @@ class ViewerSession(
     fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
     fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
     }
+
+    /**
+     * Focus a single object media face (`(objectId, faceIndex)`), clearing focus on any other
+     * previously focused impl in [mediaImpls]. If a [MediaEntry] exists on the object without a
+     * [MediaImplState] yet, creates and focuses the impl.
+     */
+    fun focusObjectMedia(objectId: UUID, faceIndex: Int) {
+        val targetKey = objectId to faceIndex
+        for (key in mediaImpls.keys) {
+            if (key != targetKey) {
+                val _ = mediaImpls.computeIfPresent(key) { _, impl ->
+                    if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+                }
+            }
+        }
+        val _ = mediaImpls.compute(targetKey) { _, previous ->
+            if (previous != null) {
+                ObjectMediaPlayback.focus(previous)
+            } else {
+                val obj = scene.findByFullId(objectId) ?: return@compute null
+                val entry = obj.mediaEntries.getOrNull(faceIndex) ?: return@compute null
+                val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex)
+                    ?.takeIf { it != FaceAppearance.NULL_ID }
+                    ?: UUID.randomUUID()
+                val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
+                ObjectMediaPlayback.focus(
+                    ObjectMediaPlayback.newImpl(
+                        objectId = objectId,
+                        faceIndex = faceIndex,
+                        mediaTextureId = mediaTextureId,
+                        entry = entry,
+                        maxTextureDimension = maxMediaDim,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Clear first-click focus on all active object media impls. */
+    fun clearObjectMediaFocus() {
+        for (key in mediaImpls.keys) {
+            val _ = mediaImpls.computeIfPresent(key) { _, impl ->
+                if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+            }
+        }
+    }
+
     private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
         val key = objectId to faceIndex
-        mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
+        val _ = mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
     }
 
     /**
@@ -6481,13 +6528,32 @@ class ViewerSession(
 
             "ParcelProperties" -> {
                 val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
+                val mediaData = e.body["MediaData"].asLlsdList()?.firstOrNull().asLlsdMap()
                 // The parcel's environment version, when the sim sends it
                 // (ParcelEnvironmentBlock, LLClientView.cs:6618-6620): -1 = the
                 // parcel uses the region settings, >= 0 = its own environment.
                 val envVersion = (e.body["ParcelEnvironmentBlock"].asLlsdList()?.firstOrNull().asLlsdMap()?.get("ParcelEnvironmentVersion") as? Number)?.toInt()
                 fun int(k: String) = (d[k] as? Number)?.toInt()
-                fun longVal(k: String) = (d[k] as? Number)?.toLong() ?: 0L
+                fun u32Val(k: String): Long = when (val raw = d[k]) {
+                    is Number -> raw.toLong() and 0xFFFFFFFFL
+
+                    is ByteArray -> if (raw.size >= 4) {
+                        ((raw[0].toLong() and 0xFFL) shl 24) or
+                            ((raw[1].toLong() and 0xFFL) shl 16) or
+                            ((raw[2].toLong() and 0xFFL) shl 8) or
+                            (raw[3].toLong() and 0xFFL)
+                    } else {
+                        0L
+                    }
+
+                    else -> 0L
+                }
                 fun floatVal(k: String) = (d[k] as? Number)?.toFloat() ?: 0f
+                fun mediaBool(k: String): Boolean = when (val raw = mediaData?.get(k) ?: d[k]) {
+                    is Boolean -> raw
+                    is Number -> raw.toInt() != 0
+                    else -> false
+                }
                 val ownerIsGroup = when (val raw = d["OwnerIsGroup"]) {
                     is Boolean -> raw
                     is Number -> raw.toInt() != 0
@@ -6513,8 +6579,8 @@ class ViewerSession(
                     totalPrims = int("TotalPrims"),
                     musicUrl = d["MusicURL"]?.toString() ?: "",
                     mediaUrl = d["MediaURL"]?.toString() ?: "",
-                    media = parcelMediaOf(d, e.body["MediaData"].asLlsdList()?.firstOrNull().asLlsdMap()),
-                    parcelFlags = longVal("ParcelFlags"),
+                    media = parcelMediaOf(d, mediaData),
+                    parcelFlags = u32Val("ParcelFlags"),
                     groupId = (d["GroupID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                     salePrice = int("SalePrice") ?: 0,
                     passPrice = int("PassPrice") ?: 0,
@@ -6528,6 +6594,8 @@ class ViewerSession(
                     otherCleanTime = otherCleanTime,
                     parcelId = (d["ParcelID"] as? UUID)
                         ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                    obscureMusic = mediaBool("ObscureMusic"),
+                    obscureMedia = mediaBool("ObscureMedia"),
                 )
                 _parcel.value = info
                 _parcelPropertiesRevision.update { it + 1L }
@@ -9696,33 +9764,103 @@ class ViewerSession(
         userLookAt: Vec3 = _parcel.value?.userLookAt ?: Vec3(1f, 0f, 0f),
         landingType: Int = _parcel.value?.landingType ?: 0,
         authBuyerId: UUID = _parcel.value?.authBuyerId ?: Messages.NULL_UUID,
+        obscureMusic: Boolean = _parcel.value?.obscureMusic ?: false,
+        obscureMedia: Boolean = _parcel.value?.obscureMedia ?: false,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        circuit!!.send(
-            Messages.parcelPropertiesUpdate(
-                agentId = agentId,
-                sessionId = sessionId,
-                localId = cur.localId,
-                updateFlags = updateFlags,
-                parcelFlags = parcelFlags,
-                salePrice = salePrice,
-                name = name.trim(),
-                description = description.trim(),
-                musicUrl = musicUrl.trim(),
-                mediaUrl = mediaUrl.trim(),
-                mediaId = cur.media?.mediaId ?: UUID(0L, 0L),
-                mediaAutoScale = cur.media?.autoScale ?: true,
-                groupId = cur.groupId ?: UUID(0L, 0L),
-                passPrice = passPrice,
-                passHours = passHours,
-                landingType = landingType,
-                userLocation = userLocation,
-                userLookAt = userLookAt,
-                authBuyerId = authBuyerId,
-            ),
+        val trimmedName = name.trim()
+        val trimmedDescription = description.trim()
+        val trimmedMusicUrl = musicUrl.trim()
+        val trimmedMediaUrl = mediaUrl.trim()
+        val mediaId = cur.media?.mediaId ?: Messages.NULL_UUID
+        val mediaAutoScale = cur.media?.autoScale ?: true
+        val groupId = cur.groupId ?: Messages.NULL_UUID
+        val unsignedParcelFlags = parcelFlags and 0xFFFFFFFFL
+        val unsignedUpdateFlags = updateFlags and 0xFFFFFFFFL
+        val activeCircuit = circuit!!
+        val udpMessage = Messages.parcelPropertiesUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            localId = cur.localId,
+            updateFlags = unsignedUpdateFlags,
+            parcelFlags = unsignedParcelFlags,
+            salePrice = salePrice,
+            name = trimmedName,
+            description = trimmedDescription,
+            musicUrl = trimmedMusicUrl,
+            mediaUrl = trimmedMediaUrl,
+            mediaId = mediaId,
+            mediaAutoScale = mediaAutoScale,
+            groupId = groupId,
+            passPrice = passPrice,
+            passHours = passHours,
+            landingType = landingType,
+            userLocation = userLocation,
+            userLookAt = userLookAt,
+            authBuyerId = authBuyerId,
         )
+        val capUrl = _capabilities.value["ParcelPropertiesUpdate"]?.takeIf { it.isNotBlank() }
+        if (capUrl != null) {
+            fun llsdU32(value: Long): ByteArray = byteArrayOf(
+                ((value ushr 24) and 0xFFL).toByte(),
+                ((value ushr 16) and 0xFFL).toByte(),
+                ((value ushr 8) and 0xFFL).toByte(),
+                (value and 0xFFL).toByte(),
+            )
+            val payload = linkedMapOf<String, Any>(
+                "local_id" to cur.localId,
+                "flags" to llsdU32(unsignedUpdateFlags),
+                "parcel_flags" to llsdU32(unsignedParcelFlags),
+                "sale_price" to salePrice,
+                "name" to trimmedName.take(63),
+                "desc" to trimmedDescription.take(254),
+                "music_url" to trimmedMusicUrl.take(254),
+                "media_url" to trimmedMediaUrl.take(254),
+                "media_id" to mediaId,
+                "media_auto_scale" to mediaAutoScale,
+                "group_id" to groupId,
+                "pass_price" to passPrice,
+                "pass_hours" to passHours.toDouble(),
+                "category" to 0,
+                "auth_buyer_id" to authBuyerId,
+                "snapshot_id" to Messages.NULL_UUID,
+                "user_location" to listOf(userLocation.x.toDouble(), userLocation.y.toDouble(), userLocation.z.toDouble()),
+                "user_look_at" to listOf(userLookAt.x.toDouble(), userLookAt.y.toDouble(), userLookAt.z.toDouble()),
+                "landing_type" to landingType,
+                "media_desc" to (cur.media?.description ?: ""),
+                "media_type" to (cur.media?.type?.ifBlank { "none/none" } ?: "none/none"),
+                "media_width" to (cur.media?.width ?: 0),
+                "media_height" to (cur.media?.height ?: 0),
+                "media_loop" to (cur.media?.loop ?: false),
+                "obscure_media" to obscureMedia,
+                "obscure_music" to obscureMusic,
+            )
+            val bodyBytes = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+            val _ = scope.launch(Dispatchers.IO) {
+                var sentOverCap = false
+                try {
+                    val resp = http.post(
+                        url = capUrl,
+                        body = bodyBytes,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                    )
+                    sentOverCap = resp.ok
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    sentOverCap = false
+                }
+                if (!sentOverCap) {
+                    activeCircuit.send(udpMessage)
+                }
+            }
+            return true
+        }
+        activeCircuit.send(udpMessage)
         return true
     }
 
@@ -12736,7 +12874,13 @@ class ViewerSession(
             val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
             if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                 if (!limitNotified) {
-                    val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                            typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                            expectedUserError = true,
+                        ),
+                    )
                     limitNotified = true
                 }
                 continue
@@ -16024,7 +16168,13 @@ class ViewerSession(
         val newTotal = currentTotal - replacedIds.size + if (alreadyInSlot) 0 else 1
         if (newTotal > WearableType.MAX_WORN_WEARABLES) {
             val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
             return OutfitActionResult.Failed(msg)
         }
         val inv = _inventory.value
@@ -17282,10 +17432,11 @@ class ViewerSession(
                 else -> "Outfit folder contains no wearable items"
             }
             if (limitExceeded) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         text = msg,
                         typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                        expectedUserError = true,
                     ),
                 )
             }
@@ -17302,7 +17453,13 @@ class ViewerSession(
             )
         }
         if (limitExceeded) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
         }
         if (attachmentsBlockedByRlva) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21334,7 +21491,13 @@ class ViewerSession(
                 val newTotal = currentTotal - replacedInSlot.size + if (alreadyInSlot) 0 else 1
                 if (newTotal > WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue
@@ -21351,7 +21514,13 @@ class ViewerSession(
                 val alreadyInSlot = existingList.any { it.itemId == item.id }
                 if (!alreadyInSlot && updatedWearables.values.sumOf { it.size } >= WearableType.MAX_WORN_WEARABLES) {
                     if (!limitNotified) {
-                        val _ = _notices.tryEmit(ViewerNotice.Error("Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once", typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)))
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+                                typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                                expectedUserError = true,
+                            ),
+                        )
                         limitNotified = true
                     }
                     continue

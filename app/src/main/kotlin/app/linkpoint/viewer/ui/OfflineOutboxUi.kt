@@ -377,6 +377,7 @@ internal fun OfflineOutboxItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_outbox_item_${item.id}"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -866,6 +867,7 @@ internal fun OfflineOutboxReadyBanner(
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .testTag("offline_outbox_ready_banner"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
             modifier = Modifier
