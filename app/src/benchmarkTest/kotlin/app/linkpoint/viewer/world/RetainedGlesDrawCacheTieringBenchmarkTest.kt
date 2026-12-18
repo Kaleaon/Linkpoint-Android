@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import org.junit.Assert.assertEquals
@@ -102,17 +103,22 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
             }
             val baselineElapsedNs = System.nanoTime() - baselineStartNs
 
+            val tieredStepNs = LongArray(steps)
             val tieredStartNs = System.nanoTime()
+            val firstStepStart = System.nanoTime()
             var lastTieredBuckets =
                 tieredCache.getOrRebuild(1L, true, 0.5f, 0f, 0f, false) {
                     error("Tiered cache must not rebuild on 0.5 m step")
                 }
+            tieredStepNs[0] = System.nanoTime() - firstStepStart
             for (step in 2..steps) {
                 val camX = step * 0.5f
+                val stepStart = System.nanoTime()
                 lastTieredBuckets =
                     tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
                         error("Tiered cache must not rebuild on 0.5 m step $step")
                     }
+                tieredStepNs[step - 1] = System.nanoTime() - stepStart
             }
             val tieredElapsedNs = System.nanoTime() - tieredStartNs
 
@@ -121,11 +127,11 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
             for (i in 1 until lastTieredBuckets.transparent.size) {
                 assertTrue(lastTieredBuckets.transparent[i - 1].distSq >= lastTieredBuckets.transparent[i].distSq)
             }
-            println(
-                "BENCH RetainedGlesDrawCache objects=$objectCount steps=$steps " +
-                    "baselineMs=${"%.3f".format(baselineElapsedNs / 1e6)} " +
-                    "tieredMs=${"%.3f".format(tieredElapsedNs / 1e6)} " +
-                    "speedup=${"%.2f".format(baselineElapsedNs.toDouble() / tieredElapsedNs.coerceAtLeast(1L))}x",
+            BenchmarkReporter.recordNanos(
+                suite = "RetainedGlesDrawCacheTieringBenchmarkTest",
+                metric = "tiered_resort_${objectCount}_objs",
+                samplesNanos = tieredStepNs,
+                unit = "ms",
             )
             assertTrue(
                 "Expected tiered re-sort (${tieredElapsedNs}ns) to be faster than full rebuild (${baselineElapsedNs}ns) for $objectCount objects",

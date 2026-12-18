@@ -454,6 +454,122 @@ class MapRadarLogoAccessibilityTest {
     }
 
     @Test
+    fun testMinimapAccessibilityArrowKeyAndTalkBackPanActions() {
+        // Without pan callbacks, arrow keys return false to preserve default focus traversal.
+        assertFalse(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.DirectionUp,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+            ),
+        )
+
+        val panEvents = mutableListOf<String>()
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.DirectionUp,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onPanNorth = { panEvents.add("N") },
+                onPanSouth = { panEvents.add("S") },
+                onPanEast = { panEvents.add("E") },
+                onPanWest = { panEvents.add("W") },
+            ),
+        )
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.DirectionDown,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onPanNorth = { panEvents.add("N") },
+                onPanSouth = { panEvents.add("S") },
+                onPanEast = { panEvents.add("E") },
+                onPanWest = { panEvents.add("W") },
+            ),
+        )
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.DirectionRight,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onPanNorth = { panEvents.add("N") },
+                onPanSouth = { panEvents.add("S") },
+                onPanEast = { panEvents.add("E") },
+                onPanWest = { panEvents.add("W") },
+            ),
+        )
+        assertTrue(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.DirectionLeft,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onPanNorth = { panEvents.add("N") },
+                onPanSouth = { panEvents.add("S") },
+                onPanEast = { panEvents.add("E") },
+                onPanWest = { panEvents.add("W") },
+            ),
+        )
+        // KeyUp must not trigger pan callbacks.
+        assertFalse(
+            MinimapAccessibility.handleMinimapKeyEvent(
+                key = Key.DirectionUp,
+                type = KeyEventType.KeyUp,
+                isShiftPressed = false,
+                onWalk = {},
+                onTeleport = {},
+                onPanNorth = { panEvents.add("N_UP") },
+            ),
+        )
+        assertEquals(listOf("N", "S", "E", "W"), panEvents)
+
+        // TalkBack custom actions include localized Pan north/south/east/west when wired.
+        val semanticPanEvents = mutableListOf<String>()
+        val config = SemanticsConfiguration().apply(
+            MinimapAccessibility.buildMinimapCanvasSemantics(
+                description = "Mini-Map",
+                state = "North-up",
+                nearestPip = null,
+                onWalkToCenter = {},
+                onTeleportToCenter = {},
+                panNorthLabel = "Pan north",
+                panSouthLabel = "Pan south",
+                panEastLabel = "Pan east",
+                panWestLabel = "Pan west",
+                onPanNorth = { semanticPanEvents.add("N") },
+                onPanSouth = { semanticPanEvents.add("S") },
+                onPanEast = { semanticPanEvents.add("E") },
+                onPanWest = { semanticPanEvents.add("W") },
+            ),
+        )
+        val actions = config[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf(
+                "Walk to region center",
+                "Teleport to region center",
+                "Pan north",
+                "Pan south",
+                "Pan east",
+                "Pan west",
+            ),
+            actions.map { it.label },
+        )
+        for (idx in 2..5) {
+            val _ = actions[idx].action()
+        }
+        assertEquals(listOf("N", "S", "E", "W"), semanticPanEvents)
+    }
+
+    @Test
     fun testLinkpointLogo200PercentFontScalingWithoutDivision() {
         val (titleSp, subtitleSp) = LinkpointLogoSpec.lockupFontSizesSp(containerWidthDp = 240f)
         assertTrue("Title sp must be readable (>= 14sp)", titleSp >= 14f)
