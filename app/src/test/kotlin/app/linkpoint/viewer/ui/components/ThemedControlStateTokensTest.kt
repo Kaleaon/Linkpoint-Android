@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.material3.MenuItemColors
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -10,251 +9,153 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Exhaustive pure-JVM contract tests validating [ThemedControlStateTokens],
- * [resolveThemedDropdownMenuItemStyle], [resolveThemedEnabledStateAlpha], and
- * [resolveSkinSliderAlpha] across all 64 [Palettes.ALL] × 21 [LayoutPacks.ALL].
+ * Exhaustive pure-Kotlin JVM contract tests for [ThemedControlStateTokens] across all
+ * 64 [Palettes.ALL] × 21 [LayoutPacks.ALL] (1,344 theme combinations).
  */
 class ThemedControlStateTokensTest {
 
     @Test
-    fun all64PalettesAcrossAll21LayoutPacksSatisfyStateTokenContrastContracts() {
-        assertEquals("Expected 64 palettes", 64, Palettes.ALL.size)
-        assertEquals("Expected 21 layout packs", 21, LayoutPacks.ALL.size)
+    fun stateTokensMeetContrastAndNonTransparentContainerContractsAcrossAll64PalettesAnd21LayoutPacks() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
 
         for (palette in Palettes.ALL) {
-            for (pack in LayoutPacks.ALL) {
-                val pairLabel = "${palette.key} x ${pack.key}"
-                val cs = buildLinkpointColorScheme(palette, pack)
-                val extra = buildLinkpointExtraColors(palette, pack)
-                val look = LookResolver.resolve(pack, cs, extra)
-                val tokens = resolveThemedControlStateTokens(look = look, colorScheme = cs)
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val tokens = ThemedControlStateTokens.resolve(look, cs)
+                val ctx = "${palette.key}/${layout.key}"
 
-                // Error input tokens: non-transparent themed fill + WCAG AA contrast
-                assertNotEquals(
-                    "$pairLabel: errorInputContainer must not be transparent",
-                    Color.Transparent,
-                    tokens.errorInputContainer,
-                )
-                assertEquals(
-                    "$pairLabel: errorInputContainer must remain opaque",
-                    1f,
-                    tokens.errorInputContainer.alpha,
-                    0.001f,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputText contrast >= 4.5",
-                    ColorContrast.contrastRatio(tokens.errorInputText, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputPlaceholder contrast >= 4.5",
-                    ColorContrast.contrastRatio(tokens.errorInputPlaceholder, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputLabel contrast >= 4.5",
-                    ColorContrast.contrastRatio(tokens.errorInputLabel, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputLeadingIcon contrast >= 4.5",
-                    ColorContrast.contrastRatio(tokens.errorInputLeadingIcon, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputTrailingIcon contrast >= 4.5",
-                    ColorContrast.contrastRatio(tokens.errorInputTrailingIcon, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputBorder contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.errorInputBorder, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputCursor contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.errorInputCursor, tokens.errorInputContainer) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
-                )
-                assertTrue(
-                    "$pairLabel: errorInputSupportingText contrast >= 4.5 against surface",
-                    ColorContrast.contrastRatio(tokens.errorInputSupportingText, cs.surface.copy(alpha = 1f)) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
-                )
+                val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+                } else {
+                    look.cardSurface.copy(alpha = 1f)
+                }
+                val dropdownBaseSurface = if (look.panelSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, look.panelSurface, look.panelSurface.alpha)
+                } else {
+                    look.panelSurface.copy(alpha = 1f)
+                }
 
-                // Disabled input tokens: non-transparent fill + readable muted contrast
-                assertNotEquals(
-                    "$pairLabel: disabledInputContainer must not be transparent",
-                    Color.Transparent,
-                    tokens.disabledInputContainer,
-                )
-                assertEquals(
-                    "$pairLabel: disabledInputContainer must remain opaque",
-                    1f,
-                    tokens.disabledInputContainer.alpha,
-                    0.001f,
+                // Shared disabled alpha aligns with SkinSwitchIndicator / SkinCheckboxIndicator / SkinRadioIndicator.
+                assertEquals("$ctx disabledAlpha", 0.45f, tokens.disabledAlpha, 0.0001f)
+
+                // Error and disabled containers must never fall back to Color.Transparent.
+                assertNotEquals("$ctx errorContainerColor must not be transparent", Color.Transparent, tokens.errorContainerColor)
+                assertEquals("$ctx errorContainerColor must be opaque", 1f, tokens.errorContainerColor.alpha, 0.0001f)
+                assertNotEquals("$ctx disabledContainerColor must not be transparent", Color.Transparent, tokens.disabledContainerColor)
+                assertEquals("$ctx disabledContainerColor must be opaque", 1f, tokens.disabledContainerColor.alpha, 0.0001f)
+
+                // Error state WCAG AA contrast targets.
+                assertTrue(
+                    "$ctx errorTextColor contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.errorTextColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_TEXT,
                 )
                 assertTrue(
-                    "$pairLabel: disabledInputBorder contrast >= ${ThemedControlStateTokens.MIN_DISABLED_BORDER_CONTRAST}",
-                    ColorContrast.contrastRatio(tokens.disabledInputBorder, tokens.disabledInputContainer) >=
-                        ThemedControlStateTokens.MIN_DISABLED_BORDER_CONTRAST - 0.05,
+                    "$ctx errorPlaceholderColor contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.errorPlaceholderColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_TEXT,
                 )
                 assertTrue(
-                    "$pairLabel: disabledInputText contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.disabledInputText, tokens.disabledInputContainer) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
+                    "$ctx errorLabelColor contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.errorLabelColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_TEXT,
                 )
                 assertTrue(
-                    "$pairLabel: disabledInputLabel contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.disabledInputLabel, tokens.disabledInputContainer) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
+                    "$ctx errorBorderColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.errorBorderColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_CHROME,
                 )
                 assertTrue(
-                    "$pairLabel: disabledInputPlaceholder contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.disabledInputPlaceholder, tokens.disabledInputContainer) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
+                    "$ctx errorLeadingIconColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.errorLeadingIconColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_CHROME,
                 )
                 assertTrue(
-                    "$pairLabel: disabledInputIcon contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.disabledInputIcon, tokens.disabledInputContainer) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
+                    "$ctx errorTrailingIconColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.errorTrailingIconColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_CHROME,
                 )
                 assertTrue(
-                    "$pairLabel: disabledInputSupportingText contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.disabledInputSupportingText, cs.surface.copy(alpha = 1f)) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
+                    "$ctx errorCursorColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.errorCursorColor, tokens.errorContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx errorSupportingTextColor vs surface contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.errorSupportingTextColor, surfaceOpaque) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "$ctx errorSupportingTextColor vs cardSurface contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.errorSupportingTextColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_TEXT,
                 )
 
-                // Selected dropdown item tokens: non-transparent tint + WCAG AA text contrast
+                // Disabled state legibility & distinguishable border targets.
+                assertTrue(
+                    "$ctx disabledTextColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledTextColor, tokens.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx disabledPlaceholderColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledPlaceholderColor, tokens.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx disabledLabelColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledLabelColor, tokens.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx disabledLeadingIconColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledLeadingIconColor, tokens.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx disabledTrailingIconColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledTrailingIconColor, tokens.disabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx disabledBorderColor contrast < 2.0",
+                    ColorContrast.contrastRatio(tokens.disabledBorderColor, tokens.disabledContainerColor) >= 2.0,
+                )
+                assertTrue(
+                    "$ctx disabledSupportingTextColor vs surface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledSupportingTextColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx disabledSupportingTextColor vs cardSurface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.disabledSupportingTextColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Dropdown selected & disabled state tokens.
+                assertEquals("$ctx dropdownSelectedContainerColor must be opaque", 1f, tokens.dropdownSelectedContainerColor.alpha, 0.0001f)
                 assertNotEquals(
-                    "$pairLabel: selectedContainerColor must not be transparent",
-                    Color.Transparent,
-                    tokens.selectedContainerColor,
-                )
-                assertEquals(
-                    "$pairLabel: selectedContainerColor must remain opaque",
-                    1f,
-                    tokens.selectedContainerColor.alpha,
-                    0.001f,
+                    "$ctx dropdownSelectedContainerColor must differ from panelSurface",
+                    dropdownBaseSurface,
+                    tokens.dropdownSelectedContainerColor,
                 )
                 assertTrue(
-                    "$pairLabel: selectedContentColor contrast >= 4.5",
-                    ColorContrast.contrastRatio(tokens.selectedContentColor, tokens.selectedContainerColor) >=
-                        ColorContrast.WCAG_AA_TEXT - 0.05,
+                    "$ctx dropdownSelectedContainerColor vs panelSurface contrast < 1.15",
+                    ColorContrast.contrastRatio(tokens.dropdownSelectedContainerColor, dropdownBaseSurface) >= 1.15,
                 )
                 assertTrue(
-                    "$pairLabel: selectedIndicatorColor contrast >= 3.0",
-                    ColorContrast.contrastRatio(tokens.selectedIndicatorColor, tokens.selectedContainerColor) >=
-                        ColorContrast.WCAG_AA_CHROME - 0.05,
+                    "$ctx dropdownSelectedContentColor vs selected container contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.dropdownSelectedContentColor, tokens.dropdownSelectedContainerColor) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "$ctx dropdownSelectedIconColor vs selected container contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.dropdownSelectedIconColor, tokens.dropdownSelectedContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx dropdownUnselectedContentColor vs panelSurface contrast < 4.5",
+                    ColorContrast.contrastRatio(tokens.dropdownUnselectedContentColor, dropdownBaseSurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "$ctx dropdownDisabledContentColor vs panelSurface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.dropdownDisabledContentColor, dropdownBaseSurface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx dropdownSelectedDisabledContentColor vs selected container contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.dropdownSelectedDisabledContentColor, tokens.dropdownSelectedContainerColor) >= ColorContrast.WCAG_AA_CHROME,
                 )
             }
         }
-    }
-
-    @Test
-    fun dropdownMenuItemStyleAppliesSelectedHighlightAndPreservesCustomColors() {
-        val defaultColors = MenuItemColors(
-            textColor = Color(0xFFEEEEEE),
-            leadingIconColor = Color(0xFFCCCCCC),
-            trailingIconColor = Color(0xFFCCCCCC),
-            disabledTextColor = Color(0x61EEEEEE),
-            disabledLeadingIconColor = Color(0x61CCCCCC),
-            disabledTrailingIconColor = Color(0x61CCCCCC),
-        )
-        val customColors = MenuItemColors(
-            textColor = Color(0xFF00FF88),
-            leadingIconColor = Color(0xFF00FF88),
-            trailingIconColor = Color(0xFF00FF88),
-            disabledTextColor = Color(0x6100FF88),
-            disabledLeadingIconColor = Color(0x6100FF88),
-            disabledTrailingIconColor = Color(0x6100FF88),
-        )
-
-        val palette = Palettes.ALL.first()
-        for (pack in LayoutPacks.ALL) {
-            val cs = buildLinkpointColorScheme(palette, pack)
-            val extra = buildLinkpointExtraColors(palette, pack)
-            val look = LookResolver.resolve(pack, cs, extra)
-            val tokens = resolveThemedControlStateTokens(look = look, colorScheme = cs)
-
-            val unselected = resolveThemedDropdownMenuItemStyle(
-                look = look,
-                colorScheme = cs,
-                selected = false,
-                enabled = true,
-                colors = defaultColors,
-                defaultColors = defaultColors,
-            )
-            assertEquals(Color.Transparent, unselected.containerColor)
-            assertNull(unselected.borderColor)
-            assertEquals(defaultColors, unselected.itemColors)
-
-            val selectedEnabled = resolveThemedDropdownMenuItemStyle(
-                look = look,
-                colorScheme = cs,
-                selected = true,
-                enabled = true,
-                colors = defaultColors,
-                defaultColors = defaultColors,
-            )
-            assertEquals(tokens.selectedContainerColor, selectedEnabled.containerColor)
-            assertNotNull(selectedEnabled.borderColor)
-            assertEquals(tokens.selectedIndicatorColor, selectedEnabled.borderColor)
-            assertEquals(tokens.selectedContentColor, selectedEnabled.itemColors.textColor)
-            assertEquals(tokens.selectedContentColor, selectedEnabled.itemColors.leadingIconColor)
-            assertEquals(tokens.selectedContentColor, selectedEnabled.itemColors.trailingIconColor)
-
-            val selectedDisabled = resolveThemedDropdownMenuItemStyle(
-                look = look,
-                colorScheme = cs,
-                selected = true,
-                enabled = false,
-                colors = defaultColors,
-                defaultColors = defaultColors,
-            )
-            assertEquals(
-                ThemedControlStateTokens.DISABLED_CONTENT_ALPHA,
-                selectedDisabled.containerColor.alpha,
-                0.001f,
-            )
-            assertEquals(
-                ThemedControlStateTokens.DISABLED_CONTENT_ALPHA,
-                requireNotNull(selectedDisabled.borderColor).alpha,
-                0.001f,
-            )
-
-            val selectedWithCustomColors = resolveThemedDropdownMenuItemStyle(
-                look = look,
-                colorScheme = cs,
-                selected = true,
-                enabled = true,
-                colors = customColors,
-                defaultColors = defaultColors,
-            )
-            assertEquals(tokens.selectedContainerColor, selectedWithCustomColors.containerColor)
-            assertEquals(customColors, selectedWithCustomColors.itemColors)
-        }
-    }
-
-    @Test
-    fun disabledAlphaHelpersShareConsistentDisabledControlAlpha() {
-        assertEquals(1f, resolveThemedEnabledStateAlpha(enabled = true), 0.0001f)
-        assertEquals(
-            ThemedControlStateTokens.DISABLED_CONTROL_ALPHA,
-            resolveThemedEnabledStateAlpha(enabled = false),
-            0.0001f,
-        )
-        assertEquals(1f, resolveSkinSliderAlpha(enabled = true), 0.0001f)
-        assertEquals(
-            ThemedControlStateTokens.DISABLED_CONTROL_ALPHA,
-            resolveSkinSliderAlpha(enabled = false),
-            0.0001f,
-        )
     }
 }

@@ -197,7 +197,7 @@ fun ReportAbuseDialog(
             // Category selector
             ThemedSectionTitle(stringResource(R.string.report_abuse_category_label))
             Box(modifier = Modifier.fillMaxWidth()) {
-                val categoryEnabled = !isSubmitting && submittedResult == null
+                val canSelectCategory = !isSubmitting && submittedResult == null
                 Surface(
                     color = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
@@ -208,9 +208,9 @@ fun ReportAbuseDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(categoryEnabled)
+                        .themedEnabledState(canSelectCategory)
                         .clickable(
-                            enabled = categoryEnabled,
+                            enabled = canSelectCategory,
                             role = Role.DropdownList,
                         ) { categoryMenuOpen = true }
                         .testTag("report_abuse_category_selector"),

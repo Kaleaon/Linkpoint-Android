@@ -2176,7 +2176,6 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    val rowEnabled = !isLoading && !secondaryIsLoading
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
@@ -2184,6 +2183,7 @@ internal fun SearchResultCard(
             .fillMaxWidth()
             .then(
                 if (actionLabel != null) {
+                    val rowEnabled = !isLoading && !secondaryIsLoading
                     Modifier
                         .themedEnabledState(rowEnabled)
                         .clickable(

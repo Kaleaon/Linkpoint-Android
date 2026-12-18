@@ -3,10 +3,16 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
@@ -35,9 +41,13 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.SliderTrackStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,174 +57,184 @@ import org.robolectric.annotation.Config
 /**
  * Behavioral Robolectric Compose tests verifying error, disabled, and selected states
  * for [ThemedTextField], [SkinSlider], [ThemedDropdownMenuItem], and [Modifier.themedEnabledState]
- * across palettes and layout packs.
+ * across dark, light, high-contrast, sharp, beveled, and translucent themes.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w480dp-h1400dp", application = TestLinkpointApp::class)
 class ThemedControlStatesComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val representativePackKeys = listOf(
-        "metro",
-        "brutalist",
-        "skeuomorph",
-        "liquid_glass",
-        "m3_expressive",
-    )
-
     @Test
-    fun themedTextFieldAppliesErrorAndDisabledTokensAndSemanticsAcrossThemes() {
-        var activePack by mutableStateOf(representativePackKeys.first())
+    fun themedTextFieldPopulatesErrorAndDisabledColorsAcrossThemeFamilies() {
+        val themePairs = listOf(
+            "neon_cyber" to "cyberpunk",
+            "paper_day" to "editorial",
+            "high_contrast" to "brutalist",
+            "ocean_glass" to "liquid_glass",
+        )
+        var activePair by mutableStateOf(themePairs.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
         var capturedColors by mutableStateOf<TextFieldColors?>(null)
-        var capturedInputContainer by mutableStateOf(Color.Transparent)
 
         composeRule.setContent {
-            androidx.compose.runtime.key(activePack) {
-                LinkpointTheme(
-                    palette = Palettes.byKey("neon_cyber"),
-                    layout = LayoutPacks.byKey(activePack),
-                ) {
-                    val look = LocalLinkpointLook.current
-                    val cs = MaterialTheme.colorScheme
-                    capturedInputContainer = look.inputContainer
-                    capturedColors = themedTextFieldColors(look = look, colorScheme = cs)
+            val (paletteKey, packKey) = activePair
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedLook = look
+                capturedTokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedColors = resolveThemedTextFieldColors(look, cs)
 
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        ThemedTextField(
-                            value = "Invalid region",
-                            onValueChange = {},
-                            label = { Text("Region Name") },
-                            errorMessage = "Region not found",
-                            modifier = Modifier.testTag("error_text_field"),
-                        )
-                        ThemedTextField(
-                            value = TextFieldValue("Locked value"),
-                            onValueChange = {},
-                            enabled = false,
-                            label = { Text("Read-only Field") },
-                            modifier = Modifier.testTag("disabled_text_field"),
-                        )
-                    }
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedTextField(
+                        value = "Bad input",
+                        onValueChange = {},
+                        label = { Text("Parcel Name") },
+                        placeholder = { Text("Enter name") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        errorMessage = "Name is required",
+                        modifier = Modifier.fillMaxWidth().testTag("error_string_field"),
+                    )
+                    ThemedTextField(
+                        value = TextFieldValue("Read only"),
+                        onValueChange = {},
+                        enabled = false,
+                        label = { Text("Region UUID") },
+                        modifier = Modifier.fillMaxWidth().testTag("disabled_tfv_field"),
+                    )
                 }
             }
         }
 
-        for (packKey in representativePackKeys) {
-            activePack = packKey
+        for (pair in themePairs) {
+            activePair = pair
             composeRule.waitForIdle()
 
-            val colors = requireNotNull(capturedColors) { "Missing TextFieldColors for $packKey" }
-            assertEquals(
-                "Error container should preserve themed inputContainer for $packKey",
-                capturedInputContainer,
-                colors.errorContainerColor,
-            )
-            assertNotEquals(
-                "Error container must not fall back to Color.Transparent for $packKey",
-                Color.Transparent,
-                colors.errorContainerColor,
-            )
-            assertNotEquals(
-                "Disabled container must not fall back to Color.Transparent for $packKey",
-                Color.Transparent,
-                colors.disabledContainerColor,
-            )
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+            val colors = requireNotNull(capturedColors)
+            val ctx = "${pair.first}/${pair.second}"
 
-            val errorNode = composeRule.onNodeWithTag("error_text_field")
-            val _ = errorNode.assertIsDisplayed()
-            assertEquals(
-                "Region not found",
-                errorNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error),
-            )
-            val _ = composeRule.onNodeWithText("Region not found").assertIsDisplayed()
+            assertEquals("$ctx errorContainerColor", look.inputContainer, colors.errorContainerColor)
+            assertNotEquals("$ctx errorContainerColor must not be transparent", Color.Transparent, colors.errorContainerColor)
+            assertEquals("$ctx errorTextColor", tokens.errorTextColor, colors.errorTextColor)
+            assertEquals("$ctx errorPlaceholderColor", tokens.errorPlaceholderColor, colors.errorPlaceholderColor)
+            assertEquals("$ctx errorLeadingIconColor", tokens.errorLeadingIconColor, colors.errorLeadingIconColor)
+            assertEquals("$ctx errorTrailingIconColor", tokens.errorTrailingIconColor, colors.errorTrailingIconColor)
+            assertEquals("$ctx errorSupportingTextColor", tokens.errorSupportingTextColor, colors.errorSupportingTextColor)
+            assertEquals("$ctx errorCursorColor", tokens.errorCursorColor, colors.errorCursorColor)
 
-            val disabledNode = composeRule.onNodeWithTag("disabled_text_field")
-            val _ = disabledNode.assertIsDisplayed()
-            val _ = disabledNode.assertIsNotEnabled()
+            assertEquals("$ctx disabledContainerColor", tokens.disabledContainerColor, colors.disabledContainerColor)
+            assertNotEquals("$ctx disabledContainerColor must not be transparent", Color.Transparent, colors.disabledContainerColor)
+            assertEquals("$ctx disabledBorderColor", tokens.disabledBorderColor, colors.disabledIndicatorColor)
+            assertEquals("$ctx disabledTextColor", tokens.disabledTextColor, colors.disabledTextColor)
+            assertEquals("$ctx disabledPlaceholderColor", tokens.disabledPlaceholderColor, colors.disabledPlaceholderColor)
+            assertEquals("$ctx disabledLabelColor", tokens.disabledLabelColor, colors.disabledLabelColor)
+            assertEquals("$ctx disabledLeadingIconColor", tokens.disabledLeadingIconColor, colors.disabledLeadingIconColor)
+            assertEquals("$ctx disabledTrailingIconColor", tokens.disabledTrailingIconColor, colors.disabledTrailingIconColor)
+            assertEquals("$ctx disabledSupportingTextColor", tokens.disabledSupportingTextColor, colors.disabledSupportingTextColor)
+
+            val _ = composeRule.onNodeWithText("Name is required").assertIsDisplayed()
+            val errorNode = composeRule.onNodeWithTag("error_string_field").fetchSemanticsNode()
+            assertEquals("Name is required", errorNode.config.getOrNull(SemanticsProperties.Error))
+            val _ = composeRule.onNodeWithTag("disabled_tfv_field").assertIsNotEnabled()
         }
     }
 
     @Test
-    fun skinSliderRendersEnabledAndDisabledAcrossAll21LayoutPacks() {
-        var activePack by mutableStateOf(LayoutPacks.ALL.first())
+    fun skinSliderRendersEnabledAndDisabledAcrossAllThumbAndTrackStyles() {
+        val coveredThumbStyles = mutableSetOf<SliderThumbStyle>()
+        val coveredTrackStyles = mutableSetOf<SliderTrackStyle>()
+        var activePackKey by mutableStateOf(LayoutPacks.ALL.first().key)
+        var disabledChangeCount = 0
 
         composeRule.setContent {
-            androidx.compose.runtime.key(activePack.key) {
-                LinkpointTheme(
-                    palette = Palettes.ALL.first(),
-                    layout = activePack,
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        SkinSlider(
-                            value = 0.6f,
-                            onValueChange = {},
-                            enabled = true,
-                            modifier = Modifier.testTag("skin_slider_enabled"),
-                        )
-                        SkinSlider(
-                            value = 0.6f,
-                            onValueChange = {},
-                            enabled = false,
-                            modifier = Modifier.testTag("skin_slider_disabled"),
-                        )
-                    }
+            LinkpointTheme(
+                palette = Palettes.byKey("neon_cyber"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                coveredThumbStyles += look.controlProfile.sliderThumbStyle
+                coveredTrackStyles += look.sliderTrackStyle
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    SkinSlider(
+                        value = 0.65f,
+                        onValueChange = {},
+                        enabled = true,
+                        modifier = Modifier.fillMaxWidth().testTag("skin_slider_enabled"),
+                    )
+                    SkinSlider(
+                        value = 0.35f,
+                        onValueChange = { disabledChangeCount++ },
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth().testTag("skin_slider_disabled"),
+                    )
                 }
             }
         }
 
         for (pack in LayoutPacks.ALL) {
-            activePack = pack
+            activePackKey = pack.key
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("skin_slider_enabled").assertIsDisplayed().assertIsEnabled()
             val _ = composeRule.onNodeWithTag("skin_slider_disabled").assertIsDisplayed().assertIsNotEnabled()
         }
+
+        assertEquals(
+            "All 18 SliderThumbStyle branches must be exercised across LayoutPacks.ALL",
+            SliderThumbStyle.entries.toSet(),
+            coveredThumbStyles,
+        )
+        assertEquals(
+            "All 7 SliderTrackStyle branches must be exercised across LayoutPacks.ALL",
+            SliderTrackStyle.entries.toSet(),
+            coveredTrackStyles,
+        )
+        assertEquals("Disabled SkinSlider must never emit value changes", 0, disabledChangeCount)
     }
 
     @Test
-    fun themedDropdownMenuItemExposesSelectedVisualStyleAndSemanticsAcrossPacks() {
-        var activePack by mutableStateOf(representativePackKeys.first())
-        var capturedSelectedStyle by mutableStateOf<ThemedDropdownMenuItemStyle?>(null)
-        var capturedUnselectedStyle by mutableStateOf<ThemedDropdownMenuItemStyle?>(null)
+    fun themedDropdownMenuItemAppliesSelectedColorsAndHonorsCallerOverrides() {
+        val representativePacks = listOf("metro", "skeuomorph", "brutalist", "cyberpunk", "liquid_glass")
+        var activePack by mutableStateOf(representativePacks.first())
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedSelectedColors by mutableStateOf<MenuItemColors?>(null)
+        var capturedUnselectedColors by mutableStateOf<MenuItemColors?>(null)
 
         composeRule.setContent {
-            androidx.compose.runtime.key(activePack) {
-                LinkpointTheme(
-                    palette = Palettes.byKey("neon_cyber"),
-                    layout = LayoutPacks.byKey(activePack),
-                ) {
-                    val look = LocalLinkpointLook.current
-                    val cs = MaterialTheme.colorScheme
-                    val defaults = MenuDefaults.itemColors()
-                    capturedSelectedStyle = resolveThemedDropdownMenuItemStyle(
-                        look = look,
-                        colorScheme = cs,
-                        selected = true,
-                        enabled = true,
-                        colors = defaults,
-                        defaultColors = defaults,
-                    )
-                    capturedUnselectedStyle = resolveThemedDropdownMenuItemStyle(
-                        look = look,
-                        colorScheme = cs,
-                        selected = false,
-                        enabled = true,
-                        colors = defaults,
-                        defaultColors = defaults,
-                    )
+            LinkpointTheme(
+                palette = Palettes.byKey("neon_cyber"),
+                layout = LayoutPacks.byKey(activePack),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedTokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedSelectedColors = resolveThemedDropdownMenuItemColors(look, cs, selected = true)
+                capturedUnselectedColors = resolveThemedDropdownMenuItemColors(look, cs, selected = false)
 
-                    Column(modifier = Modifier.padding(12.dp)) {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        modifier = Modifier.testTag("state_dropdown_menu"),
+                    ) {
                         ThemedDropdownMenuItem(
-                            text = { Text("Active Option") },
+                            text = { Text("Selected Option") },
                             onClick = {},
                             selected = true,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("dropdown_item_selected"),
                         )
                         ThemedDropdownMenuItem(
-                            text = { Text("Inactive Option") },
+                            text = { Text("Unselected Option") },
                             onClick = {},
                             selected = false,
                             playInteractionSound = false,
@@ -224,78 +244,92 @@ class ThemedControlStatesComposeRobolectricTest {
                             text = { Text("Disabled Option") },
                             onClick = {},
                             enabled = false,
-                            selected = true,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("dropdown_item_disabled"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Custom Colors Option") },
+                            onClick = {},
+                            selected = true,
+                            colors = MenuDefaults.itemColors(textColor = cs.secondary),
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("dropdown_item_custom_colors"),
                         )
                     }
                 }
             }
         }
 
-        for (packKey in representativePackKeys) {
+        for (packKey in representativePacks) {
             activePack = packKey
             composeRule.waitForIdle()
 
-            val selectedStyle = requireNotNull(capturedSelectedStyle)
-            val unselectedStyle = requireNotNull(capturedUnselectedStyle)
-            assertNotEquals(
-                "Selected dropdown item must apply a non-transparent tint for $packKey",
-                Color.Transparent,
-                selectedStyle.containerColor,
-            )
-            assertNotNull("Selected dropdown item must resolve a border accent for $packKey", selectedStyle.borderColor)
-            assertEquals(Color.Transparent, unselectedStyle.containerColor)
+            val tokens = requireNotNull(capturedTokens)
+            val selectedColors = requireNotNull(capturedSelectedColors)
+            val unselectedColors = requireNotNull(capturedUnselectedColors)
 
-            val _ = composeRule.onNodeWithTag("dropdown_item_selected")
-                .assertIsDisplayed()
-                .assertIsEnabled()
-                .assertIsSelected()
-            val _ = composeRule.onNodeWithTag("dropdown_item_unselected")
-                .assertIsDisplayed()
-                .assertIsEnabled()
-                .assertIsNotSelected()
-            val _ = composeRule.onNodeWithTag("dropdown_item_disabled")
-                .assertIsDisplayed()
-                .assertIsNotEnabled()
-                .assertIsSelected()
+            assertEquals(tokens.dropdownSelectedContentColor, selectedColors.textColor)
+            assertEquals(tokens.dropdownSelectedIconColor, selectedColors.leadingIconColor)
+            assertEquals(tokens.dropdownSelectedIconColor, selectedColors.trailingIconColor)
+            assertEquals(tokens.dropdownSelectedDisabledContentColor, selectedColors.disabledTextColor)
+            assertEquals(tokens.dropdownUnselectedContentColor, unselectedColors.textColor)
+            assertEquals(tokens.dropdownDisabledContentColor, unselectedColors.disabledTextColor)
+
+            val _ = composeRule.onNodeWithTag("dropdown_item_selected").assertIsDisplayed().assertIsSelected()
+            val _ = composeRule.onNodeWithTag("dropdown_item_unselected").assertIsDisplayed().assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("dropdown_item_disabled").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("dropdown_item_custom_colors").assertIsDisplayed().assertIsSelected()
         }
     }
 
     @Test
-    fun themedEnabledStatePreservesClickSemanticsAndGatesDisabledRow() {
+    fun themedEnabledStateModifierDimsOnlyWhenDisabledAndPreservesClickableBehavior() {
+        val baseModifier = Modifier.padding(4.dp)
+        assertSame(
+            "Enabled modifier should be a no-op returning the original Modifier instance",
+            baseModifier,
+            baseModifier.themedEnabledState(enabled = true),
+        )
+        assertNotEquals(
+            "Disabled modifier should attach an alpha dimming element",
+            baseModifier,
+            baseModifier.themedEnabledState(enabled = false),
+        )
+
         var rowEnabled by mutableStateOf(true)
         var clickCount = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ALL.first(),
+            ) {
                 Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
                         .themedEnabledState(rowEnabled)
-                        .clickable(enabled = rowEnabled, role = Role.Button) {
-                            clickCount++
-                        }
+                        .clickable(enabled = rowEnabled, role = Role.Button) { clickCount++ }
                         .testTag("custom_clickable_row"),
                 ) {
-                    Box(modifier = Modifier.padding(16.dp)) {
-                        Text("Dynamic Action Row")
-                    }
+                    Text("Custom Action Row", modifier = Modifier.padding(12.dp))
                 }
             }
         }
 
-        val rowNode = composeRule.onNodeWithTag("custom_clickable_row")
-        val _ = rowNode.assertIsDisplayed().assertIsEnabled()
-        val _ = rowNode.performClick()
+        val _ = composeRule.onNodeWithTag("custom_clickable_row").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, clickCount)
 
         rowEnabled = false
         composeRule.waitForIdle()
-        val _ = rowNode.assertIsDisplayed().assertIsNotEnabled()
-        val _ = rowNode.performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, clickCount)
+
+        val _ = composeRule.onNodeWithTag("custom_clickable_row").assertIsNotEnabled()
+        val node = composeRule.onNodeWithTag("custom_clickable_row").fetchSemanticsNode()
+        assertTrue(
+            "Disabled custom row must preserve Role.Button semantics",
+            node.config.getOrNull(SemanticsProperties.Role) == Role.Button,
+        )
     }
 }

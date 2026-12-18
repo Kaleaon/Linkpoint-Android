@@ -559,18 +559,17 @@ fun SnapshotPreviewSheet(
                         ) {
                             SnapshotFramingMode.entries.forEach { mode ->
                                 val selected = framingMode == mode
-                                val framingEnabled = !isUploadingOrQuoting
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .themedEnabledState(framingEnabled)
+                                        .themedEnabledState(!isUploadingOrQuoting)
                                         .clip(segShape)
                                         .background(
                                             if (selected) cs.primaryContainer else Color.Transparent,
                                         )
                                         .selectable(
                                             selected = selected,
-                                            enabled = framingEnabled,
+                                            enabled = !isUploadingOrQuoting,
                                             role = Role.RadioButton,
                                             onClick = {
                                                 if (framingMode != mode) {

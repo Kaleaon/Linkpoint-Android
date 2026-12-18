@@ -50,6 +50,34 @@ object GestureEngine {
     private val NULL_UUID = UUID(0L, 0L)
 
     /**
+     * Merge freshly loaded gestures into the active list.
+     *
+     * A loaded gesture replaces an active entry only when BOTH itemId and
+     * assetId still match: a gesture deactivated or replaced (same item,
+     * new asset) while its fetch was in flight must not be resurrected or
+     * overwritten by the stale load. Returns [existing] itself when nothing
+     * changed, so callers do not emit a spurious state update.
+     */
+    fun mergeLoadedActiveGestures(
+        existing: List<ActiveGesture>,
+        loaded: Collection<ActiveGesture>,
+    ): List<ActiveGesture> {
+        if (existing.isEmpty() || loaded.isEmpty()) return existing
+        val loadedByItemId = loaded.associateBy { it.itemId }
+        var changed = false
+        val next = existing.map { entry ->
+            val replacement = loadedByItemId[entry.itemId]
+            if (replacement != null && replacement.assetId == entry.assetId) {
+                changed = true
+                replacement
+            } else {
+                entry
+            }
+        }
+        return if (changed) next else existing
+    }
+
+    /**
      * Sanitize single-line header and step text fields so embedded CR/LF characters
      * cannot corrupt the line-delimited `LLMultiGesture` v2 format.
      */
