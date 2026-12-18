@@ -87,13 +87,11 @@
     <string name="core_notice_cannot_create_in_cof">لا يمكن إنشاء عناصر داخل مجلد الزي الحالي.</string>
     <string name="core_notice_cannot_create_in_library_folder">لا يمكن إنشاء مجلدات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_gesture">لا يمكن إنشاء إيماءات في المكتبة.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">لا يمكن حفظ المعالم في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_notecard">لا يمكن إنشاء بطاقات ملاحظات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_script">لا يمكن إنشاء نصوص برمجية في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_upload">لا يمكن رفع عناصر إلى المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_wearable">لا يمكن إنشاء ملابس في المكتبة.</string>
     <string name="core_notice_cannot_create_in_trash_generic">لا يمكن إنشاء عناصر داخل سلة المهملات.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">لا يمكن حفظ المعالم داخل سلة المهملات.</string>
     <string name="core_notice_cannot_create_in_trash_script">لا يمكن إنشاء نصوص برمجية داخل سلة المهملات.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">لا يمكن إنشاء ملابس داخل سلة المهملات.</string>
     <string name="core_notice_cannot_move_folder_into_self">لا يمكن نقل مجلد إلى داخله أو إلى أحد مجلداته الفرعية.</string>

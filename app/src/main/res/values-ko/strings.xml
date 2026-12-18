@@ -82,13 +82,11 @@
     <string name="core_notice_cannot_create_in_cof">현재 의상 폴더 안에 항목을 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_folder">라이브러리에 폴더를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_gesture">라이브러리에 제스처를 만들 수 없습니다.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">라이브러리에 랜드마크를 저장할 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_notecard">라이브러리에 노트카드를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_script">라이브러리에 스크립트를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_upload">라이브러리로 항목을 업로드할 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_wearable">라이브러리에 착용 아이템을 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_trash_generic">휴지통 안에 항목을 만들 수 없습니다.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">휴지통 안에 랜드마크를 저장할 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_trash_script">휴지통 안에 스크립트를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">휴지통 안에 착용 아이템을 만들 수 없습니다.</string>
     <string name="core_notice_cannot_move_folder_into_self">폴더를 자기 자신이나 하위 폴더 안으로 이동할 수 없습니다.</string>

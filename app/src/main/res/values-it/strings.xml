@@ -84,13 +84,11 @@
     <string name="core_notice_cannot_create_in_cof">Impossibile creare elementi in Outfit attuale.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossibile creare cartelle nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossibile creare gesti nella Libreria.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">Impossibile salvare segnaposti nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossibile creare note nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossibile creare script nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossibile caricare elementi nella Libreria.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Impossibile creare indumenti nella Libreria.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Impossibile creare elementi nel Cestino.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">Impossibile salvare segnaposti nel Cestino.</string>
     <string name="core_notice_cannot_create_in_trash_script">Impossibile creare script nel Cestino.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Impossibile creare indumenti nel Cestino.</string>
     <string name="core_notice_cannot_move_folder_into_self">Impossibile spostare una cartella in sé stessa o in una sua sottocartella.</string>

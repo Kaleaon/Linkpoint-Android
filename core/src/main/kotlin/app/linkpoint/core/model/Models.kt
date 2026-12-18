@@ -448,7 +448,6 @@ enum class InventoryCreationKind {
     SCRIPT,
     WEARABLE,
     GESTURE,
-    LANDMARK,
     UPLOAD,
 }
 

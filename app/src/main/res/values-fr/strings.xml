@@ -84,13 +84,11 @@
     <string name="core_notice_cannot_create_in_cof">Impossible de créer des éléments dans la tenue actuelle.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossible de créer des dossiers dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossible de créer des gestes dans la bibliothèque.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">Impossible d\'enregistrer des repères dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossible de créer des notes dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossible de créer des scripts dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossible d\'importer des éléments dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Impossible de créer des vêtements dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Impossible de créer des éléments dans la corbeille.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">Impossible d\'enregistrer des repères dans la corbeille.</string>
     <string name="core_notice_cannot_create_in_trash_script">Impossible de créer des scripts dans la corbeille.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Impossible de créer des vêtements dans la corbeille.</string>
     <string name="core_notice_cannot_move_folder_into_self">Impossible de déplacer un dossier dans lui-même ou dans l\'un de ses sous-dossiers.</string>

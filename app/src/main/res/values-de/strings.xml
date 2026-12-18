@@ -83,13 +83,11 @@
     <string name="core_notice_cannot_create_in_cof">Im Ordner Aktuelles Outfit können keine Elemente erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_folder">In der Bibliothek können keine Ordner erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_gesture">In der Bibliothek können keine Gesten erstellt werden.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">In der Bibliothek können keine Landmarken gespeichert werden.</string>
     <string name="core_notice_cannot_create_in_library_notecard">In der Bibliothek können keine Notizkarten erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_script">In der Bibliothek können keine Skripte erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_upload">In die Bibliothek können keine Elemente hochgeladen werden.</string>
     <string name="core_notice_cannot_create_in_library_wearable">In der Bibliothek können keine Kleidungsstücke erstellt werden.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Im Papierkorb können keine Elemente erstellt werden.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">Im Papierkorb können keine Landmarken gespeichert werden.</string>
     <string name="core_notice_cannot_create_in_trash_script">Im Papierkorb können keine Skripte erstellt werden.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Im Papierkorb können keine Kleidungsstücke erstellt werden.</string>
     <string name="core_notice_cannot_move_folder_into_self">Ein Ordner kann nicht in sich selbst oder einen Unterordner verschoben werden.</string>

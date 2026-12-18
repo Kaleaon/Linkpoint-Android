@@ -82,13 +82,11 @@
     <string name="core_notice_cannot_create_in_cof">无法在当前服装文件夹中创建项目。</string>
     <string name="core_notice_cannot_create_in_library_folder">无法在库中创建文件夹。</string>
     <string name="core_notice_cannot_create_in_library_gesture">无法在库中创建手势。</string>
-    <string name="core_notice_cannot_create_in_library_landmark">无法在库中保存地标。</string>
     <string name="core_notice_cannot_create_in_library_notecard">无法在库中创建记事卡。</string>
     <string name="core_notice_cannot_create_in_library_script">无法在库中创建脚本。</string>
     <string name="core_notice_cannot_create_in_library_upload">无法向库中上传项目。</string>
     <string name="core_notice_cannot_create_in_library_wearable">无法在库中创建穿戴物品。</string>
     <string name="core_notice_cannot_create_in_trash_generic">无法在回收站中创建项目。</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">无法在回收站中保存地标。</string>
     <string name="core_notice_cannot_create_in_trash_script">无法在回收站中创建脚本。</string>
     <string name="core_notice_cannot_create_in_trash_wearable">无法在回收站中创建穿戴物品。</string>
     <string name="core_notice_cannot_move_folder_into_self">无法将文件夹移动到自身或其子文件夹中。</string>

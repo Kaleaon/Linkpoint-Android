@@ -85,13 +85,11 @@
     <string name="core_notice_cannot_create_in_cof">Нельзя создавать элементы в папке текущего наряда.</string>
     <string name="core_notice_cannot_create_in_library_folder">Нельзя создавать папки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Нельзя создавать жесты в Библиотеке.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">Нельзя сохранять закладки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Нельзя создавать заметки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_script">Нельзя создавать скрипты в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_upload">Нельзя загружать предметы в Библиотеку.</string>
     <string name="core_notice_cannot_create_in_library_wearable">Нельзя создавать предметы одежды в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_trash_generic">Нельзя создавать элементы в Корзине.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">Нельзя сохранять закладки в Корзине.</string>
     <string name="core_notice_cannot_create_in_trash_script">Нельзя создавать скрипты в Корзине.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">Нельзя создавать предметы одежды в Корзине.</string>
     <string name="core_notice_cannot_move_folder_into_self">Нельзя переместить папку в саму себя или в её подпапку.</string>

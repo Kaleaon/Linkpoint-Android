@@ -84,13 +84,11 @@
     <string name="core_notice_cannot_create_in_cof">No se pueden crear elementos dentro de Atuendo actual.</string>
     <string name="core_notice_cannot_create_in_library_folder">No se pueden crear carpetas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">No se pueden crear gestos en la Biblioteca.</string>
-    <string name="core_notice_cannot_create_in_library_landmark">No se pueden guardar hitos en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">No se pueden crear notas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">No se pueden crear scripts en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">No se pueden subir elementos a la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_wearable">No se pueden crear prendas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_trash_generic">No se pueden crear elementos dentro de la Papelera.</string>
-    <string name="core_notice_cannot_create_in_trash_landmark">No se pueden guardar hitos dentro de la Papelera.</string>
     <string name="core_notice_cannot_create_in_trash_script">No se pueden crear scripts dentro de la Papelera.</string>
     <string name="core_notice_cannot_create_in_trash_wearable">No se pueden crear prendas dentro de la Papelera.</string>
     <string name="core_notice_cannot_move_folder_into_self">No se puede mover una carpeta dentro de sí misma ni de sus subcarpetas.</string>
