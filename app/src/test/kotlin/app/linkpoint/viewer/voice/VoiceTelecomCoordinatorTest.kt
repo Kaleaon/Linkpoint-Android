@@ -898,4 +898,77 @@ class VoiceTelecomCoordinatorTest {
         assertEquals(listOf(DisconnectCause.LOCAL), bridge.handles.single().disconnectCauses)
         assertFalse(coordinator.hasActiveTelecomCall.value)
     }
+
+    @Test
+    fun `syncVoiceSession cancels unanswered incoming call when incomingCall becomes null while leaving connected call intact`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        val incoming = IncomingVoiceCall(
+            callId = "call-dnd-cancel",
+            sessionId = UUID.randomUUID(),
+            callerName = "Alice",
+            sessionName = "Alice",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.IDLE,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = null,
+            regionName = "Sandbox",
+            incomingCall = incoming,
+        )
+        advanceUntilIdle()
+        assertEquals(1, bridge.handles.size)
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        // Suppressing the ringing invite (e.g. DND enabled or silenced mid-ring) cancels it with CANCELED.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.IDLE,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = null,
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(DisconnectCause.CANCELED), bridge.handles.first().disconnectCauses)
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+
+        // An active connected voice session remains registered and intact when incomingCall is null.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = "Bob",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertEquals(2, bridge.handles.size)
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertTrue(bridge.handles.last().disconnectCauses.isEmpty())
+
+        // Re-syncing while connected with incomingCall = null keeps the active Telecom call intact.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = "Bob",
+            regionName = "Sandbox",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+        assertEquals(2, bridge.handles.size)
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+        assertTrue(bridge.handles.last().disconnectCauses.isEmpty())
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
 }

@@ -1247,10 +1247,13 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("--handle-post-merge-push", pr_cleanup_wf)
         self.assertIn("cancel-in-progress: false", pr_cleanup_wf)
 
-        # post-merge-push-guard runs on `push` using the pushed commit's workflow YAML,
-        # so it must check out the pushed commit (not default_branch) to keep CLI flags in sync.
+        # post-merge-push-guard runs with pull-requests: write, so it must check out the
+        # trusted default branch helper script without persisting git credentials.
         post_merge_section = pr_cleanup_wf.split("post-merge-push-guard:", 1)[1]
-        self.assertNotIn("default_branch", post_merge_section)
+        post_merge_checkout = post_merge_section.split("Warn on push to already-merged PR branch", 1)[0]
+        self.assertIn("Check out default branch helper script", post_merge_checkout)
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", post_merge_checkout)
+        self.assertIn("persist-credentials: false", post_merge_checkout)
 
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
         self.assertGreaterEqual(hygiene_wf.count('--prefix ""'), 2)

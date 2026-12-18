@@ -1023,6 +1023,7 @@
     <string name="settings_outfits_appearance_attachment">الملحق</string>
     <string name="settings_outfits_appearance_body_shape">الإفادات</string>
     <string name="settings_outfits_appearance_body_shape_studio">استوديو شاب الجسم</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">يُحفظ في الشكل؛ لا توجد معاينة ثلاثية الأبعاد محلية</string>
     <string name="settings_outfits_appearance_clear_texture">خالي</string>
     <string name="settings_outfits_appearance_close_sheet">قريب من استوديو شاب</string>
     <string name="settings_outfits_appearance_collapse_sheet">صفيحة من طراز Collapse</string>

@@ -94,10 +94,15 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandmarkDestinationFolder
 import app.linkpoint.core.model.LandmarkFolderNode
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.LandmarkAssetData
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -431,13 +436,138 @@ internal object PlacesUiLogic {
         }
         return rows
     }
+
+    /**
+     * Returns `true` when [item] belongs to [inv] and is not an embedded notecard landmark
+     * (`parentId == Messages.NULL_UUID`), so `pinLandmarkToFavorites` / `unpinLandmarkFromFavorites`
+     * can safely operate on it.
+     */
+    fun canToggleLandmarkFavorite(
+        item: InventoryItem,
+        inv: InventoryState,
+    ): Boolean = item.parentId != Messages.NULL_UUID && inv.findItem(item.id) != null
+
+    /**
+     * Synchronously resolve a cached [ResolvedLandmarkDestination] from [resolvedLandmarks] for
+     * [item] (or its resolved inventory link target).
+     */
+    fun resolveCachedLandmarkDestination(
+        item: InventoryItem,
+        inv: InventoryState,
+        resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+        gridHost: String? = null,
+    ): ResolvedLandmarkDestination? {
+        val target = resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id] ?: return null
+        val regionName = cached.regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val formatted = formatLandmarkSlurl(cached, fallbackItem = null, gridHost = gridHost) ?: return null
+        return ResolvedLandmarkDestination(
+            destination = SlurlDestination(
+                region = regionName,
+                x = cached.localX.toInt(),
+                y = cached.localY.toInt(),
+                z = cached.localZ.toInt(),
+                gridHost = gridHost,
+            ),
+            slurl = formatted.second,
+        )
+    }
+
+    /**
+     * Resolve a landmark's [SlurlDestination] and formatted SLurl using the shared fallback chain:
+     * 1. Cached [resolvedLandmarks] entry for [item] or its resolved link target.
+     * 2. Live [fetchLandmarkAsset] matched against [mapBlocks], [currentRegion], or name/description hint.
+     * 3. Direct [LandmarkAssetParser.parseLocationHint] on [item] or its resolved link target.
+     */
+    suspend fun resolveLandmarkDestination(
+        item: InventoryItem,
+        inv: InventoryState,
+        resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+        mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+        currentRegion: RegionInfo?,
+        fetchLandmarkAsset: suspend (UUID) -> LandmarkAssetData?,
+        gridHost: String? = null,
+    ): ResolvedLandmarkDestination? {
+        resolveCachedLandmarkDestination(
+            item = item,
+            inv = inv,
+            resolvedLandmarks = resolvedLandmarks,
+            gridHost = gridHost,
+        )?.let { return it }
+
+        val target = resolveEditableLandmarkTarget(item, inv)
+        val assetId = target.assetId ?: item.assetId
+        if (assetId != null) {
+            val assetData = try {
+                fetchLandmarkAsset(assetId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (assetData != null) {
+                val blockName = if (assetData.gridX != null && assetData.gridY != null) {
+                    mapBlocks[assetData.gridX to assetData.gridY]?.name?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+                val currentRegionName = currentRegion?.takeIf { it.handle == assetData.regionHandle }
+                    ?.name
+                    ?.takeIf { it.isNotBlank() }
+                val hintRegion = LandmarkAssetParser.parseLocationHint(item.name, item.description)?.regionName
+                    ?: LandmarkAssetParser.parseLocationHint(target.name, target.description)?.regionName
+                val regionName = blockName ?: currentRegionName ?: hintRegion
+                if (regionName != null) {
+                    val sx = assetData.localX.toInt()
+                    val sy = assetData.localY.toInt()
+                    val sz = assetData.localZ.toInt()
+                    val slurl = PairingPayloadCodec.encodeSlurl(
+                        regionName = regionName,
+                        x = sx,
+                        y = sy,
+                        z = sz,
+                        gridHost = gridHost,
+                    )
+                    if (slurl != null) {
+                        return ResolvedLandmarkDestination(
+                            destination = SlurlDestination(
+                                region = regionName,
+                                x = sx,
+                                y = sy,
+                                z = sz,
+                                gridHost = gridHost,
+                            ),
+                            slurl = slurl,
+                        )
+                    }
+                }
+            }
+        }
+
+        val fallbackItem = if (LandmarkAssetParser.parseLocationHint(item.name, item.description) != null) {
+            item
+        } else {
+            target
+        }
+        val hint = LandmarkAssetParser.parseLocationHint(fallbackItem.name, fallbackItem.description) ?: return null
+        val formatted = formatLandmarkSlurl(resolved = null, fallbackItem = fallbackItem, gridHost = gridHost)
+            ?: return null
+        return ResolvedLandmarkDestination(
+            destination = SlurlDestination(
+                region = hint.regionName,
+                x = hint.localX.toInt(),
+                y = hint.localY.toInt(),
+                z = hint.localZ.toInt(),
+                gridHost = gridHost,
+            ),
+            slurl = formatted.second,
+        )
+    }
 }
 
-private data class LandmarkResolvedLocation(
-    val regionName: String,
-    val x: Int,
-    val y: Int,
-    val z: Int,
+internal data class ResolvedLandmarkDestination(
+    val destination: SlurlDestination,
+    val slurl: String,
 )
 
 /**
@@ -753,60 +883,14 @@ fun PlacesDrawer(
         statusMessage = slurlCopiedMsg
     }
 
-    suspend fun resolveLandmarkLocation(item: InventoryItem): LandmarkResolvedLocation? {
-        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
-        val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
-        if (cached != null && cachedRegion != null) {
-            return LandmarkResolvedLocation(
-                regionName = cachedRegion,
-                x = cached.localX.toInt(),
-                y = cached.localY.toInt(),
-                z = cached.localZ.toInt(),
-            )
-        }
-        val assetId = target.assetId ?: item.assetId
-        if (assetId != null) {
-            val assetData = try {
-                host.session.fetchLandmarkAsset(assetId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (assetData != null) {
-                val blockName = if (assetData.gridX != null && assetData.gridY != null) {
-                    mapBlocks[assetData.gridX to assetData.gridY]?.name?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-                val currentRegionName = currentRegion?.takeIf { it.handle == assetData.regionHandle }
-                    ?.name
-                    ?.takeIf { it.isNotBlank() }
-                val hintRegion = LandmarkAssetParser.parseLocationHint(item.name, item.description)?.regionName
-                    ?: LandmarkAssetParser.parseLocationHint(target.name, target.description)?.regionName
-                val regionName = blockName ?: currentRegionName ?: hintRegion
-                if (regionName != null) {
-                    return LandmarkResolvedLocation(
-                        regionName = regionName,
-                        x = assetData.localX.toInt(),
-                        y = assetData.localY.toInt(),
-                        z = assetData.localZ.toInt(),
-                    )
-                }
-            }
-        }
-        val hint = LandmarkAssetParser.parseLocationHint(item.name, item.description)
-            ?: LandmarkAssetParser.parseLocationHint(target.name, target.description)
-        return hint?.let {
-            LandmarkResolvedLocation(
-                regionName = it.regionName,
-                x = it.localX.toInt(),
-                y = it.localY.toInt(),
-                z = it.localZ.toInt(),
-            )
-        }
-    }
+    suspend fun resolveLandmarkLocation(item: InventoryItem): ResolvedLandmarkDestination? = PlacesUiLogic.resolveLandmarkDestination(
+        item = item,
+        inv = inv,
+        resolvedLandmarks = resolvedLandmarks,
+        mapBlocks = mapBlocks,
+        currentRegion = currentRegion,
+        fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+    )
 
     fun copyLandmarkSlurl(item: InventoryItem) {
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
@@ -823,11 +907,10 @@ fun PlacesDrawer(
             return
         }
         scope.launch {
-            val loc = resolveLandmarkLocation(item)
-            val slurl = loc?.let { PairingPayloadCodec.encodeSlurl(it.regionName, it.x, it.y, it.z) }
-            if (slurl != null) {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
                 clipboard.setClipEntry(
-                    ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                    ClipData.newPlainText("SLurl", resolved.slurl).toClipEntry(),
                 )
                 statusIsError = false
                 statusMessage = slurlCopiedMsg
@@ -848,11 +931,10 @@ fun PlacesDrawer(
             return
         }
         scope.launch {
-            val loc = resolveLandmarkLocation(item)
-            val slurl = loc?.let { PairingPayloadCodec.encodeSlurl(it.regionName, it.x, it.y, it.z) }
-            if (loc != null && slurl != null) {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
                 statusMessage = null
-                qrLocationToShare = "${loc.regionName} (${loc.x}, ${loc.y}, ${loc.z})" to slurl
+                qrLocationToShare = resolved.destination.toDisplayLabel() to resolved.slurl
             } else {
                 statusIsError = true
                 statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
@@ -870,10 +952,10 @@ fun PlacesDrawer(
             return
         }
         scope.launch {
-            val loc = resolveLandmarkLocation(item)
-            if (loc != null) {
+            val resolved = resolveLandmarkLocation(item)
+            if (resolved != null) {
                 statusMessage = null
-                host.previewRegionOnMap(loc.regionName)
+                host.previewRegionOnMap(resolved.destination.region)
             } else {
                 statusIsError = true
                 statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
@@ -2287,6 +2369,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     R.string.shell_grid_destinations_webview_cd,
                     activeGrid.label,
                 ),
+                appLanguageTag = host.appLanguageTag.collectAsState().value,
                 onSlurlSelected = { dest ->
                     host.pendingTeleportPrompt.value = dest
                     onDismiss()
