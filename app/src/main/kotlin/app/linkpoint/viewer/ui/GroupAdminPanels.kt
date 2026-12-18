@@ -1147,6 +1147,36 @@ internal fun AssignMemberRolesDialog(
     }
 }
 
+private data class EditGroupInfoDefaults(
+    val charterKey: String?,
+    val charter: String,
+    val insigniaKey: UUID?,
+    val insigniaText: String,
+    val feeKey: Int?,
+    val feeText: String,
+    val openEnrollmentKey: Boolean?,
+    val openEnrollment: Boolean,
+    val showInListKey: Boolean?,
+    val showInList: Boolean,
+    val maturePublishKey: Boolean?,
+    val maturePublish: Boolean,
+)
+
+private fun resolveEditGroupInfoDefaults(profile: GroupProfile?): EditGroupInfoDefaults = EditGroupInfoDefaults(
+    charterKey = profile?.charter,
+    charter = profile?.charter.orEmpty(),
+    insigniaKey = profile?.insigniaId,
+    insigniaText = profile?.insigniaId?.takeIf { it != Messages.NULL_UUID }?.toString().orEmpty(),
+    feeKey = profile?.membershipFee,
+    feeText = (profile?.membershipFee ?: 0).toString(),
+    openEnrollmentKey = profile?.openEnrollment,
+    openEnrollment = profile?.openEnrollment ?: false,
+    showInListKey = profile?.showInList,
+    showInList = profile?.showInList ?: true,
+    maturePublishKey = profile?.maturePublish,
+    maturePublish = profile?.maturePublish ?: false,
+)
+
 /** Dialog for updating group charter, insignia UUID, membership fee, and enrollment flags. */
 @Composable
 internal fun EditGroupInfoDialog(
@@ -1158,24 +1188,13 @@ internal fun EditGroupInfoDialog(
     val cs = MaterialTheme.colorScheme
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
-    var charter by remember(group.id, profile?.charter) { mutableStateOf(profile?.charter.orEmpty()) }
-    var insigniaText by remember(group.id, profile?.insigniaId) {
-        mutableStateOf(
-            profile?.insigniaId?.takeIf { it != Messages.NULL_UUID }?.toString().orEmpty(),
-        )
-    }
-    var feeText by remember(group.id, profile?.membershipFee) {
-        mutableStateOf((profile?.membershipFee ?: 0).toString())
-    }
-    var openEnrollment by remember(group.id, profile?.openEnrollment) {
-        mutableStateOf(profile?.openEnrollment ?: false)
-    }
-    var showInList by remember(group.id, profile?.showInList) {
-        mutableStateOf(profile?.showInList ?: true)
-    }
-    var maturePublish by remember(group.id, profile?.maturePublish) {
-        mutableStateOf(profile?.maturePublish ?: false)
-    }
+    val defaults = resolveEditGroupInfoDefaults(profile)
+    var charter by remember(group.id, defaults.charterKey) { mutableStateOf(defaults.charter) }
+    var insigniaText by remember(group.id, defaults.insigniaKey) { mutableStateOf(defaults.insigniaText) }
+    var feeText by remember(group.id, defaults.feeKey) { mutableStateOf(defaults.feeText) }
+    var openEnrollment by remember(group.id, defaults.openEnrollmentKey) { mutableStateOf(defaults.openEnrollment) }
+    var showInList by remember(group.id, defaults.showInListKey) { mutableStateOf(defaults.showInList) }
+    var maturePublish by remember(group.id, defaults.maturePublishKey) { mutableStateOf(defaults.maturePublish) }
     var insigniaError by remember { mutableStateOf<String?>(null) }
     var feeError by remember { mutableStateOf<String?>(null) }
     var submitError by remember { mutableStateOf<String?>(null) }
