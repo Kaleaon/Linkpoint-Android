@@ -63,6 +63,9 @@
 #      .revyl/config.yaml via tools/ci/check_revyl_config.py.
 #  19. Enforces the @Composable function line-count ratchet allowlist (default 600 lines)
 #      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt.
+#  20. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
+#      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
+#      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
 
 set -euo pipefail
 
@@ -2381,4 +2384,157 @@ print(
     f"[check_repo_guardrails] OK: no-R8 policy verified ({len(gradle_files)} Gradle script(s), "
     f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, {len(workflow_files)} workflow(s))."
 )
+' "$REPO_ROOT"
+
+# Verify wear/build.gradle.kts aligns unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+python3 -c 'import re, sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+wear_gradle = repo_root / "wear" / "build.gradle.kts"
+if not wear_gradle.is_file():
+    print("[check_repo_guardrails] OK: wear/build.gradle.kts not present; skipping :wear unit test guardrail.")
+    sys.exit(0)
+
+SINGLE_QUOTE = chr(39)
+
+
+def strip_gradle_comments(source: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if source.startswith("\"\"\"", i):
+            out.append("\"\"\"")
+            i += 3
+            while i < n:
+                if source.startswith("\"\"\"", i):
+                    while i + 3 < n and source[i + 3] == "\"":
+                        out.append(source[i])
+                        i += 1
+                    out.append("\"\"\"")
+                    i += 3
+                    break
+                out.append(source[i])
+                i += 1
+            continue
+        if ch == "\"" or ch == SINGLE_QUOTE:
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = source[i]
+                out.append(c)
+                i += 1
+                if c == "\\" and i < n:
+                    out.append(source[i])
+                    i += 1
+                elif c == quote:
+                    break
+            continue
+        if ch == "/" and i + 1 < n and source[i + 1] == "/":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and source[i + 1] == "*":
+            depth = 1
+            i += 2
+            out.append(" ")
+            while i < n and depth > 0:
+                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
+                    depth += 1
+                    i += 2
+                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    if source[i] == "\n":
+                        out.append("\n")
+                    i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    n = len(source)
+    for match in re.finditer(r"\bdoFirst\b", source):
+        i = match.end()
+        while i < n and source[i].isspace():
+            i += 1
+        if i >= n or source[i] not in ("(", "{"):
+            continue
+        opener = source[i]
+        closer = ")" if opener == "(" else "}"
+        start = i
+        depth = 0
+        while i < n:
+            ch = source[i]
+            if ch == "\"" or ch == SINGLE_QUOTE:
+                quote = ch
+                i += 1
+                while i < n:
+                    if source[i] == "\\" and i + 1 < n:
+                        i += 2
+                    elif source[i] == quote:
+                        i += 1
+                        break
+                    else:
+                        i += 1
+                continue
+            if ch == opener:
+                depth += 1
+            elif ch == closer:
+                depth -= 1
+                if depth == 0:
+                    spans.append((start, i + 1))
+                    break
+            i += 1
+    return spans
+
+
+raw = wear_gradle.read_text(encoding="utf-8")
+stripped = strip_gradle_comments(raw)
+errors: list[str] = []
+
+hardcoded_2g = re.search(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped)
+if hardcoded_2g:
+    line_no = stripped.count("\n", 0, hardcoded_2g.start()) + 1
+    errors.append(
+        f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.wearTestMaxHeapSize with 1536m default."
+    )
+
+do_first_spans = find_do_first_spans(stripped)
+for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
+    pos = match.start()
+    if not any(start <= pos < end for start, end in do_first_spans):
+        line_no = stripped.count("\n", 0, pos) + 1
+        errors.append(
+            f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+        )
+
+required_tokens = (
+    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+    ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
+    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+    ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
+    ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
+)
+for token, label in required_tokens:
+    if f"\"{token}\"" not in stripped:
+        errors.append(
+            f"check_repo_guardrails error: wear/build.gradle.kts: missing required {label}."
+        )
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+
+print("[check_repo_guardrails] OK: wear/build.gradle.kts unit test memory, GC flags, and doFirst fork caps verified.")
 ' "$REPO_ROOT"
