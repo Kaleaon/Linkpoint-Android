@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -250,6 +251,8 @@ fun PhototoolsDrawer(
     onStopCameraRail: () -> Unit = {},
     studioLightThermalCapActive: Boolean = false,
     liveDofFocusDistanceMeters: Float? = null,
+    freezeFrameEnabled: Boolean = false,
+    onToggleFreezeFrame: (Boolean) -> Unit = {},
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
     val savedRails by host.cameraRails.collectAsState()
@@ -1061,6 +1064,7 @@ fun PhototoolsDrawer(
                                 onUpdateLook = { host.updateCinematicLook(it) },
                             )
                         }
+                        PhototoolsLensVignetteControls(cinematicLook, offscreenPostEnabled, host::updateCinematicLook)
                     }
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                     Text(
@@ -1604,14 +1608,48 @@ fun PhototoolsDrawer(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("phototools_pinned_capture_bar"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            if (captureMode != PhototoolsCaptureMode.VIDEO) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(
+                            if (freezeFrameEnabled) {
+                                R.string.phototools_action_freeze_frame_on
+                            } else {
+                                R.string.phototools_action_freeze_frame
+                            },
+                        ),
+                        icon = Icons.Filled.AcUnit,
+                        checked = freezeFrameEnabled,
+                        accent = cs.secondary,
+                        enabled = !videoRecordingState.isRecording && !videoRecordingState.isBusy,
+                        onClick = { onToggleFreezeFrame(!freezeFrameEnabled) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("phototools_freeze_frame"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.phototools_action_hide_hud),
+                        icon = Icons.Filled.VisibilityOff,
+                        onClick = onHideHud,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("phototools_hide_hud"),
+                    )
+                }
+            }
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         ThemedHudChip(
                             label =
@@ -1644,11 +1682,6 @@ fun PhototoolsDrawer(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("phototools_capture_360"),
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
                         ThemedHudChip(
                             label =
                             stringResource(
@@ -1664,15 +1697,6 @@ fun PhototoolsDrawer(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("phototools_upload_sl"),
-                        )
-                        ThemedHudChip(
-                            label = stringResource(R.string.phototools_action_hide_hud),
-                            icon = Icons.Filled.VisibilityOff,
-                            onClick = onHideHud,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_hide_hud"),
                         )
                     }
                 }
@@ -2649,5 +2673,50 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PhototoolsLensVignetteControls(
+    cinematicLook: CinematicLookSettings,
+    offscreenPostEnabled: Boolean,
+    onUpdateCinematicLook: (CinematicLookSettings) -> Unit,
+) {
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_vignette_title),
+        summary = stringResource(R.string.world_phototools_vignette_summary),
+        checked = cinematicLook.vignetteEnabled,
+        enabled = offscreenPostEnabled,
+        onCheckedChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteEnabled = it)) },
+        modifier = Modifier.testTag("phototools_vignette_switch"),
+    )
+    if (cinematicLook.vignetteEnabled) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_midpoint),
+            value = cinematicLook.vignetteMidPoint,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteMidPoint = it)) },
+            valueRange = 0.0f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_midpoint"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_roundness),
+            value = cinematicLook.vignetteRoundness,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteRoundness = it)) },
+            valueRange = 0.0f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_roundness"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_vignette_feather),
+            value = cinematicLook.vignetteFeather,
+            onValueChange = { onUpdateCinematicLook(cinematicLook.copy(vignetteFeather = it)) },
+            valueRange = 0.05f..1.0f,
+            enabled = offscreenPostEnabled,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_vignette_feather"),
+        )
     }
 }

@@ -197,3 +197,37 @@ internal class RefractionGuardBandSync {
         return changed
     }
 }
+
+/**
+ * Tracks the active presentation viewport dimensions applied to mono offscreen passes
+ * ([RefractionPass] and [PlanarMirrorPass]) so entering, resizing, or exiting
+ * external-display-only mode unbinds and resizes offscreen targets before rendering.
+ */
+internal class MonoOffscreenTargetSizeCoordinator {
+    var width: Int = 0
+        private set
+    var height: Int = 0
+        private set
+
+    fun recordSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        this.width = width
+        this.height = height
+    }
+
+    fun syncIfNeeded(
+        targetWidth: Int,
+        targetHeight: Int,
+        targetsHaveViewportSize: Boolean,
+        onResize: (width: Int, height: Int) -> Unit,
+    ): Boolean {
+        if (targetWidth <= 0 || targetHeight <= 0) return false
+        if (width == targetWidth && height == targetHeight && targetsHaveViewportSize) {
+            return false
+        }
+        onResize(targetWidth, targetHeight)
+        width = targetWidth
+        height = targetHeight
+        return true
+    }
+}

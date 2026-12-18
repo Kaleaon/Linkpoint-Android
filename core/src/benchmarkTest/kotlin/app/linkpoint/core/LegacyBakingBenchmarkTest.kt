@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
@@ -468,10 +469,18 @@ class LegacyBakingBenchmarkTest {
                     }
 
                     val speedup = sequentialMs / parallelColdMs
-                    println(
-                        "LegacyBakingBenchmark: sequential=${"%.1f".format(sequentialMs)}ms, " +
-                            "parallelCold=${"%.1f".format(parallelColdMs)}ms, " +
-                            "speedup=${"%.2f".format(speedup)}x",
+                    BenchmarkReporter.recordValue(
+                        suite = "LegacyBakingBenchmarkTest",
+                        metric = "cold_bake_6_layers_latency",
+                        unit = "ms",
+                        value = parallelColdMs,
+                    )
+                    BenchmarkReporter.recordValue(
+                        suite = "LegacyBakingBenchmarkTest",
+                        metric = "cold_bake_speedup_vs_sequential",
+                        unit = "ratio",
+                        value = speedup,
+                        direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
                     )
                     assertTrue(
                         "Expected >= 4.0x wall-clock speedup on 6-layer cold bake (sequential=${"%.1f".format(sequentialMs)}ms, " +
@@ -492,10 +501,11 @@ class LegacyBakingBenchmarkTest {
                         sim.appearanceTextureEntries.size > beforeWarmCount
                     }
                     val warmMs = (System.nanoTime() - warmStartNs) / 1_000_000.0
-                    println(
-                        "LegacyBakingBenchmark: warmRebake=${"%.1f".format(warmMs)}ms, " +
-                            "wearableGets=${wearableGets.get()}, textureGets=${textureGets.get()}, " +
-                            "uploads=${uploadStep2Posts.get()}",
+                    BenchmarkReporter.recordValue(
+                        suite = "LegacyBakingBenchmarkTest",
+                        metric = "warm_rebake_6_layers_latency",
+                        unit = "ms",
+                        value = warmMs,
                     )
 
                     assertTrue("Expected AgentSetAppearance after warm rebake", sim.appearanceTextureEntries.size > beforeWarmCount)

@@ -484,6 +484,7 @@ fun ThemedDockedSheetSurface(
         shadowPolicy = tokens.panelStyle.shadowPolicy,
         elevatedShadow = 10.dp,
         bevelShadow = 2.dp,
+        isTransparentSurface = tokens.surfaceColor == Color.Transparent,
     )
 
     Surface(
@@ -682,8 +683,12 @@ private fun ThemedBottomSheetImpl(
     }
     val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
         {
-            transitionAudio.emitCloseOnceUnconditionally()
-            closeAction()
+            if (currentCanDismiss) {
+                transitionAudio.emitCloseOnce()
+                closeAction()
+            } else {
+                currentOnDismissBlocked?.invoke()
+            }
         }
     }
     val tokens = modalChromeTokens(

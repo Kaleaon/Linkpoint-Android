@@ -18,10 +18,13 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.FaceCaptureFrame
+import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.poser.PoseCaptureMode
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -228,5 +231,167 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("poser_export_anim_button").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun faceCaptureModeDefaultsToFrontCameraMirrorsExpressionAndSupportsUndoRedo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetAvatarPose()
+
+        var observedMode: PoseCaptureMode? = null
+        var observedFrontCamera: Boolean? = null
+
+        val fakeFaceFrame = FaceCaptureFrame(
+            blendshapes = mapOf(
+                "mouthSmileLeft" to 0.9f,
+                "mouthSmileRight" to 0.9f,
+                "eyeBlinkLeft" to 1.0f,
+                "jawOpen" to 0.4f,
+            ),
+            headEulerDeg = FaceHeadEulerDeg(pitchDeg = -4f, yawDeg = 12f, rollDeg = 5f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                    PoserDrawer(
+                        host = host,
+                        onClose = {},
+                        hasCameraHardwareOverride = true,
+                        cameraPermissionGrantedOverride = true,
+                        liveFaceFrameOverride = fakeFaceFrame,
+                        liveCameraPreviewOverride = { mode, useFront ->
+                            observedMode = mode
+                            observedFrontCamera = useFront
+                        },
+                    )
+                }
+            }
+        }
+
+        // Apply a body preset first so we verify Face Capture merges without erasing body limbs
+        val _ = composeRule.onNodeWithTag("poser_preset_wave").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val bodyShoulderBefore = host.avatarPoseState.value.rotations["mShoulderRight"]
+        assertTrue(bodyShoulderBefore != null)
+
+        // Open Capture Pose dialog and switch to Face mode
+        val _ = composeRule.onNodeWithTag("poser_capture_pose_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_capture_mode_face").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // Face mode defaults to Front Camera; verify camera toggle switches between Front and Back
+        val _ = composeRule.onNodeWithTag("poser_capture_camera_switch_button")
+            .assertIsDisplayed()
+            .assertTextContains("Front", substring = true)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_capture_camera_switch_button")
+            .assertTextContains("Back", substring = true)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_capture_camera_switch_button")
+            .assertTextContains("Front", substring = true)
+
+        // Start Live Camera preview and capture the mirrored face frame
+        val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(PoseCaptureMode.FACE, observedMode)
+        assertEquals(true, observedFrontCamera)
+
+        val _ = composeRule.onNodeWithTag("poser_capture_frame_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Verify mirrored facial capture updated Bento face joints while preserving body shoulder
+        val afterCapture = host.avatarPoseState.value
+        assertEquals(bodyShoulderBefore, afterCapture.rotations["mShoulderRight"])
+        assertTrue("Front camera mirror should map left blink to right eyelid", (afterCapture.rotations["mFaceEyeLidUpperRight"]?.pitchDeg ?: 0f) > 15f)
+        assertTrue("Face capture should populate Bento position offsets", (afterCapture.positions["mFaceLipCornerLeft"]?.z ?: 0f) > 0.004f)
+        assertEquals(-12f, afterCapture.rotations["mHead"]!!.yawDeg, 0.2f)
+
+        // Verify Bento Face group is selectable in Poser Drawer
+        val _ = composeRule.onNodeWithTag("poser_group_face").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_joint_mFaceJaw").performScrollTo().assertIsDisplayed()
+
+        // Verify Undo and Redo in Poser Drawer header revert and restore the face capture
+        val _ = composeRule.onNodeWithTag("poser_undo_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Undo should clear face capture position offsets", host.avatarPoseState.value.positions.isEmpty())
+        assertEquals(bodyShoulderBefore, host.avatarPoseState.value.rotations["mShoulderRight"])
+
+        val _ = composeRule.onNodeWithTag("poser_redo_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Redo should restore face capture position offsets", (host.avatarPoseState.value.positions["mFaceLipCornerLeft"]?.z ?: 0f) > 0.004f)
+    }
+
+    @Test
+    fun publishDialogEmoteFallbackSelectorCompilesIntoAnimHeader() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetAvatarPose()
+
+        var capturedEmote = ""
+        val fakeActions = object : PoserPublishActions {
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim {
+                capturedEmote = options.emoteName
+                return host.compileCurrentPoseAnim(options)
+            }
+
+            override suspend fun requestAnimationUploadQuote(name: String, description: String): AssetUploadQuote = AssetUploadQuote(
+                assetType = "animation",
+                inventoryType = "animation",
+                assetTypeCode = 20,
+                invTypeCode = 19,
+                folderId = UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = 581632,
+                uploaderUrl = "https://example.invalid/upload",
+                uploadPrice = 10,
+            )
+
+            override suspend fun uploadAnimationAsset(
+                name: String,
+                animBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = UploadedAssetResult(
+                assetId = UUID.randomUUID(),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = quote.folderId,
+            )
+
+            override fun finishPublish(assetId: UUID, playInWorld: Boolean) {}
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(412.dp, 900.dp)) {
+                    PoserDrawer(
+                        host = host,
+                        onClose = {},
+                        publishActionsOverride = fakeActions,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("poser_preset_relaxed").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("poser_publish_emote_express_smile").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("poser_publish_request_quote_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("express_smile", capturedEmote)
     }
 }
