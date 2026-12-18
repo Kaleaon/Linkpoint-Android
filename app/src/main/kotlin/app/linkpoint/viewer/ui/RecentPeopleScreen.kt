@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,6 +79,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -516,16 +516,16 @@ private fun RecentPeopleControlsHeader(
                     onDismissRequest = { onSortMenuExpandedChange(false) },
                 ) {
                     for (option in RecentPeopleSort.entries) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(option.labelRes)) },
                             leadingIcon = if (sortOrder == option) {
                                 { Icon(Icons.Filled.Check, contentDescription = null) }
                             } else {
                                 null
                             },
+                            selected = sortOrder == option,
                             onClick = { onSortOrderChange(option) },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("recent_people_sort_option_${option.name.lowercase(Locale.ROOT)}"),
                         )
                     }
