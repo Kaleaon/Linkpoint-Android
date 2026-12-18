@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val connState by host.session.state.collectAsState()
@@ -120,11 +122,11 @@ fun AvatarHealthSheet(
         scriptsState = ResourceLoadState.Loading
         scope.launch {
             scriptsState = try {
-                host.session.requestAttachmentResources().toResourceLoadState()
+                host.session.requestAttachmentResources().toResourceLoadState(context)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: "Request failed")
+                ResourceLoadState.Error(e.toUserFacingError(context))
             }
         }
     }

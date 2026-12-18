@@ -199,8 +199,10 @@ fun rememberEstateCovenantState(
                 throw e
             } catch (e: Exception) {
                 state = CovenantLoadState.Failed(
-                    e.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.commerce_buy_land_covenant_request_failed),
+                    e.toUserFacingError(
+                        context = context,
+                        fallbackResId = R.string.commerce_buy_land_covenant_request_failed,
+                    ),
                 )
                 return@LaunchedEffect
             }
@@ -222,8 +224,10 @@ fun rememberEstateCovenantState(
             throw e
         } catch (e: Exception) {
             CovenantLoadState.Failed(
-                e.message?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.commerce_buy_land_covenant_request_failed),
+                e.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.commerce_buy_land_covenant_request_failed,
+                ),
             )
         }
     }

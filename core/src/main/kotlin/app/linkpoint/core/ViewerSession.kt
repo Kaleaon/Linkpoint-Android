@@ -8751,8 +8751,8 @@ class ViewerSession(
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
         val folderId = if (targetFolderId != null) {
-            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.")
-            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.")
+            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.", SessionNoticeReason.CannotPlaceInLibrary)
+            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.", SessionNoticeReason.UseMoveToTrashForTrash)
             requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
             targetFolderId
         } else {
