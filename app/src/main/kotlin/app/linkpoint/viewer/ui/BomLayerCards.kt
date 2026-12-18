@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import java.util.UUID
@@ -80,7 +81,7 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
             } else {
                 stringResource(
                     R.string.bom_layer_channel_composite_stack,
-                    diag.contributingLayers.joinToString(" → ") { layer ->
+                    diag.contributingLayers.joinToString(" ${LocaleFormatters.directionalArrow()} ") { layer ->
                         layer.name.ifBlank { layer.wearableType.label }
                     },
                 )
