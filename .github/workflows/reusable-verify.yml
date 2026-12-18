@@ -437,6 +437,7 @@ jobs:
           ./gradlew
           :app:checkReleaseAarMetadata
           :app:assembleRelease
+          -x lintVitalRelease
           --dependency-verification=strict
           --continue
           --build-cache

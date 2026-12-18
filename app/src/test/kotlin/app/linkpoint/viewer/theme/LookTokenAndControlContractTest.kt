@@ -1,14 +1,23 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -981,6 +990,130 @@ class LookTokenAndControlContractTest {
         )
         assertEquals(Color.Transparent, transparentDisabled.containerColor)
         assertNull(transparentDisabled.border)
+    }
+
+    @Test
+    fun sliderTrackStyleMapsStargateArtDecoAndPressToPackNativeStyles() {
+        assertEquals(SliderTrackStyle.CHAMFERED, LookResolver.sliderTrackStyleFor(LayoutPacks.STARGATE))
+        assertEquals(SliderTrackStyle.SHARP, LookResolver.sliderTrackStyleFor(LayoutPacks.RULE_RAIL))
+        assertEquals(SliderTrackStyle.HAIRLINE, LookResolver.sliderTrackStyleFor(LayoutPacks.PRESS))
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(LookResolver.sliderTrackStyleFor(pack), resolved.sliderTrackStyle)
+            assertEquals(resolved.sliderTrackStyle, resolved.controlProfile.sliderTrackStyle)
+        }
+    }
+
+    @Test
+    fun dropdownContainerStyleResolvesElevatedShadowLcarsContrastBorderAndSurfaceTreatmentAcrossAll21Packs() {
+        var elevatedCount = 0
+        for (pack in LayoutPacks.ALL) {
+            if (pack.shadowPolicy == ShadowPolicy.ELEVATED) elevatedCount++
+            for (palette in listOf(Palettes.ALL.first(), Palettes.byKey("neon_cyber"), Palettes.byKey("lcars_amber"))) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val style = resolveThemedDropdownContainerStyle(look)
+
+                assertEquals("$tag surfaceTreatment must match look", look.surfaceTreatment, style.surfaceTreatment)
+                assertEquals("$tag showCrtBrackets must match CardStyle.CRT", pack.look.card == CardStyle.CRT, style.showCrtBrackets)
+
+                if (look.elevatedChrome) {
+                    assertTrue(
+                        "$tag elevated dropdown must have non-zero shadowElevation (was ${style.shadowElevation})",
+                        style.shadowElevation > 0.dp,
+                    )
+                } else {
+                    assertEquals("$tag non-elevated dropdown must have 0.dp shadowElevation", 0.dp, style.shadowElevation)
+                }
+
+                if (pack.look.card == CardStyle.CAP) {
+                    assertNotNull("$tag LCARS dropdown must resolve contrast-verified fallback border", style.border)
+                    val borderColor = (style.border?.brush as? SolidColor)?.value
+                    assertNotNull("$tag LCARS fallback border must use SolidColor", borderColor)
+                    assertMinContrast(
+                        "$tag LCARS dropdown fallback border vs panelSurface",
+                        borderColor!!,
+                        style.containerColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+        assertEquals("Expected 17 ShadowPolicy.ELEVATED packs", 17, elevatedCount)
+    }
+
+    @Test
+    fun motionResolverHandlesReducedProfileAndPreservesReducedEffectiveProfileWhenCollapsed() {
+        val directReduced = MotionResolver.resolve(MotionProfile.REDUCED)
+        assertEquals(MotionProfile.REDUCED, directReduced.requestedProfile)
+        assertEquals(MotionProfile.REDUCED, directReduced.effectiveProfile)
+        assertTrue(directReduced.isMotionCollapsed)
+        assertFalse(directReduced.isExpressiveActive)
+        assertFalse(directReduced.isSpringSettle)
+        assertEquals(0, directReduced.settleDurationMs)
+        assertEquals(0, directReduced.pressDurationMs)
+        assertEquals(0, directReduced.reflowDurationMs)
+        assertEquals(0, directReduced.toggleSlideDurationMs)
+        assertEquals(snap<Float>(), directReduced.settleSpec<Float>())
+        assertEquals(EnterTransition.None, directReduced.expandEnterTransition())
+        assertEquals(ExitTransition.None, directReduced.shrinkExitTransition())
+
+        for (profile in MotionProfile.entries) {
+            val collapsed = MotionResolver.collapsedFor(profile)
+            assertEquals(profile, collapsed.requestedProfile)
+            assertEquals(MotionProfile.REDUCED, collapsed.effectiveProfile)
+            assertTrue(collapsed.isMotionCollapsed)
+            assertEquals(0, collapsed.settleDurationMs)
+
+            val viaReducedFlag = MotionResolver.resolve(profile, reducedMotion = true)
+            assertEquals(MotionProfile.REDUCED, viaReducedFlag.effectiveProfile)
+            assertTrue(viaReducedFlag.isMotionCollapsed)
+
+            val viaPowerSuspended = MotionResolver.resolve(profile, powerOrThermalSuspended = true)
+            assertEquals(MotionProfile.REDUCED, viaPowerSuspended.effectiveProfile)
+            assertTrue(viaPowerSuspended.isMotionCollapsed)
+        }
+    }
+
+    @Test
+    fun skinSliderAlphaAndThemedIconButtonContainerStyleMatchPackContracts() {
+        assertEquals(1f, resolveSkinSliderAlpha(enabled = true), 0.0001f)
+        assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false), 0.0001f)
+        assertEquals(ChamferedCornerShape(8.dp), ChamferedCornerShape(8.dp))
+
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK, LayoutPacks.M3_EXPRESSIVE)) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val activeStyle = resolveThemedIconButtonContainerStyle(
+                look = look,
+                enabled = true,
+                activeContainer = true,
+                baseColors = transparentColors,
+                defaultColors = transparentColors,
+                hasCustomColors = false,
+                secondaryContainer = scheme.secondaryContainer,
+                onSecondaryContainer = scheme.onSecondaryContainer,
+                primary = scheme.primary,
+            )
+            assertEquals("${pack.key} active icon button must clip/fill with look.buttonShape", look.buttonShape, activeStyle.shape)
+            assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
+            assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
+            assertEquals(scheme.primary, activeStyle.borderColor)
+        }
     }
 
     private fun assertMinContrast(
