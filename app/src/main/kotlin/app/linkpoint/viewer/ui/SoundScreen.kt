@@ -137,6 +137,24 @@ import kotlin.math.roundToInt
 
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
 
+@Composable
+private fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(host.soundController, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                host.soundController.cancelStereoPanTest()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            host.soundController.cancelStereoPanTest()
+        }
+    }
+}
+
 /**
  * Full Second Life-grade Audio, Streaming, Media & Local Sounds mixer styled natively for all
  * 6 Linkpoint Layout Packs via [ThemedToolPanel].
@@ -157,7 +175,7 @@ fun SoundScreen(host: ViewerHost) {
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
 
-    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+    ScopedSoundScreenAudioEffects(host = host)
 
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }

@@ -34,6 +34,7 @@
     <string name="chat_link_copy_specific_link">Copiar link: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Opções de cópia aberta</string>
     <string name="chat_logs_channels_more_cd">Mais canais de registro (%1$d)</string>
+    <string name="contacts_open_link_failed">Nenhum aplicativo disponível para abrir este link.</string>
     <string name="core_disconnect_capabilities_expired">Sessão da região expirada — o endpoint de capacidades retornou HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">As capacidades da região estão inacessíveis</string>
     <string name="core_disconnect_capabilities_unreachable_detail">As capacidades da região estão inacessíveis (%1$s)</string>
@@ -973,6 +974,7 @@
     <string name="phototools_video_record">Gravar clipe</string>
     <string name="phototools_video_share_chooser">Compartilhar clipe de vídeo</string>
     <string name="phototools_video_share_clip">Compartilhar clipe</string>
+    <string name="phototools_video_share_failed">Não foi possível compartilhar o clipe de vídeo.</string>
     <string name="phototools_video_status_failed">Falha ao gravar vídeo: %1$s</string>
     <string name="phototools_video_status_recording">Gravando clipe %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s salvo em Movies/Linkpoint</string>
