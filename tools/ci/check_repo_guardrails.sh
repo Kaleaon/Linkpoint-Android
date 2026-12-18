@@ -44,7 +44,9 @@
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
-#      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt.
+#      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
+#      and enforces static Kotlin production source invariants via
+#      tools/ci/check_kotlin_source_invariants.py.
 #  14. Enforces the repository no-R8 build policy (Dec 15, 2026 directive): rejects
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
@@ -84,6 +86,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
+    "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
@@ -276,6 +279,7 @@ fi
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
+./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_composable_size.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 

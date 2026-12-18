@@ -26,6 +26,7 @@ FIXTURE_DIRS = (
 
 SNAPSHOT_DIRS = (
     *FIXTURE_DIRS,
+    "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
     "wear/src/main/res",
@@ -1574,10 +1575,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         new_test.write_text(
             'package app.linkpoint.viewer.ui\n'
             'import java.io.File\n'
+            'import java.nio.file.Files\n'
             'class XmlAndShaderAssetTest {\n'
             '    fun check() {\n'
             '        File("src/main/res/values/strings.xml").readText()\n'
             '        File("build.gradle.kts").readLines()\n'
+            '        Files.readString(File(".github/workflows/publish.yml").toPath())\n'
             '        File("materials/lit.mat").readText()\n'
             '    }\n'
             '}\n',
@@ -1590,6 +1593,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
+
+    def test_fails_when_new_test_reads_kt_source_via_java_nio_or_streaming_reads(self) -> None:
+        cases = [
+            ("FilesReadAllLinesTest.kt", 'Files.readAllLines(File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").toPath())'),
+            ("FilesReadStringTest.kt", 'Files.readString(File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").toPath())'),
+            ("FilesLinesTest.kt", 'Files.lines(File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").toPath())'),
+            ("FilesReadAllBytesTest.kt", 'Files.readAllBytes(File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").toPath())'),
+            ("UseLinesBraceTest.kt", 'File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").useLines { it.toList() }'),
+            ("UseLinesParenTest.kt", 'File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").useLines(Charsets.UTF_8) { it.toList() }'),
+            ("ForEachLineBraceTest.kt", 'File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").forEachLine { }'),
+            ("ForEachLineParenTest.kt", 'File("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").forEachLine(Charsets.UTF_8) { }'),
+        ]
+        for filename, read_expr in cases:
+            with self.subTest(filename=filename):
+                fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+                new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui" / filename
+                new_test.write_text(
+                    "package app.linkpoint.viewer.ui\n"
+                    "import java.io.File\n"
+                    "import java.nio.file.Files\n"
+                    f"class SyntheticTest {{ fun check() {{ {read_expr} }} }}\n",
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("unlisted .kt source-scraping test", result.stderr)
+                self.assertIn(filename, result.stderr)
+
+    def test_fails_when_kotlin_source_invariant_is_violated(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
+        bad_ui = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticBadModal.kt"
+        bad_ui.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.ui.window.Dialog\n"
+            "fun SyntheticBadModal() { Dialog(onDismissRequest = {}) {} }\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_kotlin_source_invariants error:", result.stderr)
+        self.assertIn("SyntheticBadModal.kt", result.stderr)
 
     def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -2618,7 +2664,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotIn("::warning title=Import-build file budget warning::", result.stdout)
 
     def test_import_build_budget_warns_at_900_files_and_exits_zero(self) -> None:
-        fixture = self._create_repo_fixture()
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
         # Fixture already contains a handful of import-build files; add enough Kotlin files to land at 900.
         baseline = self._run_guardrails(fixture)
         self.assertEqual(baseline.returncode, 0)
@@ -2648,7 +2694,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("99 files of headroom remaining", result.stdout)
 
     def test_import_build_budget_fails_above_999_files(self) -> None:
-        fixture = self._create_repo_fixture()
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
         kt_dir = fixture / "app/src/main/kotlin"
         kt_dir.mkdir(parents=True, exist_ok=True)
         import sys
