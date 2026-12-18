@@ -266,6 +266,7 @@ open class McpBridgeService : Service() {
                         rawRelayUrl = rawRelayUrl,
                         relayRegistrationToken = relayToken,
                         mcpServer = instance,
+                        clientToken = token,
                         onStateChanged = { st ->
                             McpRuntime.updateRelayState(st)
                             if (server != null) {

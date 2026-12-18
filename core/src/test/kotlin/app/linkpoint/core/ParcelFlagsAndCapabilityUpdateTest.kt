@@ -6,7 +6,6 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -174,7 +173,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
                     LoginResult(
@@ -298,7 +297,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
             }
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
                     LoginResult(

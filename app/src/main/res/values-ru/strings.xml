@@ -1343,6 +1343,8 @@
     <string name="service_action_unmute_readout">Включить чтение</string>
     <string name="service_channel">Соединение</string>
     <string name="service_title">Linkpoint подключён</string>
+    <string name="settings_backup_auto_backup_summary">Включать несекретные настройки вьювера в зашифрованное авторезервирование Android и перенос на другое устройство. Отключите, чтобы хранить настройки локально, сохраняя ручной экспорт.</string>
+    <string name="settings_backup_auto_backup_title">Автоматическое резервирование настроек Android</string>
     <string name="settings_backup_cancel">Отмена</string>
     <string name="settings_backup_cat_advanced_storage">Дополнительно и хранилище</string>
     <string name="settings_backup_cat_advanced_storage_summary">Лимиты кэша и разделы, режим разработчика, отчёты об ошибках и настройки MCP-сервера</string>
@@ -1419,6 +1421,9 @@
     <string name="shortcut_teleport_landmark_long">Телепорт в %1$s</string>
     <string name="shortcut_upload_texture_long">Загрузить текстуру</string>
     <string name="shortcut_upload_texture_short">Загрузить текстуру</string>
+    <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
+    <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
+    <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>
     <string name="snapshot_preview_capturing">Захват экрана…</string>
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
@@ -1441,6 +1446,10 @@
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
     <string name="snapshot_preview_include_photographer_label">Включить имя фотографа</string>
     <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
+    <string name="snapshot_preview_loop_badge">Петля</string>
+    <string name="snapshot_preview_motion_badge">Движение</string>
+    <string name="snapshot_preview_motion_photo_label">Живое фото</string>
+    <string name="snapshot_preview_motion_photo_summary">Прикрепить недавний клип повтора для Google Фото и Галереи</string>
     <string name="snapshot_preview_name_label">Название снимка</string>
     <string name="snapshot_preview_postcard_label">Рамка открытки</string>
     <string name="snapshot_preview_postcard_summary">Добавить аккуратную подпись с регионом, участком и SLURL на фото</string>

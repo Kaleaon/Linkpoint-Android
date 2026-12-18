@@ -543,6 +543,12 @@ class GpuTextures(
     /** Flush all cached asset textures on the render thread while preserving active media textures. */
     fun flushCachedTextures() = coordinator.flushCachedTextures()
 
+    /** Evict all resident GPU variants of [id] on the Filament render thread. */
+    fun evictTexture(id: UUID): Boolean = coordinator.evictTexture(id)
+
+    /** Evict all resident GPU allocations for synthetic Local Texture UUIDs on the render thread. */
+    fun evictLocalTextures(): Int = coordinator.evictLocalTextures()
+
     private fun uploadTexture(
         id: UUID,
         d: TextureData,

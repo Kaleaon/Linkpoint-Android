@@ -1238,6 +1238,8 @@
     <string name="service_action_unmute_readout">取消静音朗读</string>
     <string name="service_channel">连接</string>
     <string name="service_title">Linkpoint 已连接</string>
+    <string name="settings_backup_auto_backup_summary">将非机密客户端偏好设置包含在加密的 Android 自动备份和设备传输中。关闭后设置仅保留在本地，同时保留手动导出功能。</string>
+    <string name="settings_backup_auto_backup_title">Android 自动备份设置</string>
     <string name="settings_backup_cancel">取消</string>
     <string name="settings_backup_cat_advanced_storage">高级与存储</string>
     <string name="settings_backup_cat_advanced_storage_summary">缓存限制与分区开关、开发者模式、错误报告和 MCP 服务器设置</string>
@@ -1305,6 +1307,9 @@
     <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
+    <string name="snapshot_preview_animated_webp_failed">无法导出动态 WebP 循环</string>
+    <string name="snapshot_preview_animated_webp_label">动态 WebP 循环</string>
+    <string name="snapshot_preview_animated_webp_summary">导出 15 fps 循环 WebP（最长 3 秒，最大 5 MB）用于 Discord 和聊天应用</string>
     <string name="snapshot_preview_capturing">正在控制视图…</string>
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
@@ -1327,6 +1332,10 @@
     <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
     <string name="snapshot_preview_include_photographer_label">包含摄影师名称</string>
     <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
+    <string name="snapshot_preview_loop_badge">循环</string>
+    <string name="snapshot_preview_motion_badge">动态</string>
+    <string name="snapshot_preview_motion_photo_label">动态照片</string>
+    <string name="snapshot_preview_motion_photo_summary">附加最近的回放片段以在 Google 相册和图库中播放</string>
     <string name="snapshot_preview_name_label">快照名称</string>
     <string name="snapshot_preview_postcard_label">明信片徽章</string>
     <string name="snapshot_preview_postcard_summary">在照片底部添加精美的区域、地块和 SLURL 标注</string>

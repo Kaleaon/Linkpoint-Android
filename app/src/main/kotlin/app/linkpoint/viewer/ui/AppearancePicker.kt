@@ -57,7 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
-import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1307,7 +1307,7 @@ private fun FeaturedDesignCombosStrip(
                 val shape = SettingsThemeStyle.buttonShape(layout)
                 Surface(
                     shape = shape,
-                    color = if (isSelected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
+                    color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = if (isSelected) cs.primary else cs.outlineVariant,
@@ -1663,6 +1663,17 @@ private fun AppearanceColourPackSection(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
+                        val groupLabel = stringResource(group.labelRes)
+                        val groupClickLabel = if (isExpanded) {
+                            stringResource(R.string.settings_appearance_minimize_group_action, groupLabel)
+                        } else {
+                            stringResource(R.string.settings_appearance_expand_group_action, groupLabel)
+                        }
+                        val groupStateDescription = if (isExpanded) {
+                            stringResource(R.string.settings_panel_state_expanded)
+                        } else {
+                            stringResource(R.string.settings_panel_state_minimized)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1670,11 +1681,7 @@ private fun AppearanceColourPackSection(
                                 .defaultMinSize(minHeight = 56.dp)
                                 .clickable(
                                     role = Role.Button,
-                                    onClickLabel = if (isExpanded) {
-                                        "Minimize ${stringResource(group.labelRes)}"
-                                    } else {
-                                        "Expand ${stringResource(group.labelRes)}"
-                                    },
+                                    onClickLabel = groupClickLabel,
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     val nextExpanded = !isExpanded
@@ -1686,7 +1693,7 @@ private fun AppearanceColourPackSection(
                                     LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
                                 }
                                 .semantics {
-                                    stateDescription = if (isExpanded) "Expanded" else "Minimized"
+                                    stateDescription = groupStateDescription
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),
@@ -1744,7 +1751,7 @@ private fun LayoutPackTile(
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val containerColor = when {
-        selected -> cs.subtleContainerTint(SemanticContainerRole.PRIMARY)
+        selected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
@@ -2045,7 +2052,7 @@ private fun PaletteRow(
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) groupAccent else cs.outlineVariant
-    val bgColor = if (selected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow
+    val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,

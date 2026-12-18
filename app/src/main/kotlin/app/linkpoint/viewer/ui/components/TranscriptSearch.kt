@@ -67,7 +67,7 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import java.util.UUID
 
@@ -304,7 +304,7 @@ fun TranscriptSearchHeaderButton(
                 if (isOpen) {
                     Modifier
                         .clip(CircleShape)
-                        .background(cs.subtleContainerTint(SemanticContainerRole.PRIMARY))
+                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY))
                 } else {
                     Modifier
                 },

@@ -141,6 +141,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -149,9 +150,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
-import app.linkpoint.viewer.theme.SemanticContainerRole
 import app.linkpoint.viewer.theme.family
-import app.linkpoint.viewer.theme.opaqueContainerPair
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -831,7 +831,7 @@ fun MoreScreen(
                                                         if (navChrome == NavChrome.PIP_BOY) {
                                                             cs.primary.copy(alpha = 0.16f)
                                                         } else {
-                                                            cs.opaqueContainerPair(SemanticContainerRole.PRIMARY).container
+                                                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
                                                         },
                                                     ),
                                                 contentAlignment = Alignment.Center,
@@ -845,7 +845,7 @@ fun MoreScreen(
                                                     ) {
                                                         cs.primary
                                                     } else {
-                                                        cs.opaqueContainerPair(SemanticContainerRole.PRIMARY).content
+                                                        cs.opaqueContainerColors(ContainerTone.PRIMARY).content
                                                     },
                                                     modifier = Modifier.size(20.dp),
                                                 )

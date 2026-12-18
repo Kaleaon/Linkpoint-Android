@@ -35,8 +35,9 @@ class McpConnectionBlockTest {
         )
         assertTrue(block.contains("Status: READY"))
         assertTrue(block.contains("Authorization: Bearer bearer-1234567890"))
-        assertTrue(block.contains("Relay registration token: relay-0987654321"))
-        assertTrue(block.contains("relay envelope"))
+        assertTrue(block.contains("Relay: wss://relay.example.org/relay/room"))
+        assertTrue(block.contains("Token:"))
+        assertFalse(block.contains("relay-0987654321"))
     }
 
     @Test
@@ -63,6 +64,7 @@ class McpConnectionBlockTest {
         )
         assertTrue(block.contains("Status: NOT READY YET"))
         assertTrue(block.contains("not started yet"))
+        assertTrue(block.contains("not over the internet"))
         assertTrue(block.contains("Endpoint: http://127.0.0.1:8765/mcp"))
         assertTrue(block.contains("Authorization: Bearer bearer-1234567890"))
     }
@@ -78,6 +80,36 @@ class McpConnectionBlockTest {
         assertTrue(block.contains("Status: NOT READY YET"))
         assertTrue(block.contains("no Bearer token"))
         assertFalse(block.contains("Authorization: Bearer"))
+    }
+
+    @Test
+    fun lanEndpointIsNotReadyForInternetAgent() {
+        val block = McpConnectionBlock.build(
+            transport = McpConnectionBlock.TRANSPORT_HTTP,
+            endpointUrl = "https://192.168.1.40:8765/mcp",
+            bearerToken = "bearer-1234567890",
+            serverRunning = true,
+        )
+        assertTrue(block.contains("Status: NOT READY YET"))
+        assertTrue(block.contains("not over the internet"))
+        assertTrue(block.contains("Internet WSS Relay"))
+        assertTrue(McpConnectionBlock.isLocalOnlyEndpoint("http://127.0.0.1:8765/mcp"))
+        assertTrue(McpConnectionBlock.isLocalOnlyEndpoint("https://10.0.0.5:8765/mcp"))
+        assertFalse(McpConnectionBlock.isLocalOnlyEndpoint("wss://relay.example.org/relay/room"))
+    }
+
+    @Test
+    fun clientRelayEndpointFlipsAppRoleToClient() {
+        assertTrue(
+            McpConnectionBlock.clientRelayEndpoint(
+                "wss://relay.example.org/relay/room123?role=app",
+            ) == "wss://relay.example.org/relay/room123?role=client",
+        )
+        assertTrue(
+            McpConnectionBlock.clientRelayEndpoint(
+                "wss://relay.example.org/relay/room123",
+            ) == "wss://relay.example.org/relay/room123?role=client",
+        )
     }
 
     @Test

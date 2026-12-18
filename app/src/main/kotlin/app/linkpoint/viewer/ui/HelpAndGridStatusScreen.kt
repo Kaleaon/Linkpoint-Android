@@ -45,8 +45,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.SemanticContainerRole
-import app.linkpoint.viewer.theme.opaqueContainerPair
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -366,10 +366,10 @@ fun HelpAndGridStatusScreen(
                     }
 
                     copiedNotice?.let { notice ->
-                        val noticePair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
+                        val noticeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = noticePair.container,
+                            color = noticeColors.container,
                             border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -379,7 +379,7 @@ fun HelpAndGridStatusScreen(
                             Text(
                                 text = notice,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = noticePair.content,
+                                color = noticeColors.content,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }

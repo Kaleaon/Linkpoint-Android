@@ -51,7 +51,7 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -420,7 +420,7 @@ internal fun InviteResidentToGroupDialog(
                         val isSelected = selectedGroupId == group.id
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = if (isSelected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
+                            color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             border = BorderStroke(
                                 1.dp,
                                 if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),

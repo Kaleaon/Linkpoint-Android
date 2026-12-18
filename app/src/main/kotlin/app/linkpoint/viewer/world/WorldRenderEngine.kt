@@ -317,6 +317,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun saveReplayClip(metadata: SnapshotMetadata? = null): Boolean = false
 
+    suspend fun extractTrailingReplayMp4(
+        trailingDurationMs: Long = ViewportVideoRecorder.DEFAULT_MOTION_PHOTO_DURATION_MS,
+    ): ReplayMicroVideoClip? = null
+
     val wornHuds: List<HudOption>
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
@@ -424,5 +428,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         flushGeometry: Boolean = true,
         flushMedia: Boolean = false,
     )
+
+    /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
+    fun evictTextures(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
+    fun evictLocalTextures() = Unit
     fun destroy()
 }

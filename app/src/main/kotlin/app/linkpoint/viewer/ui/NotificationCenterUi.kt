@@ -100,10 +100,10 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.SemanticContainerRole
-import app.linkpoint.viewer.theme.opaqueContainerPair
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -205,12 +205,12 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        val cautionPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
+        val cautionColors = cs.opaqueContainerColors(ContainerTone.ERROR)
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (hasCaution) cautionPair.container else cs.surface.copy(alpha = 0.78f),
-                contentColor = if (hasCaution) cautionPair.content else cs.onSurface,
+                containerColor = if (hasCaution) cautionColors.container else cs.surface.copy(alpha = 0.78f),
+                contentColor = if (hasCaution) cautionColors.content else cs.onSurface,
             ),
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -311,7 +311,7 @@ fun ScriptCautionModal(
         ) {
             Surface(
                 shape = look.badgeShape,
-                color = cs.subtleContainerTint(SemanticContainerRole.ERROR),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1048,7 +1048,7 @@ fun NotificationCenterDrawer(
                             val active = tab == selectedFilter
                             Surface(
                                 shape = filterTabShape,
-                                color = if (active) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerHigh,
+                                color = if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
                                 border = BorderStroke(
                                     1.dp,
                                     if (active) cs.primary else cs.outlineVariant,
@@ -1130,7 +1130,7 @@ private fun NotificationCard(
     val cs = MaterialTheme.colorScheme
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val cardBg = when {
-        isCautionCard && item.isActive -> cs.subtleContainerTint(SemanticContainerRole.ERROR)
+        isCautionCard && item.isActive -> cs.subtleContainerTint(ContainerTone.ERROR)
         !item.isActive -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }

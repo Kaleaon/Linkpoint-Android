@@ -22,7 +22,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -94,56 +93,52 @@ val LocalDecorativeMotionAllowed = staticCompositionLocalOf { true }
 /** Whether the in-app semantic Large Type typography scale is active. */
 val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
 
-/** Semantic Material 3 container roles with WCAG-verified opaque and subtle-tint helpers. */
-enum class SemanticContainerRole {
+/** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
+const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
+
+/**
+ * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.
+ * Mid-alpha fills (`> 0.22f` and `< 1.0f`) composite into a luminance dead zone where neither
+ * `on*Container` nor `onSurface`/`primary` meets WCAG 2.1 AA across all 128 palette modes.
+ */
+const val MAX_SUBTLE_CONTAINER_TINT_ALPHA: Float = 0.22f
+
+/** Semantic container families backed by WCAG 2.1 AA contrast-verified pairs in [ColorScheme]. */
+enum class ContainerTone {
     PRIMARY,
     SECONDARY,
     TERTIARY,
     ERROR,
 }
 
-/**
- * Contrast-verified opaque container and foreground pair (`*Container` + `on*Container`).
- * Guaranteed to meet WCAG 2.1 AA (>= 4.5:1) across all 64 canonical palettes × 21 layout packs.
- */
+/** Opaque container/content color pair verified at >= 4.5:1 WCAG 2.1 AA contrast. */
 @Immutable
-data class ContrastContainerColors(
+data class ContrastSafeContainerColors(
     val container: Color,
     val content: Color,
 )
 
 /**
- * Maximum alpha permitted for translucent `*Container` selection tints over `surface` or
- * `surfaceContainerHigh`. Higher mid-alpha fills (`> 0.22f` and `< 1.0f`) composite into a
- * luminance dead zone where neither `on*Container` nor `onSurface`/`primary` meets WCAG AA
- * across all 128 palette modes.
+ * Returns an opaque, WCAG 2.1 AA contrast-verified `(container, content)` pair for
+ * high-emphasis surfaces (active shell tabs, alert banners, status cards, and badges).
  */
-const val MAX_SUBTLE_CONTAINER_TINT_ALPHA: Float = 0.22f
-
-/** Default alpha for subtle `*Container` selection tints and telemetry cells. */
-const val DEFAULT_SUBTLE_CONTAINER_TINT_ALPHA: Float = 0.18f
-
-/**
- * Returns the contrast-verified opaque container and foreground pair (`*Container` / `on*Container`)
- * for high-emphasis surfaces such as active shell tabs, alert banners, and status callouts.
- */
-fun ColorScheme.opaqueContainerPair(role: SemanticContainerRole): ContrastContainerColors = when (role) {
-    SemanticContainerRole.PRIMARY -> ContrastContainerColors(
+fun ColorScheme.opaqueContainerColors(tone: ContainerTone): ContrastSafeContainerColors = when (tone) {
+    ContainerTone.PRIMARY -> ContrastSafeContainerColors(
         container = primaryContainer.copy(alpha = 1f),
         content = onPrimaryContainer.copy(alpha = 1f),
     )
 
-    SemanticContainerRole.SECONDARY -> ContrastContainerColors(
+    ContainerTone.SECONDARY -> ContrastSafeContainerColors(
         container = secondaryContainer.copy(alpha = 1f),
         content = onSecondaryContainer.copy(alpha = 1f),
     )
 
-    SemanticContainerRole.TERTIARY -> ContrastContainerColors(
+    ContainerTone.TERTIARY -> ContrastSafeContainerColors(
         container = tertiaryContainer.copy(alpha = 1f),
         content = onTertiaryContainer.copy(alpha = 1f),
     )
 
-    SemanticContainerRole.ERROR -> ContrastContainerColors(
+    ContainerTone.ERROR -> ContrastSafeContainerColors(
         container = errorContainer.copy(alpha = 1f),
         content = onErrorContainer.copy(alpha = 1f),
     )
@@ -151,71 +146,50 @@ fun ColorScheme.opaqueContainerPair(role: SemanticContainerRole): ContrastContai
 
 /**
  * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
- * and contrast-clamped so `onSurface`, `onSurfaceVariant`, and `primary` foregrounds remain
- * WCAG 2.1 AA legible (>= 4.5:1) when Porter-Duff SrcOver composited over `surface` or
- * `surfaceContainerHigh`.
+ * and verified via Porter-Duff SrcOver compositing over both [ColorScheme.surface] and
+ * [ColorScheme.surfaceContainerHigh] to maintain >= 4.5:1 WCAG 2.1 AA contrast against
+ * [ColorScheme.onSurface], [ColorScheme.onSurfaceVariant], and [ColorScheme.primary].
  */
 fun ColorScheme.subtleContainerTint(
-    role: SemanticContainerRole,
-    alpha: Float = DEFAULT_SUBTLE_CONTAINER_TINT_ALPHA,
+    tone: ContainerTone,
+    alpha: Float = MAX_SUBTLE_CONTAINER_TINT_ALPHA,
 ): Color {
-    val maxAlpha = alpha.coerceIn(0f, MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-    val base = when (role) {
-        SemanticContainerRole.PRIMARY -> primaryContainer
-        SemanticContainerRole.SECONDARY -> secondaryContainer
-        SemanticContainerRole.TERTIARY -> tertiaryContainer
-        SemanticContainerRole.ERROR -> errorContainer
+    val baseContainer = when (tone) {
+        ContainerTone.PRIMARY -> primaryContainer
+        ContainerTone.SECONDARY -> secondaryContainer
+        ContainerTone.TERTIARY -> tertiaryContainer
+        ContainerTone.ERROR -> errorContainer
     }.copy(alpha = 1f)
-    val fgOnSurface = onSurface.copy(alpha = 1f)
-    val fgOnSurfaceVariant = onSurfaceVariant.copy(alpha = 1f)
-    val fgPrimary = primary.copy(alpha = 1f)
-    val bgSurface = surface.copy(alpha = 1f)
-    val bgSurfaceHigh = surfaceContainerHigh.copy(alpha = 1f)
+    val cappedAlpha = alpha.coerceIn(0f, MAX_SUBTLE_CONTAINER_TINT_ALPHA)
+    if (cappedAlpha <= 0f) return baseContainer.copy(alpha = 0f)
 
-    fun passesAll(candidate: Color): Boolean {
-        val overSurface = candidate.compositeOver(bgSurface)
-        val overSurfaceHigh = candidate.compositeOver(bgSurfaceHigh)
-        return ColorContrast.contrastRatio(fgOnSurface, overSurface) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(fgOnSurfaceVariant, overSurface) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(fgPrimary, overSurface) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(fgOnSurface, overSurfaceHigh) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(fgOnSurfaceVariant, overSurfaceHigh) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(fgPrimary, overSurfaceHigh) >= ColorContrast.WCAG_AA_TEXT
+    val backdrops = listOf(surface, surfaceContainerHigh)
+    val foregrounds = listOf(onSurface, onSurfaceVariant, primary)
+    fun meetsAa(candidateAlpha: Float): Boolean {
+        val tint = baseContainer.copy(alpha = candidateAlpha)
+        for (bg in backdrops) {
+            val composited = ColorContrast.compositeOver(tint, bg)
+            for (fg in foregrounds) {
+                if (ColorContrast.contrastRatio(fg, composited) < ColorContrast.WCAG_AA_TEXT) {
+                    return false
+                }
+            }
+        }
+        return true
     }
 
-    val initialCandidate = base.copy(alpha = maxAlpha)
-    if (passesAll(initialCandidate)) {
-        return initialCandidate
+    if (meetsAa(cappedAlpha)) {
+        return baseContainer.copy(alpha = cappedAlpha)
     }
 
     var lo = 0f
-    var hi = maxAlpha
-    var best = base.copy(alpha = 0f)
-    repeat(12) {
+    var hi = cappedAlpha
+    repeat(10) {
         val mid = (lo + hi) * 0.5f
-        val candidate = base.copy(alpha = mid)
-        if (passesAll(candidate)) {
-            lo = mid
-            best = candidate
-        } else {
-            hi = mid
-        }
+        if (meetsAa(mid)) lo = mid else hi = mid
     }
-    return best
+    return baseContainer.copy(alpha = lo)
 }
-
-/**
- * Pre-blends [subtleContainerTint] over an opaque [backdrop] (defaulting to [ColorScheme.surface])
- * using Porter-Duff SrcOver math, returning a contrast-safe opaque tint color.
- */
-fun ColorScheme.subtleContainerTintOver(
-    role: SemanticContainerRole,
-    backdrop: Color = surface,
-    alpha: Float = DEFAULT_SUBTLE_CONTAINER_TINT_ALPHA,
-): Color = subtleContainerTint(role, alpha).compositeOver(backdrop.copy(alpha = 1f))
-
-/** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
-const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 
 /**
  * Returns the effective font scale for responsive layout guards (scrollable nav bars,

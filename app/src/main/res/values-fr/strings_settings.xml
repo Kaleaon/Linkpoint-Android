@@ -393,11 +393,13 @@
     <string name="settings_appearance_density_value">Densité : %1$s</string>
     <string name="settings_appearance_effects_paused_note">En pause lorsque l\'économiseur de batterie ou la protection thermique est actif</string>
     <string name="settings_appearance_expand_all">Tout développer</string>
+    <string name="settings_appearance_expand_group_action">Développer %1$s</string>
     <string name="settings_appearance_featured_combos_title">Combinaisons de design vedettes</string>
     <string name="settings_appearance_glass_summary">Réfraction fluide AGSL sur Android 13+ avec repli en verre spéculaire net</string>
     <string name="settings_appearance_glass_title">Verre réfractif et flou spéculaire</string>
     <string name="settings_appearance_layout_pack_title">Pack de mise en page (%1$d)</string>
     <string name="settings_appearance_minimize_all">Tout réduire</string>
+    <string name="settings_appearance_minimize_group_action">Réduire %1$s</string>
     <string name="settings_appearance_motion_value">Mouvement : %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Palette sombre</string>
     <string name="settings_appearance_palette_light_cd">Palette claire</string>
@@ -640,6 +642,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie non limitée</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconnecter automatiquement</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconnecter automatiquement</string>
+    <string name="settings_controller_map_button_action">Attribuer %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Configuration personnalisée — touchez un bouton sur le schéma pour modifier ou permuter.</string>
     <string name="settings_controller_mapping_dia_actions">ACTIONS</string>
     <string name="settings_controller_mapping_dia_all">Tous</string>
@@ -663,6 +666,9 @@
     <string name="settings_controls_keyboard_turn_speed">Vitesse de rotation au clavier</string>
     <string name="settings_controls_panel_title">Commandes et saisie</string>
     <string name="settings_controls_primary_key_cd">%1$s, touche principale de %2$s</string>
+    <string name="settings_controls_rebind_alternate_action">Réaffecter la touche alternative de %1$s</string>
+    <string name="settings_controls_rebind_controller_action">Réaffecter le bouton de manette de %1$s</string>
+    <string name="settings_controls_rebind_primary_action">Réaffecter la touche principale de %1$s</string>
     <string name="settings_controls_reset_defaults_undo">Réinitialiser les attaches clavier et gamepad aux valeurs par défaut</string>
     <string name="settings_controls_scan_controllers_cd">Rechercher des manettes</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilité et axes</string>
@@ -1350,6 +1356,7 @@
     <string name="settings_panel_expand_cd">Développer %1$s</string>
     <string name="settings_panel_state_collapsed">Réduit</string>
     <string name="settings_panel_state_expanded">Développé</string>
+    <string name="settings_panel_state_minimized">Réduit</string>
     <string name="settings_parcel_admin_access_gates_apply">Appliquer les paramètres d\'accès</string>
     <string name="settings_parcel_admin_access_gates_title">Contrôles de vérification du compte</string>
     <string name="settings_parcel_admin_access_pass_apply">Appliquer l\'accès et les laissez-passer</string>

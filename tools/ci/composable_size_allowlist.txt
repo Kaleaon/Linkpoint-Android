@@ -12,7 +12,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt:BuildStudi
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioContentsTab 730
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioPbrSection 743
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioSheet 1290
-app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt:BuildStudioTextureTab 604
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt:GroupsChat 1046
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt:Messages 1128
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt:ControlsSettingsScreen 624
@@ -29,7 +28,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt:AssetUploadScree
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt:MoreScreen 699
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt:NotificationCard 680
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt:ObjectBuySheet 643
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:AppearanceEditorTab 1425
+app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:AppearanceEditorTab 1428
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:OutfitsAndWornTab 1081
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelAdminScreen 1821
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSelectorSection 784
@@ -37,7 +36,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt:FriendsScreen 817
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt:PhototoolsDrawer 1532
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt:PlacesDrawer 922
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt:PlanetScreen 713
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt:ProfileExtrasDialog 1845
+app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt:ProfileExtrasDialog 1849
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:HeaderActionIcons 633
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:Main 721
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBuilderSheet 719

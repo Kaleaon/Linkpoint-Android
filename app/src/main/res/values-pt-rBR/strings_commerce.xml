@@ -158,13 +158,17 @@
     <string name="commerce_guardrail_single_limit_exceeded">Este pagamento (L$ %1$d) atinge ou excede seu limite único de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Aviso de limite de gasto</string>
     <string name="commerce_inv_alpha_chip">Canal alfa</string>
+    <string name="commerce_inv_decoding_j2k_texture">Decodificando textura J2K…</string>
     <string name="commerce_inv_dismiss_unpack_cd">Dispensar status de desempacotamento</string>
+    <string name="commerce_inv_grid_sent_no_inventory">A grade não enviou nenhum inventário.</string>
     <string name="commerce_inv_pan_down_cd">Mover para baixo</string>
     <string name="commerce_inv_pan_left_cd">Mover para a esquerda</string>
     <string name="commerce_inv_pan_right_cd">Mover para a direita</string>
     <string name="commerce_inv_pan_up_cd">Mover para cima</string>
+    <string name="commerce_inv_reset_view_cd">Redefinir visualização</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Redefinir zoom e posição</string>
     <string name="commerce_inv_texture_preview_cd">Prévia da textura de %1$s</string>
+    <string name="commerce_inv_unpacking_box">Desempacotando caixa…</string>
     <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d bytes</string>

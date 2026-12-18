@@ -116,6 +116,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.ResolvedCredentialIdentity
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -126,9 +127,8 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.SemanticContainerRole
 import app.linkpoint.viewer.theme.effectiveFontScale
-import app.linkpoint.viewer.theme.opaqueContainerPair
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1087,17 +1087,17 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.LIQUID_GLASS_PILL -> {
-            val pillPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
+            val pillColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
             Surface(
                 shape = look.badgeShape,
-                color = pillPair.container,
+                color = pillColors.container,
                 border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.18f)),
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
                     text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
-                    color = pillPair.content,
+                    color = pillColors.content,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
@@ -1490,6 +1490,9 @@ private fun ColumnScope.LoginStatusBanners(
         is PendingInboundUpload.SharedText ->
             stringResource(R.string.inbound_share_login_ready_text)
 
+        is PendingInboundUpload.LocalTexturePromotion ->
+            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
+
         null -> when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
@@ -1585,11 +1588,11 @@ private fun ColumnScope.LoginStatusBanners(
 
             else -> stringResource(R.string.login_auto_reconnecting_title)
         }
-        val reconnectPair = cs.opaqueContainerPair(SemanticContainerRole.SECONDARY)
+        val reconnectColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = reconnectPair.container,
-            contentColor = reconnectPair.content,
+            containerColor = reconnectColors.container,
+            contentColor = reconnectColors.content,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_auto_reconnect_banner"),
@@ -1640,11 +1643,11 @@ private fun ColumnScope.LoginStatusBanners(
             stringResource(R.string.login_reconnect_generic)
         }
         val disconnectLook = LocalLinkpointLook.current
-        val disconnectPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
+        val disconnectColors = cs.opaqueContainerColors(ContainerTone.ERROR)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = disconnectPair.container,
-            contentColor = disconnectPair.content,
+            containerColor = disconnectColors.container,
+            contentColor = disconnectColors.content,
             border = BorderStroke(disconnectLook.controlBorderWidth.coerceAtLeast(1.dp), cs.error.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1671,7 +1674,7 @@ private fun ColumnScope.LoginStatusBanners(
                         Icon(
                             imageVector = Icons.Filled.Warning,
                             contentDescription = null,
-                            tint = cs.error,
+                            tint = disconnectColors.content,
                             modifier = Modifier.size(22.dp),
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1685,7 +1688,7 @@ private fun ColumnScope.LoginStatusBanners(
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.error,
+                                color = disconnectColors.content,
                             )
                             Text(
                                 text = notice.typedReason.formatLocalized(notice.regionName),
@@ -4152,11 +4155,11 @@ private fun LoginHandoffBanner(
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
     }
-    val handoffPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
+    val handoffColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     Surface(
         shape = LocalLinkpointLook.current.cardShape,
-        color = handoffPair.container,
-        contentColor = handoffPair.content,
+        color = handoffColors.container,
+        contentColor = handoffColors.content,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -4170,13 +4173,13 @@ private fun LoginHandoffBanner(
             Icon(
                 imageVector = Icons.Filled.Info,
                 contentDescription = null,
-                tint = handoffPair.content,
+                tint = handoffColors.content,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = handoffText,
                 style = MaterialTheme.typography.bodySmall,
-                color = handoffPair.content,
+                color = handoffColors.content,
             )
         }
     }
@@ -4200,11 +4203,11 @@ private fun LoginFailedErrorCard(
     val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
     val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
-    val errorPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
+    val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
     Surface(
         shape = LocalLinkpointLook.current.cardShape,
-        color = errorPair.container,
-        contentColor = errorPair.content,
+        color = errorColors.container,
+        contentColor = errorColors.content,
         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -4222,7 +4225,7 @@ private fun LoginFailedErrorCard(
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = errorPair.content,
+                    tint = errorColors.content,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .size(20.dp),
@@ -4231,7 +4234,7 @@ private fun LoginFailedErrorCard(
                     Text(
                         text = failed.typedReason?.formatLocalized() ?: failed.message,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onErrorContainer,
+                        color = errorColors.content,
                     )
                     if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
                         Text(

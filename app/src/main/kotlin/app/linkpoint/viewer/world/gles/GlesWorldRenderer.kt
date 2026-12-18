@@ -1795,6 +1795,13 @@ class GlesWorldRenderer(
             )
         if (region != null) {
             val minTerrainStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+            val maxTerrainChunksPerFrame =
+                GlesTerrainChunkUpdater.resolveMaxChunksPerFrame(
+                    deviceTier = deviceTier,
+                    isEs3 = glContext.isEs3,
+                    budgetTier = currentBudget.tier,
+                    batterySaverEnabled = effectiveBatterySaver,
+                )
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
@@ -1803,6 +1810,7 @@ class GlesWorldRenderer(
                 nowNanos,
                 step = minTerrainStep,
                 resolveMaterialBaseColor = if (pbrMaterialsEnabled) resolveTerrainMaterialBaseColor else null,
+                maxChunksPerFrame = maxTerrainChunksPerFrame,
                 camX = camPos[0],
                 camY = camPos[1],
                 camZ = camPos[2],
@@ -4038,6 +4046,9 @@ class GlesWorldRenderer(
 
         // 2. Terrain heightmap
         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
+            val activeTerrainCuller = if (cubemapPoseOverride != null) null else frustumCuller
+            val activeTerrainDrawDistance =
+                if (cubemapPoseOverride != null) Float.POSITIVE_INFINITY else effectiveDrawDistanceMeters()
             env.drawTerrain(
                 lib[GlesShaderProgramId.TERRAIN],
                 viewProjMat,
@@ -4045,6 +4056,8 @@ class GlesWorldRenderer(
                 viewCamPos,
                 aurora,
                 linearOutput = linearSceneOutput,
+                frustumCuller = activeTerrainCuller,
+                maxDrawDistance = activeTerrainDrawDistance,
             )
         }
 
@@ -5699,7 +5712,29 @@ class GlesWorldRenderer(
         ) { it.destroy() }
     }
 
+    private val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun evictTextures(ids: Collection<UUID>) {
+        if (destroyed || ids.isEmpty()) return
+        for (id in ids) {
+            val _ = pendingTextureEvictions.add(id)
+        }
+    }
+
+    override fun evictLocalTextures() {
+        if (destroyed) return
+        pendingLocalTextureEviction.set(true)
+    }
+
     private fun drainPendingGpuCacheFlush() {
+        if (pendingLocalTextureEviction.getAndSet(false)) {
+            val _ = textures?.evictLocalTextures()
+        }
+        while (true) {
+            val id = pendingTextureEvictions.poll() ?: break
+            val _ = textures?.evictTexture(id)
+        }
         val request = pendingGpuCacheFlush.consume() ?: return
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()

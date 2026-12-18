@@ -366,6 +366,8 @@
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
     <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
+    <string name="social_blocked_list_empty">没有已屏蔽的人员或对象。</string>
+    <string name="social_blocked_list_filter_empty">没有符合当前筛选条件的已屏蔽条目。</string>
     <string name="social_calendar_start_format_error">请使用 2026-11-05 19:30 格式。</string>
     <string name="social_chat_accept">接受</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
@@ -417,6 +419,7 @@
     <string name="social_chat_group_roster_unblock_personally_cd">取消个人屏蔽 %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">解除 %1$s 的群组文字禁言</string>
     <string name="social_chat_group_roster_unmute_voice_cd">解除 %1$s 的群组语音静音</string>
+    <string name="social_chat_group_session_joined_empty">已加入群组会话。您在连接期间发送的消息将显示在此处。</string>
     <string name="social_chat_groups">组</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · 传送</string>
     <string name="social_chat_is_typing">%1$s正在输入…</string>
@@ -429,6 +432,7 @@
     <string name="social_chat_loading_older_messages">正在加载更早的消息…</string>
     <string name="social_chat_local">当地</string>
     <string name="social_chat_logs_chip">日志</string>
+    <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
     <string name="social_chat_message_actions">信件动作</string>
     <string name="social_chat_messages">信件</string>
@@ -453,8 +457,10 @@
     <string name="social_chat_send_im">发送私信</string>
     <string name="social_chat_show_original">显示原文</string>
     <string name="social_chat_show_translation">显示译文</string>
+    <string name="social_chat_switch_range_action">切换到%1$s范围</string>
     <string name="social_chat_tap_to_open_conversation">点按打开对话</string>
     <string name="social_chat_teleport_offer">远程传送服务</string>
+    <string name="social_chat_transcript_empty">暂无内容。</string>
     <string name="social_chat_translate_action">翻译</string>
     <string name="social_chat_translated_from">译自 %1$s</string>
     <string name="social_chat_translating">正在翻译…</string>
@@ -510,6 +516,7 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">传送分组</string>
     <string name="social_contact_sets_title">联系人分组</string>
+    <string name="social_contacts_empty_hint">从“人员”选项卡保存好友以便在此保留。</string>
     <string name="social_contacts_no_note_or_links">无备注或链接</string>
     <string name="social_contacts_open_profile_cd">打开 %1$s 的个人资料</string>
     <string name="social_contacts_send_im_cd">向 %1$s 发送即时消息</string>
@@ -517,6 +524,7 @@
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
     <string name="social_display_name_format_title">显示名称格式</string>
+    <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
     <string name="social_info_activate_gesture">激活手势</string>
     <string name="social_info_add_event_ics">添加事件(.ics)</string>
     <string name="social_info_add_layer">添加图层</string>
@@ -715,6 +723,9 @@
     <string name="social_outfits_status_saved_and_wearing">已保存并穿戴“%1$s”</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
+    <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
+    <string name="social_people_friends_offline_empty">没有离线好友。</string>
+    <string name="social_people_friends_online_empty">目前没有在线好友。</string>
     <string name="social_people_friends_search_clear">清除好友搜索</string>
     <string name="social_people_friends_search_empty">没有匹配搜索的好友。</string>
     <string name="social_people_friends_search_label">搜索好友</string>
@@ -921,6 +932,8 @@
     <string name="social_profile_hide_pick_form">隐藏精选表单</string>
     <string name="social_profile_invite_to_group">邀请加入群组</string>
     <string name="social_profile_listed_in_search">已在网格搜索中列出</string>
+    <string name="social_profile_loading_listing_details">正在加载列表详情…</string>
+    <string name="social_profile_loading_pick_details">正在加载精选详情…</string>
     <string name="social_profile_more_actions_cd">更多资料操作</string>
     <string name="social_profile_new_classified_listing">新建分类广告</string>
     <string name="social_profile_new_pick">新建精选地点</string>
@@ -967,6 +980,9 @@
     <string name="social_profile_update_classified">更新分类广告</string>
     <string name="social_profile_update_pick">更新精选地点</string>
     <string name="social_profile_your_resident_profile">您的居民简介</string>
+    <string name="social_radar_action_select_target">选择 %1$s</string>
+    <string name="social_radar_action_teleport_center">传送到区域中心</string>
+    <string name="social_radar_action_walk_center">步行到区域中心</string>
     <plurals name="social_radar_avatars_nearby">
         <item quantity="other">附近 %1$d 个化身</item>
     </plurals>
@@ -982,9 +998,14 @@
     <plurals name="social_radar_meters">
         <item quantity="other">%1$d 米</item>
     </plurals>
+    <string name="social_radar_nearest_object_fallback">最近的对象</string>
+    <string name="social_radar_nearest_resident_fallback">最近的居民</string>
     <plurals name="social_radar_objects_nearby">
         <item quantity="other">附近 %1$d 个物体</item>
     </plurals>
+    <string name="social_radar_state_object_mode">对象雷达模式</string>
+    <string name="social_radar_state_tap_teleport">点击模式：传送</string>
+    <string name="social_radar_state_tap_walk">点击模式：步行前往</string>
     <string name="social_radar_summary_base">区域雷达：%1$s</string>
     <string name="social_radar_summary_nearest">区域雷达：%1$s，最近 %2$s</string>
     <string name="social_radar_summary_nearest_bearing">区域雷达：%1$s，最近 %2$s %3$s</string>

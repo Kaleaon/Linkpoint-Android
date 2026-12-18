@@ -165,9 +165,8 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.SemanticContainerRole
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -529,7 +528,7 @@ fun InventoryScreen(
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
-                    message = "The grid sent no inventory.",
+                    message = stringResource(R.string.commerce_inv_grid_sent_no_inventory),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1551,7 +1550,11 @@ private fun InventoryHeaderAndBreadcrumbs(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (hasActiveSearch) "Clear search" else "Up",
+                            contentDescription = if (hasActiveSearch) {
+                                stringResource(R.string.inventory_share_clear_search_cd)
+                            } else {
+                                stringResource(R.string.world_world_up)
+                            },
                         )
                     }
                 }
@@ -1821,7 +1824,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = LocalLinkpoint.current.mutedOnSurface,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -4157,7 +4160,7 @@ internal fun FolderRow(
         },
         containerColor = when {
             isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(SemanticContainerRole.PRIMARY)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = (
@@ -4356,7 +4359,7 @@ internal fun ItemRow(
         },
         containerColor = when {
             isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(SemanticContainerRole.PRIMARY)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = (
@@ -6988,7 +6991,7 @@ fun GroupsScreen(host: ViewerHost) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LinkpointStateBlock(
-                    message = "The grid has not sent your groups (yet).",
+                    message = stringResource(R.string.social_groups_grid_sent_no_groups),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ThemedButton(
@@ -9018,7 +9021,7 @@ private fun GroupsListAndNoticesView(
                     val groupNoticeCount = liveNotices.count { it.groupId == g.id }
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = if (isTagActive) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
+                        color = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -10235,7 +10238,7 @@ private fun InviteGroupMemberDialog(
                         val isSelected = selectedInvitee?.first == id
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = if (isSelected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
+                            color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .fillMaxWidth()

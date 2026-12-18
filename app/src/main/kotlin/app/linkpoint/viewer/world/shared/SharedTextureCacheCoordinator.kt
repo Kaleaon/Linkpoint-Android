@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.KeyedTextureLruTracker
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -1195,6 +1196,36 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (lru.bytesUsed + incomingBytes <= targetTotalBytes) break
             evictMedia(id, removeFromLru = true)
         }
+    }
+
+    /**
+     * Evict all resident GPU variants of [id] (across color spaces, usages, and RGB565 flags)
+     * on the owning render or GL thread.
+     */
+    fun evictTexture(id: UUID): Boolean {
+        val matchingKeys = textures.keys.filter { it.id == id }
+        val _ = queuedHints.remove(id)
+        if (matchingKeys.isEmpty()) return false
+        for (key in matchingKeys) {
+            evictResident(key)
+        }
+        return true
+    }
+
+    /**
+     * Evict all resident GPU allocations belonging to synthetic Local Texture UUIDs
+     * (called on disconnect, region change, or explicit local texture reset).
+     */
+    fun evictLocalTextures(): Int {
+        val localKeys = textures.keys.filter { LocalTextureRegistry.isLocalTextureId(it.id) }
+        val localHintIds = queuedHints.keys.filter { LocalTextureRegistry.isLocalTextureId(it) }
+        for (id in localHintIds) {
+            val _ = queuedHints.remove(id)
+        }
+        for (key in localKeys) {
+            evictResident(key)
+        }
+        return localKeys.size
     }
 
     fun flushCachedTextures() {

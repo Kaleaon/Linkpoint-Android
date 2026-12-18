@@ -8,17 +8,11 @@
 # remove the corresponding entry so debt only shrinks.
 #
 # Format: <repo-relative-path> <max_violations>
-app/src/test/kotlin/app/linkpoint/viewer/DozeExitRecoveryTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendBinauralTest.kt 3
-app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpDeadlineTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ui/InteractiveMapSearchTeleportTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/GlesDynamicPoseCacheTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/HudSyncGateTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/BackgroundPowerProfileTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/CacheOverviewOffLockTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/InventoryLiveMergeTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesFamilyCoalescingTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDeadlineTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/ViewerParityTest.kt 1

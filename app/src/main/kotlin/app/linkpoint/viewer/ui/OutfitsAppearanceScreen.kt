@@ -114,7 +114,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -150,6 +152,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -3163,33 +3166,17 @@ internal fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
-        val slot = selectedSlot
-        val itemId = wornItemId
-        val current = host.appearanceDraft.state.value
-        val previousWearable = current.activeWearableFor(slot, itemId)
-        val previousParams = current.params.copyOf()
-        val wasSlotDirty = current.isSlotDirty(slot, itemId)
-        val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
-        statusMessage = ctx.getString(R.string.social_outfits_status_discarded)
-        errorMessage = null
-        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-        val slotLabel = ctx.getString(slot.labelRes())
-        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
-        val undoLabel = ctx.getString(R.string.shell_undo_action)
-        scope.launch {
-            val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                val restored = host.appearanceDraft.restoreSlotSnapshot(
-                    slot = slot,
-                    previousWearable = previousWearable,
-                    previousParams = previousParams,
-                    wasSlotDirty = wasSlotDirty,
-                    itemId = itemId,
-                )
-                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slotLabel)
-                errorMessage = null
-                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
-            }
-        }
+        discardAppearanceEditorSlot(
+            host = host,
+            context = ctx,
+            selfId = selfId,
+            slot = selectedSlot,
+            itemId = wornItemId,
+            scope = scope,
+            snack = snack,
+            onStatus = { statusMessage = it },
+            onClearError = { errorMessage = null },
+        )
     }
 
     val groupedSliders =
@@ -3427,7 +3414,7 @@ internal fun AppearanceEditorTab(
                         if (wearableLoadFailed) {
                             Surface(
                                 shape = MaterialTheme.shapes.small,
-                                color = cs.errorContainer.copy(alpha = 0.35f),
+                                color = cs.subtleContainerTint(ContainerTone.ERROR),
                                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
@@ -4416,7 +4403,7 @@ private fun AppearanceEditorSyncStatusBanner(
         activeSyncError != null -> {
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.35f),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
@@ -4503,6 +4490,44 @@ private fun LazyListScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
     if (!isConnected) {
         item(key = "outfits_reconnecting_banner") {
             SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
+        }
+    }
+}
+
+private fun discardAppearanceEditorSlot(
+    host: ViewerHost,
+    context: Context,
+    selfId: UUID?,
+    slot: WearableType,
+    itemId: UUID?,
+    scope: CoroutineScope,
+    snack: SnackbarHostState,
+    onStatus: (String) -> Unit,
+    onClearError: () -> Unit,
+) {
+    val current = host.appearanceDraft.state.value
+    val previousWearable = current.activeWearableFor(slot, itemId)
+    val previousParams = current.params.copyOf()
+    val wasSlotDirty = current.isSlotDirty(slot, itemId)
+    val nextState = host.appearanceDraft.onWearableDiscarded(slot, itemId)
+    onStatus(context.getString(R.string.social_outfits_status_discarded))
+    onClearError()
+    applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+    val slotLabel = context.getString(slot.labelRes())
+    val msg = context.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    scope.launch {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            val restored = host.appearanceDraft.restoreSlotSnapshot(
+                slot = slot,
+                previousWearable = previousWearable,
+                previousParams = previousParams,
+                wasSlotDirty = wasSlotDirty,
+                itemId = itemId,
+            )
+            onStatus(context.getString(R.string.settings_outfits_restored_slot_edits, slotLabel))
+            onClearError()
+            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
         }
     }
 }
