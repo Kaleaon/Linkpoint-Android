@@ -187,9 +187,11 @@ internal class ViewerSessionInventoryFetchHandler(
         val version: Int?,
         val descendents: Int?,
         val returnedCount: Int,
+        val hasThumbnail: Boolean = false,
+        val thumbnailId: UUID? = null,
     )
 
-    private fun parseLlsdInventoryItem(
+    internal fun parseLlsdInventoryItem(
         im: Map<String, Any?>,
         requiredParentId: UUID? = null,
         fallbackItemId: UUID? = null,
@@ -212,14 +214,13 @@ internal class ViewerSessionInventoryFetchHandler(
             val perms = im["permissions"].asLlsdMap()
             val sale = im["sale_info"].asLlsdMap()
             val creatorId = parseLlsdUuid(perms?.get("creator_id")) ?: Messages.NULL_UUID
-            val fallbackOwnerId = if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
-                _inventory.value.libraryOwnerId ?: agentId
-            } else {
-                agentId
-            }
             val ownerId = parseLlsdUuid(perms?.get("owner_id"))
                 ?: parseLlsdUuid(im["owner_id"])
-                ?: fallbackOwnerId
+                ?: if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
+                    _inventory.value.libraryOwnerId ?: agentId
+                } else {
+                    agentId
+                }
             val lastOwnerId = parseLlsdUuid(perms?.get("last_owner_id")) ?: Messages.NULL_UUID
             val groupId = parseLlsdUuid(perms?.get("group_id")) ?: Messages.NULL_UUID
             val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false
@@ -281,6 +282,7 @@ internal class ViewerSessionInventoryFetchHandler(
                 salePrice = salePrice,
                 creationDate = creationDate,
                 crc32 = computedCrc,
+                thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(im["thumbnail"]),
             )
         }
     }
@@ -1070,6 +1072,7 @@ internal class ViewerSessionInventoryFetchHandler(
         val newItems: Map<UUID, List<InventoryItem>>,
         val fetchedFolderVersions: Map<UUID, Int> = emptyMap(),
         val childCategoriesWithVersion: Set<UUID> = emptySet(),
+        val childCategoriesWithThumbnail: Set<UUID> = emptySet(),
         val fetchedFolderMeta: Map<UUID, FetchedFolderMeta> = emptyMap(),
         val skippedRecords: Int = 0,
         val refreshedParents: Set<UUID> = newItems.keys,
@@ -1250,6 +1253,7 @@ internal class ViewerSessionInventoryFetchHandler(
             val folderUpdates = ArrayList<InventoryFolder>()
             val folderVersions = HashMap<UUID, Int>()
             val childCategoriesWithVersion = HashSet<UUID>()
+            val childCategoriesWithThumbnail = HashSet<UUID>()
             val newItems = HashMap<UUID, List<InventoryItem>>()
             val fetchedFolderMeta = HashMap<UUID, FetchedFolderMeta>()
             // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
@@ -1288,6 +1292,9 @@ internal class ViewerSessionInventoryFetchHandler(
                     if (childVersion != null) {
                         childCategoriesWithVersion += categoryId
                     }
+                    if ("thumbnail" in cm) {
+                        childCategoriesWithThumbnail += categoryId
+                    }
                     folderUpdates += InventoryFolder(
                         id = categoryId,
                         parentId = categoryParentId,
@@ -1295,6 +1302,7 @@ internal class ViewerSessionInventoryFetchHandler(
                         typeDefault = parseInventoryType(typeValue, ::inventoryAssetType),
                         version = childVersion ?: 0,
                         descendents = (cm["descendents"] as? Number)?.toInt() ?: -1,
+                        thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(cm["thumbnail"]),
                     )
                     validCategoriesForFid++
                 }
@@ -1311,6 +1319,8 @@ internal class ViewerSessionInventoryFetchHandler(
                     version = (fm["version"] as? Number)?.toInt(),
                     descendents = (fm["descendents"] as? Number)?.toInt(),
                     returnedCount = validCategoriesForFid + parsedItems.size,
+                    hasThumbnail = "thumbnail" in fm,
+                    thumbnailId = app.linkpoint.core.inventory.parseLlsdThumbnailId(fm["thumbnail"]),
                 )
             }
             if (skippedRecords > 0) {
@@ -1336,6 +1346,7 @@ internal class ViewerSessionInventoryFetchHandler(
                 newItems = newItems,
                 fetchedFolderVersions = folderVersions,
                 childCategoriesWithVersion = childCategoriesWithVersion,
+                childCategoriesWithThumbnail = childCategoriesWithThumbnail,
                 fetchedFolderMeta = fetchedFolderMeta,
                 skippedRecords = skippedRecords,
                 refreshedParents = returnedIds,
@@ -1470,10 +1481,16 @@ internal class ViewerSessionInventoryFetchHandler(
                         val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
                         val effectiveVersion = if (fetched.id in batch.childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
                         val effectiveDescendents = if (fetched.descendents >= 0) fetched.descendents else (prior?.descendents ?: -1)
+                        val effectiveThumbnailId = if (fetched.id in batch.childCategoriesWithThumbnail) {
+                            fetched.thumbnailId
+                        } else {
+                            fetched.thumbnailId ?: prior?.thumbnailId
+                        }
                         mergedFolders[fetched.id] = fetched.copy(
                             typeDefault = effectiveType,
                             version = effectiveVersion,
                             descendents = effectiveDescendents,
+                            thumbnailId = effectiveThumbnailId,
                         )
                         allFolderUpdateIds.add(fetched.id)
                     }
@@ -1574,7 +1591,8 @@ internal class ViewerSessionInventoryFetchHandler(
                         val existing = st.folders[fid] ?: return@any false
                         val nextVer = meta.version ?: allFetchedFolderVersions[fid] ?: existing.version
                         val nextDesc = meta.descendents ?: existing.descendents
-                        nextVer != existing.version || nextDesc != existing.descendents
+                        val nextThumb = if (meta.hasThumbnail) meta.thumbnailId else existing.thumbnailId
+                        nextVer != existing.version || nextDesc != existing.descendents || nextThumb != existing.thumbnailId
                     } ||
                     allFetchedFolderVersions.any { (fid, ver) ->
                         fid !in combinedMeta && st.folders[fid]?.let { it.version != ver } == true
@@ -1592,10 +1610,12 @@ internal class ViewerSessionInventoryFetchHandler(
                             val existing = this[fid] ?: continue
                             val nextVer = meta.version ?: allFetchedFolderVersions[fid] ?: existing.version
                             val nextDesc = meta.descendents ?: existing.descendents
-                            if (nextVer != existing.version || nextDesc != existing.descendents) {
+                            val nextThumb = if (meta.hasThumbnail) meta.thumbnailId else existing.thumbnailId
+                            if (nextVer != existing.version || nextDesc != existing.descendents || nextThumb != existing.thumbnailId) {
                                 this[fid] = existing.copy(
                                     version = nextVer,
                                     descendents = nextDesc,
+                                    thumbnailId = nextThumb,
                                 )
                             }
                         }

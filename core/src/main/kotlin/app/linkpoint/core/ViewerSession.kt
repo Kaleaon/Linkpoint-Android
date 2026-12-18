@@ -9949,6 +9949,86 @@ class ViewerSession(
         }
     }
 
+    /** True when the current grid exposes AISv3 (`InventoryAPIv3`) and category thumbnail PATCHes are enabled. */
+    val isAisThumbnailSupported: Boolean
+        get() {
+            val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+            return aisUrl != null && inventoryRepository().isCategoryThumbnailSupported
+        }
+
+    /**
+     * Updates or clears an inventory folder's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid (e.g. OpenSim or legacy grids).
+     */
+    suspend fun updateInventoryFolderThumbnailAsync(
+        folderId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        require(!state.isLibraryFolder(folderId)) { "Library folders are read-only and cannot be modified." }
+        require(!state.isFolderInTrash(folderId) && folderId != state.trashFolderId()) {
+            "Move this folder out of Trash before changing its thumbnail."
+        }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val result = inventoryRepository().updateCategoryThumbnail(
+            folderId = folderId.toString(),
+            thumbnailId = effectiveThumb,
+        )
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(thumbnailId = effectiveThumb)))
+        }
+        return true
+    }
+
+    /**
+     * Updates or clears an inventory item's synced AISv3 thumbnail (`thumbnail.asset_id`).
+     * Returns `true` when persisted to the grid via AISv3, or `false` when AISv3 is unavailable
+     * on the current grid.
+     */
+    suspend fun updateInventoryItemThumbnailAsync(
+        itemId: UUID,
+        thumbnailId: UUID?,
+    ): Boolean {
+        requireConnected()
+        val state = _inventory.value
+        val currentItem = state.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
+        require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
+        require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
+        val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+        val update = if (effectiveThumb != null) {
+            InventoryItemPropertiesUpdate(thumbnailId = effectiveThumb)
+        } else {
+            InventoryItemPropertiesUpdate(clearThumbnail = true)
+        }
+        val updatedItem = currentItem.copy(thumbnailId = effectiveThumb)
+        val result = inventoryRepository().updateItemPropertiesWithVersions(updatedItem, update)
+        if (!result.usedAis) {
+            return false
+        }
+        updateInventoryState { st, _ ->
+            val updatedItems = st.items.mapValues { (_, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) updatedItem else it }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+        return true
+    }
+
     private fun requireValidInventoryDestination(
         destinationFolderId: UUID,
         movingFolderId: UUID? = null,
@@ -10132,6 +10212,11 @@ class ViewerSession(
         val validatedSalePrice = update.salePrice?.also {
             require(it >= 0) { "Sale price cannot be negative" }
         }
+        val effectiveThumbnailId = when {
+            update.clearThumbnail -> null
+            update.thumbnailId != null -> update.thumbnailId.takeUnless { it == Messages.NULL_UUID }
+            else -> currentItem.thumbnailId
+        }
         val sanitizedUpdate = InventoryItemPropertiesUpdate(
             name = cleanName,
             description = cleanDescription,
@@ -10142,6 +10227,8 @@ class ViewerSession(
             salePrice = validatedSalePrice,
             groupId = update.groupId,
             groupOwned = update.groupOwned,
+            thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless { it == Messages.NULL_UUID },
+            clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID,
         )
         val candidate = currentItem.copy(
             name = cleanName ?: currentItem.name,
@@ -10153,6 +10240,7 @@ class ViewerSession(
             salePrice = validatedSalePrice ?: currentItem.salePrice,
             groupId = update.groupId ?: currentItem.groupId,
             groupOwned = update.groupOwned ?: currentItem.groupOwned,
+            thumbnailId = effectiveThumbnailId,
         )
         val updatedItem = candidate.withRecomputedCrc32()
         inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
@@ -27277,6 +27365,16 @@ class ViewerSession(
     private fun inventoryType(value: String): Int = inventoryFetchHandler.inventoryType(value)
 
     internal fun inventoryAssetId(item: Map<String, Any?>): UUID? = inventoryFetchHandler.inventoryAssetId(item)
+
+    internal fun parseLlsdInventoryItem(
+        im: Map<String, Any?>,
+        requiredParentId: UUID? = null,
+        fallbackItemId: UUID? = null,
+    ): InventoryItem? = inventoryFetchHandler.parseLlsdInventoryItem(
+        im = im,
+        requiredParentId = requiredParentId,
+        fallbackItemId = fallbackItemId,
+    )
 
     /**
      * Fetch individual unloaded inventory items by ID through `FetchInventory2` (batched), falling

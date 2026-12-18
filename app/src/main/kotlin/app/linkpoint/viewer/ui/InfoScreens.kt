@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -92,6 +93,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -244,6 +246,7 @@ private class InventoryUiState(
 
     // Organization & item action dialogs / sheets
     var activeSheetTarget by mutableStateOf<InventoryTarget?>(null)
+    var changeThumbnailTarget by mutableStateOf<InventoryTarget?>(null)
     var sharingTarget by mutableStateOf<InventoryTarget?>(null)
     var propertiesItem by mutableStateOf<InventoryItem?>(null)
     var propertiesFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
@@ -879,6 +882,7 @@ fun InventoryScreen(
             isOutfitSwapBusy = isOutfitSwapBusy,
             crawlProgress = crawlProgress,
             uiScope = uiScope,
+            snack = snack,
             filterState = filterState,
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
@@ -1234,6 +1238,7 @@ private fun InventoryScreenModalsHost(
     isOutfitSwapBusy: Boolean,
     crawlProgress: InventoryCrawlProgress,
     uiScope: CoroutineScope,
+    snack: SnackbarHostState,
     filterState: InventoryFilterState,
     trashId: UUID?,
     lostAndFoundId: UUID?,
@@ -1285,6 +1290,34 @@ private fun InventoryScreenModalsHost(
                 showAssetUpload = true
             },
         )
+
+        changeThumbnailTarget?.let { target ->
+            val sheetTarget = when (target) {
+                is InventoryTarget.Folder -> {
+                    val latest = inv.folders[target.folder.id] ?: target.folder
+                    ChangeThumbnailTarget.GeneralFolder(latest)
+                }
+
+                is InventoryTarget.Item -> {
+                    val latest = inv.findItem(target.item.id) ?: target.item
+                    ChangeThumbnailTarget.Item(latest)
+                }
+            }
+            ChangeThumbnailSheet(
+                host = host,
+                target = sheetTarget,
+                onDismiss = { changeThumbnailTarget = null },
+                onStatusMessage = { msg, _ ->
+                    uiScope.launch {
+                        snack.currentSnackbarData?.dismiss()
+                        val _ = snack.showSnackbar(
+                            message = msg,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                },
+            )
+        }
 
         InventoryContextualActionSheetHost(
             host = host,
@@ -2661,6 +2694,10 @@ private fun InventoryContextualActionSheetHost(
                         host.useSharedEnvironment()
                         outfitNotice = "Restored shared region/parcel environment."
                     }
+                },
+                onChangeThumbnail = { t ->
+                    activeSheetTarget = null
+                    changeThumbnailTarget = t
                 },
             )
         }
@@ -4503,6 +4540,8 @@ internal fun InventoryActionBottomSheet(
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
     onUseSharedEnvironment: () -> Unit = {},
+    onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
+    aisThumbnailSupportedOverride: Boolean? = null,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
     val connectionState by host.session.state.collectAsState()
@@ -4586,23 +4625,13 @@ internal fun InventoryActionBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = headerIcon,
-                            contentDescription = null,
-                            tint = if (wornHeaderEntry != null || isAttachedItem || isActiveGesture) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
+                InventoryActionSheetHeaderThumbnail(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    headerIcon = headerIcon,
+                    isHighlighted = wornHeaderEntry != null || isAttachedItem || isActiveGesture,
+                )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -5527,6 +5556,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
+                InventoryChangeThumbnailActionRow(
+                    host = host,
+                    inv = inv,
+                    target = target,
+                    onChangeThumbnail = onChangeThumbnail,
+                    aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
+                )
+
                 if (caps.canCopy && target is InventoryTarget.Item) {
                     val copyLabelRes = if (inv.isLibraryItem(target.item)) {
                         R.string.inventory_action_copy_to_my_inventory
@@ -5665,6 +5702,84 @@ internal fun InventoryActionBottomSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InventoryActionSheetHeaderThumbnail(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    headerIcon: ImageVector,
+    isHighlighted: Boolean,
+) {
+    val headerThumbnailId = when (target) {
+        is InventoryTarget.Folder -> target.folder.thumbnailId
+        is InventoryTarget.Item -> target.item.thumbnailId ?: inv.resolveItem(target.item).thumbnailId
+    }?.takeUnless { it == Messages.NULL_UUID }
+    val tint = if (isHighlighted) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .size(if (headerThumbnailId != null) 48.dp else 40.dp)
+            .testTag("inventory_sheet_header_thumbnail"),
+    ) {
+        if (headerThumbnailId != null) {
+            InventoryThumbnailPreview(
+                host = host,
+                textureId = headerThumbnailId,
+                contentDescription = target.name,
+                fallbackIcon = headerIcon,
+                fallbackTint = tint,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = headerIcon,
+                    contentDescription = null,
+                    tint = tint,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InventoryChangeThumbnailActionRow(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onChangeThumbnail: ((InventoryTarget) -> Unit)?,
+    aisThumbnailSupportedOverride: Boolean?,
+) {
+    val canEditThumbnail = onChangeThumbnail != null &&
+        (aisThumbnailSupportedOverride ?: host.session.isAisThumbnailSupported) &&
+        when (target) {
+            is InventoryTarget.Folder -> !inv.isLibraryFolder(target.folder.id) &&
+                !inv.isFolderInTrash(target.folder.id) &&
+                target.folder.id != inv.trashFolderId()
+
+            is InventoryTarget.Item -> !inv.isLibraryItem(target.item) &&
+                !target.item.isLink &&
+                !inv.isItemInTrash(target.item) &&
+                !inv.isItemInCurrentOutfit(target.item)
+        }
+    if (canEditThumbnail) {
+        SafeListItem(
+            headlineContent = { Text(stringResource(R.string.inventory_action_change_thumbnail)) },
+            supportingContent = { Text(stringResource(R.string.inventory_action_change_thumbnail_subtitle)) },
+            leadingContent = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button) { onChangeThumbnail.invoke(target) }
+                .testTag("inventory_sheet_change_thumbnail"),
+        )
     }
 }
 
