@@ -37,6 +37,9 @@ class ChatTranslationReconnectResetRobolectricTest {
         var clearCacheCalls = 0
         var releaseTranslatorsCalls = 0
 
+        /** Completed by the first [releaseTranslators] call, the last step of a reset. */
+        val releaseTranslatorsSignal = CompletableDeferred<Unit>()
+
         override suspend fun identifyLanguage(text: String): String = "es"
 
         override suspend fun isModelDownloaded(languageCode: String): Boolean = true
@@ -68,6 +71,7 @@ class ChatTranslationReconnectResetRobolectricTest {
 
         override fun releaseTranslators() {
             releaseTranslatorsCalls++
+            val _ = releaseTranslatorsSignal.complete(Unit)
         }
 
         override fun close() = Unit
@@ -139,11 +143,23 @@ class ChatTranslationReconnectResetRobolectricTest {
         runBlocking {
             withTimeout(5_000L) {
                 val _ = host.chatTranslationController.sessionEpoch.first { it > epochBefore }
+                // Engine cleanup runs after the epoch is published; wait for it
+                // to finish before asserting the stub call counts.
+                stub.releaseTranslatorsSignal.await()
             }
         }
 
-        assertTrue(host.chatTranslationController.messageStates.value.isEmpty())
-        assertTrue(host.chatTranslationController.conversationDetectedLanguages.value.isEmpty())
+        assertTrue(
+            "messageStates not cleared after kicked reset: " +
+                "keys=${host.chatTranslationController.messageStates.value.keys} " +
+                "epoch=${host.chatTranslationController.sessionEpoch.value} (before=$epochBefore)",
+            host.chatTranslationController.messageStates.value.isEmpty(),
+        )
+        assertTrue(
+            "conversationDetectedLanguages not cleared after kicked reset: " +
+                "${host.chatTranslationController.conversationDetectedLanguages.value}",
+            host.chatTranslationController.conversationDetectedLanguages.value.isEmpty(),
+        )
         assertEquals(1, stub.clearCacheCalls)
         assertEquals(1, stub.releaseTranslatorsCalls)
     }
