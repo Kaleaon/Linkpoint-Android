@@ -851,11 +851,17 @@ sealed class AppearanceSyncState {
         val message: String = "Appearance synced to grid",
     ) : AppearanceSyncState()
 
-    /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
+    /**
+     * Upload or bake failed, or the worn Shape requires saving as a new editable copy.
+     *
+     * When [persisted] is true, the wearable asset upload and equip/COF persistence already
+     * succeeded and only the subsequent grid rebake failed.
+     */
     data class Failed(
         val message: String,
         val requiresSaveAsNew: Boolean = false,
         val retryable: Boolean = true,
+        val persisted: Boolean = false,
     ) : AppearanceSyncState()
 
     /** True while an upload or bake operation is actively running. */

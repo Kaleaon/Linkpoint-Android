@@ -484,6 +484,7 @@ fun ThemedDockedSheetSurface(
         shadowPolicy = tokens.panelStyle.shadowPolicy,
         elevatedShadow = 10.dp,
         bevelShadow = 2.dp,
+        isTransparentSurface = tokens.surfaceColor == Color.Transparent,
     )
 
     Surface(
@@ -817,7 +818,6 @@ private fun ThemedBottomSheetImpl(
                     decorFitsSystemWindows = false,
                     dismissOnBackPress = canDismiss || onDismissBlocked != null,
                     dismissOnClickOutside = canDismiss || onDismissBlocked != null,
-                    decorFitsSystemWindows = false,
                 ),
                 playTransitionSound = false,
                 canDismiss = canDismiss,
@@ -870,7 +870,6 @@ private fun ThemedBottomSheetImpl(
                     decorFitsSystemWindows = false,
                     dismissOnBackPress = canDismiss || onDismissBlocked != null,
                     dismissOnClickOutside = canDismiss || onDismissBlocked != null,
-                    decorFitsSystemWindows = false,
                 ),
                 playTransitionSound = false,
                 canDismiss = canDismiss,
