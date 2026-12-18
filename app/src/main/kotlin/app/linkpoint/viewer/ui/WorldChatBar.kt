@@ -1398,10 +1398,11 @@ fun WorldChatBar(
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice) {
+    val dictationController = remember(context, host.session.voice, host.spokenReadout) {
         ChatVoiceDictationController(
             context = context,
             voiceController = host.session.voice,
+            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
         )
     }
     val dictationState by dictationController.state.collectAsState()

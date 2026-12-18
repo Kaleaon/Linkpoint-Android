@@ -272,6 +272,13 @@ fun QuickPrefsDrawer(
                 onCheckedChange = { enabled -> host.setAudio { it.copy(uiInteractionSoundsOn = enabled) } },
                 modifier = Modifier.testTag("quick_prefs_audio_ui_interaction"),
             )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_audio_spoken_readout),
+                summary = stringResource(R.string.world_quick_prefs_audio_spoken_readout_summary),
+                checked = audioCfg.spokenReadoutEnabled,
+                onCheckedChange = { enabled -> host.setAudio { it.copy(spokenReadoutEnabled = enabled) } },
+                modifier = Modifier.testTag("quick_prefs_audio_spoken_readout"),
+            )
             ThemedFlowActionRow(
                 horizontalSpacing = 6.dp,
             ) {

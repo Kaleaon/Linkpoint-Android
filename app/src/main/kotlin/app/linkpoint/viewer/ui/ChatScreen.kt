@@ -1036,10 +1036,11 @@ private fun LocalChat(
                             )
                         }
                     }
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = channelBg,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = channelBg,
                         contentColor = channelFg,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .widthIn(max = 60.dp)
                             .semantics(mergeDescendants = true) {}
@@ -4516,11 +4517,12 @@ private fun Composer(
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice, testHooks) {
+    val dictationController = remember(context, host.session.voice, host.spokenReadout, testHooks) {
         testHooks?.controllerFactory?.invoke()
             ?: ChatVoiceDictationController(
                 context = context,
                 voiceController = host.session.voice,
+                onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
             )
     }
     val dictationState by dictationController.state.collectAsState()
