@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -565,7 +566,7 @@ fun ChatScreen(host: ViewerHost) {
             title = if (shareAction.requiresNoCopyConfirm) {
                 stringResource(R.string.inventory_share_nocopy_title)
             } else {
-                stringResource(R.string.inventory_share_picker_title, shareAction.recipientName)
+                stringResource(R.string.inventory_share_picker_title, LocaleFormatters.isolateBidi(shareAction.recipientName))
             },
             onDismissRequest = { dragDropState.pendingShareConfirm = null },
             modifier = Modifier.testTag("chat_drop_share_confirm_dialog"),
@@ -634,8 +635,8 @@ fun ChatScreen(host: ViewerHost) {
                 text = if (shareAction.requiresNoCopyConfirm) {
                     stringResource(
                         R.string.inventory_share_nocopy_body,
-                        shareAction.item.name,
-                        shareAction.recipientName,
+                        LocaleFormatters.isolateBidi(shareAction.item.name),
+                        LocaleFormatters.isolateBidi(shareAction.recipientName),
                     )
                 } else {
                     shareAction.label
@@ -727,7 +728,7 @@ internal fun BubbleChatPanel(
         val targetId = deepLink?.targetId ?: return@remember null
         targetId to (deepLink.displayName?.takeIf { it.isNotBlank() } ?: "—")
     }
-    val headerTitle = deepLink?.displayName?.takeIf { it.isNotBlank() }
+    val headerTitle = deepLink?.displayName?.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) }
         ?: stringResource(R.string.bubble_chat_title_default)
 
     Column(
@@ -1508,7 +1509,7 @@ private fun Messages(
                             val thread = threads[entryIndex - sortedConferences.size]
                             ThemedHudChip(
                                 label = if (thread.hasPendingLure) {
-                                    stringResource(R.string.social_chat_im_chip_pending_tp, thread.peerName)
+                                    stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(thread.peerName))
                                 } else {
                                     thread.peerName
                                 },
@@ -1531,7 +1532,7 @@ private fun Messages(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Close,
-                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
+                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(thread.peerName)),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -1751,6 +1752,7 @@ private fun Messages(
                                 openId = null
                                 openConferenceId = conf.sessionId
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1804,6 +1806,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1814,7 +1817,7 @@ private fun Messages(
                                     ) {
                                         Text(
                                             text = if (blocked) {
-                                                stringResource(R.string.social_chat_peer_blocked_label, displayName)
+                                                stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(displayName))
                                             } else {
                                                 displayName
                                             },
@@ -1844,7 +1847,7 @@ private fun Messages(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Close,
-                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, displayName),
+                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(displayName)),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -2033,7 +2036,7 @@ private fun Messages(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Call,
-                                contentDescription = stringResource(R.string.social_voice_start_call_cd, openName),
+                                contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(openName)),
                             )
                         }
                     }
@@ -2244,7 +2247,7 @@ private fun Messages(
                 }
                 if (peerIsTyping) {
                     Text(
-                        text = stringResource(R.string.social_chat_is_typing, openName),
+                        text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(openName)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
@@ -2259,7 +2262,7 @@ private fun Messages(
                         host.chatDrafts.setDraft(imDraftKey, it)
                         imError = null
                     },
-                    hint = stringResource(R.string.chat_message_hint, openName),
+                    hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(openName)),
                     errorMessage = imError,
                     onFocusChange = { focused ->
                         inputFocused = focused
@@ -2281,7 +2284,7 @@ private fun Messages(
                                     imageVector = Icons.Filled.Share,
                                     contentDescription = stringResource(
                                         R.string.inventory_share_picker_open_cd,
-                                        openName,
+                                        LocaleFormatters.isolateBidi(openName),
                                     ),
                                 )
                             }
@@ -2366,7 +2369,7 @@ internal fun ConferenceInvitationBanner(
 ) {
     ThemedToolPanel(
         title = invite.sessionName.ifBlank { stringResource(R.string.chat_conference_invite_title) },
-        subtitle = stringResource(R.string.chat_conference_invite_from, invite.fromName.ifBlank { "—" }),
+        subtitle = stringResource(R.string.chat_conference_invite_from, LocaleFormatters.isolateBidi(invite.fromName.ifBlank { "—" })),
         modifier = modifier
             .fillMaxWidth()
             .testTag("conference_invite_banner_${invite.sessionId}"),
@@ -2716,6 +2719,7 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2799,7 +2803,7 @@ internal fun ConferenceConversationView(
                 host.chatDrafts.setDraft(conferenceDraftKey, it)
                 conferenceError = null
             },
-            hint = stringResource(R.string.chat_message_hint, conference.title),
+            hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
             errorMessage = conferenceError,
             onFocusChange = { host.worldInput.textInputFocused = it },
             dictationKey = conferenceDraftKey,
@@ -3179,6 +3183,7 @@ private fun GroupsChat(
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
+                            contentPadding = PaddingValues(0.dp),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -3449,7 +3454,7 @@ private fun GroupsChat(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Call,
-                                contentDescription = stringResource(R.string.social_voice_start_call_cd, resolvedGroupName),
+                                contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(resolvedGroupName)),
                             )
                         }
                         Box {
@@ -3695,7 +3700,7 @@ private fun GroupsChat(
                         ) {
                             if (sessionNotices.isEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.social_chat_no_notices_received_in_during, resolvedGroupName),
+                                    text = stringResource(R.string.social_chat_no_notices_received_in_during, LocaleFormatters.isolateBidi(resolvedGroupName)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(14.dp),
@@ -3875,7 +3880,7 @@ private fun GroupsChat(
                             host.chatDrafts.setDraft(groupDraftKey, it)
                             groupError = null
                         },
-                        hint = stringResource(R.string.chat_message_hint, resolvedGroupName),
+                        hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(resolvedGroupName)),
                         errorMessage = groupError,
                         onFocusChange = { host.worldInput.textInputFocused = it },
                         dictationKey = groupDraftKey,
@@ -5357,7 +5362,7 @@ private fun ImHeaderOverflowMenu(
                 )
             }
             ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_im_close_thread_cd, openName)) },
+                text = { Text(stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(openName))) },
                 leadingIcon = { Icon(imageVector = Icons.Filled.Close, contentDescription = null) },
                 onClick = {
                     onExpandedChange(false)

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +11,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -43,6 +46,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,6 +191,7 @@ private enum class ParcelSaveAction {
     AUTO_RETURN,
     PASS,
     ACCESS_GROUP,
+    ACCESS_GATES,
 }
 
 internal data class ParcelAccessValidation(
@@ -270,18 +276,20 @@ private class ParcelAdminScreenState(
     val host: ViewerHost,
     val ctx: android.content.Context,
     val scope: kotlinx.coroutines.CoroutineScope,
-    initialDraft: ParcelEditDraft?,
+    draftState: MutableState<ParcelEditDraft?>,
+    residentQueryState: MutableState<String>,
+    addUuidTextState: MutableState<String>,
 ) {
     var p: ParcelInfo? = null
     var canManage: Boolean = false
 
-    var draft by mutableStateOf(initialDraft)
+    var draft by draftState
     var autoReturnError by mutableStateOf<String?>(null)
     var passPriceErrorRes by mutableStateOf<Int?>(null)
     var passHoursErrorRes by mutableStateOf<Int?>(null)
     var selectedOwnerIds by mutableStateOf<Set<UUID>>(emptySet())
-    var residentQuery by mutableStateOf("")
-    var addUuidText by mutableStateOf("")
+    var residentQuery by residentQueryState
+    var addUuidText by addUuidTextState
     var showUuidFallback by mutableStateOf(false)
     var selectedResident by mutableStateOf<ResidentSuggestion?>(null)
     var residentSearchError by mutableStateOf<String?>(null)
@@ -394,6 +402,8 @@ private class ParcelAdminScreenState(
                 userLocation = overrideLandingLocation,
                 userLookAt = overrideLandingLookAt,
                 landingType = overrideLandingType,
+                obscureMusic = currentDraft.obscureMusic,
+                obscureMedia = currentDraft.obscureMedia,
             )
         if (!sent) {
             retryAction = null
@@ -474,6 +484,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val scope = rememberCoroutineScope()
     val capabilities by host.session.capabilities.collectAsState()
     val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
+    val hasParcelPropertiesUpdateCap = !capabilities["ParcelPropertiesUpdate"].isNullOrBlank()
     val parcel by host.session.parcel.collectAsState()
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -505,12 +516,18 @@ fun ParcelAdminScreen(host: ViewerHost) {
             p != null && host.session.canManageParcel(p)
         }
 
-    val state = remember(host, ctx, scope) {
+    val draftSaver = remember(host) { parcelEditDraftSaver { host.session.parcel.value } }
+    val draftState = rememberSaveable(stateSaver = draftSaver) { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
+    val residentQueryState = rememberSaveable { mutableStateOf("") }
+    val addUuidTextState = rememberSaveable { mutableStateOf("") }
+    val state = remember(host, ctx, scope, draftState, residentQueryState, addUuidTextState) {
         ParcelAdminScreenState(
             host = host,
             ctx = ctx,
             scope = scope,
-            initialDraft = p?.let(ParcelEditDraft::fromParcel),
+            draftState = draftState,
+            residentQueryState = residentQueryState,
+            addUuidTextState = addUuidTextState,
         )
     }
     state.p = p
@@ -518,6 +535,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
     with(state) {
         LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
         val activeDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
+        ParcelDirtyBackGuard(activeDraft?.hasDirtyFields == true, saving) {
+            draft = activeDraft?.reloadServerValues() ?: p?.let(ParcelEditDraft::fromParcel)
+        }
         val activeDraftLocalId = activeDraft?.localId
         val parcelLocalId = p?.localId
         LaunchedEffect(activeDraftLocalId) {
@@ -587,7 +607,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
         ResponsiveScreenContainer(
-            modifier = Modifier.fillMaxSize().padding(12.dp),
+            modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
         ) {
             ThemedToolPanel(
@@ -689,6 +709,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("parcel_draft_switch_banner"),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
                             modifier = Modifier
@@ -749,6 +770,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("parcel_draft_conflict_banner"),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
                             modifier = Modifier
@@ -833,6 +855,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 p = p,
                                 activeDraft = activeDraft,
                                 canManage = canManage,
+                                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
                                 isConnected = isConnected,
                                 audioState = audioState,
                                 audioSettings = audioSettings,
@@ -1057,6 +1080,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
     p: ParcelInfo,
     activeDraft: ParcelEditDraft,
     canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
     isConnected: Boolean,
     audioState: app.linkpoint.viewer.audio.ParcelAudioState,
     audioSettings: app.linkpoint.viewer.audio.AudioSettings,
@@ -1214,6 +1238,12 @@ private fun ParcelAdminScreenState.MediaTabContent(
             .worldTextInputFocus(host.worldInput)
             .testTag("parcel_media_url_input"),
     )
+    ParcelAudioPrivacyCard(
+        draft = activeDraft,
+        canManage = canManage,
+        hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+        onDraftChange = { draft = it },
+    )
     ThemedButton(
         onClick = {
             val safeUrl = validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
@@ -1249,7 +1279,10 @@ private fun ParcelAdminScreenState.MediaTabContent(
         onClick = {
             saveParcelProperties(
                 action = ParcelSaveAction.MEDIA,
-                updateFlags = ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL,
+                updateFlags =
+                ParcelUpdateFlags.MUSIC_URL or
+                    ParcelUpdateFlags.MEDIA_URL or
+                    ParcelUpdateFlags.PARCEL_FLAGS,
                 confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
             )
         },
@@ -1686,74 +1719,37 @@ private fun ParcelAdminScreenState.AccessTabContent(
         }
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .testTag("parcel_access_group_card"),
-    ) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_parcel_admin_allow_group_access),
-                summary =
-                stringResource(
-                    if (hasAssignedGroup) {
-                        R.string.settings_parcel_admin_allow_group_access_summary
-                    } else {
-                        R.string.settings_parcel_admin_allow_group_access_no_group
-                    },
-                ),
-                checked = groupAccessEnabled,
-                onCheckedChange = { on ->
-                    if (canManage && (hasAssignedGroup || !on)) {
-                        val nextFlags =
-                            if (on) {
-                                activeDraft.flags or ParcelFlags.USE_ACCESS_GROUP
-                            } else {
-                                activeDraft.flags and ParcelFlags.USE_ACCESS_GROUP.inv()
-                            }
-                        draft = activeDraft.withFlags(nextFlags)
-                    }
-                },
-                enabled = canManage && (hasAssignedGroup || groupAccessEnabled),
-                modifier = Modifier.testTag("parcel_access_group_switch"),
+    ParcelGroupAccessCard(
+        draft = activeDraft,
+        hasAssignedGroup = hasAssignedGroup,
+        groupAccessEnabled = groupAccessEnabled,
+        canManage = canManage,
+        saving = saving,
+        savingGroupAccess = savingAction == ParcelSaveAction.ACCESS_GROUP,
+        onDraftChange = { draft = it },
+        onApply = {
+            saveParcelProperties(
+                action = ParcelSaveAction.ACCESS_GROUP,
+                updateFlags = ParcelUpdateFlags.ACCESS,
+                confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
             )
-            ThemedButton(
-                onClick = {
-                    saveParcelProperties(
-                        action = ParcelSaveAction.ACCESS_GROUP,
-                        updateFlags = ParcelUpdateFlags.ACCESS,
-                        confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
-                    )
-                },
-                enabled = canManage && !saving && (hasAssignedGroup || groupAccessEnabled),
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_access_group_apply"),
-            ) {
-                if (savingAction == ParcelSaveAction.ACCESS_GROUP) {
-                    CrystalLoader(
-                        modifier = Modifier.size(16.dp).testTag("parcel_access_group_apply_progress"),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
-            }
-        }
-    }
+        },
+    )
+
+    ParcelAccountVerificationGatesCard(
+        draft = activeDraft,
+        canManage = canManage,
+        saving = saving,
+        savingGates = savingAction == ParcelSaveAction.ACCESS_GATES,
+        onDraftChange = { draft = it },
+        onApply = {
+            saveParcelProperties(
+                action = ParcelSaveAction.ACCESS_GATES,
+                updateFlags = ParcelUpdateFlags.ACCESS,
+                confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
+            )
+        },
+    )
 
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_allowed_banned))
     ThemedTextField(
@@ -3620,6 +3616,306 @@ private fun ParcelBoundsAvatarMarkerOverlay(
         if (avX in -12f..(canvasW + 12f) && avY in -12f..(canvasH + 12f)) {
             drawCircle(color = avatarHalo, radius = 7.dp.toPx(), center = Offset(avX, avY))
             drawCircle(color = avatarColor, radius = 4.5.dp.toPx(), center = Offset(avX, avY))
+        }
+    }
+}
+
+@Composable
+private fun ParcelDirtyBackGuard(
+    hasDirtyFields: Boolean,
+    saving: Boolean,
+    onDiscard: () -> Unit,
+) {
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    var pendingBackAfterDiscard by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = hasDirtyFields && !saving) {
+        showDiscardConfirm = true
+    }
+
+    LaunchedEffect(pendingBackAfterDiscard, hasDirtyFields) {
+        if (pendingBackAfterDiscard && !hasDirtyFields) {
+            pendingBackAfterDiscard = false
+            backDispatcher?.onBackPressed()
+        }
+    }
+
+    if (showDiscardConfirm && !saving) {
+        app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDiscard()
+                pendingBackAfterDiscard = true
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "parcel_discard_confirm",
+            keepEditingTestTag = "parcel_discard_keep_editing",
+        )
+    }
+}
+
+@Composable
+private fun ParcelAudioPrivacyCard(
+    draft: ParcelEditDraft,
+    canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val soundLocalEnabled = (draft.flags and ParcelFlags.SOUND_LOCAL) != 0L
+    val parcelVoiceEnabled = (draft.flags and ParcelFlags.ALLOW_VOICE_CHAT) != 0L
+    val voiceRestrictedToParcel =
+        parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_audio_privacy_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_audio_privacy_title))
+            if (!hasParcelPropertiesUpdateCap) {
+                Text(
+                    text = stringResource(R.string.settings_parcel_admin_obscure_cap_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_obscure_cap_unsupported_note"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_obscure_music_title),
+                summary = stringResource(R.string.settings_parcel_admin_obscure_music_summary),
+                checked = draft.obscureMusic,
+                onCheckedChange = { on ->
+                    if (canManage && hasParcelPropertiesUpdateCap) {
+                        onDraftChange(draft.withObscureMusic(on))
+                    }
+                },
+                enabled = canManage && hasParcelPropertiesUpdateCap,
+                modifier = Modifier.testTag("parcel_obscure_music_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_obscure_media_title),
+                summary = stringResource(R.string.settings_parcel_admin_obscure_media_summary),
+                checked = draft.obscureMedia,
+                onCheckedChange = { on ->
+                    if (canManage && hasParcelPropertiesUpdateCap) {
+                        onDraftChange(draft.withObscureMedia(on))
+                    }
+                },
+                enabled = canManage && hasParcelPropertiesUpdateCap,
+                modifier = Modifier.testTag("parcel_obscure_media_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_sound_local_title),
+                summary = stringResource(R.string.settings_parcel_admin_sound_local_summary),
+                checked = soundLocalEnabled,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.SOUND_LOCAL
+                            } else {
+                                draft.flags and ParcelFlags.SOUND_LOCAL.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_sound_local_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_voice_restrict_title),
+                summary = stringResource(R.string.settings_parcel_admin_voice_restrict_summary),
+                checked = voiceRestrictedToParcel,
+                onCheckedChange = { on ->
+                    if (canManage && parcelVoiceEnabled) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN.inv()
+                            } else {
+                                draft.flags or ParcelFlags.USE_ESTATE_VOICE_CHAN
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage && parcelVoiceEnabled,
+                modifier = Modifier.testTag("parcel_voice_restrict_switch"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParcelGroupAccessCard(
+    draft: ParcelEditDraft,
+    hasAssignedGroup: Boolean,
+    groupAccessEnabled: Boolean,
+    canManage: Boolean,
+    saving: Boolean,
+    savingGroupAccess: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+    onApply: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_access_group_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_allow_group_access),
+                summary =
+                stringResource(
+                    if (hasAssignedGroup) {
+                        R.string.settings_parcel_admin_allow_group_access_summary
+                    } else {
+                        R.string.settings_parcel_admin_allow_group_access_no_group
+                    },
+                ),
+                checked = groupAccessEnabled,
+                onCheckedChange = { on ->
+                    if (canManage && (hasAssignedGroup || !on)) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.USE_ACCESS_GROUP
+                            } else {
+                                draft.flags and ParcelFlags.USE_ACCESS_GROUP.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage && (hasAssignedGroup || groupAccessEnabled),
+                modifier = Modifier.testTag("parcel_access_group_switch"),
+            )
+            ThemedButton(
+                onClick = onApply,
+                enabled = canManage && !saving && (hasAssignedGroup || groupAccessEnabled),
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_access_group_apply"),
+            ) {
+                if (savingGroupAccess) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_access_group_apply_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParcelAccountVerificationGatesCard(
+    draft: ParcelEditDraft,
+    canManage: Boolean,
+    saving: Boolean,
+    savingGates: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+    onApply: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val denyAnonymous = (draft.flags and ParcelFlags.DENY_ANONYMOUS) != 0L
+    val denyAgeUnverified = (draft.flags and ParcelFlags.DENY_AGEUNVERIFIED) != 0L
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_access_gates_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_gates_title))
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_deny_anonymous_title),
+                summary = stringResource(R.string.settings_parcel_admin_deny_anonymous_summary),
+                checked = denyAnonymous,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.DENY_ANONYMOUS
+                            } else {
+                                draft.flags and ParcelFlags.DENY_ANONYMOUS.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_access_deny_anonymous_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_deny_age_title),
+                summary = stringResource(R.string.settings_parcel_admin_deny_age_summary),
+                checked = denyAgeUnverified,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.DENY_AGEUNVERIFIED
+                            } else {
+                                draft.flags and ParcelFlags.DENY_AGEUNVERIFIED.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_access_deny_age_switch"),
+            )
+            ThemedButton(
+                onClick = onApply,
+                enabled = canManage && !saving,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_access_gates_apply"),
+            ) {
+                if (savingGates) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_access_gates_apply_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
+            }
         }
     }
 }

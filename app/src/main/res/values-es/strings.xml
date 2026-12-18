@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Contraído</string>
+    <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_retry">Reintentar</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -84,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">No se pueden crear elementos dentro de Atuendo actual.</string>
     <string name="core_notice_cannot_create_in_library_folder">No se pueden crear carpetas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">No se pueden crear gestos en la Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">No se pueden guardar hitos en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">No se pueden crear notas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">No se pueden crear scripts en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">No se pueden subir elementos a la Biblioteca.</string>
@@ -300,6 +303,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconexión (atempto %1$d de %2$d)…</string>
     <string name="error_recovery_retrying">Retiro de solicitudes fallidas…</string>
     <string name="error_recovery_waiting_network">Esperando a que la red vuelva a conectarse…</string>
+    <string name="form_discard_changes_body">Tienes cambios sin guardar. Si cierras ahora, se descartarán.</string>
+    <string name="form_discard_changes_confirm">Descartar cambios</string>
+    <string name="form_discard_changes_keep_editing">Seguir editando</string>
+    <string name="form_discard_changes_title">¿Descartar los cambios sin guardar?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -695,8 +702,12 @@
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementos copiados: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_count">%1$d elementos</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Enlaces a %1$d elementos pegados en %2$s.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementos pegados en %2$s.</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
@@ -887,7 +898,9 @@
     <string name="link_manager_error_unexpected_delete">Error inesperado al eliminar los enlaces.</string>
     <string name="link_manager_error_unexpected_replace">Error inesperado al reemplazar los enlaces.</string>
     <string name="link_manager_error_unknown_folder">carpeta desconocida</string>
+    <string name="link_manager_hide_error_details">Ocultar detalles</string>
     <string name="link_manager_jump">Ir</string>
+    <string name="link_manager_picker_cap_notice">Mostrando los primeros %1$d de %2$d elementos coincidentes. Refina tu búsqueda para acotar los resultados.</string>
     <string name="link_manager_picker_empty">No se encontraron elementos coincidentes.</string>
     <string name="link_manager_picker_replacement_title">Seleccionar elemento de reemplazo</string>
     <string name="link_manager_picker_search_hint">Buscar elementos…</string>
@@ -907,9 +920,14 @@
     </plurals>
     <string name="link_manager_replace_source">Reemplazar origen</string>
     <string name="link_manager_replacement_item">Elemento de reemplazo</string>
+    <string name="link_manager_retry_failed">Reintentar fallidos</string>
     <string name="link_manager_scan_remaining_folders">Escanear carpetas restantes</string>
     <string name="link_manager_scope_all_inventory">Todo el inventario</string>
     <string name="link_manager_scope_my_outfits">Mis atuendos</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostrar detalles (%1$d)</item>
+        <item quantity="other">Mostrar detalles (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Origen de enlace roto · %1$d enlace encontrado</item>
         <item quantity="many">Origen de enlace roto · %1$d enlaces encontrados</item>
@@ -1075,6 +1093,17 @@
     <string name="outfits_action_unsupported_item">Este tipo de elemento no se puede vestir, adjuntar ni crear en el mundo.</string>
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
     <string name="outfits_active_badge">Activo</string>
+    <string name="outfits_arc_above_limit">Por encima del límite de %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Límite de %1$s · %2$s triángulos</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s por encima del límite · %2$s triángulos</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Ordenar por ARC</string>
+    <string name="outfits_arc_sort_cd">Ordenar los adjuntos puestos por complejidad de avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triángulos</string>
+    <string name="outfits_arc_unavailable">La complejidad de avatar no está disponible hasta que cargue la escena de la región.</string>
+    <string name="outfits_arc_unlimited">Sin límite</string>
+    <string name="outfits_arc_within_limit">Dentro del límite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Ocultar contenido del atuendo</string>
     <string name="outfits_detach_all">Desacoplar todo</string>
     <string name="outfits_detach_all_confirm_body">Desacopla todos los anexos corporales puestos en un paso. Los HUD y los anexos bloqueados por RLVa permanecen puestos.</string>
@@ -1113,6 +1142,8 @@
     <string name="payment_notices_empty">No hay avisos de pago L$ en este período de sesiones todavía.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Congelar cuadro</string>
+    <string name="phototools_action_freeze_frame_on">Congelar cuadro (Activo)</string>
     <string name="phototools_action_full_eep_studio">Estudio EEP completo</string>
     <string name="phototools_action_hide_hud">Ocultar HUD</string>
     <string name="phototools_action_locked_rlva">Cerrado (RLVa)</string>
@@ -1352,6 +1383,8 @@
     <string name="snapshot_preview_fee_paid">Pagado: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Cotización en subida</string>
     <string name="snapshot_preview_fee_quoted">Tasa: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Congelar cuadro</string>
+    <string name="snapshot_preview_freeze_frame_summary">Pausa los avatares locales, las partículas, el agua y el clima mientras encuadras</string>
     <string name="snapshot_preview_hide_hud_label">Ocultar HUD antes de capturar</string>
     <string name="snapshot_preview_hide_hud_summary">Temporalmente esconde sobrecargas cuando toma un disparo</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot vista previa</string>
@@ -1435,6 +1468,14 @@
     <string name="system_dialog_unblock_object">Desbloquear objeto</string>
     <string name="system_dialog_unblock_owner">Desbloquear propietario</string>
     <string name="system_dialog_unknown_fallback">Desconocido</string>
+    <string name="thumbnail_clear_confirm_action">Borrar miniatura</string>
+    <string name="thumbnail_clear_confirm_body">¿Eliminar la miniatura actual de %1$s? Esta acción no se puede deshacer.</string>
+    <string name="thumbnail_clear_confirm_title">¿Borrar miniatura?</string>
+    <string name="thumbnail_error_invalid_target">Este objeto o carpeta no se puede actualizar en este momento.</string>
+    <string name="thumbnail_error_network">Ocurrió un error de red o del servidor. Inténtalo de nuevo.</string>
+    <string name="thumbnail_error_quote_expired">La cotización de subida caducó. Vuelve a capturar o seleccionar la imagen.</string>
+    <string name="thumbnail_error_unavailable">El servicio de miniaturas no está disponible en este momento. Inténtalo más tarde.</string>
+    <string name="thumbnail_error_unknown">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="thumbnail_picker_dialog_title">Elegir textura de miniatura</string>
     <string name="thumbnail_sheet_ais_unavailable_caption">Sincronización de miniaturas AISv3 no disponible en esta red · Solo vista previa local</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tarifa de carga de L$10</string>
@@ -1583,6 +1624,9 @@
     <string name="world_eep_editor_load_from_inventory">Cargar desde inventario</string>
     <string name="world_fire_button">Fuego</string>
     <string name="world_fire_button_cd">Sosténganse al fuego</string>
+    <string name="world_frozen_banner_label">Mundo congelado</string>
+    <string name="world_frozen_banner_resume">Reanudar</string>
+    <string name="world_frozen_banner_resume_cd">Reanudar el movimiento del mundo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lectura hablada en trayecto</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leer en voz alta chats, IM y avisos entrantes</string>
     <string name="world_release_keys_cd">Controles de script-captured</string>

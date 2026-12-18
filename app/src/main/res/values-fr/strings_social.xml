@@ -65,9 +65,26 @@
     <string name="chat_im_compose_title">Nouveau message</string>
     <string name="chat_im_compose_uuid_source">UUID direct</string>
     <string name="chat_im_empty_message">Aucun message pour le moment. Démarrez une nouvelle conversation avec un ami, un résident à proximité ou de l’annuaire.</string>
+    <string name="chat_im_inbox_filter_clear_cd">Effacer le filtre de conversations</string>
+    <string name="chat_im_inbox_filter_empty">Aucune conversation ne correspond à \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_placeholder">Filtrer les conversations…</string>
+    <string name="chat_im_inbox_filter_reset">Effacer le filtre</string>
     <string name="chat_im_inbox_heading">Discussions</string>
     <string name="chat_im_new_message">Nouveau message</string>
     <string name="chat_im_new_message_cd">Démarrer un nouveau message instantané</string>
+    <string name="chat_inline_search_clear_cd">Effacer la recherche</string>
+    <string name="chat_inline_search_close_cd">Fermer la recherche</string>
+    <plurals name="chat_inline_search_match_announcement">
+        <item quantity="one">Résultat %1$d sur %2$d</item>
+        <item quantity="many">Résultat %1$d sur %2$d</item>
+        <item quantity="other">Résultat %1$d sur %2$d</item>
+    </plurals>
+    <string name="chat_inline_search_next_cd">Résultat suivant</string>
+    <string name="chat_inline_search_no_matches_announcement">Aucun résultat trouvé</string>
+    <string name="chat_inline_search_older_logs">Rechercher dans les journaux plus anciens</string>
+    <string name="chat_inline_search_open_cd">Rechercher dans la conversation</string>
+    <string name="chat_inline_search_placeholder">Rechercher des messages…</string>
+    <string name="chat_inline_search_prev_cd">Résultat précédent</string>
     <string name="chat_jump_to_bottom_cd">Aller aux derniers messages</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d nouveau message</item>
@@ -1030,6 +1047,10 @@
     <string name="social_rlva_audit_panel_title">Statut et audit RLVa</string>
     <string name="social_rlva_disable">Désactiver RLVa</string>
     <string name="social_rlva_emergency_clear_all">Urgence : lever toutes les restrictions</string>
+    <string name="social_rlva_guard_cam_max">Caméra ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">Caméra ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">S\'asseoir ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">Restriction RLVa active</string>
     <string name="social_script_perm_deny_cd">Refuser %1$s pour %2$s (Propriétaire : %3$s)</string>
     <string name="social_script_perm_grant_cd">Accorder %1$s à %2$s (Propriétaire : %3$s)</string>

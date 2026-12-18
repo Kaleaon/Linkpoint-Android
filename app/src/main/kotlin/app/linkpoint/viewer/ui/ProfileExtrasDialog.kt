@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -132,6 +135,9 @@ private class ProfileExtrasDialogState {
     var pickTitleInput by mutableStateOf("")
     var pickDescInput by mutableStateOf("")
     var pickUseCurrentLoc by mutableStateOf(true)
+    var pickBaselineTitle by mutableStateOf("")
+    var pickBaselineDesc by mutableStateOf("")
+    var pickBaselineUseCurrentLoc by mutableStateOf(true)
 
     var classifieds by mutableStateOf<List<AvatarClassifiedSummary>>(emptyList())
     var classifiedsState by mutableStateOf<AsyncLoadState<List<AvatarClassifiedSummary>>>(AsyncLoadState.Idle)
@@ -150,11 +156,20 @@ private class ProfileExtrasDialogState {
     var adAutoRenew by mutableStateOf(false)
     var adMature by mutableStateOf(false)
     var adUseCurrentLoc by mutableStateOf(true)
+    var adBaselineTitle by mutableStateOf("")
+    var adBaselineDesc by mutableStateOf("")
+    var adBaselineFee by mutableStateOf("50")
+    var adBaselineCategory by mutableStateOf(ClassifiedCategory.SHOPPING)
+    var adBaselineAutoRenew by mutableStateOf(false)
+    var adBaselineMature by mutableStateOf(false)
+    var adBaselineUseCurrentLoc by mutableStateOf(true)
 
     var notes by mutableStateOf("")
     var savedNotes by mutableStateOf("")
+    var notesLoadedOnce by mutableStateOf(false)
     var notesState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle)
     var notesLoadAttempt by mutableIntStateOf(0)
+    var showDiscardConfirm by mutableStateOf(false)
 
     var statusText by mutableStateOf<String?>(null)
     var statusIsError by mutableStateOf(false)
@@ -162,6 +177,140 @@ private class ProfileExtrasDialogState {
     fun setStatus(message: String, isError: Boolean = false) {
         statusIsError = isError
         statusText = message
+    }
+
+    fun hasUnsavedChanges(): Boolean = (notes != savedNotes) ||
+        isProfileBioDirty(
+            profile = profile,
+            editingBio = editingBio,
+            editAbout = editAbout,
+            editFlAbout = editFlAbout,
+            editUrl = editUrl,
+            editImageId = editImageId,
+            editFlImageId = editFlImageId,
+            editAllowPublish = editAllowPublish,
+            editMaturePublish = editMaturePublish,
+        ) ||
+        (
+            showPickForm && (
+                pickTitleInput != pickBaselineTitle ||
+                    pickDescInput != pickBaselineDesc ||
+                    pickUseCurrentLoc != pickBaselineUseCurrentLoc
+                )
+            ) ||
+        isProfileAdDirty(
+            showAdForm = showAdForm,
+            adTitleInput = adTitleInput,
+            adDescInput = adDescInput,
+            adFeeInput = adFeeInput,
+            adCategory = adCategory,
+            adAutoRenew = adAutoRenew,
+            adMature = adMature,
+            adUseCurrentLoc = adUseCurrentLoc,
+            adBaselineTitle = adBaselineTitle,
+            adBaselineDesc = adBaselineDesc,
+            adBaselineFee = adBaselineFee,
+            adBaselineCategory = adBaselineCategory,
+            adBaselineAutoRenew = adBaselineAutoRenew,
+            adBaselineMature = adBaselineMature,
+            adBaselineUseCurrentLoc = adBaselineUseCurrentLoc,
+        )
+
+    companion object {
+        val Saver = listSaver<ProfileExtrasDialogState, Any?>(
+            save = { s ->
+                listOf(
+                    s.tab.name,
+                    s.editingBio,
+                    s.editAbout,
+                    s.editFlAbout,
+                    s.editUrl,
+                    s.editImageId,
+                    s.editFlImageId,
+                    s.editAllowPublish,
+                    s.editMaturePublish,
+                    s.showAdvancedUuidFields,
+                    s.showPickForm,
+                    s.editingPickId?.toString(),
+                    s.pickTitleInput,
+                    s.pickDescInput,
+                    s.pickUseCurrentLoc,
+                    s.pickBaselineTitle,
+                    s.pickBaselineDesc,
+                    s.pickBaselineUseCurrentLoc,
+                    s.showAdForm,
+                    s.editingAdId?.toString(),
+                    s.adTitleInput,
+                    s.adDescInput,
+                    s.adFeeInput,
+                    s.adCategory.name,
+                    s.adAutoRenew,
+                    s.adMature,
+                    s.adUseCurrentLoc,
+                    s.adBaselineTitle,
+                    s.adBaselineDesc,
+                    s.adBaselineFee,
+                    s.adBaselineCategory.name,
+                    s.adBaselineAutoRenew,
+                    s.adBaselineMature,
+                    s.adBaselineUseCurrentLoc,
+                    s.notes,
+                    s.savedNotes,
+                    s.notesLoadedOnce,
+                )
+            },
+            restore = { list ->
+                ProfileExtrasDialogState().apply {
+                    tab = (list.getOrNull(0) as? String)?.let {
+                        runCatching { ProfileTab.valueOf(it) }.getOrNull()
+                    } ?: ProfileTab.ABOUT
+                    editingBio = (list.getOrNull(1) as? Boolean) ?: false
+                    editAbout = (list.getOrNull(2) as? String).orEmpty()
+                    editFlAbout = (list.getOrNull(3) as? String).orEmpty()
+                    editUrl = (list.getOrNull(4) as? String).orEmpty()
+                    editImageId = (list.getOrNull(5) as? String).orEmpty()
+                    editFlImageId = (list.getOrNull(6) as? String).orEmpty()
+                    editAllowPublish = (list.getOrNull(7) as? Boolean) ?: true
+                    editMaturePublish = (list.getOrNull(8) as? Boolean) ?: false
+                    showAdvancedUuidFields = (list.getOrNull(9) as? Boolean) ?: false
+                    showPickForm = (list.getOrNull(10) as? Boolean) ?: false
+                    editingPickId = (list.getOrNull(11) as? String)?.let {
+                        runCatching { UUID.fromString(it) }.getOrNull()
+                    }
+                    pickTitleInput = (list.getOrNull(12) as? String).orEmpty()
+                    pickDescInput = (list.getOrNull(13) as? String).orEmpty()
+                    pickUseCurrentLoc = (list.getOrNull(14) as? Boolean) ?: true
+                    pickBaselineTitle = (list.getOrNull(15) as? String).orEmpty()
+                    pickBaselineDesc = (list.getOrNull(16) as? String).orEmpty()
+                    pickBaselineUseCurrentLoc = (list.getOrNull(17) as? Boolean) ?: true
+                    showAdForm = (list.getOrNull(18) as? Boolean) ?: false
+                    editingAdId = (list.getOrNull(19) as? String)?.let {
+                        runCatching { UUID.fromString(it) }.getOrNull()
+                    }
+                    adTitleInput = (list.getOrNull(20) as? String).orEmpty()
+                    adDescInput = (list.getOrNull(21) as? String).orEmpty()
+                    adFeeInput = (list.getOrNull(22) as? String) ?: "50"
+                    adCategory = (list.getOrNull(23) as? String)?.let {
+                        runCatching { ClassifiedCategory.valueOf(it) }.getOrNull()
+                    } ?: ClassifiedCategory.SHOPPING
+                    adAutoRenew = (list.getOrNull(24) as? Boolean) ?: false
+                    adMature = (list.getOrNull(25) as? Boolean) ?: false
+                    adUseCurrentLoc = (list.getOrNull(26) as? Boolean) ?: true
+                    adBaselineTitle = (list.getOrNull(27) as? String).orEmpty()
+                    adBaselineDesc = (list.getOrNull(28) as? String).orEmpty()
+                    adBaselineFee = (list.getOrNull(29) as? String) ?: "50"
+                    adBaselineCategory = (list.getOrNull(30) as? String)?.let {
+                        runCatching { ClassifiedCategory.valueOf(it) }.getOrNull()
+                    } ?: ClassifiedCategory.SHOPPING
+                    adBaselineAutoRenew = (list.getOrNull(31) as? Boolean) ?: false
+                    adBaselineMature = (list.getOrNull(32) as? Boolean) ?: false
+                    adBaselineUseCurrentLoc = (list.getOrNull(33) as? Boolean) ?: true
+                    notes = (list.getOrNull(34) as? String).orEmpty()
+                    savedNotes = (list.getOrNull(35) as? String).orEmpty()
+                    notesLoadedOnce = (list.getOrNull(36) as? Boolean) ?: false
+                }
+            },
+        )
     }
 }
 
@@ -179,7 +328,7 @@ fun ProfileExtrasDialog(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
-    val state = remember(id) { ProfileExtrasDialogState() }
+    val state = rememberSaveable(id, saver = ProfileExtrasDialogState.Saver) { ProfileExtrasDialogState() }
     with(state) {
         val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
         val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
@@ -221,13 +370,15 @@ fun ProfileExtrasDialog(
                 val loaded = host.session.requestProfile(id)
                 profile = loaded
                 if (loaded != null) {
-                    editAbout = loaded.about
-                    editFlAbout = loaded.flAbout
-                    editUrl = loaded.profileUrl
-                    editImageId = loaded.imageId?.toString().orEmpty()
-                    editFlImageId = loaded.flImageId?.toString().orEmpty()
-                    editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
-                    editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                    if (!editingBio) {
+                        editAbout = loaded.about
+                        editFlAbout = loaded.flAbout
+                        editUrl = loaded.profileUrl
+                        editImageId = loaded.imageId?.toString().orEmpty()
+                        editFlImageId = loaded.flImageId?.toString().orEmpty()
+                        editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                        editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                    }
                     loaded.partnerId?.let { pid -> host.session.requestAgentName(pid) }
                     profileState = AsyncLoadState.Loaded(loaded)
                 } else {
@@ -280,8 +431,11 @@ fun ProfileExtrasDialog(
                 try {
                     val loadedNotes = host.session.requestAvatarNotes(id)
                     if (loadedNotes != null) {
-                        notes = loadedNotes
+                        if (!notesLoadedOnce || notes == savedNotes) {
+                            notes = loadedNotes
+                        }
                         savedNotes = loadedNotes
+                        notesLoadedOnce = true
                         notesState = AsyncLoadState.Loaded(loadedNotes)
                     } else {
                         notesState = AsyncLoadState.Error(notesLoadFailedMsg)
@@ -315,10 +469,14 @@ fun ProfileExtrasDialog(
             if (!isOwnProfile && isBlocked) append(" · Blocked")
         }
 
+        val hasUnsavedChanges = state.hasUnsavedChanges()
+
         ThemedDialog(
             title = resolvedTitle,
             subtitle = resolvedSubtitle,
             onDismissRequest = onDismiss,
+            canDismiss = !hasUnsavedChanges,
+            onDismissBlocked = { showDiscardConfirm = true },
             accentColor = cs.primary,
             maxWidth = 540.dp,
             maxHeight = 660.dp,
@@ -569,8 +727,66 @@ fun ProfileExtrasDialog(
                 onDismiss = { showFriendControlsDialog = false },
             )
         }
+
+        if (showDiscardConfirm) {
+            ConfirmDiscardChangesDialog(
+                onDiscard = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                },
+                onKeepEditing = { showDiscardConfirm = false },
+                discardTestTag = "profile_discard_confirm",
+                keepEditingTestTag = "profile_discard_keep_editing",
+            )
+        }
     }
 }
+
+private fun isProfileBioDirty(
+    profile: AvatarProfile?,
+    editingBio: Boolean,
+    editAbout: String,
+    editFlAbout: String,
+    editUrl: String,
+    editImageId: String,
+    editFlImageId: String,
+    editAllowPublish: Boolean,
+    editMaturePublish: Boolean,
+): Boolean = editingBio && (
+    editAbout != profile?.about.orEmpty() ||
+        editFlAbout != profile?.flAbout.orEmpty() ||
+        editUrl != profile?.profileUrl.orEmpty() ||
+        editImageId != profile?.imageId?.toString().orEmpty() ||
+        editFlImageId != profile?.flImageId?.toString().orEmpty() ||
+        editAllowPublish != (profile?.let { (it.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L } ?: true) ||
+        editMaturePublish != (profile?.let { (it.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L } ?: false)
+    )
+
+private fun isProfileAdDirty(
+    showAdForm: Boolean,
+    adTitleInput: String,
+    adDescInput: String,
+    adFeeInput: String,
+    adCategory: ClassifiedCategory,
+    adAutoRenew: Boolean,
+    adMature: Boolean,
+    adUseCurrentLoc: Boolean,
+    adBaselineTitle: String,
+    adBaselineDesc: String,
+    adBaselineFee: String,
+    adBaselineCategory: ClassifiedCategory,
+    adBaselineAutoRenew: Boolean,
+    adBaselineMature: Boolean,
+    adBaselineUseCurrentLoc: Boolean,
+): Boolean = showAdForm && (
+    adTitleInput != adBaselineTitle ||
+        adDescInput != adBaselineDesc ||
+        adFeeInput != adBaselineFee ||
+        adCategory != adBaselineCategory ||
+        adAutoRenew != adBaselineAutoRenew ||
+        adMature != adBaselineMature ||
+        adUseCurrentLoc != adBaselineUseCurrentLoc
+    )
 
 @Composable
 private fun ProfileExtrasDialogState.AboutTabContent(
@@ -1100,9 +1316,13 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                     editingPickId = null
                 } else {
                     editingPickId = null
-                    pickTitleInput = currentRegion?.name.orEmpty()
+                    val defaultTitle = currentRegion?.name.orEmpty()
+                    pickTitleInput = defaultTitle
                     pickDescInput = ""
                     pickUseCurrentLoc = true
+                    pickBaselineTitle = defaultTitle
+                    pickBaselineDesc = ""
+                    pickBaselineUseCurrentLoc = true
                     showPickForm = true
                 }
                 statusText = null
@@ -1364,6 +1584,9 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                         pickTitleInput = d.name
                         pickDescInput = d.description
                         pickUseCurrentLoc = false
+                        pickBaselineTitle = d.name
+                        pickBaselineDesc = d.description
+                        pickBaselineUseCurrentLoc = false
                         showPickForm = true
                         statusText = null
                     },
@@ -1425,6 +1648,13 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     adAutoRenew = false
                     adMature = false
                     adUseCurrentLoc = true
+                    adBaselineTitle = ""
+                    adBaselineDesc = ""
+                    adBaselineFee = "50"
+                    adBaselineCategory = ClassifiedCategory.SHOPPING
+                    adBaselineAutoRenew = false
+                    adBaselineMature = false
+                    adBaselineUseCurrentLoc = true
                     showAdForm = true
                 }
                 statusText = null
@@ -1774,6 +2004,13 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                         adAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
                         adMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
                         adUseCurrentLoc = false
+                        adBaselineTitle = d.name
+                        adBaselineDesc = d.description
+                        adBaselineFee = d.priceForListing.toString()
+                        adBaselineCategory = ClassifiedCategory.fromId(d.category)
+                        adBaselineAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
+                        adBaselineMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
+                        adBaselineUseCurrentLoc = false
                         showAdForm = true
                         statusText = null
                     },

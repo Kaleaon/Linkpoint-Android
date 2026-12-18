@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
+import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
 import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -285,6 +286,7 @@ class BubbleChatActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        refreshWindowBackgroundForConfigChange()
         hostState.value?.displayPowerMonitor?.refresh()
     }
 

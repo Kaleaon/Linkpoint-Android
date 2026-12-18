@@ -12,11 +12,17 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_HALF_EXTENT
+import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.buildGlesSunShadowLightView
 import app.linkpoint.viewer.world.gles.computeGlesInitialPosedHalfExtents
 import app.linkpoint.viewer.world.gles.computeGlesTextureTargetDimension
+import app.linkpoint.viewer.world.gles.isDrawItemInGlesSunShadowVolume
 import app.linkpoint.viewer.world.gles.updateGlesObjectTransform
+import app.linkpoint.viewer.world.gles.updateGlesPosedBoundsFromPalette
 import app.linkpoint.viewer.world.gles.updateGlesRiggedPoseInPlace
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import com.google.android.filament.Box
@@ -25,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Behavioral unit tests verifying pose-updated joint-transformed bounds across both Filament
@@ -393,5 +400,308 @@ class PoseUpdatedJointBoundsTest {
         )
         assertTrue("Rigged attachment localHalfExtents.y must exceed 0.5m default", drawnAtt.localHalfExtents.y > 5.5f)
         assertTrue("Rigged attachment worldHalfExtents.y must exceed 0.5m default", drawnAtt.worldHalfExtents.y > 5.5f)
+    }
+
+    private fun makeOffsetAttachmentRig(
+        center: Vec3,
+        halfExtent: Vec3,
+    ): Pair<LlMesh.MeshSkin, LlMesh.Decoded> {
+        val skin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis"),
+            bindShape = identity4(),
+            inverseBind = listOf(identity4()),
+            altInverseBind = null,
+            pelvisOffset = null,
+        )
+        val positions = floatArrayOf(
+            center.x - halfExtent.x, center.y - halfExtent.y, center.z - halfExtent.z,
+            center.x + halfExtent.x, center.y + halfExtent.y, center.z + halfExtent.z,
+            center.x, center.y, center.z,
+        )
+        val normals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val uvs = FloatArray(6)
+        val indices = intArrayOf(0, 1, 2)
+        val joints = intArrayOf(
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+        )
+        val weights = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            1f, 0f, 0f, 0f,
+            1f, 0f, 0f, 0f,
+        )
+        val face = MeshFace(0, positions, normals, uvs, indices, joints, weights)
+        return skin to LlMesh.Decoded("high_lod", listOf(face), hasSkin = true, skin = skin)
+    }
+
+    private fun translatedPalette(tx: Float, ty: Float, tz: Float): FloatArray = floatArrayOf(
+        1f, 0f, 0f, 0f,
+        0f, 1f, 0f, 0f,
+        0f, 0f, 1f, 0f,
+        tx, ty, tz, 1f,
+    )
+
+    @Test
+    fun glesInitialPosedHalfExtentsFoldCenterOffsetWithFilamentParityAndPreserveFallbacks() {
+        val center = Vec3(0.4f, -0.75f, 1.35f)
+        val halfExtent = Vec3(0.2f, 0.15f, 0.25f)
+        val (skin, decoded) = makeOffsetAttachmentRig(center, halfExtent)
+        val jb = decoded.jointBounds!!
+        val pose = AvatarRig.computeAnimeshPose()
+        val scratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+
+        val folded = computeGlesInitialPosedHalfExtents(
+            jointBounds = jb,
+            skin = skin,
+            pose = pose,
+            flattenBonePalette = { _, _ -> identity4() },
+            boundsScratch = scratch,
+            margin = 0f,
+        )
+
+        val expectedX = abs(scratch[0]) + abs(scratch[3])
+        val expectedY = abs(scratch[1]) + abs(scratch[4])
+        val expectedZ = abs(scratch[2]) + abs(scratch[5])
+        assertEquals(center.x, scratch[0], 1e-5f)
+        assertEquals(center.y, scratch[1], 1e-5f)
+        assertEquals(center.z, scratch[2], 1e-5f)
+        assertEquals(expectedX, folded.x, 1e-5f)
+        assertEquals(expectedY, folded.y, 1e-5f)
+        assertEquals(expectedZ, folded.z, 1e-5f)
+
+        // Verify parity with Filament's cullingLocalHalfExtentsFromBox.
+        val filamentLocalBox = Box(scratch[0], scratch[1], scratch[2], scratch[3], scratch[4], scratch[5])
+        val filamentCullingHalf = cullingLocalHalfExtentsFromBox(
+            Vec3(scratch[3], scratch[4], scratch[5]),
+            filamentLocalBox,
+        )
+        assertEquals(filamentCullingHalf.x, folded.x, 1e-5f)
+        assertEquals(filamentCullingHalf.y, folded.y, 1e-5f)
+        assertEquals(filamentCullingHalf.z, folded.z, 1e-5f)
+
+        // Fallback preserved when jointBounds is null or evaluatePosedBounds returns false.
+        val fallback = Vec3(0.6f, 0.7f, 0.8f)
+        assertEquals(
+            fallback,
+            computeGlesInitialPosedHalfExtents(
+                jointBounds = null,
+                skin = skin,
+                pose = pose,
+                flattenBonePalette = { _, _ -> identity4() },
+                fallback = fallback,
+            ),
+        )
+        val nanPalette = identity4().apply { this[12] = Float.NaN }
+        assertEquals(
+            fallback,
+            computeGlesInitialPosedHalfExtents(
+                jointBounds = jb,
+                skin = skin,
+                pose = pose,
+                flattenBonePalette = { _, _ -> nanPalette },
+                fallback = fallback,
+            ),
+        )
+    }
+
+    @Test
+    fun glesUpdatePosedBoundsFromPaletteTracksCenterChangesScaleFloorAndDirtyThreshold() {
+        val (skin, decoded) = makeOffsetAttachmentRig(
+            center = Vec3(0f, 0f, 0f),
+            halfExtent = Vec3(0.2f, 0.2f, 0.2f),
+        )
+        val jb = decoded.jointBounds!!
+        val boundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+        val drawn = GlesDrawnObject(
+            localId = 901L,
+            signature = 1,
+            faces = listOf(makeGlesBuffer(0, isRigged = true)),
+            apps = listOf(null),
+            isRiggedAttachment = true,
+            riggedSkin = skin,
+            jointBounds = jb,
+            isGpuSkinned = true,
+            boneCount = 1,
+            localHalfExtents = Vec3(0.2f, 0.2f, 0.2f),
+        ).apply {
+            appliedScale = Vec3(2.0f, 0.01f, 1.5f)
+        }
+
+        // Shift center only (same half-extent) by > 1e-4f -> must update local & worldHalfExtents.
+        val updated = updateGlesPosedBoundsFromPalette(
+            d = drawn,
+            flatPalette = translatedPalette(1.0f, -0.5f, 1.8f),
+            boundsScratch = boundsScratch,
+            margin = 0f,
+        )
+        assertTrue("Center shift > 1e-4f must update posed bounds", updated)
+        assertEquals(1.2f, drawn.localHalfExtents.x, 1e-5f)
+        assertEquals(0.7f, drawn.localHalfExtents.y, 1e-5f)
+        assertEquals(2.0f, drawn.localHalfExtents.z, 1e-5f)
+        // worldHalfExtents scales by abs(appliedScale) with 0.04f minimum floor.
+        assertEquals(2.4f, drawn.worldHalfExtents.x, 1e-5f)
+        assertEquals(0.04f, drawn.worldHalfExtents.y, 1e-5f)
+        assertEquals(3.0f, drawn.worldHalfExtents.z, 1e-5f)
+
+        // Sub-threshold center jitter (<= 1e-4f) must return false without mutating bounds.
+        val prevLocal = drawn.localHalfExtents
+        val subThreshold = updateGlesPosedBoundsFromPalette(
+            d = drawn,
+            flatPalette = translatedPalette(1.00005f, -0.5f, 1.8f),
+            boundsScratch = boundsScratch,
+            margin = 0f,
+        )
+        assertFalse("Sub-threshold center jitter must skip bounds update", subThreshold)
+        assertEquals(prevLocal, drawn.localHalfExtents)
+
+        // Failing evaluatePosedBounds (NaN) or null jointBounds must return false without mutating.
+        val nanPalette = translatedPalette(Float.NaN, 0f, 0f)
+        assertFalse(updateGlesPosedBoundsFromPalette(drawn, nanPalette, boundsScratch, margin = 0f))
+        assertEquals(prevLocal, drawn.localHalfExtents)
+
+        val noBoundsDrawn = GlesDrawnObject(
+            localId = 902L,
+            signature = 1,
+            faces = listOf(makeGlesBuffer(0, isRigged = true)),
+            apps = listOf(null),
+            jointBounds = null,
+            localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        assertFalse(updateGlesPosedBoundsFromPalette(noBoundsDrawn, translatedPalette(2f, 0f, 0f), boundsScratch))
+        assertEquals(Vec3(0.5f, 0.5f, 0.5f), noBoundsDrawn.localHalfExtents)
+    }
+
+    @Test
+    fun glesSunShadowVolumeRetainsOffsetGpuSkinnedAttachmentNearBoundary() {
+        val (skin, decoded) = makeOffsetAttachmentRig(
+            center = Vec3(2.5f, 0f, 1.2f),
+            halfExtent = Vec3(0.15f, 0.15f, 0.15f),
+        )
+        val pose = AvatarRig.computeAnimeshPose()
+        val foldedHalf = computeGlesInitialPosedHalfExtents(
+            jointBounds = decoded.jointBounds,
+            skin = skin,
+            pose = pose,
+            flattenBonePalette = { _, _ -> identity4() },
+            margin = 0f,
+        )
+        val unexpandedRadius = Vec3(0.15f, 0.15f, 0.15f).length().coerceAtLeast(0.5f)
+        val foldedRadius = foldedHalf.length().coerceAtLeast(0.5f)
+        assertTrue("Folded radius ($foldedRadius) must exceed unexpanded radius ($unexpandedRadius)", foldedRadius > 2.8f)
+
+        val lightView = FloatArray(16)
+        buildGlesSunShadowLightView(
+            focusX = 128f,
+            focusY = 128f,
+            focusZ = 25f,
+            dirX = 0f,
+            dirY = 0f,
+            dirZ = 1f,
+            shadowSize = 1024,
+            outLightView = lightView,
+        )
+
+        // Root origin placed 2.0m beyond shadow half-extent + rigged padding:
+        // unexpanded radius (0.5m) is culled, while folded radius (~2.98m) stays inside.
+        val edgeX = 128f + GLES_SUN_SHADOW_HALF_EXTENT + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS + 2.0f
+        val modelMatrix = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+            this[12] = edgeX
+            this[13] = 128f
+            this[14] = 25f
+        }
+        val unexpandedItem = GlesDrawItem(
+            localId = 10L,
+            mesh = "hat",
+            modelMatrix = modelMatrix,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            isRigged = true,
+            worldBoundingRadius = unexpandedRadius,
+        )
+        val foldedItem = unexpandedItem.copy(worldBoundingRadius = foldedRadius)
+
+        assertFalse(
+            "Unexpanded offset attachment near shadow edge should be culled",
+            isDrawItemInGlesSunShadowVolume(unexpandedItem, lightView),
+        )
+        assertTrue(
+            "Folded offset GPU-skinned attachment near shadow edge must stay in sun shadow volume",
+            isDrawItemInGlesSunShadowVolume(foldedItem, lightView),
+        )
+    }
+
+    @Test
+    fun glesTextureTargetDimensionAccountsForFoldedCenterOffset() {
+        val (skin, decoded) = makeOffsetAttachmentRig(
+            center = Vec3(3.5f, 0f, 1.8f),
+            halfExtent = Vec3(0.15f, 0.15f, 0.15f),
+        )
+        val pose = AvatarRig.computeAnimeshPose()
+        val foldedHalf = computeGlesInitialPosedHalfExtents(
+            jointBounds = decoded.jointBounds,
+            skin = skin,
+            pose = pose,
+            flattenBonePalette = { _, _ -> identity4() },
+            margin = 0f,
+        )
+        val unexpandedDrawn = GlesDrawnObject(
+            localId = 11L,
+            signature = 1,
+            faces = listOf(makeGlesBuffer(0, isRigged = true)),
+            apps = listOf(null),
+            isRiggedAttachment = true,
+            localHalfExtents = Vec3(0.15f, 0.15f, 0.15f),
+        )
+        val foldedDrawn = GlesDrawnObject(
+            localId = 12L,
+            signature = 1,
+            faces = listOf(makeGlesBuffer(0, isRigged = true)),
+            apps = listOf(null),
+            isRiggedAttachment = true,
+            riggedSkin = skin,
+            jointBounds = decoded.jointBounds,
+            localHalfExtents = foldedHalf,
+        )
+
+        val distanceMeters = 40f
+        val maxDim = 1024
+        val unexpandedDim = computeGlesTextureTargetDimension(
+            d = unexpandedDrawn,
+            distMeters = distanceMeters,
+            maxDimension = maxDim,
+            discardBoost = 0,
+            isAvatarOrAttachment = true,
+        )
+        val foldedDim = computeGlesTextureTargetDimension(
+            d = foldedDrawn,
+            distMeters = distanceMeters,
+            maxDimension = maxDim,
+            discardBoost = 0,
+            isAvatarOrAttachment = true,
+        )
+        val expectedDirect = J2kHeader.recommendedTargetDimension(
+            distanceMeters = distanceMeters,
+            boundingRadiusMeters = foldedDrawn.worldHalfExtents.length().coerceAtLeast(0.5f),
+            maxDimension = maxDim,
+            discardBoost = 0,
+            isAvatarOrAttachment = true,
+        )
+        assertEquals(expectedDirect, foldedDim)
+        assertTrue(
+            "Folded offset attachment target dim ($foldedDim) must exceed unexpanded dim ($unexpandedDim)",
+            foldedDim > unexpandedDim,
+        )
     }
 }

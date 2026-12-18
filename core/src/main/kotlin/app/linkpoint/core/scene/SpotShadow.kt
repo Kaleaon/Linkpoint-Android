@@ -72,6 +72,12 @@ const val SPOT_SHADOW_MAP_SIZE_MAX: Int = 1024
 const val SPOT_SHADOW_BULB_RADIUS_METERS: Float = 0.05f
 
 /**
+ * Priority multiplier granted to spotlights that already hold an active shadow
+ * slot so small camera orbits do not thrash winners back and forth.
+ */
+const val SPOT_SHADOW_HYSTERESIS_FACTOR: Float = 1.15f
+
+/**
  * Resolve a Filament-valid power-of-two spotlight shadow-map dimension (`256`, `512`, or `1024`,
  * always `>= 8`) bounded by [deviceTier], [shadowDetail], [shadowResolutionScale],
  * [gpuOverloaded], and [batterySaverEnabled].
@@ -108,6 +114,22 @@ fun resolveSpotShadowMapSize(
 }
 
 /**
+ * Returns whether local shadow-casting spotlights should enable Filament's
+ * screen-space contact shadows, matching `WorldRenderer.syncSunShadows`:
+ * requires [shadowDetail] >= [SPOT_SHADOW_DETAIL_MIN] on non-constrained tiers
+ * while neither GPU-overloaded nor in battery saver.
+ */
+fun resolveSpotShadowContactShadows(
+    shadowDetail: Int = SHADOW_DETAIL_DEFAULT,
+    gpuOverloaded: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Boolean = shadowDetail >= SPOT_SHADOW_DETAIL_MIN &&
+    !gpuOverloaded &&
+    !batterySaverEnabled &&
+    deviceTier != DeviceTier.CONSTRAINED
+
+/**
  * The localIds of the spot lights that cast shadows this frame: spots only,
  * the [MAX_SPOT_SHADOWS] highest priorities, gated on [shadowDetail] ≥
  * [SPOT_SHADOW_DETAIL_MIN]. Ties keep input order (Kotlin's sort is stable,
@@ -115,6 +137,10 @@ fun resolveSpotShadowMapSize(
  * gate is off — level 0/1 in the trunk behaves like the viewer with spot
  * maps unallocated (the sun maps the level-1 half would buy are a later gap:
  * the trunk sun stays `castShadows(false)`).
+ *
+ * When [previousWinners] is non-empty, active shadow-casting spotlights receive
+ * a [SPOT_SHADOW_HYSTERESIS_FACTOR] priority bonus so small camera orbits do
+ * not repeatedly flip shadow slots between nearly-tied lights.
  *
  * Point lights never win: the viewer's 2 maps are spot maps only
  * (`mShadowSpotLight[2]`), and a point light has no projection frustum to
@@ -125,11 +151,15 @@ fun selectSpotShadowLights(
     camera: Vec3,
     cameraAt: Vec3,
     shadowDetail: Int,
+    previousWinners: Set<Long> = emptySet(),
 ): Set<Long> {
     if (shadowDetail < SPOT_SHADOW_DETAIL_MIN) return emptySet()
     return specs.asSequence()
         .filter { it.isSpot }
-        .sortedByDescending { spotShadowPriority(it, camera, cameraAt) }
+        .sortedByDescending { spec ->
+            val base = spotShadowPriority(spec, camera, cameraAt)
+            if (spec.localId in previousWinners) base * SPOT_SHADOW_HYSTERESIS_FACTOR else base
+        }
         .take(MAX_SPOT_SHADOWS)
         .map { it.localId }
         .toSet()

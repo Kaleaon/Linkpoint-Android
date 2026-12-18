@@ -8,9 +8,12 @@ import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.GlesSurfaceScaleAction
+import app.linkpoint.viewer.world.gles.GlesSurfaceScaleState
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesScaledSurfaceSize
 import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
+import app.linkpoint.viewer.world.gles.resolveGlesWorldSurfaceScaleAction
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
@@ -473,6 +476,186 @@ class DeviceTierRenderCapsTest {
         val (scaledW, scaledH) = resolveGlesScaledSurfaceSize(1080, 2400, RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE)
         assertEquals(864, scaledW)
         assertEquals(1920, scaledH)
+    }
+
+    @Test
+    fun `GlesWorldRenderer surface scale state scales STANDARD and HIGH_END on Battery Saver, THROTTLED, and PiP and restores native size`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val state = GlesSurfaceScaleState()
+            state.onSurfaceChanged(1080, 2400)
+
+            // Normal conditions remain at native 1.0f with NO_OP.
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                ),
+            )
+            assertFalse(state.fixedSizeApplied)
+
+            // Battery Saver scales down to 0.72f on fallback ES2 / broken-FBO devices.
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                    batterySaverEnabled = true,
+                ),
+            )
+            assertTrue(state.fixedSizeApplied)
+            assertEquals(778, state.appliedFixedWidth)
+            assertEquals(1728, state.appliedFixedHeight)
+
+            // Echoed surfaceChanged from setFixedSize preserves native dimensions.
+            state.onSurfaceChanged(778, 1728)
+            assertEquals(1080, state.nativeWidth)
+            assertEquals(2400, state.nativeHeight)
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                    batterySaverEnabled = true,
+                ),
+            )
+
+            // Picture-in-Picture tightens scale further to 0.65f.
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                    pictureInPictureMode = true,
+                ),
+            )
+            assertTrue(state.fixedSizeApplied)
+            assertEquals(702, state.appliedFixedWidth)
+            assertEquals(1560, state.appliedFixedHeight)
+
+            // ThermalHeadroomTier.THROTTLED scales to 0.72f even without Battery Saver or PiP.
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                    thermalTier = ThermalHeadroomTier.THROTTLED,
+                ),
+            )
+            assertTrue(state.fixedSizeApplied)
+            assertEquals(778, state.appliedFixedWidth)
+            assertEquals(1728, state.appliedFixedHeight)
+
+            // Returning to normal conditions restores native layout size once, then stays NO_OP.
+            assertEquals(
+                GlesSurfaceScaleAction.RESTORE_NATIVE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                ),
+            )
+            assertFalse(state.fixedSizeApplied)
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = tier,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `GlesWorldRenderer surface scale state restores native size on tier upgrade from CONSTRAINED and when entering healthy ES3 FBO mode`() {
+        for (upgradedTier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val state = GlesSurfaceScaleState()
+            state.onSurfaceChanged(1080, 2400)
+
+            // CONSTRAINED scales down to 0.80f immediately.
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+            assertTrue(state.fixedSizeApplied)
+            assertEquals(864, state.appliedFixedWidth)
+            assertEquals(1920, state.appliedFixedHeight)
+
+            // Upgrading from CONSTRAINED under normal conditions emits RESTORE_NATIVE once.
+            assertEquals(
+                GlesSurfaceScaleAction.RESTORE_NATIVE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = upgradedTier,
+                ),
+            )
+            assertFalse(state.fixedSizeApplied)
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = false,
+                    deviceTier = upgradedTier,
+                ),
+            )
+        }
+
+        // Healthy ES3 FBO devices stay NO_OP without mutating SurfaceHolder, and restore native once
+        // if fallback fixed-size scaling had been active prior to entering healthy ES3 FBO mode.
+        val es3State = GlesSurfaceScaleState()
+        es3State.onSurfaceChanged(1080, 2400)
+        assertEquals(
+            GlesSurfaceScaleAction.NO_OP,
+            resolveGlesWorldSurfaceScaleAction(
+                surfaceScaleState = es3State,
+                isHealthyEs3Fbo = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = true,
+            ),
+        )
+        assertFalse(es3State.fixedSizeApplied)
+
+        assertEquals(
+            GlesSurfaceScaleAction.SET_FIXED_SIZE,
+            resolveGlesWorldSurfaceScaleAction(
+                surfaceScaleState = es3State,
+                isHealthyEs3Fbo = false,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+            ),
+        )
+        assertTrue(es3State.fixedSizeApplied)
+
+        assertEquals(
+            GlesSurfaceScaleAction.RESTORE_NATIVE,
+            resolveGlesWorldSurfaceScaleAction(
+                surfaceScaleState = es3State,
+                isHealthyEs3Fbo = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+            ),
+        )
+        assertFalse(es3State.fixedSizeApplied)
+        assertEquals(
+            GlesSurfaceScaleAction.NO_OP,
+            resolveGlesWorldSurfaceScaleAction(
+                surfaceScaleState = es3State,
+                isHealthyEs3Fbo = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+            ),
+        )
     }
 
     @Test

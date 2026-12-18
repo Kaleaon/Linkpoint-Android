@@ -2359,10 +2359,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
         for job_id, count in gradle_no_daemon_by_job.items():
+            # app-test-and-lint intentionally splits tests/compile and :app:lintDebug into two
+            # sequential --no-daemon steps so compilation failures skip :app:lintDebug.
+            expected_count = 2 if job_id == "app-test-and-lint" else 1
             self.assertEqual(
                 count,
-                1,
-                f"Job {job_id!r} must not invoke ./gradlew with --no-daemon more than once (found {count})",
+                expected_count,
+                f"Job {job_id!r} must invoke ./gradlew with --no-daemon {expected_count} time(s) (found {count})",
             )
 
         app_test_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-test-and-lint"].get("steps", []))

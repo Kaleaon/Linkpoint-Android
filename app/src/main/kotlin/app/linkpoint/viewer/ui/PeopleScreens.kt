@@ -764,10 +764,18 @@ fun AutoPilotStatusBanner(
                 Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
                 val label = when (autoPilot) {
                     is AutoPilotState.Following ->
-                        "Following ${autoPilot.targetName} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_following_status,
+                            autoPilot.targetName,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     is AutoPilotState.WalkingTo ->
-                        "Walking to ${autoPilot.label} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_walking_status,
+                            autoPilot.label,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     AutoPilotState.Idle -> ""
                 }
@@ -1476,7 +1484,7 @@ fun FriendsScreen(host: ViewerHost) {
 
                                 activeSet != null -> stringResource(
                                     R.string.social_contact_sets_no_friends_in_set,
-                                    activeSet.name,
+                                    LocaleFormatters.isolateBidi(activeSet.name),
                                 )
 
                                 activePeopleSubView == "online" -> "No friends online right now."
@@ -1521,11 +1529,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         .audioClickable(role = Role.Button) {
                                             if (conferenceSelectMode) {
                                                 if (f.id != host.session.selfId) {
-                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                        selectedConferenceIds - f.id
-                                                    } else {
-                                                        selectedConferenceIds + f.id
-                                                    }
+                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) selectedConferenceIds - f.id else selectedConferenceIds + f.id
                                                 }
                                             } else {
                                                 selectedFriendId = f.id
@@ -1537,6 +1541,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         isSelected -> cs.secondaryContainer.copy(alpha = 0.35f)
                                         else -> null
                                     },
+                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     SafeListItem(
                                         headlineContent = {
@@ -1604,7 +1609,7 @@ fun FriendsScreen(host: ViewerHost) {
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(CircleShape)
+                                                            .clip(LocalLinkpointLook.current.badgeShape)
                                                             .background(cs.surfaceContainerHigh),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1948,7 +1953,7 @@ internal fun RadarScreenContent(
         confirmEstateBanTarget?.let { (targetId, targetName) ->
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.radar_estate_ban_confirm_title),
-                message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
                 confirmLabel = stringResource(R.string.radar_action_estate_ban),
                 confirmTestTag = "radar_estate_ban_confirm_btn",
                 dismissTestTag = "radar_estate_ban_dismiss_btn",
@@ -1991,7 +1996,7 @@ internal fun RadarScreenContent(
                     ) { Text(stringResource(R.string.social_info_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname))
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
 
@@ -3769,6 +3774,7 @@ private fun ColumnScope.RadarObjectListSection(
                             width = if (isSelectedObj) 1.5.dp else 1.dp,
                             color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
                         ),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
@@ -4261,6 +4267,7 @@ private fun RadarAvatarCard(
                     else -> cs.outlineVariant
                 },
             ),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SafeListItem(
@@ -4860,7 +4867,7 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_chat_range_title),
@@ -4893,7 +4900,7 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_local_chat_title),

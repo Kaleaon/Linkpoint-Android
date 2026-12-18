@@ -387,7 +387,7 @@ class MeshAndSceneTest {
         assertNull(store.get(5))
     }
 
-    @Test fun cachedUpdateValidatesCrcAndUpdateFlagsAndDeduplicates() {
+    @Test fun cachedUpdateValidatesCrcAdoptsUpdateFlagsAndDeduplicates() {
         val fullCrc = 0xDEAD_BEEFL
         val fullFlags = 0x8000_0001L
         val compCrc = 0xCAFE_BABEL
@@ -429,12 +429,15 @@ class MeshAndSceneTest {
             .toByteArray()
         assertEquals(listOf(10L), store.process(Received(Msg.ObjectUpdateCached, changedCrcPacket)))
 
-        // Changed UpdateFlags on known object 20 triggers refresh.
+        // Changed UpdateFlags with matching CRC: no refresh -- the probe's
+        // flags are the object's current flags and are adopted in place
+        // (official probeCache compares CRC only).
         val changedFlagsPacket = WireWriter()
             .u64(0).u16(0).u8(1)
             .u32(20).u32(compCrc).u32(compFlags xor 0x10L)
             .toByteArray()
-        assertEquals(listOf(20L), store.process(Received(Msg.ObjectUpdateCached, changedFlagsPacket)))
+        assertTrue(store.process(Received(Msg.ObjectUpdateCached, changedFlagsPacket)).isEmpty())
+        assertEquals(compFlags xor 0x10L, store.get(20)!!.updateFlags)
 
         // Duplicate stale/missing IDs in a single packet are deduplicated while preserving order.
         val duplicatePacket = WireWriter()
@@ -446,6 +449,8 @@ class MeshAndSceneTest {
             .u32(30).u32(0x1234L).u32(0L) // duplicate unknown -> deduplicated
             .toByteArray()
         assertEquals(listOf(10L, 30L), store.process(Received(Msg.ObjectUpdateCached, duplicatePacket)))
+        // The duplicate packet's entry for 20 carried the original flags, adopted back on the CRC hit.
+        assertEquals(compFlags, store.get(20)!!.updateFlags)
 
         // Once the refreshed object update arrives with the new CRC, a matching cached packet is skipped again.
         assertTrue(store.process(Received(Msg.ObjectUpdate, fullUpdate(10, 1f, 2f, 3f, crc = fullCrc + 1L, updateFlags = fullFlags))).isEmpty())
@@ -699,5 +704,65 @@ class MeshAndSceneTest {
         assertFalse(base.hashCode() == diffStartColor.hashCode())
         assertFalse(base == diffEndColor)
         assertFalse(base.hashCode() == diffEndColor.hashCode())
+    }
+
+    @Test fun particleEmitterSpritesPropagateGlowEmissiveFollowVelocityAndVelocity() {
+        val params = ParticleParams(
+            partFlags = 0L,
+            pattern = ParticleParams.PATTERN_DROP,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.5f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            burstPartCount = 1,
+            angularVelocity = Vec3.ZERO,
+            partAcceleration = Vec3(2f, -4f, 6f),
+            textureId = UUID(0L, 0L),
+            targetId = UUID(0L, 0L),
+            // interpColor (0x001) + followVelocity (0x020) + emissive (0x100)
+            dataFlags = 0x121L,
+            partMaxAge = 2f,
+            startColor = floatArrayOf(1f, 0.5f, 0f, 1f),
+            endColor = floatArrayOf(0f, 0.5f, 1f, 0f),
+            startScaleX = 1f,
+            startScaleY = 1f,
+            endScaleX = 1f,
+            endScaleY = 1f,
+            startGlow = 0.2f,
+            endGlow = 0.8f,
+        )
+        assertTrue(params.interpColor)
+        assertTrue(params.followVelocity)
+        assertTrue(params.emissive)
+
+        val emitter = ParticleEmitter(params, seed = 42L)
+        emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val sprites = emitter.sprites()
+        assertEquals(1, sprites.size)
+        val s = sprites.single()
+        // At t = 0.5 / 2.0 = 0.25, glow = 0.2 + (0.8 - 0.2) * 0.25 = 0.35
+        assertEquals(0.35f, s.glow, 1e-5f)
+        assertTrue(s.emissive)
+        assertTrue(s.followVelocity)
+        // Velocity = acc * dt = (2, -4, 6) * 0.5 = (1, -2, 3)
+        assertEquals(1f, s.vx, 1e-5f)
+        assertEquals(-2f, s.vy, 1e-5f)
+        assertEquals(3f, s.vz, 1e-5f)
+
+        // Without interpColor, glow remains at startGlow and flags reflect dataFlags = 0.
+        val staticGlowParams = params.copy(dataFlags = 0L)
+        assertFalse(staticGlowParams.interpColor)
+        assertFalse(staticGlowParams.followVelocity)
+        assertFalse(staticGlowParams.emissive)
+        val staticEmitter = ParticleEmitter(staticGlowParams, seed = 42L)
+        staticEmitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        val staticSprite = staticEmitter.sprites().single()
+        assertEquals(0.2f, staticSprite.glow, 1e-5f)
+        assertFalse(staticSprite.emissive)
+        assertFalse(staticSprite.followVelocity)
     }
 }
