@@ -168,8 +168,8 @@ internal fun InventoryThumbnailPreview(
     textureId: UUID?,
     contentDescription: String,
     fallbackIcon: ImageVector,
-    fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
+    fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val validId = textureId?.takeUnless { it == Messages.NULL_UUID }
     var imageBitmap by remember(validId) { mutableStateOf<ImageBitmap?>(null) }

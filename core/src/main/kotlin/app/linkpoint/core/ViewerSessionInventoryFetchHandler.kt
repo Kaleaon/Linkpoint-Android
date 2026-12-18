@@ -214,14 +214,13 @@ internal class ViewerSessionInventoryFetchHandler(
             val perms = im["permissions"].asLlsdMap()
             val sale = im["sale_info"].asLlsdMap()
             val creatorId = parseLlsdUuid(perms?.get("creator_id")) ?: Messages.NULL_UUID
-            val fallbackOwnerId = if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
-                _inventory.value.libraryOwnerId ?: agentId
-            } else {
-                agentId
-            }
             val ownerId = parseLlsdUuid(perms?.get("owner_id"))
                 ?: parseLlsdUuid(im["owner_id"])
-                ?: fallbackOwnerId
+                ?: if (requiredParentId != null && _inventory.value.isLibraryFolder(requiredParentId)) {
+                    _inventory.value.libraryOwnerId ?: agentId
+                } else {
+                    agentId
+                }
             val lastOwnerId = parseLlsdUuid(perms?.get("last_owner_id")) ?: Messages.NULL_UUID
             val groupId = parseLlsdUuid(perms?.get("group_id")) ?: Messages.NULL_UUID
             val groupOwned = (perms?.get("is_owner_group") as? Boolean) ?: false

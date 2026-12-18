@@ -9315,12 +9315,15 @@ class WorldRenderer(
             tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
         }
         if (overlay.isGpuSkinned && overlay.boneCount > 0) {
-            val buf = d.boneBuffer
-            val ri = rm.getInstance(overlay.entity)
-            if (buf != null && ri != 0) {
-                buf.rewind()
-                rm.setBonesAsMatrices(ri, buf, overlay.boneCount, 0)
-            }
+            val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
+            avatarRenderer.uploadBonesToEntity(
+                entity = overlay.entity,
+                drawn = d,
+                isSystemAvatar = true,
+                objectLocalId = avatarLocalId,
+                fallbackScaleZ = fallbackScaleZ,
+                rm = rm,
+            )
         }
     }
 
