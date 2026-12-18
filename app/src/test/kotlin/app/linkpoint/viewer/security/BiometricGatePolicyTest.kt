@@ -226,6 +226,43 @@ class BiometricGatePolicyTest {
     }
 
     @Test
+    fun failureReasonMapsErrorCodesToLocalizedCategories() {
+        assertEquals(
+            BiometricUnlockFailureReason.LOCKOUT,
+            BiometricGatePolicy.failureReasonFor(BiometricPrompt.ERROR_LOCKOUT),
+        )
+        assertEquals(
+            BiometricUnlockFailureReason.LOCKOUT,
+            BiometricGatePolicy.failureReasonFor(BiometricPrompt.ERROR_LOCKOUT_PERMANENT),
+        )
+        assertEquals(
+            BiometricUnlockFailureReason.TIMEOUT,
+            BiometricGatePolicy.failureReasonFor(BiometricPrompt.ERROR_TIMEOUT),
+        )
+        for (code in listOf(
+            BiometricPrompt.ERROR_HW_UNAVAILABLE,
+            BiometricPrompt.ERROR_HW_NOT_PRESENT,
+            BiometricPrompt.ERROR_NO_BIOMETRICS,
+            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
+            BiometricPrompt.ERROR_SECURITY_UPDATE_REQUIRED,
+        )) {
+            assertEquals(
+                BiometricUnlockFailureReason.HARDWARE_UNAVAILABLE,
+                BiometricGatePolicy.failureReasonFor(code),
+            )
+        }
+        // Vendor/unknown/absent codes never surface raw errString text.
+        assertEquals(
+            BiometricUnlockFailureReason.GENERIC,
+            BiometricGatePolicy.failureReasonFor(BiometricPrompt.ERROR_VENDOR),
+        )
+        assertEquals(
+            BiometricUnlockFailureReason.GENERIC,
+            BiometricGatePolicy.failureReasonFor(null),
+        )
+    }
+
+    @Test
     fun biometricGateIsWiredAcrossActivityPaymentsLoginAltSwitcherAndSettings() {
         val mainActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
         assertTrue("MainActivity must extend FragmentActivity for BiometricPrompt", mainActivitySrc.contains("FragmentActivity()"))

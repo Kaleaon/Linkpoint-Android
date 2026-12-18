@@ -187,7 +187,11 @@ fun PoseCaptureDialog(
                 )
                 Text(
                     text = if (liveLandmarks.isNotEmpty()) {
-                        "${liveLandmarks.size} landmarks detected · ${stringResource(R.string.world_poser_capture_camera_hint)}"
+                        stringResource(
+                            R.string.world_poser_capture_landmarks_detected,
+                            liveLandmarks.size,
+                            stringResource(R.string.world_poser_capture_camera_hint),
+                        )
                     } else {
                         stringResource(R.string.world_poser_capture_camera_hint)
                     },

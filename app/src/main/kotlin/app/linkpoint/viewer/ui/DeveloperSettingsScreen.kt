@@ -139,8 +139,8 @@ internal fun DeveloperSettingsScreen(
         ) {
             item(key = "dev_settings_overview_panel") {
                 ThemedToolPanel(
-                    title = "Developer Overlays & Logging",
-                    subtitle = "Activate 3D scene diagnostics, file log export, and live performance telemetry",
+                    title = stringResource(R.string.shell_dev_overlays_logging_title),
+                    subtitle = stringResource(R.string.shell_dev_overlays_logging_subtitle),
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("developer_settings_overview_panel"),
                 ) {
@@ -186,18 +186,18 @@ internal fun DeveloperSettingsScreen(
 
             item(key = "dev_settings_3d_hud_panel") {
                 ThemedToolPanel(
-                    title = "3D Diagnostic HUD",
-                    subtitle = if (diagnosticHudEnabled) "Floating Inspect 3D overlay active on World view" else "Hidden on World view",
+                    title = stringResource(R.string.shell_dev_3d_hud_title),
+                    subtitle = stringResource(
+                        if (diagnosticHudEnabled) R.string.shell_dev_3d_hud_active_subtitle else R.string.shell_dev_3d_hud_hidden_subtitle,
+                    ),
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("dev_settings_3d_hud_panel"),
                 ) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_dev_activate_3d_hud),
-                        summary = if (diagnosticHudEnabled) {
-                            "Enabled — shows the floating Inspect 3D HUD button for Tap-to-Inspect, layer isolation, mesh integrity checks, and Self-Diagnostic Sweep."
-                        } else {
-                            "Disabled — hides the 3D object inspector, layer isolation filters, and Self-Diagnostic HUD from the World view."
-                        },
+                        summary = stringResource(
+                            if (diagnosticHudEnabled) R.string.shell_dev_3d_hud_enabled_summary else R.string.shell_dev_3d_hud_disabled_summary,
+                        ),
                         checked = diagnosticHudEnabled,
                         onCheckedChange = { host.setDeveloperModeEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_3d_hud_toggle"),
@@ -279,18 +279,18 @@ internal fun DeveloperSettingsScreen(
 
             item(key = "dev_settings_perf_panel") {
                 ThemedToolPanel(
-                    title = "Performance Monitor Overlay",
-                    subtitle = if (perfMonitorEnabled) "Live renderer & memory HUD enabled on World view" else "Uses World Tools Stats toggle (hidden by default)",
+                    title = stringResource(R.string.shell_dev_perf_overlay_title),
+                    subtitle = stringResource(
+                        if (perfMonitorEnabled) R.string.shell_dev_perf_overlay_enabled_subtitle else R.string.shell_dev_perf_overlay_disabled_subtitle,
+                    ),
                     accentColor = perfAccent,
                     modifier = Modifier.testTag("dev_settings_perf_panel"),
                 ) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_dev_activate_perf_overlay),
-                        summary = if (perfMonitorEnabled) {
-                            "Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view."
-                        } else {
-                            "Disabled — compact stats remain hidden unless turned on via World Tools → Stats."
-                        },
+                        summary = stringResource(
+                            if (perfMonitorEnabled) R.string.shell_dev_perf_overlay_enabled_summary else R.string.shell_dev_perf_overlay_disabled_summary,
+                        ),
                         checked = perfMonitorEnabled,
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_perf_monitor_toggle"),
@@ -317,8 +317,17 @@ internal fun DeveloperSettingsScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = cs.onSurfaceVariant,
                             )
+                            val onLabel = stringResource(R.string.world_always_run_state_on)
+                            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
                             Text(
-                                text = stringResource(R.string.settings_developer_settings_dynres_eco_preload_queued_ready, if (dynamicResolution) "On" else "Off", if (batterySaver) "On" else "Off", preloadStats.totalMipsQueued, preloadStats.totalMipsDecoded, preloadStats.totalMipsUpgraded),
+                                text = stringResource(
+                                    R.string.settings_developer_settings_dynres_eco_preload_queued_ready,
+                                    if (dynamicResolution) onLabel else offLabel,
+                                    if (batterySaver) onLabel else offLabel,
+                                    preloadStats.totalMipsQueued,
+                                    preloadStats.totalMipsDecoded,
+                                    preloadStats.totalMipsUpgraded,
+                                ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = cs.onSurfaceVariant,
                             )
@@ -328,18 +337,21 @@ internal fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_file_log_panel") {
+                val exportModeLabel = stringResource(
+                    if (fileLogExportEnabled) R.string.shell_dev_auto_export_on else R.string.shell_dev_manual_export,
+                )
                 ThemedToolPanel(
-                    title = "File Log Export",
-                    subtitle = "${reports.size} stored report(s) · ${if (fileLogExportEnabled) "Auto-export ON" else "Manual export"}",
+                    title = stringResource(R.string.shell_dev_file_log_export_title),
+                    subtitle = stringResource(R.string.shell_dev_file_log_export_subtitle, reports.size, exportModeLabel),
                     accentColor = exportAccent,
                     modifier = Modifier.testTag("dev_settings_file_log_panel"),
                 ) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_dev_activate_file_log_export),
                         summary = if (fileLogExportEnabled) {
-                            "Enabled — automatically writes sanitized Markdown logs & crash reports to Downloads/${BugReportExporter.DOWNLOADS_SUBFOLDER} (zero storage permissions needed)."
+                            stringResource(R.string.shell_dev_file_log_enabled_summary, BugReportExporter.DOWNLOADS_SUBFOLDER)
                         } else {
-                            "Disabled — logs stay in app-private storage unless you export them manually below."
+                            stringResource(R.string.shell_dev_file_log_disabled_summary)
                         },
                         checked = fileLogExportEnabled,
                         onCheckedChange = { host.bugReporter.setAutoSaveToDownloadsEnabled(it) },
@@ -347,11 +359,9 @@ internal fun DeveloperSettingsScreen(
                     )
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_dev_auto_crash_capture),
-                        summary = if (autoCaptureEnabled) {
-                            "Enabled — records fatal crashes, native exits/ANRs, coroutine failures, and shader compile errors."
-                        } else {
-                            "Disabled — only manual exports and feedback reports are recorded."
-                        },
+                        summary = stringResource(
+                            if (autoCaptureEnabled) R.string.shell_dev_auto_capture_enabled_summary else R.string.shell_dev_auto_capture_disabled_summary,
+                        ),
                         checked = autoCaptureEnabled,
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_auto_capture_toggle"),

@@ -242,12 +242,15 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             item(key = "controls_device_status") {
                 ThemedToolPanel(
-                    title = "Hardware Input",
+                    title = stringResource(R.string.settings_controls_hardware_input_title),
                     subtitle =
                     if (gamepads.isEmpty()) {
-                        "Keyboard ready · No physical game controller connected"
+                        stringResource(R.string.settings_controls_hardware_input_no_gamepad)
                     } else {
-                        "Connected: ${gamepads.joinToString(", ")}"
+                        stringResource(
+                            R.string.settings_controls_hardware_input_connected,
+                            gamepads.joinToString(", "),
+                        )
                     },
                     headerActions = {
                         ThemedIconButton(
@@ -352,7 +355,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             if (showTuning) {
                 item(key = "controls_tuning") {
-                    ThemedToolPanel(title = "Sensitivity & Axes") {
+                    ThemedToolPanel(title = stringResource(R.string.settings_controls_sensitivity_axes_title)) {
                         val deadzonePct = (config.stickDeadzone * 100f).roundToInt()
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
@@ -361,7 +364,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             ThemedLabeledSlider(
-                                label = "Stick Deadzone",
+                                label = stringResource(R.string.settings_controls_stick_deadzone),
                                 value = config.stickDeadzone,
                                 onValueChange = { host.updateInputConfig(config.copy(stickDeadzone = it)) },
                                 valueRange = 0.04f..0.40f,
@@ -382,7 +385,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             ThemedLabeledSlider(
-                                label = "Camera Look Sensitivity",
+                                label = stringResource(R.string.settings_controls_camera_look_sensitivity),
                                 value = config.lookSensitivity,
                                 onValueChange = { host.updateInputConfig(config.copy(lookSensitivity = it)) },
                                 valueRange = 0.25f..2.5f,
@@ -403,7 +406,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             ThemedLabeledSlider(
-                                label = "Keyboard Turn Speed",
+                                label = stringResource(R.string.settings_controls_keyboard_turn_speed),
                                 value = config.turnSpeedRadPerSec,
                                 onValueChange = { host.updateInputConfig(config.copy(turnSpeedRadPerSec = it)) },
                                 valueRange = 0.8f..4.0f,

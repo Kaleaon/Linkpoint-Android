@@ -692,7 +692,8 @@ class CrashCaptureAndLoginPopupTest {
         )
         assertTrue(
             "Every bug report surface must expose Send to Reporting Endpoint CTA",
-            bugUiSrc.contains("Send to Reporting Endpoint") && errorRecoverySrc.contains("Send to Reporting Endpoint"),
+            bugUiSrc.contains("R.string.shell_bug_report_send_to_endpoint") &&
+                errorRecoverySrc.contains("R.string.shell_bug_report_send_to_endpoint"),
         )
         // D280: the bug-report card footer must reflow cleanly at flip width
         // (via ThemedFlowActionRow). Pin the footer region (Send button to the

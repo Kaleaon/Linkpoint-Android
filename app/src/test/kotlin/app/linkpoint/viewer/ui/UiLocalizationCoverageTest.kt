@@ -40,7 +40,7 @@ class UiLocalizationCoverageTest {
     }
 
     private val exemptExactTokens = setOf(
-        "L$", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
+        "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
         "EEP", "BOM", "LSL", "LOD", "VRAM", "RGB", "XYZ", "X", "Y", "Z", "W",
         "2D", "3D", "360°", "UI", "IM", "ID", "IP", "URL", "HTTP", "HTTPS",
         "UDP", "TCP", "DNS", "API", "JSON", "GLSL", "GLB", "DAE", "PNG", "JPEG",
@@ -51,7 +51,7 @@ class UiLocalizationCoverageTest {
     )
 
     private val exemptUnits = setOf(
-        "m", "s", "ms", "px", "dp", "KB", "MB", "GB", "FPS", "Hz", "dB", "x", "X", "Y", "Z", "L",
+        "m", "s", "ms", "px", "dp", "KB", "MB", "GB", "FPS", "Hz", "dB", "kbps", "x", "X", "Y", "Z", "L",
     )
 
     private fun extractLiteralOnlyText(rawKotlinString: String): Pair<String, Boolean> {
@@ -110,19 +110,109 @@ class UiLocalizationCoverageTest {
     private fun isNonExemptEnglishLiteral(rawKotlinString: String): Boolean {
         val (litText, hasInterp) = extractLiteralOnlyText(rawKotlinString)
         if (litText.isEmpty() || litText in exemptExactTokens) return false
-        val words = Regex("[A-Za-z]+").findAll(litText).map { it.value }.toList()
+        val withoutFormatSpecs = formatPlaceholderStripRegex.replace(litText, "")
+        val words = Regex("[A-Za-z]+").findAll(withoutFormatSpecs).map { it.value }.toList()
         if (words.isEmpty()) return false
         if (hasInterp && words.all { it in exemptUnits }) return false
         return true
     }
 
-    private val textCallRegex = Regex("""(?<![A-Za-z0-9_])Text\s*\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"""")
     private val localizedCallRegex = Regex("""\b(?:stringResource|pluralStringResource)\s*\(""")
+    private val namedArgRegex = Regex("""^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+    private val directStringLiteralRegex = Regex("""^"((?:[^"\\]|\\.)*)"$""", RegexOption.DOT_MATCHES_ALL)
 
-    private fun findNonExemptTextLiterals(src: String): List<String> = textCallRegex.findAll(src)
-        .map { it.groupValues[1] }
-        .filter { isNonExemptEnglishLiteral(it) }
-        .toList()
+    private fun extractStringLiterals(expr: String): List<String> {
+        val literals = mutableListOf<String>()
+        var i = 0
+        val n = expr.length
+        while (i < n) {
+            if (expr[i] == '"') {
+                var j = i + 1
+                while (j < n) {
+                    if (expr[j] == '\\') {
+                        j += 2
+                        continue
+                    }
+                    if (expr[j] == '"') break
+                    if (expr[j] == '$' && j + 1 < n && expr[j + 1] == '{') {
+                        var depth = 1
+                        var k = j + 2
+                        var inStr = false
+                        while (k < n && depth > 0) {
+                            val c = expr[k]
+                            if (inStr) {
+                                if (c == '\\') {
+                                    k += 2
+                                    continue
+                                }
+                                if (c == '"') inStr = false
+                            } else {
+                                when (c) {
+                                    '"' -> inStr = true
+                                    '{' -> depth++
+                                    '}' -> depth--
+                                }
+                            }
+                            k++
+                        }
+                        if (depth == 0) {
+                            literals += extractStringLiterals(expr.slice((j + 2) until (k - 1)))
+                        }
+                        j = k
+                        continue
+                    }
+                    j++
+                }
+                if (j < n) {
+                    literals += expr.slice((i + 1) until j)
+                }
+                i = j + 1
+            } else {
+                i++
+            }
+        }
+        return literals
+    }
+
+    private fun extractTextArgExpression(argList: String): String? {
+        val args = splitTopLevelArgs(argList)
+        if (args.isEmpty()) return null
+        for (arg in args) {
+            val named = namedArgRegex.matchEntire(arg)
+            if (named != null && named.groupValues[1] == "text") {
+                return named.groupValues[2].trim()
+            }
+        }
+        val firstNamed = namedArgRegex.matchEntire(args[0])
+        return if (firstNamed == null) args[0].trim() else null
+    }
+
+    private fun findNonExemptTextLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (argList in extractCallArgs(src, "Text")) {
+            val textExpr = extractTextArgExpression(argList) ?: continue
+            for (lit in extractStringLiterals(textExpr)) {
+                if (isNonExemptEnglishLiteral(lit)) {
+                    results += lit
+                }
+            }
+        }
+        return results
+    }
+
+    private fun findNonExemptConditionalTextLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (argList in extractCallArgs(src, "Text")) {
+            val textExpr = extractTextArgExpression(argList) ?: continue
+            if (directStringLiteralRegex.matches(textExpr)) continue
+            for (lit in extractStringLiterals(textExpr)) {
+                if (isNonExemptEnglishLiteral(lit)) {
+                    results += lit
+                }
+            }
+        }
+        return results
+    }
 
     private fun extractCallArgs(src: String, callName: String): List<String> {
         val results = mutableListOf<String>()
@@ -218,7 +308,9 @@ class UiLocalizationCoverageTest {
 
         var localizedCount = 0
         var hardcodedEnglishCount = 0
+        var conditionalHardcodedCount = 0
         val offenders = mutableListOf<String>()
+        val conditionalOffenders = mutableListOf<String>()
 
         for (file in ktFiles) {
             val src = file.readText()
@@ -227,6 +319,12 @@ class UiLocalizationCoverageTest {
                 hardcodedEnglishCount++
                 if (offenders.size < 15) {
                     offenders += "${file.name}: \"$raw\""
+                }
+            }
+            for (raw in findNonExemptConditionalTextLiterals(src)) {
+                conditionalHardcodedCount++
+                if (conditionalOffenders.size < 15) {
+                    conditionalOffenders += "${file.name}: \"$raw\""
                 }
             }
         }
@@ -239,9 +337,10 @@ class UiLocalizationCoverageTest {
         assertTrue(
             "Hardcoded English Text literals exceeded zero-literal guardrail of $maxAllowed " +
                 "(coverage=${"%.2f".format(coverage * 100.0)}%, $localizedCount / $total; " +
-                "$hardcodedEnglishCount hardcoded English Text literals). " +
-                "Sample offenders: $offenders",
-            hardcodedEnglishCount <= maxAllowed,
+                "$hardcodedEnglishCount hardcoded English Text literals; " +
+                "$conditionalHardcodedCount conditional/dynamic Text literals). " +
+                "Sample offenders: $offenders; conditional offenders: $conditionalOffenders",
+            hardcodedEnglishCount <= maxAllowed && conditionalHardcodedCount == 0,
         )
     }
 
@@ -359,26 +458,29 @@ class UiLocalizationCoverageTest {
             .sortedBy { it.path }
             .toList()
 
-        val stringLiteralRegex = Regex("""^"((?:[^"\\]|\\.)*)"$""")
-        val namedStringArgRegex = Regex("""^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:[^"\\]|\\.)*)"$""")
-        val contentDescriptionRegex = Regex("""\bcontentDescription\s*=\s*"((?:[^"\\]|\\.)*)"""")
+        val semanticsLabelRegex = Regex("""\b(contentDescription|paneTitle)\s*=\s*"((?:[^"\\]|\\.)*)"""")
+
+        data class WrapperSpec(
+            val callName: String,
+            val paramNames: Set<String>,
+            val positionalIndices: Set<Int>,
+        )
 
         val wrapperSpecs = listOf(
-            "ThemedSwitchRow" to setOf("title", "summary"),
-            "ThemedRadioRow" to setOf("title", "summary"),
-            "ThemedSectionTitle" to setOf("title"),
-            "ThemedHudChip" to setOf("label"),
-            "showSnackbar" to setOf("message", "actionLabel"),
-        )
-        val dialogAndPanelWrapperSpecs = listOf(
-            "ThemedDialog" to setOf("title", "subtitle", "closeContentDescription", "paneTitleText"),
-            "ThemedCommerceConfirmationDialog" to setOf("title", "subtitle", "closeContentDescription", "paneTitleText"),
-            "ThemedToolPanel" to setOf("title", "subtitle", "closeContentDescription"),
-            "LinkpointAsyncStateContainer" to setOf("loadingLabel", "emptyMessage", "timeoutMessage", "errorMessage", "retryLabel"),
-        )
-        val zeroWrapperGuardedFiles = setOf(
-            "LindenPaymentModal.kt",
-            "GridSearchScreen.kt",
+            WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
+            WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
+            WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
+            WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
+            WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
+            WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
+            WrapperSpec("ThemedToolPanel", setOf("title", "subtitle", "closeContentDescription"), setOf(0)),
+            WrapperSpec("ThemedEntityIconButton", setOf("actionLabel", "fallbackEntity"), setOf(1)),
+            WrapperSpec("ThemedEntityActionButton", setOf("actionLabel", "fallbackEntity"), setOf(0)),
+            WrapperSpec("ThemedStatusBadge", setOf("label", "stateDescriptionText"), setOf(0)),
+            WrapperSpec("ThemedDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
+            WrapperSpec("ThemedCommerceConfirmationDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
+            WrapperSpec("ThemedBottomSheet", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(1)),
+            WrapperSpec("LinkpointAsyncStateContainer", setOf("loadingLabel", "emptyMessage", "timeoutMessage", "errorMessage", "retryLabel"), setOf(0)),
         )
 
         var totalHardcoded = 0
@@ -387,81 +489,65 @@ class UiLocalizationCoverageTest {
             "ThemedRadioRow" to 0,
             "ThemedSectionTitle" to 0,
             "ThemedHudChip" to 0,
-            "contentDescription" to 0,
             "showSnackbar" to 0,
-        )
-        var dialogAndPanelHardcoded = 0
-        val dialogAndPanelBreakdown = linkedMapOf(
+            "ThemedLabeledSlider" to 0,
+            "ThemedToolPanel" to 0,
+            "ThemedEntityIconButton" to 0,
+            "ThemedEntityActionButton" to 0,
+            "ThemedStatusBadge" to 0,
             "ThemedDialog" to 0,
             "ThemedCommerceConfirmationDialog" to 0,
-            "ThemedToolPanel" to 0,
+            "ThemedBottomSheet" to 0,
             "LinkpointAsyncStateContainer" to 0,
+            "contentDescription" to 0,
+            "paneTitle" to 0,
         )
-        val guardedSurfaceWrapperOffenders = mutableListOf<String>()
+        val sampleOffenders = mutableListOf<String>()
 
         for (file in ktFiles) {
             val src = file.readText()
-            for ((callName, paramNames) in wrapperSpecs) {
-                for (argList in extractCallArgs(src, callName)) {
+            for (spec in wrapperSpecs) {
+                for (argList in extractCallArgs(src, spec.callName)) {
                     for ((index, arg) in splitTopLevelArgs(argList).withIndex()) {
-                        val named = namedStringArgRegex.matchEntire(arg)
-                        val rawLiteral = when {
-                            named != null && named.groupValues[1] in paramNames -> named.groupValues[2]
-                            index == 0 -> stringLiteralRegex.matchEntire(arg)?.groupValues?.get(1)
+                        val named = namedArgRegex.matchEntire(arg)
+                        val expr = when {
+                            named != null && named.groupValues[1] in spec.paramNames -> named.groupValues[2].trim()
+                            named == null && index in spec.positionalIndices && !arg.startsWith("{") -> arg.trim()
                             else -> null
                         }
-                        if (rawLiteral != null && isNonExemptEnglishLiteral(rawLiteral)) {
-                            totalHardcoded++
-                            breakdown[callName] = breakdown.getValue(callName) + 1
-                        }
-                    }
-                }
-            }
-            for ((callName, paramNames) in dialogAndPanelWrapperSpecs) {
-                for (argList in extractCallArgs(src, callName)) {
-                    for ((index, arg) in splitTopLevelArgs(argList).withIndex()) {
-                        val named = namedStringArgRegex.matchEntire(arg)
-                        val rawLiteral = when {
-                            named != null && named.groupValues[1] in paramNames -> named.groupValues[2]
-                            index == 0 -> stringLiteralRegex.matchEntire(arg)?.groupValues?.get(1)
-                            else -> null
-                        }
-                        if (rawLiteral != null && isNonExemptEnglishLiteral(rawLiteral)) {
-                            dialogAndPanelHardcoded++
-                            dialogAndPanelBreakdown[callName] = dialogAndPanelBreakdown.getValue(callName) + 1
-                            if (file.name in zeroWrapperGuardedFiles) {
-                                guardedSurfaceWrapperOffenders += "${file.name}:$callName(\"$rawLiteral\")"
+                        if (expr != null) {
+                            val badLiterals = extractStringLiterals(expr).filter(::isNonExemptEnglishLiteral)
+                            if (badLiterals.isNotEmpty()) {
+                                totalHardcoded++
+                                breakdown[spec.callName] = breakdown.getValue(spec.callName) + 1
+                                if (sampleOffenders.size < 20) {
+                                    sampleOffenders += "${file.name}/${spec.callName}: ${badLiterals.first()}"
+                                }
                             }
                         }
                     }
                 }
             }
-            for (match in contentDescriptionRegex.findAll(src)) {
-                if (isNonExemptEnglishLiteral(match.groupValues[1])) {
+            for (match in semanticsLabelRegex.findAll(src)) {
+                val prop = match.groupValues[1]
+                val literal = match.groupValues[2]
+                if (isNonExemptEnglishLiteral(literal)) {
                     totalHardcoded++
-                    breakdown["contentDescription"] = breakdown.getValue("contentDescription") + 1
+                    breakdown[prop] = breakdown.getValue(prop) + 1
+                    if (sampleOffenders.size < 20) {
+                        sampleOffenders += "${file.name}/$prop: $literal"
+                    }
                 }
             }
         }
 
         val maxAllowed = 0
         assertTrue(
-            "Hardcoded English literals in wrapper composables, contentDescription, and showSnackbar " +
-                "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown). " +
+            "Hardcoded English literals in wrapper composables, contentDescription, paneTitle, and showSnackbar " +
+                "exceeded ratchet ceiling of $maxAllowed (found $totalHardcoded; breakdown=$breakdown; " +
+                "samples=$sampleOffenders). " +
                 "Extract new strings to values/strings_*.xml instead of adding hardcoded English literals.",
             totalHardcoded <= maxAllowed,
-        )
-        assertTrue(
-            "Guarded localized surfaces must contain zero hardcoded English dialog/panel/async wrapper literals " +
-                "(found $guardedSurfaceWrapperOffenders).",
-            guardedSurfaceWrapperOffenders.isEmpty(),
-        )
-        val maxAllowedDialogAndPanel = 42
-        assertTrue(
-            "Hardcoded English literals in dialog/panel/async wrapper composables exceeded ratchet ceiling of " +
-                "$maxAllowedDialogAndPanel (found $dialogAndPanelHardcoded; breakdown=$dialogAndPanelBreakdown). " +
-                "Extract new strings to values/strings_*.xml instead of adding hardcoded English literals.",
-            dialogAndPanelHardcoded <= maxAllowedDialogAndPanel,
         )
     }
 

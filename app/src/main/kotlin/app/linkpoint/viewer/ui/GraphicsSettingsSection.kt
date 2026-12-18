@@ -406,19 +406,26 @@ internal fun GraphicsSettingsPanel(
         savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
     }
     val statusLabel = when {
-        activeSavedPreset != null -> "Preset: ${activeSavedPreset.name}"
+        activeSavedPreset != null -> stringResource(R.string.settings_graphics_status_preset, activeSavedPreset.name)
         exactPreset != null -> exactPreset.label
-        else -> "Custom (~${GraphicsPreset.byLevel(sliderLevel).label})"
+        else -> stringResource(R.string.settings_graphics_status_custom, GraphicsPreset.byLevel(sliderLevel).label)
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, presetGroup, cs, lp)
     val performHaptic = app.linkpoint.viewer.ui.components.rememberHapticPerformer()
 
-    val batterySuffix = if (batterySaver) " · Battery Saver (30 FPS)" else ""
+    val batterySuffix = if (batterySaver) stringResource(R.string.settings_graphics_battery_saver_suffix) else ""
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_graphics_panel_title),
-        subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · $maxDrawnObjects objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
+        subtitle = stringResource(
+            R.string.settings_graphics_panel_subtitle,
+            statusLabel,
+            drawDistanceMeters.roundToInt(),
+            maxDrawnObjects,
+            "%.2f".format(lodFactor),
+            batterySuffix,
+        ),
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -448,9 +455,9 @@ internal fun GraphicsSettingsPanel(
         ThemedSwitchRow(
             title = stringResource(R.string.settings_graphics_badge_battery_saver),
             summary = if (batterySaver) {
-                "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life"
+                stringResource(R.string.settings_graphics_battery_saver_summary_active)
             } else {
-                "Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency"
+                stringResource(R.string.settings_graphics_battery_saver_summary_off)
             },
             checked = batterySaver,
             onCheckedChange = { host.setBatterySaverEnabled(it) },
@@ -563,9 +570,9 @@ internal fun GraphicsSettingsPanel(
         )
 
         ThemedLabeledSlider(
-            label = "Performance vs. Quality",
+            label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
             summary = exactPreset?.summary
-                ?: "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile",
+                ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
             value = sliderLevel.toFloat(),
             onValueChange = { raw ->
                 val target = GraphicsPreset.byLevel(raw.roundToInt())
@@ -826,8 +833,8 @@ internal fun GraphicsSettingsPanel(
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedLabeledSlider(
-                    label = "Draw Distance",
-                    summary = "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)",
+                    label = stringResource(R.string.settings_graphics_draw_distance_label),
+                    summary = stringResource(R.string.settings_graphics_draw_distance_summary),
                     value = drawDistanceMeters,
                     onValueChange = { host.setDrawDistanceMeters(it) },
                     valueRange = WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS..WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
@@ -835,8 +842,8 @@ internal fun GraphicsSettingsPanel(
                     sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
                 )
                 ThemedLabeledSlider(
-                    label = "Max Rendered Objects",
-                    summary = "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls",
+                    label = stringResource(R.string.settings_graphics_max_objects_label),
+                    summary = stringResource(R.string.settings_graphics_max_objects_summary),
                     value = maxDrawnObjects.toFloat(),
                     onValueChange = { host.setMaxDrawnObjects(it.roundToInt()) },
                     valueRange = WorldRenderOptimization.MIN_DRAWN_OBJECTS.toFloat()..WorldRenderOptimization.MAX_DRAWN_OBJECTS.toFloat(),
@@ -880,13 +887,20 @@ internal fun GraphicsSettingsPanel(
                     title = stringResource(R.string.settings_graphics_predictive_preload),
                     summary = if (predictivePreloading) {
                         val statsSuffix = if (predictiveTelemetry.totalMipsDecoded > 0L || predictiveTelemetry.totalMipsUpgraded > 0L) {
-                            " · ${predictiveTelemetry.totalMipsDecoded} preview mips preloaded, ${predictiveTelemetry.totalMipsUpgraded} upgraded"
+                            stringResource(
+                                R.string.settings_graphics_predictive_preload_stats_suffix,
+                                predictiveTelemetry.totalMipsDecoded,
+                                predictiveTelemetry.totalMipsUpgraded,
+                            )
                         } else {
                             ""
                         }
-                        "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view$statsSuffix"
+                        stringResource(
+                            R.string.settings_graphics_predictive_preload_summary_active,
+                            statsSuffix,
+                        )
                     } else {
-                        "Off — textures load only after objects enter the active viewport"
+                        stringResource(R.string.settings_graphics_predictive_preload_summary_off)
                     },
                     checked = predictivePreloading,
                     onCheckedChange = { host.setPredictiveTexturePreloading(it) },
@@ -895,9 +909,9 @@ internal fun GraphicsSettingsPanel(
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_keep_world_bg),
                     summary = if (keepWorldInBackground) {
-                        "Active — pauses GPU drawing when swapping to IMs, Chat, Map, or More without rebuilding the 3D scene"
+                        stringResource(R.string.settings_graphics_keep_world_bg_summary_active)
                     } else {
-                        "Off — destroys and rebuilds the 3D view every time you leave the World tab (saves RAM on low-memory devices)"
+                        stringResource(R.string.settings_graphics_keep_world_bg_summary_off)
                     },
                     checked = keepWorldInBackground,
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
@@ -918,8 +932,8 @@ internal fun GraphicsSettingsPanel(
 
             GraphicsSettingsTab.MESH_AVATARS -> {
                 ThemedLabeledSlider(
-                    label = "Object & Mesh Detail (LOD Factor)",
-                    summary = "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS",
+                    label = stringResource(R.string.settings_graphics_lod_factor_label),
+                    summary = stringResource(R.string.settings_graphics_lod_factor_summary),
                     value = lodFactor,
                     onValueChange = { host.setLodFactor(it) },
                     valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
@@ -927,8 +941,8 @@ internal fun GraphicsSettingsPanel(
                     sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
                 )
                 ThemedLabeledSlider(
-                    label = "Max Avatar Complexity (ARC)",
-                    summary = "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate",
+                    label = stringResource(R.string.settings_graphics_max_arc_label),
+                    summary = stringResource(R.string.settings_graphics_max_arc_summary),
                     value = maxArc.toFloat(),
                     onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
                     valueRange = 20_000f..350_000f,
@@ -939,9 +953,9 @@ internal fun GraphicsSettingsPanel(
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_hw_bone_skinning),
                     summary = if (gpuSkinning) {
-                        "Rigged avatars & Animesh skin on GPU via Filament's core prim materials"
+                        stringResource(R.string.settings_graphics_hw_bone_skinning_summary_active)
                     } else {
-                        "Off — CPU vertex skinning fallback for all rigged meshes"
+                        stringResource(R.string.settings_graphics_hw_bone_skinning_summary_off)
                     },
                     checked = gpuSkinning,
                     onCheckedChange = { host.setGpuSkinningEnabled(it) },
@@ -984,8 +998,8 @@ internal fun GraphicsSettingsPanel(
                     title = stringResource(R.string.settings_graphics_atmospheric_sky),
                     summary = when {
                         !backendCap.dynamicSkyIblEnabled -> backendCap.dynamicSkyIblUnsupportedSummary
-                        skyIbl -> "Sky, reflections and IBL lighting follow the region's EEP day cycle"
-                        else -> "Off — flat sky and legacy ambient lighting"
+                        skyIbl -> stringResource(R.string.settings_graphics_atmospheric_sky_summary_active)
+                        else -> stringResource(R.string.settings_graphics_atmospheric_sky_summary_off)
                     },
                     checked = if (backendCap.dynamicSkyIblEnabled) skyIbl else false,
                     enabled = backendCap.dynamicSkyIblEnabled,
@@ -997,7 +1011,10 @@ internal fun GraphicsSettingsPanel(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = SettingsThemeStyle.formatTitle("Shadows", layout),
+                        text = SettingsThemeStyle.formatTitle(
+                            stringResource(R.string.settings_graphics_shadows_title),
+                            layout,
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1039,7 +1056,7 @@ internal fun GraphicsSettingsPanel(
                     if (effectiveShadowDetail >= 1 && backendCap.sunMoonEnabled) {
                         Spacer(Modifier.height(4.dp))
                         ThemedLabeledSlider(
-                            label = "Shadow Map Resolution Scale",
+                            label = stringResource(R.string.settings_graphics_shadow_scale_label),
                             value = shadowScale,
                             onValueChange = { host.setShadowResolutionScale(it) },
                             valueRange = 0.5f..1.5f,
@@ -1194,7 +1211,7 @@ internal fun GraphicsSettingsPanel(
                 )
                 if (godRaysChecked) {
                     ThemedLabeledSlider(
-                        label = "God-Ray Intensity",
+                        label = stringResource(R.string.settings_graphics_god_rays_intensity_label),
                         value = auroraSettings.godRaysIntensity,
                         onValueChange = host::setAuroraGodRaysIntensity,
                         valueRange = 0f..1f,
@@ -1223,7 +1240,7 @@ internal fun GraphicsSettingsPanel(
                 )
                 if (skyAuroraChecked) {
                     ThemedLabeledSlider(
-                        label = "Sky Aurora Intensity",
+                        label = stringResource(R.string.settings_graphics_sky_aurora_intensity_label),
                         value = auroraSettings.skyAuroraIntensity,
                         onValueChange = host::setAuroraSkyIntensity,
                         valueRange = 0f..1f,
@@ -1232,8 +1249,8 @@ internal fun GraphicsSettingsPanel(
                     )
                 }
                 ThemedLabeledSlider(
-                    label = "Atmospheric Fog Density",
-                    summary = "Scales atmospheric distance haze (plus height falloff and sun inscatter on GLES)",
+                    label = stringResource(R.string.settings_graphics_fog_density_label),
+                    summary = stringResource(R.string.settings_graphics_fog_density_summary),
                     value = auroraSettings.fogDensityMultiplier,
                     onValueChange = host::setAuroraFogDensityMultiplier,
                     valueRange = 0f..2f,
@@ -1242,7 +1259,7 @@ internal fun GraphicsSettingsPanel(
                 )
                 val bloomStrengthBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
                 ThemedLabeledSlider(
-                    label = "Bloom Glow Strength",
+                    label = stringResource(R.string.settings_graphics_bloom_strength_label),
                     summary = stringResource(
                         when (controlCap.bloomStrengthSummaryKey(glowOn)) {
                             BloomStrengthSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_bloom_strength_summary_battery_saver
@@ -1265,8 +1282,8 @@ internal fun GraphicsSettingsPanel(
 
             GraphicsSettingsTab.HARDWARE -> {
                 ThemedLabeledSlider(
-                    label = "GPU Texture Memory (VRAM Budget)",
-                    summary = "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+                    label = stringResource(R.string.settings_graphics_vram_budget_label),
+                    summary = stringResource(R.string.settings_graphics_vram_budget_summary),
                     value = vramBudgetMb.toFloat(),
                     onValueChange = { host.setVramBudgetMb(it.toInt()) },
                     valueRange = 64f..1024f,
@@ -1298,15 +1315,25 @@ internal fun GraphicsSettingsPanel(
                 }
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_openxr_stereo),
-                    summary = "Runtime: ${xrStatus.runtimeName}" +
-                        if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
+                    summary = if (stereoPreview) {
+                        stringResource(
+                            R.string.settings_graphics_openxr_stereo_summary_active,
+                            xrStatus.runtimeName,
+                            "%.0f".format(xrIpdMm),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.settings_graphics_openxr_stereo_summary_off,
+                            xrStatus.runtimeName,
+                        )
+                    },
                     checked = stereoPreview,
                     onCheckedChange = { host.setStereoPreviewEnabled(it) },
                     modifier = Modifier.testTag("settings_stereo_toggle"),
                 )
                 if (stereoPreview) {
                     ThemedLabeledSlider(
-                        label = "Interpupillary Distance (IPD)",
+                        label = stringResource(R.string.settings_graphics_ipd_label),
                         value = xrIpdMm,
                         onValueChange = { host.setXrIpdMm(it) },
                         valueRange = 55f..74f,
@@ -1316,9 +1343,9 @@ internal fun GraphicsSettingsPanel(
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_graphics_imu_head_tracking),
                         summary = if (xrStatus.hasRotationSensor) {
-                            "Uses device rotation sensor to steer stereo view"
+                            stringResource(R.string.settings_graphics_imu_head_tracking_summary_available)
                         } else {
-                            "No rotation-vector sensor detected on this device"
+                            stringResource(R.string.settings_graphics_imu_head_tracking_summary_unavailable)
                         },
                         checked = xrHeadTracking,
                         onCheckedChange = { host.setXrHeadTrackingEnabled(it) },

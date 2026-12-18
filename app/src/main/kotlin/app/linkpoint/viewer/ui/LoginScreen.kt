@@ -104,6 +104,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
 import app.linkpoint.viewer.security.BiometricUnlockAttemptGuard
 import app.linkpoint.viewer.security.BiometricUnlockBannerRole
+import app.linkpoint.viewer.security.BiometricUnlockFailureReason
 import app.linkpoint.viewer.security.BiometricUnlockFeedback
 import app.linkpoint.viewer.security.BiometricUnlockFeedbackPolicy
 import app.linkpoint.viewer.security.BiometricUnlockOutcome
@@ -348,11 +349,11 @@ fun LoginScreen(host: ViewerHost) {
         biometricUnlockMessageName = BiometricUnlockFeedbackPolicy.reduce(biometricUnlockFeedback, event)?.message?.name
         biometricUnlockError = null
     }
-    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, String?) -> Unit = { outcome, detail ->
+    val applyBiometricUnlockFeedback: (BiometricUnlockOutcome, Int?) -> Unit = { outcome, errorCode ->
         val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
         biometricUnlockMessageName = feedback?.message?.name
         if (feedback != null) biometricUnlockToken = BiometricUnlockFeedbackPolicy.nextAnnouncementToken(biometricUnlockToken)
-        biometricUnlockError = formatBiometricUnlockErrorMessage(context, outcome, detail)
+        biometricUnlockError = formatBiometricUnlockErrorMessage(context, outcome, errorCode)
         if (feedback?.shouldClearSavedPasswordAvailability == true) hasSavedPasswordForAccount = false
         if (feedback?.shouldFocusPasswordField == true) requestPasswordFocusSafely(passwordFocusRequester)
     }
@@ -368,9 +369,9 @@ fun LoginScreen(host: ViewerHost) {
                 biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
                 targetGridKey = targetGridKey,
                 targetName = targetName,
-                onOutcome = { outcome, detail ->
+                onOutcome = { outcome, errorCode ->
                     if (unlockGuard.complete(attempt, currentAccountKey)) {
-                        applyBiometricUnlockFeedback(outcome, detail)
+                        applyBiometricUnlockFeedback(outcome, errorCode)
                     }
                 },
                 onUnlocked = { targetKey, stored ->
@@ -2090,8 +2091,10 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
                     .then(
                         when {
                             !biometricUnlockAnnounce -> Modifier
+
                             feedback?.announcement == BiometricUnlockAnnouncement.ASSERTIVE ->
                                 Modifier.linkpointAssertiveAlert()
+
                             else -> Modifier.linkpointPoliteStatus()
                         },
                     )
@@ -3184,7 +3187,7 @@ private fun autoLoginFromOfflineHub(
 private fun formatBiometricUnlockErrorMessage(
     context: android.content.Context,
     outcome: BiometricUnlockOutcome,
-    detail: String?,
+    errorCode: Int?,
 ): String? = when (outcome) {
     BiometricUnlockOutcome.UNLOCKED -> null
 
@@ -3197,8 +3200,26 @@ private fun formatBiometricUnlockErrorMessage(
     BiometricUnlockOutcome.UNAVAILABLE ->
         context.getString(R.string.shell_login_biometric_unavailable)
 
-    BiometricUnlockOutcome.FAILED ->
-        context.getString(R.string.shell_login_biometric_failed, detail.orEmpty())
+    // Vendor errString is unlocalized system text; show the localized
+    // reason category for the error code instead (c726 audit item 4).
+    BiometricUnlockOutcome.FAILED -> context.getString(
+        R.string.shell_login_biometric_failed,
+        context.getString(
+            when (BiometricGatePolicy.failureReasonFor(errorCode)) {
+                BiometricUnlockFailureReason.LOCKOUT ->
+                    R.string.shell_login_biometric_failed_lockout
+
+                BiometricUnlockFailureReason.TIMEOUT ->
+                    R.string.shell_login_biometric_failed_timeout
+
+                BiometricUnlockFailureReason.HARDWARE_UNAVAILABLE ->
+                    R.string.shell_login_biometric_failed_hardware
+
+                BiometricUnlockFailureReason.GENERIC ->
+                    R.string.shell_login_biometric_failed_generic
+            },
+        ),
+    )
 }
 
 private fun launchSavedAccountUnlock(
@@ -3207,7 +3228,7 @@ private fun launchSavedAccountUnlock(
     biometricAccountUnlockEnabled: Boolean,
     targetGridKey: String,
     targetName: String,
-    onOutcome: (BiometricUnlockOutcome, String?) -> Unit,
+    onOutcome: (BiometricUnlockOutcome, Int?) -> Unit,
     onUnlocked: (targetKey: String, storedPassword: String) -> Unit,
 ) {
     val targetKey = "$targetGridKey|$targetName"
@@ -3245,7 +3266,7 @@ private fun launchSavedAccountUnlock(
                 } else {
                     onOutcome(
                         outcome,
-                        (authResult as? BiometricAuthResult.Failed)?.message,
+                        (authResult as? BiometricAuthResult.Failed)?.errorCode,
                     )
                 }
             }
