@@ -771,6 +771,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">UUID фото реальной жизни (необязательно)</string>
     <string name="social_profile_extras_item_snapshot_cd">Снимок для %1$s</string>
     <string name="social_profile_extras_listing_title">Заголовок объявления</string>
+    <string name="social_profile_extras_loading_classifieds">Загрузка объявлений…</string>
+    <string name="social_profile_extras_loading_notes">Загрузка заметок…</string>
+    <string name="social_profile_extras_loading_picks">Загрузка избранного…</string>
     <string name="social_profile_extras_mature_listing">Объявление с контентом Moderate</string>
     <string name="social_profile_extras_no_classifieds_listed">Объявлений нет.</string>
     <string name="social_profile_extras_no_picks_listed">Избранных мест нет.</string>

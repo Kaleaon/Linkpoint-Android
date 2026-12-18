@@ -326,29 +326,35 @@ fun WorldActionSheet(
     val overrides by host.avatarOverrides.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
+    val obj = hit.obj
+    val targetId = hit.fullId ?: obj.fullId
     val hideNames =
         remember(rlvaEnabled, rlvaRestrictions) {
             rlvaEnabled && !session.rlva.canShowNames()
         }
-    val maxTouchDist =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
+    val touchReach =
+        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+            session.queryRlvaTouchReach(
+                localId = obj.localId,
+                position = hit.worldPoint,
+                rlvaEnabled = rlvaEnabled,
+            )
         }
-    val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
-    val canSitByRlva =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            !rlvaEnabled || session.rlva.canSit()
+    val maxTouchDist = touchReach.maxDistanceMeters
+    val touchBlockedByRlva = touchReach.blockedByRlva
+    val sitReach =
+        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+            session.queryRlvaSitReach(
+                targetId = targetId,
+                rlvaEnabled = rlvaEnabled,
+            )
         }
-    val maxSitDist =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
-        }
-    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
-    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
+    val maxSitDist = sitReach.maxDistanceMeters
+    val sitTooFarByRlva = sitReach.blockedByDistance
+    val sitBlockedByRlva = sitReach.blockedByRlva
     val cs = MaterialTheme.colorScheme
 
-    val obj = hit.obj
-    val targetId = hit.fullId ?: obj.fullId
     val liveObj =
         if (!hit.isAvatar && targetId != null) {
             session.scene.findByFullId(targetId) ?: obj
@@ -976,7 +982,7 @@ fun WorldActionSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (sitTooFarByRlva) {
+                            text = if (sitTooFarByRlva && maxSitDist != null) {
                                 stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
                             } else {
                                 stringResource(R.string.world_action_sit_blocked_rlva)
@@ -1776,23 +1782,34 @@ fun ObjectDetailsDialog(
     val knownNames by session.knownNames.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
-    val canSitByRlva =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            !rlvaEnabled || session.rlva.canSit()
+    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
+    val obj = hit.obj
+    val targetId = hit.fullId ?: obj.fullId
+    val touchReach =
+        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+            session.queryRlvaTouchReach(
+                localId = obj.localId,
+                position = hit.worldPoint,
+                rlvaEnabled = rlvaEnabled,
+            )
         }
+    val maxTouchDist = touchReach.maxDistanceMeters
+    val touchBlockedByRlva = touchReach.blockedByRlva
     val canUnsitByRlva =
         remember(rlvaEnabled, rlvaRestrictions) {
             !rlvaEnabled || session.rlva.canUnsit()
         }
-    val maxSitDist =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
+    val sitReach =
+        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+            session.queryRlvaSitReach(
+                targetId = targetId,
+                rlvaEnabled = rlvaEnabled,
+            )
         }
-    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
-    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
+    val maxSitDist = sitReach.maxDistanceMeters
+    val sitTooFarByRlva = sitReach.blockedByDistance
+    val sitBlockedByRlva = sitReach.blockedByRlva
     val unsitBlockedByRlva = !canUnsitByRlva
-    val obj = hit.obj
-    val targetId = hit.fullId ?: obj.fullId
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
     val dialogMediaFace = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
     val dialogMediaImpl =
@@ -1913,16 +1930,27 @@ fun ObjectDetailsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 ThemedButton(
+                    enabled = !touchBlockedByRlva,
                     onClick = {
-                        if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                        if (touchBlockedByRlva) {
+                            feedback = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                        } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
                                 val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                             }
                         ) {
                             feedback = "Touched $displayName"
                         }
                     },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            if (touchBlockedByRlva) {
+                                stateDescription = rlvaLockedState
+                            }
+                        }
+                        .testTag("object_dialog_touch"),
                 ) {
                     Text(
                         props?.touchName?.takeIf { it.isNotBlank() }
@@ -1930,7 +1958,6 @@ fun ObjectDetailsDialog(
                     )
                 }
 
-                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
                 if (isSeated) {
                     ThemedButton(
                         enabled = !unsitBlockedByRlva,

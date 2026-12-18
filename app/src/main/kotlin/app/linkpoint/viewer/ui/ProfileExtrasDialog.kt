@@ -1129,7 +1129,7 @@ fun ProfileExtrasDialog(
                     LinkpointAsyncStateContainer(
                         state = picksState,
                         modifier = Modifier.fillMaxWidth(),
-                        loadingLabel = "Loading picks…",
+                        loadingLabel = stringResource(R.string.social_profile_extras_loading_picks),
                         loadingLayout = LinkpointLoadingLayout.Block,
                         emptyMessage = stringResource(R.string.social_profile_extras_no_picks_listed),
                         errorMessage = picksLoadFailedMsg,
@@ -1490,7 +1490,7 @@ fun ProfileExtrasDialog(
                     LinkpointAsyncStateContainer(
                         state = classifiedsState,
                         modifier = Modifier.fillMaxWidth(),
-                        loadingLabel = "Loading classifieds…",
+                        loadingLabel = stringResource(R.string.social_profile_extras_loading_classifieds),
                         loadingLayout = LinkpointLoadingLayout.Block,
                         emptyMessage = stringResource(R.string.social_profile_extras_no_classifieds_listed),
                         errorMessage = classifiedsLoadFailedMsg,
@@ -1672,7 +1672,7 @@ fun ProfileExtrasDialog(
                     LinkpointAsyncStateContainer(
                         state = notesState,
                         modifier = Modifier.fillMaxWidth(),
-                        loadingLabel = "Loading notes…",
+                        loadingLabel = stringResource(R.string.social_profile_extras_loading_notes),
                         loadingLayout = LinkpointLoadingLayout.Block,
                         errorMessage = notesLoadFailedMsg,
                         onRetry = { notesLoadAttempt++ },

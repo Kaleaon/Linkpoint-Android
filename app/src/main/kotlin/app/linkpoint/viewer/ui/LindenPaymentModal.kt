@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -240,24 +243,60 @@ object LindenPaymentModalDefaults {
         return PaymentValidationResult.Valid(quotedFeeLinden)
     }
 
-    fun validationMessage(validation: PaymentValidationResult): String? = when (validation) {
-        is PaymentValidationResult.Valid -> null
+    @StringRes
+    fun validationMessageRes(validation: PaymentValidationResult): Int? = when (validation) {
+        is PaymentValidationResult.Valid,
+        PaymentValidationResult.EmptyAmount,
+        -> null
 
-        PaymentValidationResult.EmptyAmount -> null
+        PaymentValidationResult.InvalidAmount -> R.string.commerce_linden_payment_error_invalid_amount
 
-        PaymentValidationResult.InvalidAmount -> "Enter a whole-number amount of at least L$ 1."
+        PaymentValidationResult.BalanceUnavailable -> R.string.commerce_linden_payment_error_balance_unavailable
 
-        PaymentValidationResult.BalanceUnavailable -> "Waiting for your L$ balance from the grid. Tap Refresh to retry."
+        is PaymentValidationResult.InsufficientBalance -> R.string.commerce_linden_payment_error_insufficient_balance
 
-        is PaymentValidationResult.InsufficientBalance ->
-            "Insufficient balance: L$ ${validation.requested} exceeds your available L$ ${validation.available}."
+        PaymentValidationResult.SelfTransferNotAllowed -> R.string.commerce_linden_payment_error_self_transfer
 
-        PaymentValidationResult.SelfTransferNotAllowed -> "You cannot send L$ to yourself."
+        PaymentValidationResult.CustomAmountHidden -> R.string.commerce_linden_payment_error_custom_amount_hidden
 
-        PaymentValidationResult.CustomAmountHidden -> "This vendor only accepts its preset L$ buttons."
-
-        PaymentValidationResult.ObjectNotPayable -> "This object has disabled all L$ payment options."
+        PaymentValidationResult.ObjectNotPayable -> R.string.commerce_linden_payment_error_object_not_payable
     }
+
+    fun validationMessage(
+        validation: PaymentValidationResult,
+        resolveString: (resId: Int, args: Array<out Any>) -> String,
+        locale: Locale = Locale.getDefault(),
+    ): String? {
+        val resId = validationMessageRes(validation) ?: return null
+        return when (validation) {
+            is PaymentValidationResult.InsufficientBalance -> resolveString(
+                resId,
+                arrayOf(
+                    LocaleFormatters.formatLinden(validation.requested, locale = locale),
+                    LocaleFormatters.formatLinden(validation.available, locale = locale),
+                ),
+            )
+
+            PaymentValidationResult.InvalidAmount -> resolveString(
+                resId,
+                arrayOf(LocaleFormatters.formatLinden(1, locale = locale)),
+            )
+
+            else -> resolveString(resId, emptyArray())
+        }
+    }
+
+    fun validationMessage(
+        validation: PaymentValidationResult,
+        context: Context,
+        locale: Locale = Locale.getDefault(),
+    ): String? = validationMessage(
+        validation = validation,
+        resolveString = { resId, args ->
+            if (args.isEmpty()) context.getString(resId) else context.getString(resId, *args)
+        },
+        locale = locale,
+    )
 
     fun canAdvanceToConfirmation(step: PaymentModalStep, validation: PaymentValidationResult): Boolean = step == PaymentModalStep.ENTRY && validation is PaymentValidationResult.Valid
 
@@ -441,7 +480,7 @@ fun LindenPaymentModal(
     val customVisible = remember(target.isResident, payPrice) {
         LindenPaymentModalDefaults.isCustomInputVisible(target.isResident, payPrice)
     }
-    val validationText = LindenPaymentModalDefaults.validationMessage(evaluation.validation)
+    val validationText = localizedValidationMessage(evaluation.validation)
     val guardrailEvaluation = remember(
         evaluation.effectiveAmount,
         target,
@@ -463,27 +502,30 @@ fun LindenPaymentModal(
     }
 
     val effectiveAmount = evaluation.effectiveAmount
-    val formattedAmount = effectiveAmount?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
-    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: "L$ —"
+    val formattedAmount = effectiveAmount?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —")
+    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —")
     val projectedBalance = if (balance != null && effectiveAmount != null) balance!! - effectiveAmount else null
     val formattedProjectedBalance = projectedBalance?.let {
-        CommerceConfirmationDialogDefaults.formatSignedLinden(it) { amount ->
-            BuyLandModalDefaults.formatWholeNumber(amount)
-        }
-    } ?: "L$ —"
+        LocaleFormatters.formatSignedLinden(it)
+    } ?: LocaleFormatters.isolateLtr("L$ —")
     val insufficientFunds = evaluation.validation is PaymentValidationResult.InsufficientBalance ||
         (projectedBalance != null && projectedBalance < 0)
 
     ThemedCommerceConfirmationDialog(
         title = when {
             target is PaymentTarget.AssetUploadFee -> stringResource(R.string.commerce_linden_payment_modal_confirm_upload_fee)
-            step == PaymentModalStep.CONFIRM -> "Confirm L$ Payment"
-            else -> "Pay L$"
+            step == PaymentModalStep.CONFIRM -> stringResource(R.string.commerce_linden_payment_modal_confirm_title)
+            else -> stringResource(R.string.commerce_linden_payment_modal_pay_title)
         },
         subtitle = when (target) {
-            is PaymentTarget.AssetUploadFee -> "${target.assetTypeLabel} Upload"
-            is PaymentTarget.Resident -> "Resident Transfer"
-            is PaymentTarget.InWorldObject -> "In-World Object Payment"
+            is PaymentTarget.AssetUploadFee -> stringResource(
+                R.string.commerce_linden_payment_modal_asset_upload_subtitle,
+                LocaleFormatters.isolateBidi(target.assetTypeLabel),
+            )
+
+            is PaymentTarget.Resident -> stringResource(R.string.commerce_linden_payment_modal_resident_transfer_subtitle)
+
+            is PaymentTarget.InWorldObject -> stringResource(R.string.commerce_linden_payment_modal_object_payment_subtitle)
         },
         onDismissRequest = handleDismiss,
         canDismiss = !authenticatingBiometric,
@@ -520,7 +562,7 @@ fun LindenPaymentModal(
                         color = cs.onSurfaceVariant,
                     )
                     Text(
-                        text = recipientName,
+                        text = LocaleFormatters.isolateBidi(recipientName),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -541,7 +583,7 @@ fun LindenPaymentModal(
                                 color = cs.onSurfaceVariant,
                             )
                             Text(
-                                text = ownerDisplayName ?: "—",
+                                text = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.testTag("payment_owner_name"),
@@ -618,17 +660,14 @@ fun LindenPaymentModal(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = handleDismiss,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
-                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
                             onClick = { retryToken++ },
                             modifier = Modifier
@@ -661,11 +700,13 @@ fun LindenPaymentModal(
                 step == PaymentModalStep.ENTRY -> {
                     if (presets.isNotEmpty()) {
                         ThemedSectionTitle(
-                            if (target.isResident) {
-                                stringResource(R.string.commerce_payment_quick_amounts)
-                            } else {
-                                stringResource(R.string.commerce_payment_vendor_amounts)
-                            },
+                            stringResource(
+                                if (target.isResident) {
+                                    R.string.commerce_linden_payment_modal_quick_amounts
+                                } else {
+                                    R.string.commerce_linden_payment_modal_vendor_amounts
+                                },
+                            ),
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -784,10 +825,8 @@ fun LindenPaymentModal(
 
                     val canReview = LindenPaymentModalDefaults.canAdvanceToConfirmation(step, evaluation.validation)
                     val validAmt = (evaluation.validation as? PaymentValidationResult.Valid)?.amount
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = onDismiss,
@@ -798,7 +837,6 @@ fun LindenPaymentModal(
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_cancel))
                         }
-                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
                             enabled = canReview,
                             onClick = {
@@ -812,9 +850,12 @@ fun LindenPaymentModal(
                         ) {
                             Text(
                                 if (validAmt != null) {
-                                    stringResource(R.string.commerce_payment_review_amount, validAmt)
+                                    stringResource(
+                                        R.string.commerce_linden_payment_modal_review_amount,
+                                        LocaleFormatters.formatLinden(validAmt),
+                                    )
                                 } else {
-                                    stringResource(R.string.commerce_payment_review_action)
+                                    stringResource(R.string.commerce_linden_payment_modal_review_payment)
                                 },
                             )
                         }
@@ -850,16 +891,16 @@ fun LindenPaymentModal(
                                 is PaymentTarget.AssetUploadFee -> {
                                     ConfirmationDetailRow(
                                         label = stringResource(R.string.commerce_linden_payment_modal_asset),
-                                        value = recipientName,
+                                        value = LocaleFormatters.isolateBidi(recipientName),
                                     )
                                     ConfirmationDetailRow(
                                         label = stringResource(R.string.commerce_linden_payment_modal_asset_type),
-                                        value = target.assetTypeLabel,
+                                        value = LocaleFormatters.isolateBidi(target.assetTypeLabel),
                                     )
                                     target.targetFolderName?.takeIf { it.isNotBlank() }?.let { folder ->
                                         ConfirmationDetailRow(
                                             label = stringResource(R.string.commerce_linden_payment_modal_target_folder),
-                                            value = folder,
+                                            value = LocaleFormatters.isolateBidi(folder),
                                         )
                                     }
                                     ConfirmationDetailRow(
@@ -890,7 +931,7 @@ fun LindenPaymentModal(
                                         )
                                     }
                                     ConfirmationDetailRow(
-                                        label = "Exact Amount",
+                                        label = stringResource(R.string.commerce_linden_payment_modal_exact_amount),
                                         value = LocaleFormatters.formatLinden(confirmedAmount),
                                         emphasize = true,
                                     )
@@ -901,7 +942,7 @@ fun LindenPaymentModal(
                                     )
                                     if (target.isResident && cleanNote.isNotEmpty()) {
                                         ConfirmationDetailRow(
-                                            label = "Note",
+                                            label = stringResource(R.string.commerce_linden_payment_modal_note),
                                             value = cleanNote,
                                         )
                                     }
@@ -1026,20 +1067,18 @@ fun LindenPaymentModal(
 
                             is PaymentSubmissionResult.Rejected -> {
                                 submitRejectedReason = result.reason
-                                submitError = LindenPaymentModalDefaults.validationMessage(result.reason)
-                                    ?: "Payment rejected locally."
+                                submitError = LindenPaymentModalDefaults.validationMessage(result.reason, context)
+                                    ?: context.getString(R.string.commerce_linden_payment_error_rejected_locally)
                             }
 
                             PaymentSubmissionResult.Disconnected -> {
                                 submitRejectedReason = null
-                                submitError = "Disconnected from simulator. Payment was not sent."
+                                submitError = context.getString(R.string.commerce_linden_payment_error_disconnected)
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (target is PaymentTarget.AssetUploadFee) {
                             ThemedButton(
@@ -1068,7 +1107,6 @@ fun LindenPaymentModal(
                                 Text(stringResource(R.string.commerce_linden_payment_modal_back))
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
                             enabled = canConfirmSend,
                             onClick = {
@@ -1154,6 +1192,25 @@ fun LindenPaymentModal(
                 showGuardrailsDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun localizedValidationMessage(validation: PaymentValidationResult): String? {
+    val resId = LindenPaymentModalDefaults.validationMessageRes(validation) ?: return null
+    return when (validation) {
+        is PaymentValidationResult.InsufficientBalance -> stringResource(
+            resId,
+            LocaleFormatters.formatLinden(validation.requested),
+            LocaleFormatters.formatLinden(validation.available),
+        )
+
+        PaymentValidationResult.InvalidAmount -> stringResource(
+            resId,
+            LocaleFormatters.formatLinden(1),
+        )
+
+        else -> stringResource(resId)
     }
 }
 
@@ -1253,7 +1310,7 @@ fun BalanceAndPaymentsDialog(
                     )
                     Text(
                         text = balance?.let { LocaleFormatters.formatLinden(it) }
-                            ?: stringResource(R.string.commerce_linden_placeholder),
+                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
@@ -1379,12 +1436,14 @@ internal fun PaymentNoticeRow(
         PaymentStatus.FAILED -> errColor
         PaymentStatus.SENT -> infoColor
     }
-    val statusLabel = when (notice.status) {
-        PaymentStatus.SENT -> "Sent"
-        PaymentStatus.CONFIRMED -> "Confirmed"
-        PaymentStatus.RECEIVED -> "Received"
-        PaymentStatus.FAILED -> "Failed"
-    }
+    val statusLabel = stringResource(
+        when (notice.status) {
+            PaymentStatus.SENT -> R.string.commerce_payment_status_sent
+            PaymentStatus.CONFIRMED -> R.string.commerce_payment_status_confirmed
+            PaymentStatus.RECEIVED -> R.string.commerce_payment_status_received
+            PaymentStatus.FAILED -> R.string.commerce_payment_status_failed
+        },
+    )
     val signedAmount = when (notice.direction) {
         PaymentDirection.OUTGOING -> LocaleFormatters.formatSignedLinden(-notice.amount, locale = currentLocale)
 
@@ -1417,7 +1476,10 @@ internal fun PaymentNoticeRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = notice.targetName.ifBlank { "—" },
+                    text = notice.targetName
+                        .takeIf { it.isNotBlank() }
+                        ?.let { LocaleFormatters.isolateBidi(it, locale = currentLocale) }
+                        ?: "—",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1447,17 +1509,22 @@ internal fun PaymentNoticeRow(
                         tint = statusColor,
                         modifier = Modifier.size(14.dp),
                     )
-                    val ownerName = notice.ownerName
-                    val ownerSuffix = if (!notice.isResident && !ownerName.isNullOrBlank()) {
-                        stringResource(R.string.commerce_payment_notice_owner_suffix, ownerName)
+                    val ownerMeta = if (!notice.isResident && !notice.ownerName.isNullOrBlank()) {
+                        stringResource(
+                            R.string.commerce_payment_notice_owner_prefix,
+                            LocaleFormatters.isolateBidi(notice.ownerName.orEmpty(), locale = currentLocale),
+                        )
                     } else {
-                        ""
+                        null
                     }
-                    val balanceSuffix = notice.balanceAfter?.let {
-                        stringResource(R.string.commerce_payment_notice_balance_suffix, it)
-                    } ?: ""
+                    val balanceMeta = notice.balanceAfter?.let {
+                        stringResource(
+                            R.string.commerce_payment_notice_balance_prefix,
+                            LocaleFormatters.formatLinden(it, locale = currentLocale),
+                        )
+                    }
                     Text(
-                        text = "$statusLabel$ownerSuffix$balanceSuffix",
+                        text = listOfNotNull(statusLabel, ownerMeta, balanceMeta).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -1617,7 +1616,7 @@ fun AssetUploadScreen(
             UploadReceiptsCard(
                 receipts = receipts,
                 onCopyUuid = { uuid ->
-                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val cm = ctx.getSystemService(ClipboardManager::class.java)
                     cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
                     statusNotice = "Copied UUID $uuid to clipboard."
                 },

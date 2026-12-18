@@ -40,7 +40,7 @@ class UiLocalizationCoverageTest {
     }
 
     private val exemptExactTokens = setOf(
-        "L$", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
+        "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
         "EEP", "BOM", "LSL", "LOD", "VRAM", "RGB", "XYZ", "X", "Y", "Z", "W",
         "2D", "3D", "360°", "UI", "IM", "ID", "IP", "URL", "HTTP", "HTTPS",
         "UDP", "TCP", "DNS", "API", "JSON", "GLSL", "GLB", "DAE", "PNG", "JPEG",
@@ -426,8 +426,10 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
@@ -476,7 +478,9 @@ class UiLocalizationCoverageTest {
             WrapperSpec("ThemedEntityActionButton", setOf("actionLabel", "fallbackEntity"), setOf(0)),
             WrapperSpec("ThemedStatusBadge", setOf("label", "stateDescriptionText"), setOf(0)),
             WrapperSpec("ThemedDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
+            WrapperSpec("ThemedCommerceConfirmationDialog", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(0)),
             WrapperSpec("ThemedBottomSheet", setOf("title", "subtitle", "closeContentDescription", "paneTitleText"), setOf(1)),
+            WrapperSpec("LinkpointAsyncStateContainer", setOf("loadingLabel", "emptyMessage", "timeoutMessage", "errorMessage", "retryLabel"), setOf(0)),
         )
 
         var totalHardcoded = 0
@@ -492,7 +496,9 @@ class UiLocalizationCoverageTest {
             "ThemedEntityActionButton" to 0,
             "ThemedStatusBadge" to 0,
             "ThemedDialog" to 0,
+            "ThemedCommerceConfirmationDialog" to 0,
             "ThemedBottomSheet" to 0,
+            "LinkpointAsyncStateContainer" to 0,
             "contentDescription" to 0,
             "paneTitle" to 0,
         )

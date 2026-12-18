@@ -711,6 +711,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">第一生命相片 UUID(可选)</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 快照</string>
     <string name="social_profile_extras_listing_title">列出标题</string>
+    <string name="social_profile_extras_loading_classifieds">正在加载分类广告…</string>
+    <string name="social_profile_extras_loading_notes">正在加载备注…</string>
+    <string name="social_profile_extras_loading_picks">正在加载精选地点…</string>
     <string name="social_profile_extras_mature_listing">成人内容列表</string>
     <string name="social_profile_extras_no_classifieds_listed">未列出任何分类。</string>
     <string name="social_profile_extras_no_picks_listed">没有选择列表 。</string>

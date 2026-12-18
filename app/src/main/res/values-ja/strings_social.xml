@@ -711,6 +711,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">ファーストライフフォトUUID(オプション)</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s のスナップショット</string>
     <string name="social_profile_extras_listing_title">リストタイトル</string>
+    <string name="social_profile_extras_loading_classifieds">クラシファイドを読み込み中…</string>
+    <string name="social_profile_extras_loading_notes">メモを読み込み中…</string>
+    <string name="social_profile_extras_loading_picks">ピックを読み込み中…</string>
     <string name="social_profile_extras_mature_listing">Moderate コンテンツ掲載</string>
     <string name="social_profile_extras_no_classifieds_listed">記載されていないもの。</string>
     <string name="social_profile_extras_no_picks_listed">リストされたピックはありません。</string>

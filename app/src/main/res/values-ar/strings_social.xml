@@ -811,6 +811,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">UUID لصورة الحياة الواقعية (اختياري)</string>
     <string name="social_profile_extras_item_snapshot_cd">لقطة %1$s</string>
     <string name="social_profile_extras_listing_title">العنوان المدرج في القائمة</string>
+    <string name="social_profile_extras_loading_classifieds">جارٍ تحميل الإعلانات المبوبة…</string>
+    <string name="social_profile_extras_loading_notes">جارٍ تحميل الملاحظات…</string>
+    <string name="social_profile_extras_loading_picks">جارٍ تحميل المختارات…</string>
     <string name="social_profile_extras_mature_listing">قائمة محتوى للبالغين</string>
     <string name="social_profile_extras_no_classifieds_listed">لا يوجد مصنفات</string>
     <string name="social_profile_extras_no_picks_listed">لا توجد إختيارات مدرجة</string>

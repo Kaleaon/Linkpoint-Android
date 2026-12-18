@@ -731,6 +731,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">First Life Photo UUID (optional)</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s snapshot</string>
     <string name="social_profile_extras_listing_title">Listing Title</string>
+    <string name="social_profile_extras_loading_classifieds">Loading classifieds…</string>
+    <string name="social_profile_extras_loading_notes">Loading notes…</string>
+    <string name="social_profile_extras_loading_picks">Loading picks…</string>
     <string name="social_profile_extras_mature_listing">Mature content listing</string>
     <string name="social_profile_extras_no_classifieds_listed">No classifieds listed.</string>
     <string name="social_profile_extras_no_picks_listed">No picks listed.</string>

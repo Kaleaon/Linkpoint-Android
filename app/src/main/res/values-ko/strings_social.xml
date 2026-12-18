@@ -711,6 +711,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">(선택) 첫번째 생활 사진 UUID</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 스냅샷</string>
     <string name="social_profile_extras_listing_title">목록 제목</string>
+    <string name="social_profile_extras_loading_classifieds">분류 광고 불러오는 중…</string>
+    <string name="social_profile_extras_loading_notes">메모 불러오는 중…</string>
+    <string name="social_profile_extras_loading_picks">추천 장소 불러오는 중…</string>
     <string name="social_profile_extras_mature_listing">성인용 콘텐츠 목록</string>
     <string name="social_profile_extras_no_classifieds_listed">분류되지 않음.</string>
     <string name="social_profile_extras_no_picks_listed">목록으로 된 선택 없음.</string>

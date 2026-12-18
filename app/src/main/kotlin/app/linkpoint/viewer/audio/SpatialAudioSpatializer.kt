@@ -104,7 +104,7 @@ internal class AndroidSpatializerMonitor(
     private val lock = Any()
     private val spatializer: Spatializer? =
         runCatching {
-            val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val am = context.applicationContext.getSystemService(AudioManager::class.java)
             am?.spatializer
         }.getOrNull()
 

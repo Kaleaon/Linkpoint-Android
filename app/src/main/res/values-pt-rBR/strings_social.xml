@@ -751,6 +751,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">Foto da Primeira Vida UUID (opcional)</string>
     <string name="social_profile_extras_item_snapshot_cd">Captura de %1$s</string>
     <string name="social_profile_extras_listing_title">Listando Título</string>
+    <string name="social_profile_extras_loading_classifieds">Carregando classificados…</string>
+    <string name="social_profile_extras_loading_notes">Carregando notas…</string>
+    <string name="social_profile_extras_loading_picks">Carregando destaques…</string>
     <string name="social_profile_extras_mature_listing">Anúncio de conteúdo moderado</string>
     <string name="social_profile_extras_no_classifieds_listed">Não há classificados listados.</string>
     <string name="social_profile_extras_no_picks_listed">Nenhuma escolha listada.</string>

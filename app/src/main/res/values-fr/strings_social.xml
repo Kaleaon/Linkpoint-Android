@@ -751,6 +751,9 @@
     <string name="social_profile_extras_first_life_photo_uuid_optional">Première photo de vie UUID (facultatif)</string>
     <string name="social_profile_extras_item_snapshot_cd">Instantané de %1$s</string>
     <string name="social_profile_extras_listing_title">Titre de l\'inscription</string>
+    <string name="social_profile_extras_loading_classifieds">Chargement des petites annonces…</string>
+    <string name="social_profile_extras_loading_notes">Chargement des notes…</string>
+    <string name="social_profile_extras_loading_picks">Chargement des favoris…</string>
     <string name="social_profile_extras_mature_listing">Annonce de contenu modéré</string>
     <string name="social_profile_extras_no_classifieds_listed">Pas de petites annonces.</string>
     <string name="social_profile_extras_no_picks_listed">Pas de choix.</string>
