@@ -74,6 +74,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -524,35 +526,30 @@ fun AppearanceBottomSheet(
                                 statusMessage = context.getString(R.string.theme_studio_status_saved)
                             },
                             onShareLink = {
-                                val link = CustomThemeCodec.encodeShareLink(
-                                    draftTheme.copy(
-                                        version = CustomThemeCodec.SCHEMA_VERSION,
-                                        active = true,
-                                    ),
-                                )
-                                val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(
-                                    ClipData.newPlainText(
-                                        context.getString(R.string.theme_studio_clipboard_label),
-                                        link,
-                                    ),
-                                )
+                                val link = CustomThemeCodec.encodeShareLink(draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true))
+                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.theme_studio_clipboard_label), link))
                                 errorMessage = null
                                 validationErrors = emptyList()
                                 statusMessage = context.getString(R.string.theme_studio_status_share_copied)
                             },
                             onExportJson = {
-                                val toExport = draftTheme.copy(
-                                    version = CustomThemeCodec.SCHEMA_VERSION,
-                                    active = true,
-                                )
+                                val toExport = draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true)
                                 pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
-                                exportDocLauncher.launch(CustomThemeCodec.exportFileName(toExport))
+                                val _ = exportDocLauncher.safeLaunch(CustomThemeCodec.exportFileName(toExport)) {
+                                    pendingExportJson = null
+                                    statusMessage = null
+                                    validationErrors = emptyList()
+                                    errorMessage = context.getString(R.string.picker_file_unavailable)
+                                }
                             },
                             onImportJson = {
                                 errorMessage = null
                                 validationErrors = emptyList()
-                                importDocLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                val _ = importDocLauncher.safeLaunch(arrayOf("application/json", "text/plain", "*/*")) {
+                                    statusMessage = null
+                                    validationErrors = emptyList()
+                                    errorMessage = context.getString(R.string.picker_file_unavailable)
+                                }
                             },
                             onReset = {
                                 val hasThemeToReset = persistedCustomTheme != null || isDirty || savedCustomTheme != null
@@ -634,10 +631,9 @@ fun AppearanceBottomSheet(
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
                                     )
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         ThemedSwitchRow(
@@ -1368,10 +1364,14 @@ private fun AppearanceLayoutPackSection(
             exit = fadeOut() + shrinkVertically(),
         ) {
             if (onToggleCrtEffects != null) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                val crtLook = LocalLinkpointLook.current
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        crtLook.controlBorderWidth.coerceAtLeast(1.dp),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1407,10 +1407,14 @@ private fun AppearanceLayoutPackSection(
             exit = fadeOut() + shrinkVertically(),
         ) {
             if (onToggleGlassEffects != null) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                val glassLook = LocalLinkpointLook.current
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        glassLook.controlBorderWidth.coerceAtLeast(1.dp),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1442,9 +1446,10 @@ private fun AppearanceLayoutPackSection(
         }
         val activeLayout = LayoutPacks.byKey(currentLayoutKey)
         val gridPad = (activeLayout.spacingUnit * 0.65f).coerceIn(6.dp, 12.dp)
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceDim.copy(alpha = 0.45f),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = MaterialTheme.colorScheme.surfaceDim.copy(alpha = 0.45f),
+            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
@@ -1547,10 +1552,9 @@ private fun AppearanceColourPackSection(
         }
 
         // Compact active colour preset indicator visible even when all preset groups are minimized.
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("colour_presets_active_summary"),
@@ -1627,14 +1631,18 @@ private fun AppearanceColourPackSection(
                     }
                 }
 
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
-                    border = BorderStroke(
-                        width = if (containsActive || isExpanded) 1.5.dp else 1.dp,
-                        color = if (containsActive || isExpanded) groupAccent.copy(alpha = 0.72f) else cs.outlineVariant,
-                    ),
+                    border = if (containsActive || isExpanded) {
+                        BorderStroke(
+                            width = 1.5.dp,
+                            color = groupAccent.copy(alpha = 0.72f),
+                        )
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -1726,18 +1734,19 @@ private fun LayoutPackTile(
         else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
     }
 
-    Surface(
+    val tileLook = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(tileLook.tileShape)
             .selectable(
                 selected = selected,
                 onClick = onClick,
                 role = Role.RadioButton,
             )
             .testTag("layout_pack_${pack.key}"),
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = cs.onSurface,
         border = BorderStroke(borderWidth, borderColor),
     ) {
@@ -2018,14 +2027,14 @@ private fun PaletteRow(
     val borderColor = if (selected) groupAccent else cs.outlineVariant
     val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.30f) else cs.surfaceContainerLow
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp),
-        shape = MaterialTheme.shapes.small,
-        color = bgColor,
+        containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        border = if (selected) BorderStroke(2.dp, borderColor) else null,
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.name, activeLayout),

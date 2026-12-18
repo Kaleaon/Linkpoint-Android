@@ -888,6 +888,25 @@ class ViewerSession(
 
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
+    private val recentPeopleTracker = RecentPeopleTracker()
+    private val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
+
+    /** Bounded, newest-first list of residents recently encountered via chat, IM, or radar presence. */
+    val recentPeople: StateFlow<List<RecentPerson>> = _recentPeople.asStateFlow()
+
+    /** Hydrates the session's recent-people list from per-account local storage. */
+    fun hydrateRecentPeople(entries: List<RecentPerson>) {
+        _recentPeople.value = recentPeopleTracker.hydrate(
+            persistedEntries = entries,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )
+    }
+
+    /** Clears all tracked recent residents from in-memory session state. */
+    fun clearRecentPeople() {
+        _recentPeople.value = recentPeopleTracker.clear()
+    }
     internal val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
     private val _regionRestartState = MutableStateFlow<RegionRestartState?>(null)
@@ -7186,8 +7205,8 @@ class ViewerSession(
                                 mapBlocksBacking[activeKey] = preservedActive
                             }
                         }
+                        _mapBlocksFetchedAtMs.value = clock()
                         _mapBlocks.value = mapBlocksBacking.toMap()
-                        _mapBlocksFetchedAtMs.value = System.currentTimeMillis()
                     }
                     enrichResolvedLandmarksFromBlocks(m.blocks)
                 }
@@ -8817,18 +8836,31 @@ class ViewerSession(
         }
         val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
         _nearby.value = sorted
+        val nowMs = clock()
+        var recentSnapshot = recentPeopleTracker.recordNearby(
+            nearby = sorted,
+            timestampMs = nowMs,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )
         if (detectTransitions) {
             val transitions = radarPresenceTracker.update(
                 nearby = sorted,
                 drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
-                timestampMs = clock(),
+                timestampMs = nowMs,
             )
             for (event in transitions) {
                 val _ = _radarPresenceEvents.tryEmit(event)
             }
+            recentPeopleTracker.recordRadarPresenceEvents(
+                events = transitions,
+                selfId = agentIdBacking,
+                knownNameLookup = { id -> names[id] },
+            )?.let { recentSnapshot = it }
         } else {
             radarPresenceTracker.updateKnownNames { id -> names[id] }
         }
+        recentSnapshot?.let { _recentPeople.value = it }
         requestNames(missing)
     }
 
@@ -8960,6 +8992,7 @@ class ViewerSession(
         }
         applyExperienceOwnerNameUpdates(formattedUpdates)
         applyNearbyNameUpdates(formattedUpdates)
+        recentPeopleTracker.updateKnownNames(formattedUpdates)?.let { _recentPeople.value = it }
     }
 
     private fun rebuildFormattedKnownNames() {
@@ -9005,6 +9038,7 @@ class ViewerSession(
         }
         applyExperienceOwnerNameUpdates(formattedUpdates)
         applyNearbyNameUpdates(formattedUpdates)
+        recentPeopleTracker.updateKnownNames(formattedUpdates)?.let { _recentPeople.value = it }
     }
 
     private fun applyExperienceOwnerNameUpdates(formattedUpdates: Map<UUID, String>) {
@@ -29814,6 +29848,22 @@ class ViewerSession(
         if (_region.value?.handle == regionHandle) {
             return teleportLocal(clampedX, clampedY, clampedZ, recordHistory = recordHistory)
         }
+        val (gridX, gridY) = MapTiles.regionHandleToGrid(regionHandle)
+        val health = MapTiles.regionHealth(
+            _mapBlocks.value[gridX to gridY],
+            _mapBlocksFetchedAtMs.value,
+            clock(),
+        )
+        if (health == MapTiles.RegionHealth.OFFLINE) {
+            val attempt = startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE).attemptId
+            val classified = TeleportMessages.classifyFailure(TeleportMessages.CODE_NO_HOST)
+            failTeleportSession(
+                classified.message,
+                attemptId = attempt,
+                reasonCode = TeleportMessages.CODE_NO_HOST,
+            )
+            return false
+        }
         if (recordHistory) recordDepartureForHistory()
         startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE)
         scope.launch {
@@ -30035,6 +30085,15 @@ class ViewerSession(
             val err = IllegalArgumentException("No region named \"$regionName\"")
             failTeleportSession(err.message ?: "No region named \"$regionName\"", attemptId = attempt)
             throw err
+        }
+        if (block.access == 254) {
+            val classified = TeleportMessages.classifyFailure(TeleportMessages.CODE_NO_HOST)
+            failTeleportSession(
+                classified.message,
+                attemptId = attempt,
+                reasonCode = TeleportMessages.CODE_NO_HOST,
+            )
+            return
         }
         val handle = ((block.x * 256L) shl 32) or (block.y * 256L)
         if (_region.value?.handle == handle && handle != 0L) {
@@ -32648,5 +32707,10 @@ class ViewerSession(
                 )
             }
         }
+        recentPeopleTracker.recordChatEntry(
+            entry = e,
+            selfId = agentIdBacking,
+            knownNameLookup = { id -> names[id] },
+        )?.let { _recentPeople.value = it }
     }
 }

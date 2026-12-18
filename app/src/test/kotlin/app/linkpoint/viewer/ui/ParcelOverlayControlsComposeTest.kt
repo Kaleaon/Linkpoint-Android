@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.parcel.BanLineMode
@@ -18,6 +21,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.FrameRateCap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +87,45 @@ class ParcelOverlayControlsComposeTest {
         assertEquals(BanLineMode.ON_COLLISION, host.banLineMode.value)
         assertEquals(BanLineMode.ON_COLLISION, host.prefs.banLineMode)
         assertEquals(BanLineMode.ON_COLLISION, host.renderDebugFilter.value.banLineMode)
+    }
+
+    @Test
+    fun quickPrefsDrawerCameraConstraintsToggleHasStableBoundsAndUnifiedChipTargets() {
+        val application = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sp = application.getSharedPreferences("quick_prefs_layout_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(application, prefs)
+        assertFalse(host.disableCameraConstraints.value)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+
+        val constraintsNode = composeRule.onNodeWithTag("quick_prefs_disable_camera_constraints")
+            .performScrollTo()
+        composeRule.waitForIdle()
+        val boundsBefore = constraintsNode.getUnclippedBoundsInRoot()
+
+        constraintsNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.disableCameraConstraints.value)
+        val boundsAfter = constraintsNode.getUnclippedBoundsInRoot()
+        assertEquals(boundsBefore, boundsAfter)
+
+        val fps30Chip = composeRule.onNodeWithTag("quick_prefs_frame_rate_cap_30").performScrollTo()
+        fps30Chip.assertHeightIsAtLeast(48.dp)
+        fps30Chip.performClick()
+        composeRule.waitForIdle()
+        assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
+
+        val banLinesChip = composeRule.onNodeWithTag("quick_prefs_ban_line_mode_proximity").performScrollTo()
+        banLinesChip.assertHeightIsAtLeast(48.dp)
     }
 
     @Test
