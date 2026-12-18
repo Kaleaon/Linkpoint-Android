@@ -300,6 +300,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconexión (atempto %1$d de %2$d)…</string>
     <string name="error_recovery_retrying">Retiro de solicitudes fallidas…</string>
     <string name="error_recovery_waiting_network">Esperando a que la red vuelva a conectarse…</string>
+    <string name="form_discard_changes_body">Tienes cambios sin guardar. Si cierras ahora, se descartarán.</string>
+    <string name="form_discard_changes_confirm">Descartar cambios</string>
+    <string name="form_discard_changes_keep_editing">Seguir editando</string>
+    <string name="form_discard_changes_title">¿Descartar los cambios sin guardar?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -695,8 +699,12 @@
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementos copiados: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_count">%1$d elementos</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Enlaces a %1$d elementos pegados en %2$s.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementos pegados en %2$s.</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
