@@ -2,12 +2,18 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -23,6 +29,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
@@ -65,6 +72,16 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
 
     private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var activeCircuit: Circuit? = null
+
+    private fun hasLiveRegion(mode: LiveRegionMode): SemanticsMatcher = SemanticsMatcher.expectValue(
+        SemanticsProperties.LiveRegion,
+        mode,
+    )
+
+    private fun hasButtonRole(): SemanticsMatcher = SemanticsMatcher.expectValue(
+        SemanticsProperties.Role,
+        Role.Button,
+    )
 
     @After
     fun tearDown() {
@@ -170,6 +187,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_role_editor_error")
             .performScrollTo()
             .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
             .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
         val _ = composeRule.onNodeWithTag("group_role_name_input").performScrollTo().assertTextContains("Builders")
         val _ = composeRule.onNodeWithTag("group_role_title_input").performScrollTo().assertTextContains("Master Builder")
@@ -215,6 +233,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_edit_info_error")
             .performScrollTo()
             .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
             .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
         val _ = composeRule.onNodeWithTag("group_edit_charter_input").performScrollTo().assertTextContains("Weekly build jam charter")
         val _ = composeRule.onNodeWithTag("group_edit_fee_input").performScrollTo().assertTextContains("50")
@@ -272,6 +291,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_role_delete_error")
             .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
             .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
 
         // Connected, but role matches ownerRole -> deleteGroupRole returns false -> stays open with rejection copy.
@@ -406,6 +426,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_assign_roles_error")
             .performScrollTo()
             .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
             .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
 
         // Connected with no net changes -> updateMemberRoles returns false -> stays open with rejection message.
@@ -481,6 +502,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_post_notice_error")
             .performScrollTo()
             .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
             .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
         val _ = composeRule.onNodeWithTag("group_post_notice_subject").performScrollTo().assertTextContains("Friday Party")
         val _ = composeRule.onNodeWithTag("group_post_notice_body").performScrollTo().assertTextContains("Meet at the stage")
@@ -504,6 +526,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_invite_error")
             .performScrollTo()
             .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
             .assertTextContains(app.getString(R.string.shell_reconnecting_action_unavailable))
 
         setSessionConnected(app.host.session)
@@ -634,8 +657,13 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("group_notice_loading_$noticeId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("group_notice_error_$noticeId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_notice_error_message_$noticeId")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
         val _ = composeRule.onNodeWithTag("group_notice_retry_$noticeId")
             .assertIsDisplayed()
+            .assert(hasButtonRole())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
             .assertHeightIsAtLeast(48.dp)
 
         // Reconnect, tap Retry -> loading appears, then after 10s timeout -> transitions to timeout error + Retry.
@@ -645,7 +673,9 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         Snapshot.sendApplyNotifications()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeByFrame()
-        val _ = composeRule.onNodeWithTag("group_notice_loading_$noticeId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_notice_loading_$noticeId")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
 
         composeRule.mainClock.advanceTimeBy(GROUP_INLINE_LOAD_TIMEOUT_MS + 500L)
         Snapshot.sendApplyNotifications()
@@ -726,8 +756,12 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeByFrame()
 
-        val _ = composeRule.onNodeWithTag("group_roles_titles_loading").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("group_roles_list_loading").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_roles_titles_loading")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("group_roles_list_loading")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
 
         composeRule.mainClock.advanceTimeBy(GROUP_INLINE_LOAD_TIMEOUT_MS + 500L)
         Snapshot.sendApplyNotifications()
@@ -793,8 +827,67 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_tab_roles").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_detail_roles_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_detail_roles_error_message")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
         val _ = composeRule.onNodeWithTag("group_detail_roles_retry")
             .assertIsDisplayed()
+            .assert(hasButtonRole())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun groupBanListErrorAndInlineLoaderExposeLiveRegionsWithIndependentRetryRole() {
+        val groupId = UUID.fromString("50000000-0000-0000-0000-000000000099")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LazyColumn {
+                    groupBansTabContent(
+                        banListState = GroupBanListState(
+                            groupId = groupId,
+                            entries = emptyList(),
+                            loading = false,
+                            error = "Ban list fetch failed",
+                        ),
+                        canBanAccess = true,
+                        knownNames = emptyMap(),
+                        actionError = null,
+                        onAddBan = {},
+                        onUnban = {},
+                        onRefresh = {},
+                    )
+                    item(key = "loader_err") {
+                        GroupInlineLoaderStateView(
+                            state = GroupInlineLoadState(
+                                status = GroupInlineLoadStatus.FAILED,
+                                errorMessage = "Unable to load roles",
+                            ),
+                            loadingText = "Loading roles…",
+                            onRetry = {},
+                            loadingTestTag = "test_loader_loading",
+                            errorTestTag = "test_loader_error",
+                            retryTestTag = "test_loader_retry",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_bans_error")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
+            .assertTextContains("Ban list fetch failed")
+
+        val _ = composeRule.onNodeWithTag("test_loader_error_message")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
+            .assertTextContains("Unable to load roles")
+
+        val _ = composeRule.onNodeWithTag("test_loader_retry")
+            .assertIsDisplayed()
+            .assert(hasButtonRole())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
     }
 }

@@ -96,6 +96,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -299,6 +300,8 @@ internal fun resolveObjectOwnerName(
 }
 
 internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+    obj.isTree -> "Tree"
+    obj.isGrass -> "Grass"
     obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
     obj.sculpt != null -> "Sculpt"
     obj.pcode == PCode.PRIM -> "Prim"
@@ -1666,7 +1669,7 @@ internal fun ObjectDetailsSummary(
             if (obj.light != null) add("Light")
             if (obj.isAnimesh) add("Animesh")
             if (resolvedMedia != null) add("Shared Media")
-            if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
+            if (props?.isForSale == true) add("For Sale ${LocaleFormatters.isolateLtr("L$${props.salePrice}")} (${props.saleTypeLabel})")
         }.joinToString(" · ")
 
     Column(
@@ -1693,7 +1696,7 @@ internal fun ObjectDetailsSummary(
             }
             DetailRow(
                 "Sale",
-                if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",
+                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
             )
         }
         DetailRow("Distance", "%.2f m".format(hit.distance))

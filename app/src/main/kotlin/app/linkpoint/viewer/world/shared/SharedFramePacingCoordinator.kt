@@ -264,8 +264,10 @@ class SharedFramePacingCoordinator(
      * [frameGovernor].
      *
      * Pass [explicitGpuFallenBehind] on Filament (from `renderer.hasGpuFallenBehind()`); leave it
-     * `null` on OpenGL ES to detect deadline misses from [workNanos], [gpuWaitNanos] (when
-     * [swapInterval] `<= 1`), and real `presentedIntervalNanos` with pulldown-aware tolerance.
+     * `null` on OpenGL ES. Both backends combine explicit GPU backpressure and deadline misses
+     * detected from [workNanos], [gpuWaitNanos] (when [swapInterval] `<= 1`), and real
+     * `presentedIntervalNanos` with pulldown-aware tolerance before reporting frame health to
+     * [vsyncController].
      *
      * [presentationTimeNanos] is retained only for source compatibility and is intentionally
      * ignored for deadline detection because synthetic SurfaceFlinger presentation timestamps
@@ -312,11 +314,11 @@ class SharedFramePacingCoordinator(
         val deadlineMissed =
             presentedIntervalNanos > presentedDeadlineThresholdNanos ||
                 effectiveWorkNanos > workDeadlineThresholdNanos
-        val gpuFallenBehind = explicitGpuFallenBehind ?: deadlineMissed
+        val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
-            vsyncController.recordFrameHealth(gpuFallenBehind)
+            vsyncController.recordFrameHealth(backpressureActive)
         } else {
             false
         }
@@ -331,7 +333,6 @@ class SharedFramePacingCoordinator(
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
-        val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
             maxOf(effectiveFrameDurationNanos, safeWorkNanos + countedGpuWaitNanos, backpressureFloorNanos)

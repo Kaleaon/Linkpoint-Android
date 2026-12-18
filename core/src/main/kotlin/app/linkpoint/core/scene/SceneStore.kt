@@ -1173,8 +1173,15 @@ class SceneStore(
                 is ObjectChange.NeedsFull -> {
                     for (entry in c.entries) {
                         val existing = objects[entry.localId]
-                        if (existing == null || existing.crc != entry.crc || existing.updateFlags != entry.updateFlags) {
+                        if (existing == null || existing.crc != entry.crc) {
                             addNeed(entry.localId)
+                        } else if (existing.updateFlags != entry.updateFlags) {
+                            // Official probeCache semantics: CRC alone decides a
+                            // cache hit; the probe's UpdateFlags are the object's
+                            // current flags and are adopted, never compared -- a
+                            // flag-only change must not request a full update.
+                            objects[entry.localId] = existing.copy(updateFlags = entry.updateFlags)
+                            structuralChanged = true
                         }
                     }
                 }
