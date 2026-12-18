@@ -46,6 +46,7 @@ FIXTURE_FILES = (
     "gradlew",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
+    "wear/build.gradle.kts",
 )
 
 STUB_STRINGS_XML = (
@@ -2496,6 +2497,60 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_revyl_config error:", result.stderr)
         self.assertIn("{{global.TEST_PASSWORD}}", result.stderr)
+
+    def test_fails_when_wear_gradle_reintroduces_hardcoded_2g_heap(self) -> None:
+        fixture = self._create_repo_fixture()
+        wear_gradle = fixture / "wear/build.gradle.kts"
+        content = wear_gradle.read_text(encoding="utf-8")
+        target = "test.maxHeapSize = wearTestMaxHeapSize"
+        self.assertIn(target, content)
+        wear_gradle.write_text(
+            content.replace(target, 'test.maxHeapSize = "2g"', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('must not hardcode maxHeapSize = "2g"', result.stderr)
+
+    def test_fails_when_wear_gradle_reads_available_processors_outside_do_first(self) -> None:
+        fixture = self._create_repo_fixture()
+        wear_gradle = fixture / "wear/build.gradle.kts"
+        content = wear_gradle.read_text(encoding="utf-8")
+        target = "test.enabled = hasWearUnitTestSources"
+        self.assertIn(target, content)
+        wear_gradle.write_text(
+            content.replace(
+                target,
+                target + "\n            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
+
+    def test_fails_when_wear_gradle_omits_g1gc_or_max_test_forks(self) -> None:
+        cases = (
+            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
+        )
+        for target, replacement, expected_err in cases:
+            with self.subTest(expected_err=expected_err):
+                fixture = self._create_repo_fixture()
+                wear_gradle = fixture / "wear/build.gradle.kts"
+                content = wear_gradle.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wear_gradle.write_text(
+                    content.replace(target, replacement),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
 
 
 class _SynchronizedTestResult:
