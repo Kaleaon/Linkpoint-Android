@@ -1352,7 +1352,7 @@ private fun RootSplitCockpitContent(
 }
 
 @Composable
-private fun RootDestinationBody(
+internal fun RootDestinationBody(
     host: ViewerHost,
     currentDestination: NavDestination,
     isZen: Boolean,
@@ -1393,6 +1393,7 @@ private fun RootDestinationBody(
                     worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
                 }
                 if (!isZen && canSplit && !splitCockpitEnabled) {
+                    val performUiAudio = rememberUiAudioPerformer()
                     val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
                     ThemedHudChip(
                         label = stringResource(R.string.shell_root_split_cockpit_label),
@@ -1402,7 +1403,11 @@ private fun RootDestinationBody(
                         } else {
                             Icons.AutoMirrored.Filled.ViewSidebar
                         },
-                        onClick = onExpandSplitCockpit,
+                        onClick = {
+                            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                            onExpandSplitCockpit()
+                        },
+                        playInteractionSound = false,
                         accessibilityLabel =
                         stringResource(
                             if (isTabletopSplit) {
