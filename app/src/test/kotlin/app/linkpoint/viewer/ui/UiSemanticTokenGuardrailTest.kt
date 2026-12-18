@@ -73,14 +73,81 @@ class UiSemanticTokenGuardrailTest {
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
     private val cornerLargeClampRegex = Regex("""\bcornerLarge\.coerceAtLeast\b""")
-    private val roundedCornerShape50Regex = Regex("""\bRoundedCornerShape\(\s*50\s*\)""")
+    private val roundedCornerPercentNamedParamRegex = Regex(
+        """\b(?:percent|topStartPercent|topEndPercent|bottomStartPercent|bottomEndPercent)\s*=""",
+    )
+    private val roundedCornerIntPercentArgRegex = Regex(
+        """^(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?\d+$""",
+    )
     private val modalCallRegex = Regex("""\b(ModalBottomSheet|AlertDialog)\s*\(""")
     private val topLevelShapeArgRegex = Regex("""\bshape\s*=""")
     private val rawDialogCallRegex = Regex("""(?<![A-Za-z0-9_])Dialog\s*\(""")
     private val rawDropdownMenuCallRegex = Regex("""(?<![A-Za-z0-9_])(?:Exposed)?DropdownMenu\s*\(""")
+    private val rawMaterial3ControlCallRegex = Regex(
+        """(?<![A-Za-z0-9_.])(""" +
+            listOf(
+                "Button",
+                "ElevatedButton",
+                "FilledTonalButton",
+                "OutlinedButton",
+                "TextButton",
+                "IconButton",
+                "FilledIconButton",
+                "FilledTonalIconButton",
+                "OutlinedIconButton",
+                "IconToggleButton",
+                "FilledIconToggleButton",
+                "FilledTonalIconToggleButton",
+                "OutlinedIconToggleButton",
+                "FloatingActionButton",
+                "SmallFloatingActionButton",
+                "LargeFloatingActionButton",
+                "ExtendedFloatingActionButton",
+                "Card",
+                "ElevatedCard",
+                "OutlinedCard",
+                "AssistChip",
+                "ElevatedAssistChip",
+                "FilterChip",
+                "ElevatedFilterChip",
+                "InputChip",
+                "SuggestionChip",
+                "ElevatedSuggestionChip",
+                "Checkbox",
+                "TriStateCheckbox",
+                "RadioButton",
+                "Switch",
+                "Slider",
+                "RangeSlider",
+                "TextField",
+                "OutlinedTextField",
+                "DropdownMenu",
+                "ExposedDropdownMenu",
+                "DropdownMenuItem",
+                "Tab",
+                "LeadingIconTab",
+                "TabRow",
+                "PrimaryTabRow",
+                "SecondaryTabRow",
+                "ScrollableTabRow",
+                "PrimaryScrollableTabRow",
+                "SecondaryScrollableTabRow",
+                "ModalBottomSheet",
+                "AlertDialog",
+                "SnackbarHost",
+                "CircularProgressIndicator",
+                "LinearProgressIndicator",
+                "SegmentedButton",
+                "SingleChoiceSegmentedButtonRow",
+                "MultiChoiceSegmentedButtonRow",
+                "Badge",
+                "BadgedBox",
+            ).joinToString("|") +
+            """)\s*\(""",
+    )
     private val circleShapeRegex = Regex("""\bCircleShape\b""")
     private val circleShapeGuardedControlRegex = Regex(
-        """(?<![A-Za-z0-9_])(ThemedButton|ThemedClickableSurface|ThemedEntityIconButton|Surface)\s*\(""",
+        """(?<![A-Za-z0-9_])(ThemedButton|ThemedClickableSurface|ThemedEntityIconButton|Surface|Box)\s*\(""",
     )
     private val roundedCornerShapeCallRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val smallShapeOverrideRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""")
@@ -200,6 +267,45 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDropdownMenuExemptFiles = setOf(
         "components/ThemedControls.kt",
+    )
+
+    /**
+     * Shared UI wrapper files that legitimately delegate to raw Material 3 interactive,
+     * container, modal, snackbar, or progress primitives.
+     */
+    private val rawMaterial3ControlExemptFiles = setOf(
+        "components/ThemedControls.kt",
+        "components/SkinNativeControls.kt",
+        "components/ThemedBottomSheet.kt",
+        "components/UndoSnackbar.kt",
+    )
+
+    /**
+     * Legitimate circular non-badge [Box] usages: small status/legend dots, color swatches,
+     * skin-native radio/switch/slider thumbs, mouselook reticle, circular joystick/pie-menu
+     * focus rings, audio waveform bar, and macOS Aqua traffic-light dots.
+     */
+    private val circularBoxAllowlist = setOf(
+        "AssetUploadPreviewCards.kt",
+        "BuildStudioAlignTab.kt",
+        "BuildStudioSheet.kt",
+        "CacheSettingsSection.kt",
+        "ChatRichContent.kt",
+        "ContactSetsUi.kt",
+        "CustomThemeStudioSection.kt",
+        "InventoryMediaPreviewSheet.kt",
+        "LoginScreen.kt",
+        "MoreScreens.kt",
+        "ParcelAdminScreen.kt",
+        "VirtualTouchJoystick.kt",
+        "VoiceUi.kt",
+        "WorldRadialPieMenu.kt",
+        "WorldScreen.kt",
+        "components/LiquidGlassShaders.kt",
+        "components/RegionHealthBadge.kt",
+        "components/SkinNativeControls.kt",
+        "components/TeleportHistoryDropdown.kt",
+        "components/ThemedToolChrome.kt",
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
@@ -471,26 +577,113 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private fun findRoundedCornerPercentViolations(
+        relPath: String,
+        lines: List<String>,
+        allowFileExemption: Boolean = true,
+    ): List<String> {
+        if (allowFileExemption && relPath in packBranchedShapeExemptFiles) return emptyList()
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            var match = roundedCornerShapeCallRegex.find(line)
+            while (match != null) {
+                val callArgs = extractCallArgs(lines, idx, match.range.first, maxLines = 12)
+                val hasNamedPercent = roundedCornerPercentNamedParamRegex.find(callArgs) != null
+                val hasIntPercentArg = callArgs.split(',').any { rawArg ->
+                    val arg = rawArg.trim()
+                    arg.isNotEmpty() && roundedCornerIntPercentArgRegex.find(arg) != null
+                }
+                if (hasNamedPercent || hasIntPercentArg) {
+                    violations += "$relPath:${idx + 1} (RoundedCornerShape percent): $trimmed"
+                    break
+                }
+                match = match.next()
+            }
+        }
+        return violations
+    }
+
+    private fun findAdHocCircleShapeViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        // Legitimate circular non-control visual markers: map pins (MapScreen.kt) and circular
+        // radar markers (PeopleScreens.kt).
+        val circularClickableSurfaceAllowlist = setOf("MapScreen.kt")
+        val circularSurfaceAllowlist = setOf("MapScreen.kt", "PeopleScreens.kt")
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            var match = circleShapeGuardedControlRegex.find(line)
+            while (match != null) {
+                val controlName = match.groupValues[1]
+                val callArgs = extractCallArgs(lines, idx, match.range.first)
+                if (circleShapeRegex.find(callArgs) != null) {
+                    val isAllowed = when (controlName) {
+                        "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
+                        "Surface" -> relPath in circularSurfaceAllowlist
+                        "Box" -> relPath in circularBoxAllowlist
+                        else -> false
+                    }
+                    if (!isAllowed) {
+                        violations += "$relPath:${idx + 1} ($controlName CircleShape): $trimmed"
+                    }
+                }
+                match = match.next()
+            }
+        }
+        return violations
+    }
+
+    private fun findRawMaterial3ControlViolations(
+        relPath: String,
+        lines: List<String>,
+        allowFileExemption: Boolean = true,
+    ): List<String> {
+        if (allowFileExemption && relPath in rawMaterial3ControlExemptFiles) return emptyList()
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (
+                trimmed.startsWith("fun ") ||
+                trimmed.startsWith("private fun ") ||
+                trimmed.startsWith("internal fun ") ||
+                trimmed.startsWith("class ")
+            ) {
+                return@forEachIndexed
+            }
+            var match = rawMaterial3ControlCallRegex.find(line)
+            while (match != null) {
+                violations += "$relPath:${idx + 1} (raw ${match.groupValues[1]}): $trimmed"
+                match = match.next()
+            }
+        }
+        return violations
+    }
+
     @Test
     fun noUiFileClampsCornerLargeOrUsesRoundedCornerShape50() {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            readSourceLines(file).forEachIndexed { idx, line ->
+            val lines = readSourceLines(file)
+            lines.forEachIndexed { idx, line ->
                 val trimmed = line.trim()
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
                 if (cornerLargeClampRegex.find(line) != null) {
                     violations += "$relPath:${idx + 1} (cornerLarge clamp): $trimmed"
                 }
-                if (roundedCornerShape50Regex.find(line) != null) {
-                    violations += "$relPath:${idx + 1} (RoundedCornerShape(50)): $trimmed"
-                }
             }
+            violations += findRoundedCornerPercentViolations(relPath, lines, allowFileExemption = true)
         }
 
         assertTrue(
-            "Found forbidden cornerLarge.coerceAtLeast clamps or RoundedCornerShape(50) literals " +
+            "Found forbidden cornerLarge.coerceAtLeast clamps or RoundedCornerShape percent literals/params " +
                 "(use layout.cornerLarge directly and LocalLinkpointLook.current.badgeShape instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -606,39 +799,121 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun noThemedControlOrSurfaceUsesAdHocCircleShape() {
         val uiDir = resolveUiDir()
-        // Legitimate circular non-control visual markers: map pins (MapScreen.kt) and circular
-        // radar markers (PeopleScreens.kt).
-        val circularClickableSurfaceAllowlist = setOf("MapScreen.kt")
-        val circularSurfaceAllowlist = setOf("MapScreen.kt", "PeopleScreens.kt")
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            val lines = readSourceLines(file)
-            lines.forEachIndexed { idx, line ->
-                val trimmed = line.trim()
-                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                val match = circleShapeGuardedControlRegex.find(line) ?: return@forEachIndexed
-                val controlName = match.groupValues[1]
-                val callArgs = extractCallArgs(lines, idx, match.range.first)
-                if (circleShapeRegex.find(callArgs) == null) return@forEachIndexed
-
-                val isAllowed = when (controlName) {
-                    "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
-                    "Surface" -> relPath in circularSurfaceAllowlist
-                    else -> false
-                }
-                if (!isAllowed) {
-                    violations += "$relPath:${idx + 1} ($controlName CircleShape): $trimmed"
-                }
-            }
+            violations += findAdHocCircleShapeViolations(relPath, readSourceLines(file))
         }
 
         assertTrue(
             "Found forbidden ad-hoc CircleShape arguments or modifiers on ThemedButton, " +
-                "ThemedClickableSurface, ThemedEntityIconButton, or Surface " +
+                "ThemedClickableSurface, ThemedEntityIconButton, Surface, or Box " +
                 "(use LocalLinkpointLook.current.buttonShape or badgeShape instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noUiScreenCallsRawMaterial3ControlsOutsideWrappers() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findRawMaterial3ControlViolations(
+                relPath = relPath,
+                lines = readSourceLines(file),
+                allowFileExemption = true,
+            )
+        }
+
+        assertTrue(
+            "Found forbidden raw Material 3 control calls under viewer/ui/ outside shared wrapper files " +
+                "(use Themed* controls, LinkpointSnackbarHost, or CrystalLoader/LinkpointLoadingState instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun guardrailHelpersRejectPercentShapesBoxCircleShapeAndRawMaterial3Controls() {
+        val percentShapeLines = listOf(
+            "val pill = RoundedCornerShape(50)",
+            "val quarter = RoundedCornerShape(25)",
+            "val named = RoundedCornerShape(percent = 50)",
+            "val partial = RoundedCornerShape(topStartPercent = 20, topEndPercent = 20)",
+            "val positional = RoundedCornerShape(50, 50, 0, 0)",
+            "val allowedToken = RoundedCornerShape(layout.cornerLarge)",
+            "val allowedDiv = RoundedCornerShape(layout.cornerMedium / 3)",
+            "val allowedDp = RoundedCornerShape(8.dp)",
+            "val allowedPx = RoundedCornerShape(8f)",
+            "// RoundedCornerShape(50) in comment",
+        )
+        val percentViolations = findRoundedCornerPercentViolations(
+            relPath = "SampleScreen.kt",
+            lines = percentShapeLines,
+            allowFileExemption = false,
+        )
+        assertTrue(
+            "Expected exactly 5 percent RoundedCornerShape violations, got: $percentViolations",
+            percentViolations.size == 5,
+        )
+
+        val circleBoxLines = listOf(
+            "Box(modifier = Modifier.size(40.dp).clip(CircleShape))",
+            "Box(modifier = Modifier.size(40.dp).background(cs.primary, CircleShape))",
+            "Box(modifier = Modifier.size(40.dp).clip(look.badgeShape))",
+        )
+        val circleBoxViolations = findAdHocCircleShapeViolations("SampleScreen.kt", circleBoxLines)
+        assertTrue(
+            "Expected exactly 2 Box CircleShape violations, got: $circleBoxViolations",
+            circleBoxViolations.size == 2,
+        )
+        val allowedRadarViolations = findAdHocCircleShapeViolations(
+            relPath = "PeopleScreens.kt",
+            lines = listOf("Surface(shape = CircleShape) {}"),
+        )
+        assertTrue(
+            "Expected radar Surface CircleShape in PeopleScreens.kt to remain allowlisted, got: $allowedRadarViolations",
+            allowedRadarViolations.isEmpty(),
+        )
+        val allowedMapPinViolations = findAdHocCircleShapeViolations(
+            relPath = "MapScreen.kt",
+            lines = listOf("ThemedClickableSurface(shape = CircleShape, onClick = {}) {}"),
+        )
+        assertTrue(
+            "Expected map pin CircleShape in MapScreen.kt to remain allowlisted, got: $allowedMapPinViolations",
+            allowedMapPinViolations.isEmpty(),
+        )
+
+        val rawControlLines = listOf(
+            "Button(onClick = {}) {}",
+            "IconButton(onClick = {}) {}",
+            "FilledTonalIconButton(onClick = {}) {}",
+            "SnackbarHost(hostState)",
+            "CircularProgressIndicator(modifier = Modifier.size(18.dp))",
+            "Switch(checked = true, onCheckedChange = {})",
+            "ThemedButton(onClick = {}) {}",
+            "LinkpointSnackbarHost(hostState)",
+            "// Button(onClick = {}) in comment",
+        )
+        val rawControlViolations = findRawMaterial3ControlViolations(
+            relPath = "SampleScreen.kt",
+            lines = rawControlLines,
+            allowFileExemption = true,
+        )
+        assertTrue(
+            "Expected exactly 6 raw Material 3 control violations, got: $rawControlViolations",
+            rawControlViolations.size == 6,
+        )
+        val wrapperExemptViolations = findRawMaterial3ControlViolations(
+            relPath = "components/ThemedControls.kt",
+            lines = listOf("Button(onClick = {}) {}", "IconButton(onClick = {}) {}"),
+            allowFileExemption = true,
+        )
+        assertTrue(
+            "Expected wrapper file components/ThemedControls.kt to be exempt, got: $wrapperExemptViolations",
+            wrapperExemptViolations.isEmpty(),
         )
     }
 

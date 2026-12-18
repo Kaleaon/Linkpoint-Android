@@ -17,7 +17,7 @@ class WearMainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val _ = WearPresenceStore.read(this)
         WearPresenceStore.hydrateFromDataClient(this)
-        WearCommandSender.send(this, WearCommand.RequestSync)
+        WearCommandSender.sendAsync(this, WearCommand.RequestSync) { }
 
         setContent {
             val snapshot by WearPresenceStore.snapshot.collectAsStateWithLifecycle()

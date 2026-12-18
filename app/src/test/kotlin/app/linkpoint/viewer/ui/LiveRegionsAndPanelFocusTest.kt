@@ -6,6 +6,8 @@ import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.ui.crystal.TeleportBannerTransitionDefaults
+import app.linkpoint.viewer.ui.poser.PoseCaptureLandmarkDetectionState
+import app.linkpoint.viewer.ui.poser.resolvePoseCaptureLandmarkDetectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -260,5 +262,138 @@ class LiveRegionsAndPanelFocusTest {
             worldScreen.contains("shouldRestoreViewportFocusAfterOverlayClose(") &&
                 worldScreen.contains("isTouchMode = inputModeManager.inputMode == InputMode.Touch"),
         )
+    }
+
+    @Test
+    fun poseCaptureLandmarkDetectionStateThrottlesConsecutiveFrames() {
+        assertEquals(
+            PoseCaptureLandmarkDetectionState.NONE,
+            resolvePoseCaptureLandmarkDetectionState(0),
+        )
+        assertEquals(
+            PoseCaptureLandmarkDetectionState.NONE,
+            resolvePoseCaptureLandmarkDetectionState(-1),
+        )
+        assertEquals(
+            PoseCaptureLandmarkDetectionState.DETECTED,
+            resolvePoseCaptureLandmarkDetectionState(1),
+        )
+        assertEquals(
+            PoseCaptureLandmarkDetectionState.DETECTED,
+            resolvePoseCaptureLandmarkDetectionState(28),
+        )
+        assertEquals(
+            PoseCaptureLandmarkDetectionState.DETECTED,
+            resolvePoseCaptureLandmarkDetectionState(33),
+        )
+    }
+
+    @Test
+    fun standardizedInlineStatusAndLoadingSurfacesEnforceLiveRegionPrimitives() {
+        val requiredTokensByFile: Map<String, List<String>> = mapOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt" to listOf(
+                "fun ThemedInlineStatusText(",
+                "fun ThemedInlineStatusBanner(",
+                "fun Modifier.linkpointPoliteStatus(",
+                "fun Modifier.linkpointAssertiveAlert(",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt" to listOf(
+                "resolveThemedTextFieldSupportingText(",
+                "linkpointPoliteStatus()",
+                "ThemedInlineStatusText(",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt" to listOf(
+                "LinkpointLoadingState(",
+                "ThemedInlineStatusText(",
+                "group_bans_error",
+                "group_role_editor_error",
+                "group_role_delete_error",
+                "group_assign_roles_error",
+                "group_edit_info_error",
+                "group_create_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt" to listOf(
+                "LinkpointLoadingState(",
+                "ThemedInlineStatusText(",
+                "group_notice_error_message_",
+                "group_eject_error",
+                "group_post_notice_error",
+                "group_invite_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt" to listOf(
+                "resolvePoseCaptureLandmarkDetectionState(",
+                "poser_capture_landmark_status",
+                "LinkpointLoadingState(",
+                "poser_capture_processing_indicator",
+                "ThemedInlineStatusText(",
+                "poser_capture_status_message",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/poser/PoserPublishDialog.kt" to listOf(
+                "LinkpointLoadingState(",
+                "poser_publish_quoting_indicator",
+                "poser_publish_uploading_indicator",
+                "ThemedInlineStatusText(",
+                "poser_publish_error_text",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt" to listOf(
+                "linkpointAssertiveAlert(mergeDescendants = true)",
+                "inventory_preview_error",
+                "linkpointPoliteStatus(mergeDescendants = true)",
+                "inventory_preview_status_pill",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "settings_maturity_syncing",
+                "settings_maturity_error",
+                "settings_maturity_confirmed",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionContent.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "script_dialog_disconnected_notice",
+                "script_dialog_textbox_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "eep_editor_error",
+                "eep_editor_status",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "my_environments_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "map_search_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "notif_experience_error_",
+                "notif_reconnecting_notice_",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt" to listOf(
+                "LinkpointLoadingState(",
+                "ao_notecard_importing",
+                "ThemedInlineStatusText(",
+                "ao_notecard_import_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt" to listOf(
+                "ThemedInlineStatusText(",
+                "script_permission_reconnecting_notice",
+            ),
+        )
+
+        for ((path, requiredTokens) in requiredTokensByFile) {
+            val source = readAppSource(path)
+            assertFalse(
+                "$path must not use deprecated View.announceForAccessibility",
+                "announceForAccessibility" in source,
+            )
+            for (token in requiredTokens) {
+                assertTrue(
+                    "$path must wire live-region contract token '$token'",
+                    token in source,
+                )
+            }
+        }
     }
 }
