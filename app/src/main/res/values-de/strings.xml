@@ -612,11 +612,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">Synchronisiertes AISv3-Vorschaubild festlegen oder löschen</string>
     <string name="inventory_action_cleanup_broken_links">Defekte Links bereinigen…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Verwaiste Outfit- oder Inventarlinks prüfen und entfernen</string>
+    <string name="inventory_action_copy">Kopieren</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
     <string name="inventory_action_find_all_links">Alle Links finden</string>
     <string name="inventory_action_find_all_links_subtitle">Jedes Outfit und jeden Ordner auflisten, der auf dieses Element verlinkt</string>
     <string name="inventory_action_find_original">Original suchen</string>
     <string name="inventory_action_find_original_subtitle">Zum ursprünglichen Objekt oder Ordner im Inventar springen</string>
+    <string name="inventory_action_paste">Einfügen</string>
+    <string name="inventory_action_paste_as_link">Als Link einfügen</string>
     <string name="inventory_action_properties">Eigenschaften</string>
     <string name="inventory_action_properties_subtitle">Berechtigungen, Schöpfer und Verkaufseinstellungen</string>
     <string name="inventory_action_replace_links">Links ersetzen…</string>
@@ -675,6 +678,9 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
+    <string name="inventory_clipboard_pasted">„%1$s“ in %2$s eingefügt.</string>
+    <string name="inventory_clipboard_pasted_link">Link zu „%1$s“ in %2$s eingefügt.</string>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
     <string name="inventory_empty_inbox">Noch keine erhaltenen Artikel.</string>
     <string name="inventory_empty_library">Dieses Grid stellt keine Bibliothek bereit.</string>
@@ -1076,6 +1082,8 @@
     <string name="payment_notices_empty">Keine L$ Zahlungsbenachrichtigungen in dieser Sitzung noch.</string>
     <string name="phototools_action_2d_photo">2D-Foto</string>
     <string name="phototools_action_360_pano">360°-Panorama</string>
+    <string name="phototools_action_freeze_frame">Standbild</string>
+    <string name="phototools_action_freeze_frame_on">Standbild (Ein)</string>
     <string name="phototools_action_full_eep_studio">Vollständiges EEP Studio</string>
     <string name="phototools_action_hide_hud">Verstecken HUD</string>
     <string name="phototools_action_locked_rlva">Verriegelt (RLVa)</string>
@@ -1311,6 +1319,8 @@
     <string name="snapshot_preview_fee_paid">Bezahlt: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Zitat zum Upload</string>
     <string name="snapshot_preview_fee_quoted">Gebühr: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Standbild</string>
+    <string name="snapshot_preview_freeze_frame_summary">Lokale Avatare, Partikel, Wasser und Wetter beim Einrichten des Bildausschnitts pausieren</string>
     <string name="snapshot_preview_hide_hud_label">HUD vor dem Einfangen ausblenden</string>
     <string name="snapshot_preview_hide_hud_summary">Versteckt vorübergehend Overlays beim Wiederholen eines Schusses</string>
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
@@ -1542,6 +1552,9 @@
     <string name="world_eep_editor_load_from_inventory">Aus Inventar laden</string>
     <string name="world_fire_button">Feuer</string>
     <string name="world_fire_button_cd">Feuer halten</string>
+    <string name="world_frozen_banner_label">Welt eingefroren</string>
+    <string name="world_frozen_banner_resume">Fortsetzen</string>
+    <string name="world_frozen_banner_resume_cd">Weltbewegung fortsetzen</string>
     <string name="world_quick_prefs_audio_spoken_readout">Pendler-Vorlesen</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Eingehenden Chat, IMs und Hinweise vorlesen</string>
     <string name="world_release_keys_cd">Script-Captured Controls veröffentlichen</string>

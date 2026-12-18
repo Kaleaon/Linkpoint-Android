@@ -599,11 +599,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">동기화된 AISv3 썸네일 설정 또는 지우기</string>
     <string name="inventory_action_cleanup_broken_links">깨진 링크 정리…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">매달린 의상 또는 인벤토리 링크를 검사하고 제거합니다</string>
+    <string name="inventory_action_copy">복사</string>
     <string name="inventory_action_copy_to_my_inventory">내 인벤토리로 복사…</string>
     <string name="inventory_action_find_all_links">모든 링크 찾기</string>
     <string name="inventory_action_find_all_links_subtitle">이 항목에 연결된 모든 의상과 폴더를 나열합니다</string>
     <string name="inventory_action_find_original">원본 찾기</string>
     <string name="inventory_action_find_original_subtitle">인벤토리의 원본 항목 또는 폴더로 이동</string>
+    <string name="inventory_action_paste">붙여넣기</string>
+    <string name="inventory_action_paste_as_link">링크로 붙여넣기</string>
     <string name="inventory_action_properties">의 특징</string>
     <string name="inventory_action_properties_subtitle">권한, 제작자 및 판매 설정</string>
     <string name="inventory_action_replace_links">링크 교체…</string>
@@ -657,6 +660,9 @@
     <string name="inventory_bulk_verb_sharing">공유하기</string>
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
+    <string name="inventory_clipboard_copied">\"%1$s\" 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
+    <string name="inventory_clipboard_pasted">\"%1$s\"을(를) %2$s에 붙여넣었습니다.</string>
+    <string name="inventory_clipboard_pasted_link">\"%1$s\" 링크를 %2$s에 붙여넣었습니다.</string>
     <string name="inventory_empty_filtered">현재 검색 또는 필터와 일치하는 항목이 없습니다.</string>
     <string name="inventory_empty_inbox">아직 받아진 품목 없음.</string>
     <string name="inventory_empty_library">이 그리드에서는 라이브러리를 제공하지 않습니다.</string>
@@ -1043,6 +1049,8 @@
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
     <string name="phototools_action_2d_photo">2D 사진</string>
     <string name="phototools_action_360_pano">360° 팬</string>
+    <string name="phototools_action_freeze_frame">화면 정지</string>
+    <string name="phototools_action_freeze_frame_on">화면 정지 (켜짐)</string>
     <string name="phototools_action_full_eep_studio">전체 EEP 스튜디오</string>
     <string name="phototools_action_hide_hud">HUD를 숨기기</string>
     <string name="phototools_action_locked_rlva">잠금 (RLVa)</string>
@@ -1274,6 +1282,8 @@
     <string name="snapshot_preview_fee_paid">지불: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">요금: 견적</string>
     <string name="snapshot_preview_fee_quoted">요금: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
+    <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨 움직임을 일시 정지합니다</string>
     <string name="snapshot_preview_hide_hud_label">캡처하기 전에 HUD 숨기기</string>
     <string name="snapshot_preview_hide_hud_summary">Temporarily 숨어있는 overlays 언제 retaking 샷</string>
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
@@ -1505,6 +1515,9 @@
     <string name="world_eep_editor_load_from_inventory">인벤토리에서 불러오기</string>
     <string name="world_fire_button">은둔</string>
     <string name="world_fire_button_cd">불에 붙들기</string>
+    <string name="world_frozen_banner_label">월드 정지됨</string>
+    <string name="world_frozen_banner_resume">재개</string>
+    <string name="world_frozen_banner_resume_cd">월드 움직임 재개</string>
     <string name="world_quick_prefs_audio_spoken_readout">이동 중 음성 읽기</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">수신 채팅, IM 및 알림을 음성으로 읽기</string>
     <string name="world_release_keys_cd">script-captured 컨트롤 릴리스</string>

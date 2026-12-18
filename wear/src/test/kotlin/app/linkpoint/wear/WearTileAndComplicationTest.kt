@@ -3,6 +3,9 @@ package app.linkpoint.wear
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.protolayout.DeviceParametersBuilders
+import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.material.CompactChip
+import androidx.wear.protolayout.material.layouts.PrimaryLayout
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
@@ -11,12 +14,15 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.wear.complication.buildLinkpointComplicationData
+import app.linkpoint.wear.data.WearCommandResult
+import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceDataMapCodec
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.tile.ACTION_REQUEST_SYNC
 import app.linkpoint.wear.tile.ACTION_TOGGLE_AWAY
 import app.linkpoint.wear.tile.ACTION_TOGGLE_VOICE_MUTE
 import app.linkpoint.wear.tile.buildLinkpointTileLayout
+import app.linkpoint.wear.tile.handleLinkpointTileRequest
 import app.linkpoint.wear.tile.mapWearTileModel
 import app.linkpoint.wear.tile.resolveTileCommand
 import org.junit.After
@@ -31,6 +37,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.concurrent.TimeUnit
+import androidx.wear.protolayout.material.Text as MaterialText
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -41,11 +49,13 @@ class WearTileAndComplicationTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         WearPresenceStore.resetForTesting()
+        WearCommandSender.resetForTesting()
     }
 
     @After
     fun tearDown() {
         WearPresenceStore.resetForTesting()
+        WearCommandSender.resetForTesting()
     }
 
     @Test
@@ -230,5 +240,146 @@ class WearTileAndComplicationTest {
         // Unsupported complication type returns null cleanly
         assertNull(buildLinkpointComplicationData(context, ComplicationType.PHOTO_IMAGE, unreadSnapshot))
         assertFalse(WearPresenceSnapshot.OFFLINE.connected)
+    }
+
+    @Test
+    fun `disabled voice tile chip omits ACTION_TOGGLE_VOICE_MUTE while active voice chip binds it`() {
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+
+        val inactiveVoiceSnapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+            voiceActive = false,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        val inactiveLayout = buildLinkpointTileLayout(context, mapWearTileModel(inactiveVoiceSnapshot), roundParams)
+        val inactiveClickables = collectClickableIds(inactiveLayout)
+        assertFalse(
+            "Disabled voice chip must not bind ACTION_TOGGLE_VOICE_MUTE, got $inactiveClickables",
+            ACTION_TOGGLE_VOICE_MUTE in inactiveClickables,
+        )
+        assertTrue(
+            "Away chip must remain clickable when voice is inactive, got $inactiveClickables",
+            ACTION_TOGGLE_AWAY in inactiveClickables,
+        )
+
+        val activeVoiceSnapshot = inactiveVoiceSnapshot.copy(voiceActive = true, voiceMuted = false)
+        val activeLayout = buildLinkpointTileLayout(context, mapWearTileModel(activeVoiceSnapshot), roundParams)
+        val activeClickables = collectClickableIds(activeLayout)
+        assertTrue(
+            "Active voice chip must bind ACTION_TOGGLE_VOICE_MUTE, got $activeClickables",
+            ACTION_TOGGLE_VOICE_MUTE in activeClickables,
+        )
+        assertTrue(ACTION_TOGGLE_AWAY in activeClickables)
+    }
+
+    @Test
+    fun `onTileRequest surfaces failure and sent feedback for tile command taps`() {
+        WearPresenceStore.tileUpdateDispatcher = {}
+        WearPresenceStore.complicationUpdateDispatcher = {}
+        WearPresenceStore.update(
+            context,
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 4,
+                voiceActive = true,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+
+        val deviceConfig = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+
+        WearCommandSender.dispatcher = { _, _, onResult ->
+            onResult(WearCommandResult.NoConnectedPhone)
+        }
+        val noPhoneTile = handleLinkpointTileRequest(context, ACTION_TOGGLE_AWAY, deviceConfig)
+            .get(5, TimeUnit.SECONDS)
+        val noPhoneTexts = collectTexts(noPhoneTile.tileTimeline!!.timelineEntries.first().layout!!.root!!)
+        assertTrue(
+            "Expected 'No phone connected' in tile texts, got $noPhoneTexts",
+            noPhoneTexts.contains("No phone connected"),
+        )
+
+        WearCommandSender.dispatcher = { _, _, onResult ->
+            onResult(WearCommandResult.Failed("Timeout"))
+        }
+        val failedTile = handleLinkpointTileRequest(context, ACTION_TOGGLE_AWAY, deviceConfig)
+            .get(5, TimeUnit.SECONDS)
+        val failedTexts = collectTexts(failedTile.tileTimeline!!.timelineEntries.first().layout!!.root!!)
+        assertTrue(
+            "Expected 'Command failed' in tile texts, got $failedTexts",
+            failedTexts.contains("Command failed"),
+        )
+
+        WearCommandSender.dispatcher = { _, _, onResult ->
+            onResult(WearCommandResult.Sent)
+        }
+        val sentTile = handleLinkpointTileRequest(context, ACTION_TOGGLE_AWAY, deviceConfig)
+            .get(5, TimeUnit.SECONDS)
+        val sentTexts = collectTexts(sentTile.tileTimeline!!.timelineEntries.first().layout!!.root!!)
+        assertTrue(
+            "Expected 'Sent to phone' in tile texts, got $sentTexts",
+            sentTexts.contains("Sent to phone"),
+        )
+    }
+
+    private fun collectClickableIds(root: LayoutElementBuilders.LayoutElement): Set<String> {
+        val ids = linkedSetOf<String>()
+        walkLayout(root) { element ->
+            val id = when (element) {
+                is CompactChip -> element.clickable.id
+                is LayoutElementBuilders.Box -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Column -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Row -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Text -> element.modifiers?.clickable?.id
+                else -> null
+            }
+            if (!id.isNullOrEmpty()) {
+                ids += id
+            }
+        }
+        return ids
+    }
+
+    private fun collectTexts(root: LayoutElementBuilders.LayoutElement): List<String> {
+        val texts = mutableListOf<String>()
+        walkLayout(root) { element ->
+            when (element) {
+                is MaterialText -> texts.add(element.text.value)
+                is LayoutElementBuilders.Text -> element.text?.value?.let { texts.add(it) }
+            }
+        }
+        return texts
+    }
+
+    private fun walkLayout(
+        element: LayoutElementBuilders.LayoutElement,
+        visitor: (LayoutElementBuilders.LayoutElement) -> Unit,
+    ) {
+        visitor(element)
+        val children: List<LayoutElementBuilders.LayoutElement> = when (element) {
+            is PrimaryLayout -> listOfNotNull(element.content, element.primaryChipContent)
+            is LayoutElementBuilders.Box -> element.contents
+            is LayoutElementBuilders.Column -> element.contents
+            is LayoutElementBuilders.Row -> element.contents
+            else -> emptyList()
+        }
+        for (child in children) {
+            walkLayout(child, visitor)
+        }
     }
 }
