@@ -31,6 +31,7 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -596,8 +597,20 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
             assertEquals(SsaoQuality.OFF, host.ssaoQuality.value)
             assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
-            assertFalse(host.auroraSettings.value.godRaysEnabled)
-            assertFalse(host.auroraSettings.value.skyAuroraEnabled)
+            assertFalse(
+                "godRays must turn off for weakGpu=$weakGpu tier=${host.deviceTier} " +
+                    "prefsGodRays=${prefs.auroraGodRaysEnabled} " +
+                    "persistedGodRaysKey=${sp.contains("aurora_god_rays_enabled")} " +
+                    "probeCompleted=${host.renderBackendProbeJob?.isCompleted} " +
+                    "probeCancelled=${host.renderBackendProbeJob?.isCancelled} spKeys=${sp.all.keys}",
+                host.auroraSettings.value.godRaysEnabled,
+            )
+            assertFalse(
+                "skyAurora must turn off for weakGpu=$weakGpu tier=${host.deviceTier} " +
+                    "prefsSkyAurora=${prefs.auroraSkyEnabled} " +
+                    "persistedSkyKey=${sp.contains("aurora_sky_enabled")} spKeys=${sp.all.keys}",
+                host.auroraSettings.value.skyAuroraEnabled,
+            )
             assertFalse(host.predictiveTexturePreloading.value)
             assertFalse(host.keepWorldSceneInBackground.value)
 
@@ -613,6 +626,9 @@ class DeviceTierPrefsAndProbeTest {
             assertFalse(sp.contains("anti_aliasing_mode"))
             assertFalse(sp.contains("aurora_god_rays_enabled"))
             assertFalse(sp.contains("aurora_sky_enabled"))
+
+            // Isolate iterations: stop this host's collectors/probe scope before the next GPU.
+            host.scope.cancel()
         }
     }
 

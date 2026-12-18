@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +42,14 @@ class InventorySharePickerSheetRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun awaitNodeWithTag(tag: String) {
+        // Search results are computed off the main thread (Dispatchers.Default) after a
+        // coalescing delay, so waitForIdle() can return before they are applied.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     private fun makeItem(
         name: String,
@@ -102,6 +111,7 @@ class InventorySharePickerSheetRobolectricTest {
 
         // Search directly for the landmark across loaded folders.
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Harbor")
+        awaitNodeWithTag("inventory_share_picker_item_${landmark.id}")
         val itemRow = composeRule.onNodeWithTag("inventory_share_picker_item_${landmark.id}")
         val _ = itemRow.assertHeightIsAtLeast(48.dp)
         // Tapping the row itself does not accidentally send.
@@ -495,7 +505,7 @@ class InventorySharePickerSheetRobolectricTest {
 
         composeRule.onNodeWithTag("inventory_share_picker_search_clear").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Harbor")
-        composeRule.waitForIdle()
+        awaitNodeWithTag("inventory_share_picker_item_${landmark.id}")
         val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${landmark.id}").assertIsDisplayed()
 
         val _ = composeRule.onNodeWithTag("inventory_share_picker_search_clear")
@@ -569,7 +579,7 @@ class InventorySharePickerSheetRobolectricTest {
 
         // Searching for "Textures" hides the Library folder and its item while showing personal matches.
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Textures")
-        composeRule.waitForIdle()
+        awaitNodeWithTag("inventory_share_picker_folder_$giftsId")
         composeRule.onNodeWithTag("inventory_share_picker_folder_$libTexturesId").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_share_picker_item_${libItem.id}").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_$giftsId").assertIsDisplayed()
@@ -591,7 +601,7 @@ class InventorySharePickerSheetRobolectricTest {
 
         // Entering a detached folder (parentId == null) still shows Up and returns to My Inventory.
         composeRule.onNodeWithTag("inventory_share_picker_search").performTextInput("Detached")
-        composeRule.waitForIdle()
+        awaitNodeWithTag("inventory_share_picker_folder_$detachedId")
         val _ = composeRule.onNode(hasText("Detached Textures")).performClick()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${detachedItem.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_up")
