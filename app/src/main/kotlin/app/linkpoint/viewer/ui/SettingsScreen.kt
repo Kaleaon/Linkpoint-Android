@@ -379,17 +379,17 @@ internal const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
 internal const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
 internal const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
-internal enum class SettingsPanelCategory {
-    OVERVIEW,
-    APPEARANCE,
-    NOTIFICATIONS,
-    CONNECTIVITY,
-    GRAPHICS,
-    CONTROLS,
-    INTEGRATIONS,
-    SECURITY,
-    STORAGE,
-    DIAGNOSTICS,
+internal enum class SettingsPanelCategory(@StringRes val titleRes: Int) {
+    OVERVIEW(R.string.settings_panel_category_overview),
+    APPEARANCE(R.string.settings_panel_category_appearance),
+    NOTIFICATIONS(R.string.settings_panel_category_notifications),
+    CONNECTIVITY(R.string.settings_panel_category_connectivity),
+    GRAPHICS(R.string.settings_panel_category_graphics),
+    CONTROLS(R.string.settings_panel_category_controls),
+    INTEGRATIONS(R.string.settings_panel_category_integrations),
+    SECURITY(R.string.settings_panel_category_security),
+    STORAGE(R.string.settings_panel_category_storage),
+    DIAGNOSTICS(R.string.settings_panel_category_diagnostics),
 }
 
 internal data class SettingsPanelDescriptor(
@@ -585,6 +585,7 @@ internal fun filterSettingsPanels(
     titleProvider: (SettingsPanelDescriptor) -> String,
     subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
     keywordsProvider: (SettingsPanelDescriptor) -> String = { "" },
+    categoryProvider: (SettingsPanelDescriptor) -> String = { "" },
     locale: Locale = Locale.getDefault(),
 ): List<SettingsPanelDescriptor> {
     val tokens = normalizeSettingsSearchText(query.trim(), locale)
@@ -612,11 +613,104 @@ internal fun filterSettingsPanels(
                 // nothing even though every panel carries a category.
                 append(' ')
                 append(descriptor.category.name)
+                val localizedCategory = categoryProvider(descriptor)
+                if (localizedCategory.isNotEmpty()) {
+                    append(' ')
+                    append(localizedCategory)
+                }
             },
             locale,
         )
         tokens.all { token -> searchable.contains(token) }
     }
+}
+
+/**
+ * Searchable header text for every settings panel: the displayed
+ * subtitle vocabulary (all state variants, so a word visible in any
+ * state finds its panel) plus the localized category name beside the
+ * English enum name [filterSettingsPanels] already appends. Dynamic
+ * subtitles computed in [SettingsScreen] are passed in; the rest are
+ * resolved here from the same string resources the panels display,
+ * with blank format arguments where only the template words matter.
+ * Kept outside [SettingsScreen] so its composable-size ceiling holds.
+ */
+@Composable
+internal fun settingsPanelSearchText(
+    brandSubtitle: String,
+    graphicsLabel: String,
+    lovenseSubtitle: String,
+    advancedSubtitle: String,
+    diagnosticsSubtitle: String,
+): Pair<Map<String, String>, Map<String, String>> {
+    val subtitles = mapOf(
+        SETTINGS_BRAND_HEADER_KEY to brandSubtitle,
+        SETTINGS_APPEARANCE_PANEL_KEY to "$brandSubtitle Light Dark CRT On Off",
+        SETTINGS_LANGUAGE_PANEL_KEY to
+            stringResource(R.string.settings_language_system_default_summary, ""),
+        SETTINGS_DISPLAY_NAME_PANEL_KEY to listOf(
+            stringResource(R.string.social_display_name_format_display_and_username),
+            stringResource(R.string.social_display_name_format_display_only),
+            stringResource(R.string.social_display_name_format_legacy_only),
+        ).joinToString(" "),
+        SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
+            stringResource(R.string.settings_keyword_alerts_subtitle),
+        SETTINGS_NOTIFICATIONS_PANEL_KEY to listOf(
+            pluralStringResource(R.plurals.settings_notifications_panel_subtitle, 2, 0, 2),
+            stringResource(R.string.settings_notifications_panel_subtitle_blocked),
+        ).joinToString(" "),
+        SETTINGS_CONNECTION_PANEL_KEY to listOf(
+            stringResource(R.string.settings_connection_subtitle_reconnect_on),
+            stringResource(R.string.settings_connection_subtitle_reconnect_off),
+            stringResource(R.string.settings_connection_subtitle_battery_unrestricted),
+            stringResource(R.string.settings_connection_subtitle_battery_optimized),
+            stringResource(R.string.settings_connection_subtitle_battery_restricted),
+        ).joinToString(" "),
+        SETTINGS_MATURITY_PANEL_KEY to listOf(
+            stringResource(R.string.settings_maturity_subtitle_current_max, "", ""),
+            stringResource(R.string.settings_maturity_subtitle_current_only, ""),
+            stringResource(R.string.settings_maturity_subtitle_unavailable),
+        ).joinToString(" "),
+        SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
+        SETTINGS_CONTROLS_PANEL_KEY to listOf(
+            stringResource(R.string.settings_controls_subtitle_gamepad, "", ""),
+            stringResource(R.string.settings_controls_subtitle_haptics_active, ""),
+            stringResource(R.string.settings_controls_subtitle_haptics_off, ""),
+        ).joinToString(" "),
+        SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
+            stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
+        SETTINGS_CHAT_TRANSLATION_PANEL_KEY to
+            pluralStringResource(R.plurals.settings_chat_translation_subtitle, 2, "", 2),
+        SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY to listOf(
+            stringResource(R.string.settings_chat_ai_capability_aicore),
+            stringResource(R.string.settings_chat_ai_capability_downloadable),
+            stringResource(R.string.settings_chat_ai_capability_downloading),
+            stringResource(R.string.settings_chat_ai_capability_extractive),
+        ).joinToString(" "),
+        SETTINGS_LOVENSE_PANEL_KEY to lovenseSubtitle,
+        SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
+        SETTINGS_LOCAL_REGION_PANEL_KEY to listOf(
+            stringResource(R.string.settings_local_region_status_idle),
+            stringResource(R.string.settings_local_region_status_starting),
+            stringResource(R.string.settings_local_region_status_hosting_lan),
+            stringResource(R.string.settings_local_region_status_hosting_device),
+            stringResource(R.string.settings_local_region_status_failed, ""),
+        ).joinToString(" "),
+        SETTINGS_SECURITY_PANEL_KEY to listOf(
+            stringResource(R.string.settings_security_subtitle_unavailable),
+            stringResource(R.string.settings_security_subtitle_payments_all),
+            stringResource(R.string.settings_security_subtitle_payments_threshold, 0),
+            stringResource(R.string.settings_security_subtitle_saved_accounts),
+            stringResource(R.string.settings_security_subtitle_off),
+        ).joinToString(" "),
+        SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
+            stringResource(R.string.settings_backup_panel_subtitle),
+        SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
+    )
+    val categories = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+        descriptor.key to stringResource(descriptor.category.titleRes)
+    }
+    return subtitles to categories
 }
 
 @StringRes
@@ -844,20 +938,20 @@ internal fun SettingsScreen(
             reportCount.size,
         )
     }
-    val panelSubtitles = mapOf(
-        SETTINGS_BRAND_HEADER_KEY to "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
-        SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
-        SETTINGS_LOVENSE_PANEL_KEY to lovenseSubtitle,
-        SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
-        SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
+    val (panelSubtitles, panelCategories) = settingsPanelSearchText(
+        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
+        graphicsLabel = graphicsLabel,
+        lovenseSubtitle = lovenseSubtitle,
+        advancedSubtitle = advancedSubtitle,
+        diagnosticsSubtitle = diagnosticsSubtitle,
     )
-    val visibleDescriptors = remember(searchQuery, panelTitles, panelSubtitles, panelKeywords, activeLocale) {
+    val visibleDescriptors = remember(searchQuery, panelTitles, panelSubtitles, panelCategories, panelKeywords, activeLocale) {
         filterSettingsPanels(
             descriptors = SETTINGS_PANEL_DESCRIPTORS,
             query = searchQuery,
             titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
             subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
-            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() },
+            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() }, categoryProvider = { descriptor -> panelCategories[descriptor.key].orEmpty() },
             locale = activeLocale,
         )
     }
