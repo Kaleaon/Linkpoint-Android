@@ -791,7 +791,10 @@ internal fun ChangeThumbnailSheet(
                 ThemedButton(
                     onClick = {
                         showSnapshotSourceChooser = false
-                        deviceImagePicker.launch("image/*")
+                        val _ = deviceImagePicker.safeLaunch("image/*") {
+                            inlineStatus = ctx.getString(R.string.picker_photo_unavailable)
+                            inlineIsError = true
+                        }
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
