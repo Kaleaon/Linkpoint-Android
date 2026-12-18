@@ -113,6 +113,54 @@ class MockGrid(
     @Volatile var dropInitialStandUpPackets: Int = 0
     private val droppedStandUpPackets = java.util.concurrent.atomic.AtomicInteger()
 
+    /** Opt-in deterministic delay (ms) applied to outbound UDP packets when > 0. */
+    @Volatile var udpDelayMs: Long = 0L
+
+    /** Opt-in deterministic delay (ms) applied to HTTP capability responses (excluding `/login`) when > 0. */
+    @Volatile var httpCapabilityDelayMs: Long = 0L
+
+    /** Optional UDP message ID filter for burst drop injection (`null` matches any inbound UDP packet). */
+    @Volatile var udpBurstDropMessageId: Int? = null
+
+    private val remainingUdpBurstDrops = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Total inbound UDP packets dropped via [dropNextUdpPackets] / [udpBurstDropCount]. */
+    val udpDroppedPackets = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Remaining inbound UDP packets to drop deterministically (0 = disabled, default). */
+    var udpBurstDropCount: Int
+        get() = remainingUdpBurstDrops.get()
+        set(value) {
+            remainingUdpBurstDrops.set(value.coerceAtLeast(0))
+        }
+
+    /** Schedule the next [count] inbound UDP packets (optionally filtered to [messageId]) to be dropped. */
+    fun dropNextUdpPackets(count: Int, messageId: Int? = null) {
+        udpBurstDropMessageId = messageId
+        remainingUdpBurstDrops.set(count.coerceAtLeast(0))
+    }
+
+    private val udpDelayLock = Any()
+
+    @Volatile private var udpDelayExecutor: java.util.concurrent.ScheduledExecutorService? = null
+
+    private fun consumeBurstDrop(): Boolean {
+        while (true) {
+            val current = remainingUdpBurstDrops.get()
+            if (current <= 0) return false
+            if (remainingUdpBurstDrops.compareAndSet(current, current - 1)) return true
+        }
+    }
+
+    private fun getOrCreateUdpDelayExecutor(): java.util.concurrent.ScheduledExecutorService {
+        udpDelayExecutor?.let { return it }
+        return synchronized(udpDelayLock) {
+            udpDelayExecutor ?: java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "mockgrid-udp-delay").apply { isDaemon = true }
+            }.also { udpDelayExecutor = it }
+        }
+    }
+
     data class MockInventoryFolderSpec(
         val id: UUID,
         val parentId: UUID,
@@ -402,6 +450,10 @@ class MockGrid(
     }
 
     private fun reply(ex: HttpExchange, status: Int, type: String, body: ByteArray) {
+        val capDelay = httpCapabilityDelayMs
+        if (capDelay > 0L && ex.requestURI.path != "/login") {
+            sleep(capDelay)
+        }
         _activityVersion.update { it + 1L }
         try {
             ex.responseHeaders.add("Content-Type", type)
@@ -493,6 +545,22 @@ class MockGrid(
     private fun send(m: Outgoing) {
         val c = client ?: return
         val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
+        val delayMs = udpDelayMs
+        if (delayMs > 0L) {
+            try {
+                val _ = getOrCreateUdpDelayExecutor().schedule(
+                    {
+                        if (!running) return@schedule
+                        try {
+                            udp.send(DatagramPacket(b, b.size, c))
+                        } catch (_: java.io.IOException) { }
+                    },
+                    delayMs,
+                    java.util.concurrent.TimeUnit.MILLISECONDS,
+                )
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+            return
+        }
         try {
             udp.send(DatagramPacket(b, b.size, c))
         } catch (_: java.io.IOException) { }
@@ -511,6 +579,12 @@ class MockGrid(
                 udp.receive(dp)
                 client = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
+                val dropFilter = udpBurstDropMessageId
+                if ((dropFilter == null || p.messageId == dropFilter) && consumeBurstDrop()) {
+                    udpDroppedPackets.incrementAndGet()
+                    _activityVersion.update { it + 1L }
+                    continue
+                }
                 packetsReceived += p.messageId
                 onUdpPacket?.invoke(p)
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
@@ -1171,6 +1245,7 @@ class MockGrid(
 
     override fun close() {
         running = false
+        val _ = runCatching { udpDelayExecutor?.shutdownNow() }
         val _ = runCatching { udp.close() }
         val _ = runCatching { http.stop(0) }
     }

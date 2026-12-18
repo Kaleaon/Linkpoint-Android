@@ -231,6 +231,61 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("### Service Log (tail)", content_fail)
             self.assertIn("_`missing.log` was not found._", content_fail)
 
+    def test_latency_metrics_table_and_violations_render_without_breaking_junit_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "junit")
+            latency_dir = os.path.join(tmp, "live-latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            with open(os.path.join(results_dir, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="OpenSimLiveTest" tests="2" failures="0" errors="0" skipped="0">\n'
+                    '  <testcase name="logsInAndStreamsTheRegion" classname="OpenSimLiveTest"/>\n'
+                    '  <testcase name="streamsAndDecodesRegionContent" classname="OpenSimLiveTest"/>\n'
+                    '</testsuite>\n'
+                )
+
+            with open(os.path.join(latency_dir, "OpenSimLiveTest_logsInAndStreamsTheRegion.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "testClass": "OpenSimLiveTest",\n'
+                    '  "testName": "logsInAndStreamsTheRegion",\n'
+                    '  "elapsedMs": 1420,\n'
+                    '  "p95Ms": 610,\n'
+                    '  "lastPingRttMs": 32,\n'
+                    '  "packetLossRatio": 0.0125,\n'
+                    '  "budgetMode": "warn",\n'
+                    '  "budgetStatus": "WARN",\n'
+                    '  "assets": [{"kind": "texture", "requested": 10, "completed": 9, "failed": 1}],\n'
+                    '  "violations": [{"metric": "operation:login", "measured": "610ms", "threshold": "500ms", "severity": "WARN"}]\n'
+                    '}\n'
+                )
+
+            # Malformed JSON should be ignored gracefully without failing the summary.
+            with open(os.path.join(latency_dir, "broken.json"), "w", encoding="utf-8") as f:
+                f.write("{not valid json")
+
+            summary_path = os.path.join(tmp, "summary.md")
+            rc = report_junit.main([
+                "--title", "OpenSim Live Protocol Tests",
+                "--results-dir", results_dir,
+                "--latency-dir", latency_dir,
+                "--step-outcome", "success",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+
+            self.assertIn("| 2 | 2 | 0 | 0 | 0 |", summary)
+            self.assertIn("### Protocol Latency & Packet-Loss Baselines", summary)
+            self.assertIn("`OpenSimLiveTest.logsInAndStreamsTheRegion`", summary)
+            self.assertIn("| 1420 | 610 | 32 | 1.25% | texture:9/10 | `WARN` |", summary)
+            self.assertIn("#### Budget Violations", summary)
+            self.assertIn("`operation:login` measured `610ms` (threshold `500ms`)", summary)
+
 
 if __name__ == "__main__":
     unittest.main()
