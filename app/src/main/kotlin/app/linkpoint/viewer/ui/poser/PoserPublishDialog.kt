@@ -65,6 +65,25 @@ val POSER_HAND_POSE_OPTIONS: List<HandPoseOption> = listOf(
     HandPoseOption(HAND_POSE_PALM_R, "Open Palm"),
 )
 
+/** Optional classic Second Life `.anim` v1.0 facial emote fallback (`emoteName`). */
+data class EmoteFallbackOption(
+    val emoteName: String,
+    val label: String,
+)
+
+val POSER_EMOTE_OPTIONS: List<EmoteFallbackOption> = listOf(
+    EmoteFallbackOption("", "None"),
+    EmoteFallbackOption("express_smile", "Smile"),
+    EmoteFallbackOption("express_toothsmile", "Tooth Smile"),
+    EmoteFallbackOption("express_laugh", "Laugh"),
+    EmoteFallbackOption("express_frown", "Frown"),
+    EmoteFallbackOption("express_surprise", "Surprise"),
+    EmoteFallbackOption("express_wink", "Wink"),
+    EmoteFallbackOption("express_sad", "Sad"),
+    EmoteFallbackOption("express_anger", "Anger"),
+    EmoteFallbackOption("express_kiss", "Kiss"),
+)
+
 /**
  * Injectable backend actions for [PoserPublishDialog], delegating to [app.linkpoint.viewer.ViewerHost]
  * and [app.linkpoint.core.ViewerSession] in production and fakes in Robolectric tests.
@@ -123,6 +142,7 @@ fun PoserPublishDialog(
     val easeInState = remember { mutableFloatStateOf(0.3f) }
     val easeOutState = remember { mutableFloatStateOf(0.3f) }
     val handPoseState = remember { mutableIntStateOf(HAND_POSE_RELAXED) }
+    val emoteNameState = remember { mutableStateOf("") }
     val playAfterUploadState = remember { mutableStateOf(true) }
     val stepState = remember { mutableStateOf<PublishDialogStep>(PublishDialogStep.Configure) }
     val errorMessageState = remember { mutableStateOf<String?>(null) }
@@ -152,6 +172,7 @@ fun PoserPublishDialog(
                                 easeInSec = easeInState.floatValue,
                                 easeOutSec = easeOutState.floatValue,
                                 handPose = handPoseState.intValue,
+                                emoteName = emoteNameState.value,
                             )
                             errorMessageState.value = null
                             val compiled = runCatching { actions.compilePose(options) }.getOrElse { err ->
@@ -326,6 +347,35 @@ fun PoserPublishDialog(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("poser_publish_hand_pose_${opt.id}"),
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.world_poser_publish_emote_label),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        for (opt in POSER_EMOTE_OPTIONS) {
+                            val tagSuffix = opt.emoteName.ifEmpty { "none" }
+                            ThemedChip(
+                                selected = emoteNameState.value == opt.emoteName,
+                                onClick = { emoteNameState.value = opt.emoteName },
+                                label = {
+                                    Text(
+                                        if (opt.emoteName.isEmpty()) {
+                                            stringResource(R.string.world_poser_publish_emote_none)
+                                        } else {
+                                            opt.label
+                                        },
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("poser_publish_emote_$tagSuffix"),
                             )
                         }
                     }

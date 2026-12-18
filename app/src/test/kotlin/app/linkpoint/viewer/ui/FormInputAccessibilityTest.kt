@@ -103,10 +103,29 @@ class FormInputAccessibilityTest {
             resolveWorldChatInputDescription("/-42 reset", LocalChatRange.SHOUT),
         )
 
-        // Slash range overrides
+        // Slash range overrides and non-numeric slash commands
+        assertEquals("Ch 0", resolveWorldChatChannelLabel("/tp 128 128 30", LocalChatRange.SAY))
+        assertEquals(
+            "Local chat message on channel 0 (Say)",
+            resolveWorldChatInputDescription("/tp 128 128 30", LocalChatRange.SAY),
+        )
         assertEquals(
             "Local chat message on channel 0 (Shout)",
             resolveWorldChatInputDescription("/shout hi", LocalChatRange.SAY),
+        )
+        assertEquals(
+            "Local chat message on channel 0 (Whisper)",
+            resolveWorldChatInputDescription("/whisper psst", LocalChatRange.SAY),
+        )
+        assertEquals(
+            "Local chat message on channel 0 (Say)",
+            resolveWorldChatInputDescription("/say hi", LocalChatRange.SHOUT),
+        )
+        assertEquals(Int.MIN_VALUE, resolveActiveChatChannel("/-2147483648 reset"))
+        assertEquals("Ch -2147483648", resolveWorldChatChannelLabel("/-2147483648 reset", LocalChatRange.SAY))
+        assertEquals(
+            "Local chat message on channel -2147483648 (Say)",
+            resolveWorldChatInputDescription("/-2147483648 reset", LocalChatRange.SAY),
         )
 
         // Malformed slash command errors

@@ -383,6 +383,66 @@ class PhototoolsCameraAndGradingTest {
     }
 
     @Test
+    fun vignetteAloneActivatesColorGradingAndClampsFeatherFloor() {
+        val vignetteOnly = CinematicLook.resolve(
+            CinematicLookSettings(
+                vignetteEnabled = true,
+                vignetteMidPoint = 0.65f,
+                vignetteRoundness = 0.4f,
+                vignetteFeather = 0.0f,
+            ),
+        )
+        assertTrue("Vignette must activate post-processing", vignetteOnly.active)
+        assertTrue("Vignette alone must activate colorGradingActive so post-processing stays enabled", vignetteOnly.colorGradingActive)
+        assertTrue(vignetteOnly.vignetteEnabled)
+        assertEquals(0.65f, vignetteOnly.vignetteMidPoint, 1e-5f)
+        assertEquals(0.4f, vignetteOnly.vignetteRoundness, 1e-5f)
+        assertEquals(0.05f, vignetteOnly.vignetteFeather, 1e-5f)
+
+        val nonFinite = CinematicLookSettings(
+            vignetteEnabled = true,
+            vignetteMidPoint = Float.NaN,
+            vignetteRoundness = Float.POSITIVE_INFINITY,
+            vignetteFeather = Float.NEGATIVE_INFINITY,
+        ).sanitized()
+        assertEquals(0.5f, nonFinite.vignetteMidPoint, 1e-5f)
+        assertEquals(0.5f, nonFinite.vignetteRoundness, 1e-5f)
+        assertEquals(0.5f, nonFinite.vignetteFeather, 1e-5f)
+    }
+
+    @Test
+    fun cinematicLookCodecRoundTripsVignetteAndDecodesLegacyPresetsToDisabledDefaults() {
+        val withVignette = CinematicLookSettings(
+            vignetteEnabled = true,
+            vignetteMidPoint = 0.35f,
+            vignetteRoundness = 0.8f,
+            vignetteFeather = 0.25f,
+        )
+        val roundTripped = CinematicLookCodec.decodeSettings(CinematicLookCodec.encodeSettings(withVignette))
+        assertEquals(withVignette, roundTripped)
+
+        // Legacy preset JSON without vignette keys must decode cleanly to disabled defaults.
+        val legacyJson = """{"lookFilter":"GOLDEN_FILM","toneMapper":"ACES","exposureEv":0.2,"dofEnabled":true}"""
+        val decodedLegacy = CinematicLookCodec.decodeSettings(legacyJson)
+        assertEquals(PhotoLookFilter.GOLDEN_FILM, decodedLegacy.lookFilter)
+        assertEquals(ToneMapperCurve.ACES, decodedLegacy.toneMapper)
+        assertTrue(decodedLegacy.dofEnabled)
+        assertFalse(decodedLegacy.vignetteEnabled)
+        assertEquals(0.5f, decodedLegacy.vignetteMidPoint, 1e-5f)
+        assertEquals(0.5f, decodedLegacy.vignetteRoundness, 1e-5f)
+        assertEquals(0.5f, decodedLegacy.vignetteFeather, 1e-5f)
+
+        // Out-of-range vignette values are clamped on decode.
+        val clamped = CinematicLookCodec.decodeSettings(
+            """{"vignetteEnabled":true,"vignetteMidPoint":2.0,"vignetteRoundness":-1.0,"vignetteFeather":0.01}""",
+        )
+        assertTrue(clamped.vignetteEnabled)
+        assertEquals(1.0f, clamped.vignetteMidPoint, 1e-5f)
+        assertEquals(0.0f, clamped.vignetteRoundness, 1e-5f)
+        assertEquals(0.05f, clamped.vignetteFeather, 1e-5f)
+    }
+
+    @Test
     fun dofFocusModeDefaultsToAutoSanitizesAndPreservesLegacyJsonPresets() {
         // Default focus mode is AUTO when DoF is enabled.
         val defaultDof = CinematicLookSettings(dofEnabled = true).sanitized()
