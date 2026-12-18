@@ -39,6 +39,7 @@ okhttp = "5.5.1"
 mlkitLanguageId = "17.0.6"
 mlkitTranslate = "17.0.3"
 mlkitPoseDetection = "18.0.0-beta5"
+mediapipeTasksVision = "0.10.29"
 camerax = "1.4.1"
 orgJson = "20260814"
 zxingCore = "3.5.3"
@@ -99,6 +100,7 @@ okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkitLanguageId" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 mlkit-pose-detection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPoseDetection" }
+mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipeTasksVision" }
 camerax-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

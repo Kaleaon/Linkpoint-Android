@@ -127,6 +127,15 @@ class SharedAvatarPoseCoordinator(
             }
         }
 
+    /** Live local-avatar bone position offsets (meters) from the Avatar Poser Studio. */
+    @Volatile var selfPoserPositionOverrides: Map<String, Vec3> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                selfPoserOverridesCounter.incrementAndGet()
+            }
+        }
+
     /**
      * Synchronize `alt_inverse_bind_matrix` joint position overrides aggregated from currently
      * loaded rigged attachments and Animesh objects. Marks affected states dirty so the next
@@ -176,6 +185,7 @@ class SharedAvatarPoseCoordinator(
      */
     fun requestSelfSkeletonReset(ownAvatarId: UUID? = null) {
         selfPoserOverrides = emptyMap()
+        selfPoserPositionOverrides = emptyMap()
         pendingResetAvatarId = ownAvatarId
         pendingSkeletonReset.set(true)
     }
@@ -187,6 +197,7 @@ class SharedAvatarPoseCoordinator(
      */
     fun resetSkeletonAndUndeform(ownAvatarId: UUID? = null) {
         selfPoserOverrides = emptyMap()
+        selfPoserPositionOverrides = emptyMap()
         for ((localId, st) in states) {
             val isTarget = when {
                 ownAvatarId != null -> st.fullId == ownAvatarId || st.cachedIsSelf
@@ -557,6 +568,7 @@ class SharedAvatarPoseCoordinator(
             val overrides = avatarJointOverrides[o.localId].orEmpty()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val poser = if (isSelf) selfPoserOverrides else emptyMap()
+            val poserPos = if (isSelf) selfPoserPositionOverrides else emptyMap()
             val hoverZ = appState?.hoverHeight?.z ?: 0f
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
@@ -574,6 +586,7 @@ class SharedAvatarPoseCoordinator(
                 phaseSeconds = 0f,
                 shapeMorph = morph,
                 poserOverrides = poser,
+                poserPositionOverrides = poserPos,
                 collisionPlane = o.collisionPlane,
                 avatarWorldPos = pos,
                 indexedJointPosOverrides = indexedOverrides,
@@ -774,6 +787,7 @@ class SharedAvatarPoseCoordinator(
                     )
                 }
                 val poser = if (isSelf) selfPoserOverrides else emptyMap()
+                val poserPos = if (isSelf) selfPoserPositionOverrides else emptyMap()
                 existing.pose = AvatarRig.computePoseInto(
                     workspace = existing.poseWorkspace,
                     avatarScaleZ = scaleZ,
@@ -782,6 +796,7 @@ class SharedAvatarPoseCoordinator(
                     phaseSeconds = existing.phaseSeconds,
                     shapeMorph = existing.shapeMorph,
                     poserOverrides = poser,
+                    poserPositionOverrides = poserPos,
                     collisionPlane = o.collisionPlane,
                     avatarWorldPos = pos,
                     indexedJointPosOverrides = existing.indexedJointPosOverrides,

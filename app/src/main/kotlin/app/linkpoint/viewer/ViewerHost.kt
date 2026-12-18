@@ -131,12 +131,16 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
+import app.linkpoint.core.scene.FaceCaptureFrame
+import app.linkpoint.core.scene.FaceRetargetOptions
+import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -8935,6 +8939,8 @@ class ViewerHost(
 
     fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) = avatarPoserController.setAvatarPoseBone(boneName, rotation)
 
+    fun setAvatarPoseBonePosition(boneName: String, offset: app.linkpoint.core.scene.BonePositionOffset) = avatarPoserController.setAvatarPoseBonePosition(boneName, offset)
+
     fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
 
     fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
@@ -8961,6 +8967,11 @@ class ViewerHost(
         landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
         options: PoseRetargetOptions = PoseRetargetOptions(),
     ): PoseRetargetResult = avatarPoserController.applyCapturedPoseLandmarks(landmarks, options)
+
+    fun applyCapturedFaceFrame(
+        frame: FaceCaptureFrame,
+        options: FaceRetargetOptions = FaceRetargetOptions(),
+    ): FaceRetargetResult = avatarPoserController.applyCapturedFaceFrame(frame, options)
 
     suspend fun requestPoseAnimationUploadQuote(
         name: String,

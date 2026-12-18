@@ -1626,12 +1626,24 @@
         <item quantity="many">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="other">تم ضبط %1$d عظمة محلياً</item>
     </plurals>
+    <plurals name="world_poser_capture_blendshapes_detected">
+        <item quantity="zero">%1$d تعابير وجه نشطة. %2$s</item>
+        <item quantity="one">تعبير وجه واحد نشط (%1$d). %2$s</item>
+        <item quantity="two">تعبيران وجهيان نشطان (%1$d). %2$s</item>
+        <item quantity="few">%1$d تعابير وجه نشطة. %2$s</item>
+        <item quantity="many">%1$d تعبير وجه نشط. %2$s</item>
+        <item quantity="other">%1$d تعابير وجه نشطة. %2$s</item>
+    </plurals>
+    <string name="world_poser_capture_camera_back">الكاميرا الخلفية</string>
     <string name="world_poser_capture_camera_denied">تم رفض إذن الكاميرا. لا يزال بإمكانك التقاط وضعية من صورة.</string>
+    <string name="world_poser_capture_camera_front">الكاميرا الأمامية</string>
     <string name="world_poser_capture_camera_hint">اضبط الإطار ليشمل الجسم بالكامل أو الجزء العلوي، ثم اضغط على التقاط إطار.</string>
     <string name="world_poser_capture_camera_live">كاميرا مباشرة</string>
     <string name="world_poser_capture_camera_unavailable">عتاد الكاميرا غير متاح على هذا الجهاز. اختر صورة بدلاً من ذلك.</string>
     <string name="world_poser_capture_dialog_subtitle">يعمل كشف الوضعية بالكامل على الجهاز فقط. لا يتم إرسال إطارات الكاميرا أو النقاط المرجعية عبر الشبكة أبداً.</string>
     <string name="world_poser_capture_dialog_title">التقاط وضعية</string>
+    <string name="world_poser_capture_face_hint">ضع وجهك في المنتصف بإضاءة جيدة وثبت تعبيرك ثم اضغط التقاط الإطار.</string>
+    <string name="world_poser_capture_face_processing">جارٍ اكتشاف تعابير الوجه…</string>
     <string name="world_poser_capture_frame_action">التقاط إطار</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="zero">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
@@ -1641,6 +1653,9 @@
         <item quantity="many">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="other">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
     </plurals>
+    <string name="world_poser_capture_mode_body">الجسم</string>
+    <string name="world_poser_capture_mode_face">الوجه</string>
+    <string name="world_poser_capture_no_face">لم يتم اكتشاف تعبير وجه. جرب إضاءة أفضل وواجه الكاميرا مباشرة.</string>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
     <string name="world_poser_capture_pick_photo">اختيار صورة</string>
     <string name="world_poser_capture_pose_action">التقاط وضعية</string>
@@ -1699,6 +1714,8 @@
     <string name="world_poser_publish_dialog_title">نشر حركة الوضعية</string>
     <string name="world_poser_publish_ease_in_label">تلاشي الدخول (ث)</string>
     <string name="world_poser_publish_ease_out_label">تلاشي الخروج (ث)</string>
+    <string name="world_poser_publish_emote_label">تعبير كلاسيكي بديل (اختياري)</string>
+    <string name="world_poser_publish_emote_none">بدون</string>
     <string name="world_poser_publish_hand_pose_label">وضعية اليد</string>
     <string name="world_poser_publish_loop_summary">يبقي الوضعية الثابتة نشطة باستمرار داخل العالم.</string>
     <string name="world_poser_publish_loop_title">تكرار الوضعية الثابتة</string>

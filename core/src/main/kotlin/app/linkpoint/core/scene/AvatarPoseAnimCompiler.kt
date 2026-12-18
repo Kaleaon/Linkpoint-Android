@@ -75,36 +75,50 @@ data class CompiledPoseAnim(
 object AvatarPoseAnimCompiler {
 
     /**
-     * Build a static [KeyframeAnim] from all non-zero bone rotations in [state].
+     * Build a static [KeyframeAnim] from all non-zero bone rotations and position offsets in [state].
      *
-     * @throws IllegalArgumentException if [state] contains no non-zero bone rotations.
+     * @throws IllegalArgumentException if [state] contains no non-zero bone rotations or position offsets.
      */
     fun toKeyframeAnim(
         state: AvatarPoseState,
         options: PoseAnimExportOptions = PoseAnimExportOptions(),
     ): KeyframeAnim {
-        val activeEntries = state.rotations.entries
-            .map { (bone, rot) -> bone to rot.clamped() }
-            .filter { (_, rot) -> !rot.isZero }
+        val activeRots = state.rotations.entries
+            .mapNotNull { (bone, rot) -> rot.clamped().takeIf { !it.isZero }?.let { bone to it } }
+            .toMap()
+        val activePos = state.positions.entries
+            .mapNotNull { (bone, pos) -> pos.clamped().takeIf { !it.isZero }?.let { bone to it } }
+            .toMap()
+        val activeBones = (activeRots.keys + activePos.keys)
             .sortedWith(
-                compareBy<Pair<String, BoneRotationDeg>> { AvatarRig.JOINT_INDEX[it.first] ?: Int.MAX_VALUE }
-                    .thenBy { it.first },
+                compareBy<String> { AvatarRig.JOINT_INDEX[it] ?: Int.MAX_VALUE }
+                    .thenBy { it },
             )
-        require(activeEntries.isNotEmpty()) {
-            "Cannot compile animation: at least one posed bone rotation is required."
+        require(activeBones.isNotEmpty()) {
+            "Cannot compile animation: at least one posed bone rotation or position offset is required."
         }
 
         val duration = options.durationSec
-        val tracks = activeEntries.map { (boneName, rotDeg) ->
-            val q = canonicalizeQuat(rotDeg.toQuat())
+        val tracks = activeBones.map { boneName ->
+            val rotKeys = activeRots[boneName]?.let { rotDeg ->
+                val q = canonicalizeQuat(rotDeg.toQuat())
+                listOf(
+                    KeyframeAnim.RotKey(time = 0f, rotation = q),
+                    KeyframeAnim.RotKey(time = duration, rotation = q),
+                )
+            } ?: emptyList()
+            val posKeys = activePos[boneName]?.let { posOff ->
+                val v = posOff.toVec3()
+                listOf(
+                    KeyframeAnim.PosKey(time = 0f, position = v),
+                    KeyframeAnim.PosKey(time = duration, position = v),
+                )
+            } ?: emptyList()
             KeyframeAnim.JointTrack(
                 name = boneName,
                 priority = options.priority,
-                rotations = listOf(
-                    KeyframeAnim.RotKey(time = 0f, rotation = q),
-                    KeyframeAnim.RotKey(time = duration, rotation = q),
-                ),
-                positions = emptyList(),
+                rotations = rotKeys,
+                positions = posKeys,
             )
         }
 

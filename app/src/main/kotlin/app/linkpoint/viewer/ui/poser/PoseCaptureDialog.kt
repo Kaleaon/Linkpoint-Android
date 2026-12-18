@@ -21,14 +21,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,29 +47,44 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
+/** Capture pipeline mode inside [PoseCaptureDialog]. */
+enum class PoseCaptureMode {
+    BODY,
+    FACE,
+}
+
 /**
- * Dialog for capturing an on-device 3D body pose from either Live Camera (CameraX + ML Kit)
- * or a zero-permission picked photo (`ActivityResultContracts.PickVisualMedia`).
+ * Dialog for capturing an on-device 3D body pose (BlazePose) or 52-blendshape Bento facial
+ * expression (MediaPipe Face Landmarker) from either Live Camera (front/back) or a zero-permission
+ * picked photo (`ActivityResultContracts.PickVisualMedia`).
  *
- * When `CAMERA` permission is declined or no camera hardware is present, the dialog remains
- * fully usable with the Pick Photo workflow without crashing.
+ * Face capture defaults to the front camera with `mirrorCamera = true` automatically when the
+ * front camera is active. When `CAMERA` permission is declined or no camera hardware is present,
+ * the dialog remains fully usable with the Pick Photo workflow without crashing.
  */
 @Composable
 fun PoseCaptureDialog(
     onLandmarksCaptured: (landmarks: Map<BodyLandmarkType, BodyLandmark3D>, mirrorCamera: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onFaceCaptured: ((frame: FaceCaptureFrame, mirrorCamera: Boolean) -> Unit)? = null,
+    initialMode: PoseCaptureMode = PoseCaptureMode.BODY,
     hasCameraHardwareOverride: Boolean? = null,
     cameraPermissionGrantedOverride: Boolean? = null,
     photoPoseDetector: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)? = null,
+    photoFaceDetector: (suspend (Uri) -> Result<FaceCaptureFrame?>)? = null,
+    liveFaceFrameOverride: FaceCaptureFrame? = null,
+    liveCameraPreviewOverride: (@Composable (PoseCaptureMode, Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -75,14 +93,18 @@ fun PoseCaptureDialog(
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
     }
 
+    val captureModeState = remember(initialMode) { mutableStateOf(initialMode) }
+    val useFrontCameraState = remember(initialMode) { mutableStateOf(initialMode == PoseCaptureMode.FACE) }
     val liveCameraActive = remember { mutableStateOf(false) }
     val processingPhoto = remember { mutableStateOf(false) }
     val statusMessage = remember { mutableStateOf<String?>(null) }
     val latestLiveLandmarks = remember { mutableStateOf<Map<BodyLandmarkType, BodyLandmark3D>>(emptyMap()) }
+    val latestLiveFace = remember(liveFaceFrameOverride) { mutableStateOf(liveFaceFrameOverride) }
 
     val cameraDeniedText = stringResource(R.string.world_poser_capture_camera_denied)
     val cameraUnavailableText = stringResource(R.string.world_poser_capture_camera_unavailable)
     val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
+    val noFaceText = stringResource(R.string.world_poser_capture_no_face)
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -102,32 +124,62 @@ fun PoseCaptureDialog(
         if (uri == null) return@rememberLauncherForActivityResult
         processingPhoto.value = true
         statusMessage.value = null
+        val mode = captureModeState.value
         scope.launch {
-            val result = if (photoPoseDetector != null) {
-                photoPoseDetector(uri)
+            if (mode == PoseCaptureMode.FACE && onFaceCaptured != null) {
+                val result = if (photoFaceDetector != null) {
+                    photoFaceDetector(uri)
+                } else {
+                    FaceCaptureBridge.detectFaceFromUri(context, uri)
+                }
+                processingPhoto.value = false
+                result.fold(
+                    onSuccess = { frame ->
+                        if (frame == null || frame.blendshapes.isEmpty()) {
+                            statusMessage.value = noFaceText
+                        } else {
+                            onFaceCaptured(frame, false)
+                        }
+                    },
+                    onFailure = { err ->
+                        statusMessage.value = err.message ?: noFaceText
+                    },
+                )
             } else {
-                PoseCaptureBridge.detectPoseFromUri(context, uri)
+                val result = if (photoPoseDetector != null) {
+                    photoPoseDetector(uri)
+                } else {
+                    PoseCaptureBridge.detectPoseFromUri(context, uri)
+                }
+                processingPhoto.value = false
+                result.fold(
+                    onSuccess = { landmarks ->
+                        if (landmarks.isEmpty()) {
+                            statusMessage.value = noPoseText
+                        } else {
+                            onLandmarksCaptured(landmarks, false)
+                        }
+                    },
+                    onFailure = { err ->
+                        statusMessage.value = err.message ?: noPoseText
+                    },
+                )
             }
-            processingPhoto.value = false
-            result.fold(
-                onSuccess = { landmarks ->
-                    if (landmarks.isEmpty()) {
-                        statusMessage.value = noPoseText
-                    } else {
-                        onLandmarksCaptured(landmarks, false)
-                    }
-                },
-                onFailure = { err ->
-                    statusMessage.value = err.message ?: noPoseText
-                },
-            )
         }
     }
 
+    val captureMode = captureModeState.value
+    val useFrontCamera = useFrontCameraState.value
+    val mirrorCamera = useFrontCamera
     val isLive = liveCameraActive.value
     val isProcessing = processingPhoto.value
     val currentStatus = statusMessage.value
     val liveLandmarks = latestLiveLandmarks.value
+    val liveFace = latestLiveFace.value
+    val canCaptureLiveFrame = when (captureMode) {
+        PoseCaptureMode.BODY -> liveLandmarks.isNotEmpty()
+        PoseCaptureMode.FACE -> liveFace != null && liveFace.blendshapes.isNotEmpty() && onFaceCaptured != null
+    }
 
     ThemedDialog(
         title = stringResource(R.string.world_poser_capture_dialog_title),
@@ -136,13 +188,25 @@ fun PoseCaptureDialog(
             if (isLive) {
                 ThemedButton(
                     onClick = {
-                        if (liveLandmarks.isEmpty()) {
-                            statusMessage.value = noPoseText
-                        } else {
-                            onLandmarksCaptured(liveLandmarks, false)
+                        when (captureMode) {
+                            PoseCaptureMode.BODY -> {
+                                if (liveLandmarks.isEmpty()) {
+                                    statusMessage.value = noPoseText
+                                } else {
+                                    onLandmarksCaptured(liveLandmarks, mirrorCamera)
+                                }
+                            }
+
+                            PoseCaptureMode.FACE -> {
+                                if (liveFace == null || liveFace.blendshapes.isEmpty() || onFaceCaptured == null) {
+                                    statusMessage.value = noFaceText
+                                } else {
+                                    onFaceCaptured(liveFace, mirrorCamera)
+                                }
+                            }
                         }
                     },
-                    enabled = liveLandmarks.isNotEmpty(),
+                    enabled = canCaptureLiveFrame,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("poser_capture_frame_button"),
@@ -175,31 +239,47 @@ fun PoseCaptureDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            CaptureModeAndCameraRow(
+                captureMode = captureMode,
+                showFaceMode = onFaceCaptured != null,
+                useFrontCamera = useFrontCamera,
+                onSelectMode = { nextMode ->
+                    captureModeState.value = nextMode
+                    useFrontCameraState.value = (nextMode == PoseCaptureMode.FACE)
+                    statusMessage.value = null
+                    latestLiveLandmarks.value = emptyMap()
+                    latestLiveFace.value = liveFaceFrameOverride
+                },
+                onToggleCamera = {
+                    useFrontCameraState.value = !useFrontCameraState.value
+                },
+            )
+
             if (isLive) {
-                LiveCameraPosePreview(
-                    onLandmarksDetected = { latestLiveLandmarks.value = it },
-                    onCameraError = { err ->
-                        liveCameraActive.value = false
-                        statusMessage.value = err.message ?: cameraUnavailableText
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp)
-                        .testTag("poser_capture_camera_preview"),
-                )
-                Text(
-                    text = if (liveLandmarks.isNotEmpty()) {
-                        pluralStringResource(
-                            R.plurals.world_poser_capture_landmarks_detected,
-                            liveLandmarks.size,
-                            liveLandmarks.size,
-                            stringResource(R.string.world_poser_capture_camera_hint),
+                if (liveCameraPreviewOverride != null) {
+                    liveCameraPreviewOverride(captureMode, useFrontCamera)
+                } else {
+                    key(captureMode, useFrontCamera) {
+                        LiveCameraCapturePreview(
+                            captureMode = captureMode,
+                            useFrontCamera = useFrontCamera,
+                            onLandmarksDetected = { latestLiveLandmarks.value = it },
+                            onFaceDetected = { latestLiveFace.value = it },
+                            onCameraError = { err ->
+                                liveCameraActive.value = false
+                                statusMessage.value = err.message ?: cameraUnavailableText
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .testTag("poser_capture_camera_preview"),
                         )
-                    } else {
-                        stringResource(R.string.world_poser_capture_camera_hint)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    }
+                }
+                LiveCaptureHintText(
+                    captureMode = captureMode,
+                    liveLandmarksCount = liveLandmarks.size,
+                    liveFace = liveFace,
                 )
             }
 
@@ -210,7 +290,13 @@ fun PoseCaptureDialog(
                 ) {
                     LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
                     Text(
-                        text = stringResource(R.string.world_poser_capture_processing),
+                        text = stringResource(
+                            if (captureMode == PoseCaptureMode.FACE) {
+                                R.string.world_poser_capture_face_processing
+                            } else {
+                                R.string.world_poser_capture_processing
+                            },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -282,20 +368,139 @@ fun PoseCaptureDialog(
 }
 
 @Composable
-private fun LiveCameraPosePreview(
+private fun CaptureModeAndCameraRow(
+    captureMode: PoseCaptureMode,
+    showFaceMode: Boolean,
+    useFrontCamera: Boolean,
+    onSelectMode: (PoseCaptureMode) -> Unit,
+    onToggleCamera: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showFaceMode) {
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedChip(
+                    selected = captureMode == PoseCaptureMode.BODY,
+                    onClick = { onSelectMode(PoseCaptureMode.BODY) },
+                    label = { Text(stringResource(R.string.world_poser_capture_mode_body)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_capture_mode_body"),
+                )
+                ThemedChip(
+                    selected = captureMode == PoseCaptureMode.FACE,
+                    onClick = { onSelectMode(PoseCaptureMode.FACE) },
+                    label = { Text(stringResource(R.string.world_poser_capture_mode_face)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_capture_mode_face"),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        ThemedButton(
+            onClick = onToggleCamera,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_capture_camera_switch_button"),
+        ) {
+            Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(
+                    if (useFrontCamera) {
+                        R.string.world_poser_capture_camera_front
+                    } else {
+                        R.string.world_poser_capture_camera_back
+                    },
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveCaptureHintText(
+    captureMode: PoseCaptureMode,
+    liveLandmarksCount: Int,
+    liveFace: FaceCaptureFrame?,
+) {
+    val text = when (captureMode) {
+        PoseCaptureMode.BODY -> {
+            if (liveLandmarksCount > 0) {
+                pluralStringResource(
+                    R.plurals.world_poser_capture_landmarks_detected,
+                    liveLandmarksCount,
+                    liveLandmarksCount,
+                    stringResource(R.string.world_poser_capture_camera_hint),
+                )
+            } else {
+                stringResource(R.string.world_poser_capture_camera_hint)
+            }
+        }
+
+        PoseCaptureMode.FACE -> {
+            val activeCount = liveFace?.blendshapes?.count { (k, v) -> k != "_neutral" && v >= 0.05f } ?: 0
+            if (activeCount > 0) {
+                pluralStringResource(
+                    R.plurals.world_poser_capture_blendshapes_detected,
+                    activeCount,
+                    activeCount,
+                    stringResource(R.string.world_poser_capture_face_hint),
+                )
+            } else {
+                stringResource(R.string.world_poser_capture_face_hint)
+            }
+        }
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun LiveCameraCapturePreview(
+    captureMode: PoseCaptureMode,
+    useFrontCamera: Boolean,
     onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+    onFaceDetected: (FaceCaptureFrame?) -> Unit,
     onCameraError: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val detector = remember { PoseCaptureBridge.createStreamDetector() }
+    val bodyDetector = remember(captureMode) {
+        if (captureMode == PoseCaptureMode.BODY) PoseCaptureBridge.createStreamDetector() else null
+    }
+    val faceLandmarkerResult = remember(captureMode) {
+        if (captureMode == PoseCaptureMode.FACE) {
+            FaceCaptureBridge.createStreamLandmarker(
+                context = context,
+                onFrame = onFaceDetected,
+                onError = onCameraError,
+            )
+        } else {
+            null
+        }
+    }
+    val faceLandmarker = faceLandmarkerResult?.getOrNull()
 
-    DisposableEffect(Unit) {
+    DisposableEffect(captureMode, useFrontCamera) {
+        faceLandmarkerResult?.exceptionOrNull()?.let(onCameraError)
         onDispose {
             val _ = runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
-            detector.close()
+            bodyDetector?.close()
+            faceLandmarker?.close()
             analysisExecutor.shutdown()
         }
     }
@@ -317,20 +522,40 @@ private fun LiveCameraPosePreview(
                                 .build()
                                 .apply {
                                     setAnalyzer(analysisExecutor) { imageProxy ->
-                                        PoseCaptureBridge.processImageProxy(
-                                            detector = detector,
-                                            imageProxy = imageProxy,
-                                            onLandmarks = onLandmarksDetected,
-                                            onError = {},
-                                        )
+                                        when {
+                                            bodyDetector != null -> {
+                                                PoseCaptureBridge.processImageProxy(
+                                                    detector = bodyDetector,
+                                                    imageProxy = imageProxy,
+                                                    onLandmarks = onLandmarksDetected,
+                                                    onError = {},
+                                                )
+                                            }
+
+                                            faceLandmarker != null -> {
+                                                FaceCaptureBridge.processImageProxy(
+                                                    landmarker = faceLandmarker,
+                                                    imageProxy = imageProxy,
+                                                    onError = {},
+                                                )
+                                            }
+
+                                            else -> imageProxy.close()
+                                        }
                                     }
                                 }
                             cameraProvider.unbindAll()
-                            val selector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                            val preferred = if (useFrontCamera) {
+                                CameraSelector.DEFAULT_FRONT_CAMERA
+                            } else {
+                                CameraSelector.DEFAULT_BACK_CAMERA
+                            }
+                            val fallback = if (useFrontCamera) {
                                 CameraSelector.DEFAULT_BACK_CAMERA
                             } else {
                                 CameraSelector.DEFAULT_FRONT_CAMERA
                             }
+                            val selector = if (cameraProvider.hasCamera(preferred)) preferred else fallback
                             val _ = cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
                         }.onFailure(onCameraError)
                     },
