@@ -1056,6 +1056,8 @@ class ViewerSession(
     val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
 
     private val landmarkPublishLock = Any()
+    private var favoriteLandmarkOrder: List<UUID> = emptyList()
+    private var lastPublishedFavoriteOrder: List<UUID> = emptyList()
     private var lastPublishedLandmarkState: InventoryState? = null
     private var lastPublishedLandmarkIndex: InventoryLandmarkIndex? = null
     private var lastPublishedFoldersRef: Map<UUID, InventoryFolder>? = null
@@ -1063,6 +1065,24 @@ class ViewerSession(
     private var lastPublishedLibraryOwnerId: UUID? = null
     private var lastPublishedFavoritesFolderId: UUID? = null
     private var lastPublishedTrashFolderId: UUID? = null
+
+    /**
+     * Apply a custom item-UUID display sequence to [favoriteLandmarks].
+     * Favorites matching UUIDs in [order] appear first in that sequence; any newly added or
+     * unlisted Favorites are sorted alphabetically at the end.
+     */
+    fun setFavoriteLandmarkOrder(order: List<UUID>) {
+        val normalized = if (order.isEmpty()) emptyList() else order.distinct()
+        synchronized(landmarkPublishLock) {
+            if (normalized == favoriteLandmarkOrder) return
+            favoriteLandmarkOrder = normalized
+            val effective = _inventory.value
+            val nextFavorites = extractFavoriteLandmarks(effective, normalized)
+            lastPublishedFavoriteOrder = normalized
+            _favoriteLandmarks.value = nextFavorites
+            syncResolvedLandmarksCache(nextFavorites, _allLandmarks.value)
+        }
+    }
 
     init {
         scope.launch(Dispatchers.Unconfined) {
@@ -1080,29 +1100,33 @@ class ViewerSession(
     private fun publishDerivedLandmarks() {
         synchronized(landmarkPublishLock) {
             val effective = _inventory.value
-            if (effective === lastPublishedLandmarkState) return
+            val currentOrder = favoriteLandmarkOrder
+            if (effective === lastPublishedLandmarkState && currentOrder == lastPublishedFavoriteOrder) return
             val nextIndex = effective.landmarkIndex
             val sameFoldersRef = effective.folders === lastPublishedFoldersRef
             val sameLibraryRoot = effective.libraryRootId == lastPublishedLibraryRootId
             val sameLibraryOwner = effective.libraryOwnerId == lastPublishedLibraryOwnerId
             val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
             val nextTrashId = if (sameFoldersRef && sameLibraryRoot) lastPublishedTrashFolderId else effective.trashFolderId()
+            val orderUnchanged = currentOrder == lastPublishedFavoriteOrder
             val indexUnchanged = lastPublishedLandmarkIndex != null &&
                 nextIndex === lastPublishedLandmarkIndex &&
                 sameFoldersRef &&
                 sameLibraryRoot &&
                 sameLibraryOwner &&
                 nextFavId == lastPublishedFavoritesFolderId &&
-                nextTrashId == lastPublishedTrashFolderId
+                nextTrashId == lastPublishedTrashFolderId &&
+                orderUnchanged
             lastPublishedLandmarkState = effective
             lastPublishedFoldersRef = effective.folders
             lastPublishedLibraryRootId = effective.libraryRootId
             lastPublishedLibraryOwnerId = effective.libraryOwnerId
             lastPublishedFavoritesFolderId = nextFavId
             lastPublishedTrashFolderId = nextTrashId
+            lastPublishedFavoriteOrder = currentOrder
             if (indexUnchanged) return
             lastPublishedLandmarkIndex = nextIndex
-            val nextFavorites = extractFavoriteLandmarks(effective)
+            val nextFavorites = extractFavoriteLandmarks(effective, currentOrder)
             val nextAll = extractAllLandmarks(effective)
             _favoriteLandmarks.value = nextFavorites
             _allLandmarks.value = nextAll
@@ -8703,6 +8727,9 @@ class ViewerSession(
     /**
      * Create a Landmark inventory item at the resident's current region and coordinates
      * (`CreateInventoryItem`, Low 305, `assetType = 3`, `invType = 3`).
+     * When [targetFolderId] is provided, saves the landmark directly into that personal folder
+     * (rejecting Library, Trash, and Current Outfit folders); otherwise defaults to `Landmarks`
+     * (`typeDefault == 3`).
      * When [addToFavorites] is true and a `Favorites` system folder (`typeDefault == 23`) exists,
      * also saves a pinned copy in `Favorites`.
      */
@@ -8710,6 +8737,7 @@ class ViewerSession(
         customName: String? = null,
         customDescription: String? = null,
         addToFavorites: Boolean = false,
+        targetFolderId: UUID? = null,
     ): UUID? {
         requireConnected()
         val cur = _region.value ?: return null
@@ -8722,7 +8750,14 @@ class ViewerSession(
         val defaultName = if (parcelName != null) "$parcelName, $simName ($px, $py, $pz)" else "$simName ($px, $py, $pz)"
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
-        val folderId = defaultFolderForAssetType(FT_LANDMARK)
+        val folderId = if (targetFolderId != null) {
+            requireNotLibraryFolder(targetFolderId, "Cannot save landmarks inside the Library.")
+            requireNotTrashFolder(targetFolderId, "Cannot save landmarks inside Trash.")
+            requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
+            targetFolderId
+        } else {
+            defaultFolderForAssetType(FT_LANDMARK)
+        }
         val callbackId = nextInventoryCallbackId()
         val txId = UUID.randomUUID()
         recordLocalInventoryTransaction(txId)
@@ -10230,6 +10265,34 @@ class ViewerSession(
                 throw e
             } catch (_: Throwable) {
                 // Non-fatal: Places UI falls back to already-loaded inventory items.
+            }
+        }
+    }
+
+    /**
+     * Lazily hydrate a personal landmark subfolder on demand when expanded in Places.
+     * Rejects Library and Trash folders and returns `false` when disconnected.
+     */
+    suspend fun ensureLandmarkSubfolderLoaded(folderId: UUID): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        val inv = _inventory.value
+        val trashId = inv.trashFolderId()
+        if (inv.isLibraryFolder(folderId) || folderId == trashId || inv.isFolderInTrash(folderId)) {
+            return false
+        }
+        return ensureInventoryFolderLoaded(folderId)
+    }
+
+    /** Fire-and-forget wrapper for [ensureLandmarkSubfolderLoaded] safe to call from UI clicks. */
+    fun loadLandmarkSubfolder(folderId: UUID) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        scope.launch {
+            try {
+                val _ = ensureLandmarkSubfolderLoaded(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Non-fatal: Places UI preserves current folder state.
             }
         }
     }
@@ -31880,9 +31943,13 @@ class ViewerSession(
 
         /**
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
-         * preserving `AT_LINK` landmarks and sorting alphabetically.
+         * preserving `AT_LINK` landmarks and applying [customOrder] before sorting unlisted items
+         * alphabetically.
          */
-        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractFavoriteLandmarks()
+        fun extractFavoriteLandmarks(
+            inv: InventoryState,
+            customOrder: List<UUID> = emptyList(),
+        ): List<InventoryItem> = inv.extractFavoriteLandmarks(customOrder)
 
         /**
          * Extract all non-Trash landmarks across loaded inventory folders, preferring entries

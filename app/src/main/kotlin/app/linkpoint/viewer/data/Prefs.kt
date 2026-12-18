@@ -741,6 +741,7 @@ class Prefs(
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
+        const val KEY_FAVORITES_ORDER_V1_PREFIX = "favorites_order_v1_"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -897,6 +898,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
@@ -3000,6 +3002,49 @@ class Prefs(
             remove(key)
             if (legacyKey != null && legacyKey != key) {
                 remove(legacyKey)
+            }
+        }
+    }
+
+    private fun favoriteLandmarkOrderStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_FAVORITES_ORDER_V1_PREFIX$scope"
+    }
+
+    /** Load custom Favorites item UUID sequence scoped to avatar and grid. */
+    fun loadFavoriteLandmarkOrder(gridKey: String, residentName: String): List<java.util.UUID> {
+        val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return emptyList()
+        val raw = sp.getString(key, null)?.trim() ?: return emptyList()
+        if (raw.isEmpty()) return emptyList()
+        val result = ArrayList<java.util.UUID>()
+        val seen = HashSet<java.util.UUID>()
+        for (token in raw.split(',')) {
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) continue
+            val uuid = runCatching { java.util.UUID.fromString(trimmed) }.getOrNull() ?: continue
+            if (seen.add(uuid)) {
+                result += uuid
+            }
+        }
+        return result
+    }
+
+    /** Persist custom Favorites item UUID sequence scoped to avatar and grid. */
+    fun saveFavoriteLandmarkOrder(
+        gridKey: String,
+        residentName: String,
+        order: List<java.util.UUID>,
+    ) {
+        val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return
+        val distinct = order.distinct()
+        sp.edit {
+            if (distinct.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, distinct.joinToString(",") { it.toString() })
             }
         }
     }

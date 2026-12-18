@@ -1814,11 +1814,18 @@ data class InventoryState(
     /** Returns the Favorites system folder (`FT_FAVORITES = 23`), if present in the folder skeleton. */
     fun favoritesFolderId(): UUID? = favoritesFolderIdCached
 
+    /** Returns the Landmarks system folder (`FT_LANDMARK = 3`), if present in the folder skeleton. */
+    fun landmarksFolderId(): UUID? = personalSystemFolderId(3)
+
     /**
      * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
      * resolving `AT_LINK` items through [landmarkIndex] without building [itemById].
+     *
+     * When [customOrder] is non-empty, items whose UUID appears in [customOrder] are placed first
+     * in that exact sequence, and any newly added or unlisted Favorites are appended in
+     * alphabetical order by lowercase name.
      */
-    fun extractFavoriteLandmarks(): List<InventoryItem> {
+    fun extractFavoriteLandmarks(customOrder: List<UUID> = emptyList()): List<InventoryItem> {
         val favFolderId = favoritesFolderId() ?: return emptyList()
         val index = landmarkIndex
         val candidates = index.candidatesByFolder[favFolderId] ?: return emptyList()
@@ -1829,9 +1836,233 @@ data class InventoryState(
             }
         }
         if (result.size > 1) {
-            result.sortBy { it.name.lowercase() }
+            if (customOrder.isEmpty()) {
+                result.sortBy { it.name.lowercase() }
+            } else {
+                val orderIndex = HashMap<UUID, Int>(customOrder.size)
+                for (id in customOrder) {
+                    if (id !in orderIndex) {
+                        orderIndex[id] = orderIndex.size
+                    }
+                }
+                result.sortWith { a, b ->
+                    val idxA = orderIndex[a.id]
+                    val idxB = orderIndex[b.id]
+                    when {
+                        idxA != null && idxB != null -> idxA.compareTo(idxB)
+                        idxA != null -> -1
+                        idxB != null -> 1
+                        else -> a.name.lowercase().compareTo(b.name.lowercase())
+                    }
+                }
+            }
         }
         return result
+    }
+
+    /**
+     * Extract a hierarchical landmark folder tree rooted at the personal `Landmarks` system folder
+     * (`typeDefault == 3`), excluding Trash and Library folders, and grouping non-Trash,
+     * non-Library landmarks outside `Landmarks` under a virtual `Other Folders` node.
+     */
+    fun extractLandmarkFolderTree(): LandmarkFolderTree {
+        val index = landmarkIndex
+        val trashId = trashFolderId()
+        val favId = favoritesFolderId()
+        val landmarksRootId = landmarksFolderId()?.takeIf {
+            it != trashId && !isFolderInTrash(it) && !isLibraryFolder(it)
+        }
+        val visitedLandmarksSubtree = HashSet<UUID>()
+        val folderPathByItemId = LinkedHashMap<UUID, String>()
+        val destinationFolders = ArrayList<LandmarkDestinationFolder>()
+        val seenAssetIds = HashSet<UUID>()
+        val seenNameDesc = HashSet<Pair<String, String>>()
+
+        fun directLandmarksIn(folderId: UUID): List<InventoryItem> {
+            val candidates = index.candidatesByFolder[folderId] ?: return emptyList()
+            val list = ArrayList<InventoryItem>(candidates.size)
+            for (item in candidates) {
+                val resolved = index.resolveItem(item)
+                if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                list += item
+                resolved.assetId?.let {
+                    val _ = seenAssetIds.add(it)
+                }
+                val _ = seenNameDesc.add(item.name.lowercase() to item.description.lowercase())
+            }
+            if (list.size > 1) {
+                list.sortBy { it.name.lowercase() }
+            }
+            return list
+        }
+
+        fun buildSubfolderNode(
+            folderId: UUID,
+            parentPath: String,
+            uiDepth: Int,
+            pickerDepth: Int,
+        ): LandmarkFolderNode {
+            val _ = visitedLandmarksSubtree.add(folderId)
+            val folder = folders[folderId]
+            val folderName = folder?.name?.takeIf { it.isNotBlank() } ?: "Folder"
+            val path = if (parentPath.isEmpty()) folderName else "$parentPath / $folderName"
+            destinationFolders += LandmarkDestinationFolder(
+                folderId = folderId,
+                name = folderName,
+                path = path,
+                depth = pickerDepth,
+            )
+            val direct = directLandmarksIn(folderId)
+            for (item in direct) {
+                folderPathByItemId[item.id] = path
+            }
+            val childFolders = children(folderId)
+                .filter { child ->
+                    child.id !in visitedLandmarksSubtree &&
+                        child.id != trashId &&
+                        !isFolderInTrash(child.id) &&
+                        !isLibraryFolder(child.id)
+                }
+                .sortedBy { it.name.lowercase() }
+                .map { child ->
+                    buildSubfolderNode(
+                        folderId = child.id,
+                        parentPath = path,
+                        uiDepth = uiDepth + 1,
+                        pickerDepth = pickerDepth + 1,
+                    )
+                }
+            return LandmarkFolderNode(
+                folderId = folderId,
+                name = folderName,
+                path = path,
+                depth = uiDepth,
+                isVirtualOther = false,
+                isLoaded = folderId in loaded,
+                directLandmarks = direct,
+                subfolders = childFolders,
+            )
+        }
+
+        val rootLandmarks: List<InventoryItem>
+        val rootSubfolders: List<LandmarkFolderNode>
+        if (landmarksRootId != null) {
+            val _ = visitedLandmarksSubtree.add(landmarksRootId)
+            val rootName = folders[landmarksRootId]?.name?.takeIf { it.isNotBlank() } ?: "Landmarks"
+            destinationFolders += LandmarkDestinationFolder(
+                folderId = landmarksRootId,
+                name = rootName,
+                path = rootName,
+                depth = 0,
+            )
+            rootLandmarks = directLandmarksIn(landmarksRootId)
+            for (item in rootLandmarks) {
+                folderPathByItemId[item.id] = rootName
+            }
+            rootSubfolders = children(landmarksRootId)
+                .filter { child ->
+                    child.id !in visitedLandmarksSubtree &&
+                        child.id != trashId &&
+                        !isFolderInTrash(child.id) &&
+                        !isLibraryFolder(child.id)
+                }
+                .sortedBy { it.name.lowercase() }
+                .map { child ->
+                    buildSubfolderNode(
+                        folderId = child.id,
+                        parentPath = rootName,
+                        uiDepth = 0,
+                        pickerDepth = 1,
+                    )
+                }
+        } else {
+            rootLandmarks = emptyList()
+            rootSubfolders = emptyList()
+        }
+
+        fun folderPathFor(folderId: UUID): String {
+            val segments = ArrayList<String>()
+            var cur: UUID? = folderId
+            val seen = HashSet<UUID>()
+            while (cur != null && cur != rootId && seen.add(cur)) {
+                val folder = folders[cur] ?: break
+                val name = folder.name.trim()
+                if (name.isNotEmpty()) {
+                    segments += name
+                }
+                cur = folder.parentId
+            }
+            if (segments.isEmpty()) return "Other Folders"
+            segments.reverse()
+            return segments.joinToString(" / ")
+        }
+
+        val otherLandmarks = ArrayList<InventoryItem>()
+        for ((folderId, candidates) in index.candidatesByFolder) {
+            if (
+                folderId in visitedLandmarksSubtree ||
+                folderId == trashId ||
+                folderId == favId ||
+                isFolderInTrash(folderId) ||
+                isLibraryFolder(folderId)
+            ) {
+                continue
+            }
+            val checkOrphanLibrary = folderId !in folders
+            val pathLabel = folderPathFor(folderId)
+            for (item in candidates) {
+                if (checkOrphanLibrary && isLibraryItem(item)) continue
+                val resolved = index.resolveItem(item)
+                if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                otherLandmarks += item
+                folderPathByItemId[item.id] = pathLabel
+                resolved.assetId?.let {
+                    val _ = seenAssetIds.add(it)
+                }
+                val _ = seenNameDesc.add(item.name.lowercase() to item.description.lowercase())
+            }
+        }
+        if (favId != null) {
+            val favCandidates = index.candidatesByFolder[favId]
+            if (favCandidates != null) {
+                val favLabel = folders[favId]?.name?.takeIf { it.isNotBlank() } ?: "Favorites"
+                for (item in favCandidates) {
+                    val resolved = index.resolveItem(item)
+                    if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                    val resolvedAsset = resolved.assetId
+                    val alreadyPresent = (resolvedAsset != null && resolvedAsset in seenAssetIds) ||
+                        (item.name.lowercase() to item.description.lowercase()) in seenNameDesc
+                    if (!alreadyPresent) {
+                        otherLandmarks += item
+                        folderPathByItemId[item.id] = favLabel
+                    }
+                }
+            }
+        }
+        if (otherLandmarks.size > 1) {
+            otherLandmarks.sortBy { it.name.lowercase() }
+        }
+        val otherNode = if (otherLandmarks.isNotEmpty()) {
+            LandmarkFolderNode(
+                folderId = null,
+                name = "Other Folders",
+                path = "Other Folders",
+                depth = 0,
+                isVirtualOther = true,
+                isLoaded = true,
+                directLandmarks = otherLandmarks,
+            )
+        } else {
+            null
+        }
+        return LandmarkFolderTree(
+            rootFolderId = landmarksRootId,
+            rootLandmarks = rootLandmarks,
+            subfolders = rootSubfolders,
+            otherFoldersNode = otherNode,
+            folderPathByItemId = folderPathByItemId,
+            destinationFolders = destinationFolders,
+        )
     }
 
     /**
@@ -2406,6 +2637,42 @@ data class InventoryState(
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
     }
+}
+
+/** A writable personal landmark folder destination eligible for saving or moving landmarks. */
+data class LandmarkDestinationFolder(
+    val folderId: UUID,
+    val name: String,
+    val path: String,
+    val depth: Int,
+)
+
+/** Hierarchical node representing a landmark folder (or the virtual `Other Folders` group). */
+data class LandmarkFolderNode(
+    val folderId: UUID?,
+    val name: String,
+    val path: String,
+    val depth: Int,
+    val isVirtualOther: Boolean = false,
+    val isLoaded: Boolean = true,
+    val directLandmarks: List<InventoryItem> = emptyList(),
+    val subfolders: List<LandmarkFolderNode> = emptyList(),
+) {
+    val totalLandmarkCount: Int
+        get() = directLandmarks.size + subfolders.sumOf { it.totalLandmarkCount }
+}
+
+/** Hierarchical landmark folder tree extracted from [InventoryState]. */
+data class LandmarkFolderTree(
+    val rootFolderId: UUID?,
+    val rootLandmarks: List<InventoryItem> = emptyList(),
+    val subfolders: List<LandmarkFolderNode> = emptyList(),
+    val otherFoldersNode: LandmarkFolderNode? = null,
+    val folderPathByItemId: Map<UUID, String> = emptyMap(),
+    val destinationFolders: List<LandmarkDestinationFolder> = emptyList(),
+) {
+    val isEmpty: Boolean
+        get() = rootLandmarks.isEmpty() && subfolders.isEmpty() && otherFoldersNode == null
 }
 
 /** Sort order for displaying inventory items. */

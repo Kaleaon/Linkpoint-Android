@@ -301,6 +301,7 @@ import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.PlacesUiLogic
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -3617,7 +3618,9 @@ class ViewerHost(
         }
         val _ = scope.launch {
             session.state.collect { state ->
-                if (state != ConnectionState.CONNECTED) {
+                if (state == ConnectionState.CONNECTED) {
+                    syncFavoriteLandmarkOrderFromPrefs()
+                } else {
                     inventorySoundPreview.stop()
                 }
             }
@@ -3649,6 +3652,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
+        syncFavoriteLandmarkOrderFromPrefs()
         session.voice.engine = voiceEngine
         voiceEngine.setTelecomRouteSelector { deviceType ->
             voiceTelecomCoordinator.requestEndpointChange(deviceType)
@@ -5869,6 +5873,7 @@ class ViewerHost(
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
+        syncFavoriteLandmarkOrderFromPrefs()
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
@@ -10751,6 +10756,34 @@ class ViewerHost(
     fun activeAccountKey(): String {
         val (grid, name) = activeGridAndResident()
         return prefs.canonicalAccountScope(grid, name)
+    }
+
+    /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
+    fun syncFavoriteLandmarkOrderFromPrefs() {
+        val (grid, name) = activeGridAndResident()
+        val persisted = prefs.loadFavoriteLandmarkOrder(grid, name)
+        session.setFavoriteLandmarkOrder(persisted)
+    }
+
+    /** Persist and apply a custom ordered list of Favorite landmark item UUIDs. */
+    fun saveFavoriteLandmarkOrder(orderedIds: List<UUID>) {
+        val (grid, name) = activeGridAndResident()
+        val normalized = orderedIds.distinct()
+        prefs.saveFavoriteLandmarkOrder(grid, name, normalized)
+        session.setFavoriteLandmarkOrder(normalized)
+    }
+
+    /**
+     * Move a favorite landmark up (`delta < 0`) or down (`delta > 0`) in the active resident's
+     * Favorites order, persisting immediately and updating [ViewerSession.favoriteLandmarks]
+     * (and therefore `FavoritesBar`) in real time.
+     */
+    fun moveFavoriteLandmark(itemId: UUID, delta: Int): Boolean {
+        val currentIds = session.favoriteLandmarks.value.map { it.id }
+        val updated = PlacesUiLogic.reorderFavoriteIds(currentIds, itemId, delta)
+        if (updated == currentIds) return false
+        saveFavoriteLandmarkOrder(updated)
+        return true
     }
 
     fun refreshOutfitLookbookState() {
