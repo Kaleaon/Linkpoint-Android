@@ -4947,11 +4947,13 @@ class ViewerHost(
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                 )
-                withContext(Dispatchers.Main) {
-                    when (mode) {
-                        IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                when (mode) {
+                    IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                        withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
-                            if (incoming != null) {
+                        }
+                        if (incoming != null) {
+                            withContext(Dispatchers.Main) {
                                 soundController.cancelStereoPanTest()
                                 uiSounds.stop()
                                 notificationTonePreview.stop()
@@ -4959,37 +4961,49 @@ class ViewerHost(
                                 incomingCallRingtone.start(incoming.callId)
                             }
                         }
+                    }
 
-                        IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                    IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                        withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
                         }
+                    }
 
-                        IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                        withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
-                            if (incoming != null) {
-                                val posted = VoiceCallNotifications.showIncomingCall(
+                        }
+                        if (incoming != null) {
+                            val revision = incomingVoiceCallChannelRevision.value
+                            val toneUri = incomingVoiceCallRingtoneUri.value
+                            val posted = withContext(Dispatchers.IO) {
+                                VoiceCallNotifications.showIncomingCall(
                                     context = app,
                                     call = incoming,
-                                    channelRevision = incomingVoiceCallChannelRevision.value,
-                                    toneUri = incomingVoiceCallRingtoneUri.value,
+                                    channelRevision = revision,
+                                    toneUri = toneUri,
                                 )
-                                if (!posted) {
-                                    bugReporter.recordBreadcrumb(
-                                        "voice",
+                            }
+                            if (!posted) {
+                                bugReporter.recordBreadcrumb(
+                                    "voice",
+                                    "Failed to post incoming call notification for callId=${incoming.callId}",
+                                )
+                                val _ = runCatching {
+                                    android.util.Log.w(
+                                        "ViewerHost",
                                         "Failed to post incoming call notification for callId=${incoming.callId}",
                                     )
-                                    val _ = runCatching {
-                                        android.util.Log.w(
-                                            "ViewerHost",
-                                            "Failed to post incoming call notification for callId=${incoming.callId}",
-                                        )
-                                    }
                                 }
                             }
                         }
+                    }
 
-                        IncomingCallAlertMode.NONE -> {
+                    IncomingCallAlertMode.NONE -> {
+                        withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
+                        }
+                        withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
                         }
                     }
@@ -5246,15 +5260,14 @@ class ViewerHost(
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
         voiceTelecomCoordinator.onIncomingCallTimedOut(call.callId)
         val _ = session.recordMissedVoiceCall(call)
-        withContext(Dispatchers.Main) {
+        val shouldPostMissed = shouldPostMissedVoiceCallNotification(
+            doNotDisturb = session.doNotDisturb.value,
+            notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
+            appInForeground = appInForeground.value,
+        )
+        withContext(Dispatchers.IO) {
             VoiceCallNotifications.dismissIncomingCall(app)
-            if (
-                shouldPostMissedVoiceCallNotification(
-                    doNotDisturb = session.doNotDisturb.value,
-                    notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
-                    appInForeground = appInForeground.value,
-                )
-            ) {
+            if (shouldPostMissed) {
                 val _ = VoiceCallNotifications.showMissedCall(app, call)
             }
         }
@@ -8715,17 +8728,37 @@ class ViewerHost(
     private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
     private val toneRequestSeq = HashMap<String, Long>()
 
-    private fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
+    internal fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
         val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
         val _ = toneRequestSeq.put(channelKey, next)
         next
     }
 
-    private fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
+    internal fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
         toneRequestSeq[channelKey] == seq
     }
 
-    private fun enqueueToneRotation(
+    internal fun advanceAllToneRequestSeqs() {
+        synchronized(toneRotationLock) {
+            for (channel in BackgroundNotificationChannel.entries) {
+                val key = channel.channelId
+                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
+            }
+            for (
+            key in listOf(
+                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+            )
+            ) {
+                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
+            }
+        }
+    }
+
+    internal fun <T> withToneRotationLock(block: () -> T): T = synchronized(toneRotationLock, block)
+
+    internal fun enqueueToneRotation(
         channelKey: String,
         block: suspend () -> Unit,
     ) {
@@ -8802,11 +8835,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.setNotificationToneUri(channel.channelId, cleanUri)
-            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-            if (isLatestToneRequest(channelKey, seq)) {
-                notificationToneUris.update { it + (channel to cleanUri) }
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.setNotificationToneUri(channel.channelId, cleanUri)
+                    notificationToneUris.update { it + (channel to cleanUri) }
+                }
             }
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
             backgroundNotifications.rotateChannelTone(
                 channel = channel,
@@ -8859,11 +8894,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.incomingVoiceCallRingtoneUri = cleanUri
-            prefs.incomingVoiceCallChannelRevision = nextRevision
-            if (isLatestToneRequest(channelKey, seq)) {
-                incomingVoiceCallRingtoneUri.value = cleanUri
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.incomingVoiceCallRingtoneUri = cleanUri
+                    incomingVoiceCallRingtoneUri.value = cleanUri
+                }
             }
+            prefs.incomingVoiceCallChannelRevision = nextRevision
             incomingVoiceCallChannelRevision.value = nextRevision
             val _ = VoiceCallNotifications.rotateIncomingCallChannel(
                 context = app,
@@ -8916,11 +8953,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.missedVoiceCallToneUri = cleanUri
-            prefs.missedVoiceCallChannelRevision = nextRevision
-            if (isLatestToneRequest(channelKey, seq)) {
-                missedVoiceCallToneUri.value = cleanUri
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.missedVoiceCallToneUri = cleanUri
+                    missedVoiceCallToneUri.value = cleanUri
+                }
             }
+            prefs.missedVoiceCallChannelRevision = nextRevision
             missedVoiceCallChannelRevision.value = nextRevision
             val _ = VoiceCallNotifications.rotateMissedCallChannel(
                 context = app,
@@ -8973,11 +9012,13 @@ class ViewerHost(
                 return@enqueueToneRotation
             }
             val nextRevision = previousRevision + 1
-            prefs.appUpdatesToneUri = cleanUri
-            prefs.appUpdatesChannelRevision = nextRevision
-            if (isLatestToneRequest(channelKey, seq)) {
-                appUpdatesToneUri.value = cleanUri
+            synchronized(toneRotationLock) {
+                if (toneRequestSeq[channelKey] == seq) {
+                    prefs.appUpdatesToneUri = cleanUri
+                    appUpdatesToneUri.value = cleanUri
+                }
             }
+            prefs.appUpdatesChannelRevision = nextRevision
             appUpdatesChannelRevision.value = nextRevision
             val _ = UpdateNotifications.rotateChannel(
                 context = app,
