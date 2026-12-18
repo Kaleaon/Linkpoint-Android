@@ -1351,7 +1351,11 @@ private fun Messages(
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
                             ThemedHudChip(
-                                label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                label = if (thread.hasPendingLure) {
+                                    stringResource(R.string.social_chat_im_chip_pending_tp, thread.peerName)
+                                } else {
+                                    thread.peerName
+                                },
                                 selected = thread.peerId == id,
                                 role = Role.Tab,
                                 accent = if (thread.hasPendingLure) {
@@ -1614,7 +1618,11 @@ private fun Messages(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Text(
-                                            text = if (blocked) "$displayName · Blocked" else displayName,
+                                            text = if (blocked) {
+                                                stringResource(R.string.social_chat_peer_blocked_label, displayName)
+                                            } else {
+                                                displayName
+                                            },
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1625,7 +1633,9 @@ private fun Messages(
                                 },
                                 supportingContent = {
                                     Text(
-                                        text = thread.preview.ifBlank { "Tap to open conversation" },
+                                        text = thread.preview.ifBlank {
+                                            stringResource(R.string.social_chat_tap_to_open_conversation)
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1990,7 +2000,11 @@ private fun Messages(
                                 .testTag("im_load_older_history_button"),
                         ) {
                             Text(
-                                text = if (loadingServerHistory) "Loading older messages…" else "Load older messages",
+                                text = if (loadingServerHistory) {
+                                    stringResource(R.string.social_chat_loading_older_messages)
+                                } else {
+                                    stringResource(R.string.social_chat_load_older_messages)
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                             )

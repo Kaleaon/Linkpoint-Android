@@ -1309,7 +1309,8 @@ fun BalanceAndPaymentsDialog(
                         color = cs.onSurfaceVariant,
                     )
                     Text(
-                        text = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —"),
+                        text = balance?.let { LocaleFormatters.formatLinden(it) }
+                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,

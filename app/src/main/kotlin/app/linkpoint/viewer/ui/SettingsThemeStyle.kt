@@ -249,7 +249,7 @@ fun SettingsHeroBanner(
                 val context = LocalContext.current
                 val appVersion = remember(context) { AppVersion.read(context) }
                 Text(
-                    text = SettingsThemeStyle.formatTitle("Linkpoint Viewer", layout),
+                    text = SettingsThemeStyle.formatTitle(stringResource(R.string.shell_brand_linkpoint_viewer), layout),
                     style = MaterialTheme.typography.titleMedium,
                     color = cs.primary,
                 )

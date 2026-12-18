@@ -1105,13 +1105,14 @@ fun BuildStudioSheet(
         if (selectedObject ==
             null
         ) {
-            "Build Studio"
+            stringResource(R.string.world_build_studio_title)
         } else {
-            (inspectInfo?.name?.ifBlank { null } ?: "Prim #${selectedObject.localId}")
+            inspectInfo?.name?.ifBlank { null }
+                ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
         },
         subtitle =
         if (liveSelectedObject == null) {
-            "Create & Rez Primitives"
+            stringResource(R.string.world_build_studio_create_rez_subtitle)
         } else {
             val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
             val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
@@ -4042,7 +4043,9 @@ internal fun BuildStudioContentsTab(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
+        ThemedSectionTitle(
+            stringResource(R.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
+        )
         ThemedIconButton(
             enabled = isConnected,
             onClick = {

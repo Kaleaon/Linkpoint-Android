@@ -341,11 +341,13 @@ fun TeleportModalSheetContent(
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
+                        val destLabel = teleport.regionName
+                            ?: teleport.destination.ifBlank { stringResource(R.string.world_teleport_destination_fallback) }
                         Text(
                             text = if (isFailed) {
-                                "Teleport failed · ${teleport.regionName ?: teleport.destination.ifBlank { "Destination" }}"
+                                stringResource(R.string.world_teleport_failed_destination, destLabel)
                             } else {
-                                "Teleporting to ${teleport.regionName ?: teleport.destination.ifBlank { "Destination" }}"
+                                stringResource(R.string.world_teleporting_to_destination, destLabel)
                             },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 2,
@@ -410,7 +412,11 @@ fun TeleportModalSheetContent(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(
-                            text = if (isFailed) "Dismiss" else "Cancel",
+                            text = if (isFailed) {
+                                stringResource(R.string.shell_notification_center_dismiss)
+                            } else {
+                                stringResource(R.string.action_cancel)
+                            },
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }

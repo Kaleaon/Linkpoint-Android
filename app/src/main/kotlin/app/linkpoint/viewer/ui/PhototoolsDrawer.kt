@@ -335,8 +335,8 @@ fun PhototoolsDrawer(
     var showMyEnvironments by remember { mutableStateOf(false) }
 
     ThemedToolPanel(
-        title = "Phototools Studio",
-        subtitle = captureStatus ?: "EEP Lighting · Camera Rig · 2D & 360° Snapshots",
+        title = stringResource(R.string.world_phototools_panel_title),
+        subtitle = captureStatus ?: stringResource(R.string.world_phototools_panel_subtitle),
         accentColor = cs.secondary,
         onClose = onClose,
         showBody = !collapsed,
@@ -1014,7 +1014,7 @@ fun PhototoolsDrawer(
                             }
                         }
                         ThemedLabeledSlider(
-                            label = "Exposure",
+                            label = stringResource(R.string.world_phototools_exposure_label),
                             value = cinematicLook.exposureEv,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
                             valueRange = -2.0f..2.0f,
@@ -1023,7 +1023,7 @@ fun PhototoolsDrawer(
                             sliderModifier = Modifier.testTag("phototools_exposure"),
                         )
                         ThemedLabeledSlider(
-                            label = "Contrast",
+                            label = stringResource(R.string.world_phototools_contrast_label),
                             value = cinematicLook.contrast,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
                             valueRange = 0.5f..1.6f,
@@ -1032,7 +1032,7 @@ fun PhototoolsDrawer(
                             sliderModifier = Modifier.testTag("phototools_contrast"),
                         )
                         ThemedLabeledSlider(
-                            label = "Saturation",
+                            label = stringResource(R.string.world_phototools_saturation_label),
                             value = cinematicLook.saturation,
                             onValueChange = { host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
                             valueRange = 0f..1.8f,
@@ -1105,7 +1105,7 @@ fun PhototoolsDrawer(
                         )
                         if (cinematicLook.dofEnabled) {
                             ThemedLabeledSlider(
-                                label = "Focus Distance",
+                                label = stringResource(R.string.world_phototools_focus_distance_label),
                                 value = cinematicLook.dofFocusDistanceMeters,
                                 onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofFocusDistanceMeters = it)) },
                                 valueRange = 0.8f..40f,
@@ -1114,7 +1114,7 @@ fun PhototoolsDrawer(
                                 sliderModifier = Modifier.testTag("phototools_dof_focus"),
                             )
                             ThemedLabeledSlider(
-                                label = "Aperture (f-stop)",
+                                label = stringResource(R.string.world_phototools_aperture_label),
                                 value = cinematicLook.dofApertureFStop,
                                 onValueChange = { host.updateCinematicLook(cinematicLook.copy(dofApertureFStop = it)) },
                                 valueRange = 1.4f..11f,
@@ -1627,7 +1627,7 @@ fun PhototoolsDrawer(
                                         modifier = Modifier.testTag("phototools_overwrite_bookmark_${b.id}"),
                                     )
                                     ThemedEntityIconButton(
-                                        actionLabel = "Delete preset",
+                                        actionLabel = stringResource(R.string.world_phototools_delete_preset),
                                         entityName = b.name,
                                         icon = Icons.Filled.Delete,
                                         iconSize = 18.dp,
