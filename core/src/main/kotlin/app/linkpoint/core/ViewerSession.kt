@@ -14700,60 +14700,177 @@ class ViewerSession(
         )
     }
 
-    private suspend fun fetchWearableAsset(
-        worn: WornWearable,
+    private sealed interface WearableAssetFetchOutcome {
+        data class Success(val wearable: LLWearable) : WearableAssetFetchOutcome
+        data class Failure(
+            val httpDetail: String?,
+            val udpDetail: String,
+            val cause: Throwable? = null,
+        ) : WearableAssetFetchOutcome
+    }
+
+    private suspend fun fetchWearableAssetInternal(
+        assetId: UUID,
+        wearableType: WearableType,
         viewerAssetCap: String?,
-        fetchSemaphore: Semaphore,
-        cacheWriteScope: CoroutineScope,
-    ): LLWearable? {
-        if (worn.assetId == Messages.NULL_UUID) return null
-        val cacheKey = wearableAssetCacheKey(worn.wearableType, worn.assetId)
-        val cachedBytes = assetDiskCache?.get(cacheKey)
-        if (cachedBytes != null && cachedBytes.isNotEmpty()) {
-            runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
+        httpTimeoutMs: Int,
+        fetchSemaphore: Semaphore? = null,
+        cacheWriteScope: CoroutineScope? = null,
+    ): WearableAssetFetchOutcome {
+        if (assetId == Messages.NULL_UUID) {
+            return WearableAssetFetchOutcome.Failure(
+                httpDetail = null,
+                udpDetail = "wearable has no readable asset ID",
+            )
         }
-        val expectedDirGen = assetDiskCache?.dirGeneration()
-        val httpBytes = if (viewerAssetCap != null) {
-            fetchSemaphore.withPermit {
-                currentCoroutineContext().ensureActive()
-                val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-                val sep = if ('?' in viewerAssetCap) '&' else '?'
-                val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
-                val resp = try {
-                    http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
+        val cacheKey = wearableAssetCacheKey(wearableType, assetId)
+        val cachedWearable = withContext(Dispatchers.IO) {
+            val primary = assetDiskCache?.get(cacheKey)
+            if (primary != null && primary.isNotEmpty()) {
+                val parsed = try {
+                    LLWearable.parse(primary)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     null
                 }
-                if (resp != null && resp.ok && resp.body.isNotEmpty()) resp.body else null
+                if (parsed != null) return@withContext parsed
             }
-        } else {
+            if (wearableType == WearableType.SHAPE) {
+                val legacy = assetDiskCache?.get("wearable_$assetId")
+                if (legacy != null && legacy.isNotEmpty()) {
+                    val parsed = try {
+                        LLWearable.parse(legacy)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (parsed != null) return@withContext parsed
+                }
+            }
             null
         }
-        if (httpBytes != null) {
-            val parsed = runCatching { LLWearable.parse(httpBytes) }.getOrNull()
-            if (parsed != null) {
-                assetDiskCache?.let { cache ->
-                    val _ = cacheWriteScope.launch(Dispatchers.IO) {
-                        cache.put(cacheKey, httpBytes, expectedDirGeneration = expectedDirGen)
+        if (cachedWearable != null) {
+            return WearableAssetFetchOutcome.Success(cachedWearable)
+        }
+
+        val expectedDirGen = assetDiskCache?.dirGeneration()
+        val normalizedCap = viewerAssetCap?.takeIf { it.isNotBlank() }
+
+        suspend fun <T> withOptionalPermit(block: suspend () -> T): T = if (fetchSemaphore != null) {
+            fetchSemaphore.withPermit {
+                currentCoroutineContext().ensureActive()
+                block()
+            }
+        } else {
+            currentCoroutineContext().ensureActive()
+            block()
+        }
+
+        suspend fun persistCache(bytes: ByteArray) {
+            if (assetDiskCache == null) return
+            if (cacheWriteScope != null) {
+                val _ = cacheWriteScope.launch(Dispatchers.IO) {
+                    cacheWearableAssetBytes(wearableType, assetId, bytes, expectedDirGeneration = expectedDirGen)
+                }
+            } else {
+                cacheWearableAssetBytes(wearableType, assetId, bytes, expectedDirGeneration = expectedDirGen)
+            }
+        }
+
+        var httpDetail: String? = null
+        var lastCause: Throwable? = null
+        if (normalizedCap != null) {
+            val paramName = if (wearableType.isBodyPart) "bodypart_id" else "clothing_id"
+            val sep = if ('?' in normalizedCap) '&' else '?'
+            val url = "$normalizedCap$sep$paramName=$assetId"
+            val resp = withOptionalPermit {
+                try {
+                    http.get(url, mapOf("Accept" to "application/octet-stream"), httpTimeoutMs)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastCause = e
+                    httpDetail = "request failed (${e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName})"
+                    null
+                }
+            }
+            if (resp != null) {
+                when {
+                    !resp.ok -> {
+                        httpDetail = "HTTP ${resp.status}"
+                    }
+
+                    resp.body.isEmpty() -> {
+                        httpDetail = "HTTP ${resp.status} empty body"
+                    }
+
+                    else -> {
+                        val parsed = try {
+                            LLWearable.parse(resp.body)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            lastCause = e
+                            httpDetail = "HTTP ${resp.status} invalid wearable (${e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName})"
+                            null
+                        }
+                        if (parsed != null) {
+                            persistCache(resp.body)
+                            return WearableAssetFetchOutcome.Success(parsed)
+                        }
                     }
                 }
-                return parsed
             }
         }
-        val assetType = if (worn.wearableType.isBodyPart) 13 else 5
-        val udpBytes = fetchSemaphore.withPermit {
-            currentCoroutineContext().ensureActive()
-            fetchAssetBytesViaUdp(worn.assetId, assetType)?.takeIf { it.isNotEmpty() }
-        } ?: return null
-        val parsed = runCatching { LLWearable.parse(udpBytes) }.getOrNull() ?: return null
-        assetDiskCache?.let { cache ->
-            val _ = cacheWriteScope.launch(Dispatchers.IO) {
-                cache.put(cacheKey, udpBytes, expectedDirGeneration = expectedDirGen)
-            }
+
+        val assetType = if (wearableType.isBodyPart) 13 else 5
+        val udpBytes = withOptionalPermit {
+            fetchAssetBytesViaUdp(assetId, assetType)?.takeIf { it.isNotEmpty() }
         }
-        return parsed
+        val udpDetail = if (udpBytes == null) {
+            "UDP TransferRequest returned no data"
+        } else {
+            val parsed = try {
+                LLWearable.parse(udpBytes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastCause = e
+                null
+            }
+            if (parsed != null) {
+                persistCache(udpBytes)
+                return WearableAssetFetchOutcome.Success(parsed)
+            }
+            "UDP TransferRequest returned invalid wearable (${lastCause?.message?.takeIf { it.isNotBlank() } ?: "parse failed"})"
+        }
+
+        return WearableAssetFetchOutcome.Failure(
+            httpDetail = httpDetail,
+            udpDetail = udpDetail,
+            cause = lastCause,
+        )
+    }
+
+    private suspend fun fetchWearableAsset(
+        worn: WornWearable,
+        viewerAssetCap: String?,
+        fetchSemaphore: Semaphore,
+        cacheWriteScope: CoroutineScope,
+    ): LLWearable? = when (
+        val outcome = fetchWearableAssetInternal(
+            assetId = worn.assetId,
+            wearableType = worn.wearableType,
+            viewerAssetCap = viewerAssetCap,
+            httpTimeoutMs = 15_000,
+            fetchSemaphore = fetchSemaphore,
+            cacheWriteScope = cacheWriteScope,
+        )
+    ) {
+        is WearableAssetFetchOutcome.Success -> outcome.wearable
+        is WearableAssetFetchOutcome.Failure -> null
     }
 
     private fun textureAssetCacheKey(textureId: UUID): String = "tex_$textureId"
@@ -16039,7 +16156,7 @@ class ViewerSession(
                         }
                     } finally {
                         if (mutationToken != null) {
-                            val _ = pendingLayerOrderMutations.remove(mutationToken)
+                            releaseWearableLayerOrderMutation(mutationToken)
                         }
                     }
                 }
@@ -16047,7 +16164,7 @@ class ViewerSession(
             }
         } finally {
             if (mutationToken != null && !handedOffToCofSync) {
-                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                releaseWearableLayerOrderMutation(mutationToken)
             }
         }
     }
@@ -16104,7 +16221,7 @@ class ViewerSession(
             }
         } finally {
             if (mutationToken != null) {
-                val _ = pendingLayerOrderMutations.remove(mutationToken)
+                releaseWearableLayerOrderMutation(mutationToken)
             }
         }
     }
@@ -16144,6 +16261,12 @@ class ViewerSession(
             if (reconciled != current) {
                 _wornWearables.value = reconciled
             }
+        }
+    }
+
+    private fun releaseWearableLayerOrderMutation(token: Any) {
+        if (pendingLayerOrderMutations.remove(token) && pendingLayerOrderMutations.isEmpty()) {
+            reconcileWornWearablesWithCof()
         }
     }
 
@@ -18308,9 +18431,9 @@ class ViewerSession(
     }
 
     /**
-     * Fetch and parse the currently worn `WearableType.SHAPE` asset via [assetDiskCache] or the
-     * region's `ViewerAsset` capability (`?bodypart_id=<assetId>`), returning null when unavailable
-     * or unparseable.
+     * Fetch and parse the currently worn `WearableType.SHAPE` asset via [assetDiskCache], the
+     * region's `ViewerAsset` capability (`?bodypart_id=<assetId>`), or UDP `TransferRequest`
+     * fallback, returning null when unavailable or unparseable.
      */
     suspend fun fetchWornShapeAsset(): LLWearable? {
         val worn = _wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
@@ -18471,7 +18594,15 @@ class ViewerSession(
             )
         }
         return try {
-            val loadedAsset = fetchWornShapeAsset()
+            val wornShape = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+            val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
+                ?: wornItem.assetId?.takeUnless { it == Messages.NULL_UUID }
+                ?: Messages.NULL_UUID
+            val loadedAsset = if (existingAssetId != Messages.NULL_UUID) {
+                fetchWearableAsset(existingAssetId, WearableType.SHAPE)
+            } else {
+                null
+            }
             if (loadedAsset != null && !loadedAsset.permissions.isModifiable) {
                 return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
             }
@@ -18558,8 +18689,16 @@ class ViewerSession(
             ?: return ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
 
         return try {
-            val previousShapeId = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
-            val existingAsset = fetchWornShapeAsset()
+            val wornShape = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()
+            val previousShapeId = wornShape?.itemId
+            val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
+                ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
+                ?: Messages.NULL_UUID
+            val existingAsset = if (existingAssetId != Messages.NULL_UUID) {
+                fetchWearableAsset(existingAssetId, WearableType.SHAPE)
+            } else {
+                null
+            }
             val baseAsset = LLWearable(
                 name = cleanName,
                 description = cleanDesc,
@@ -18624,37 +18763,35 @@ class ViewerSession(
     private fun wearableAssetCacheKey(wearableType: WearableType, assetId: UUID): String = "wearable_${if (wearableType.isBodyPart) "bodypart" else "clothing"}_$assetId"
 
     /**
-     * Fetch and parse an `LLWearable` version 22 asset via [assetDiskCache] or the region's
+     * Fetch and parse an `LLWearable` version 22 asset via [assetDiskCache], the region's
      * `ViewerAsset` capability (`?bodypart_id=<assetId>` for body parts or `?clothing_id=<assetId>`
-     * for clothing).
+     * for clothing), or UDP `TransferRequest` fallback when `ViewerAsset` is absent or fails.
      */
     suspend fun fetchWearableAsset(assetId: UUID, wearableType: WearableType): LLWearable {
         requireConnected()
         if (assetId == Messages.NULL_UUID) {
             throw java.io.IOException("This ${wearableType.label.lowercase()} wearable has no readable asset ID.")
         }
-        val cacheKey = wearableAssetCacheKey(wearableType, assetId)
-        val cached = withContext(Dispatchers.IO) {
-            assetDiskCache?.get(cacheKey)
-                ?: if (wearableType == WearableType.SHAPE) assetDiskCache?.get("wearable_$assetId") else null
-        }
-        val bytes = if (cached != null) {
-            cached
-        } else {
-            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-                ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
-            val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val queryKey = if (wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-            val url = "$cap$sep$queryKey=$assetId"
-            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
-            if (!r.ok || r.body.isEmpty()) {
-                throw java.io.IOException("Could not download ${wearableType.label.lowercase()} wearable (HTTP ${r.status}).")
+        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        return when (
+            val outcome = fetchWearableAssetInternal(
+                assetId = assetId,
+                wearableType = wearableType,
+                viewerAssetCap = cap,
+                httpTimeoutMs = 25_000,
+            )
+        ) {
+            is WearableAssetFetchOutcome.Success -> outcome.wearable
+
+            is WearableAssetFetchOutcome.Failure -> {
+                val httpContext = outcome.httpDetail?.let { "ViewerAsset $it" }
+                    ?: "ViewerAsset capability unavailable"
+                throw java.io.IOException(
+                    "Could not download ${wearableType.label.lowercase()} wearable ($httpContext; ${outcome.udpDetail}).",
+                    outcome.cause,
+                )
             }
-            cacheWearableAssetBytes(wearableType, assetId, r.body, expectedDirGeneration = expectedDirGen)
-            r.body
         }
-        return LLWearable.parse(bytes)
     }
 
     /**
@@ -18824,35 +18961,39 @@ class ViewerSession(
         val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
         val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[wearableType]
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
-        syncWearableCofLinks(
-            newItem = newItem,
-            replacedIds = replacedIds,
-            wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
-            slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
-                preSyncSlotOrder?.let { slot to it }
-            },
-        )
-        val updatedWearables = _wornWearables.updateAndGet { current ->
-            WearableLayerOrderPlanner.planReplacement(
-                currentWearables = current,
-                slot = wearableType,
-                newWorn = newWorn,
-                replacedItemId = existingInSlot?.itemId,
-            )
+        val mutationToken = if (wearableType.allowsMultipleLayers) Any() else null
+        if (mutationToken != null) {
+            val _ = pendingLayerOrderMutations.add(mutationToken)
         }
-        transmitWornWearables(updatedWearables)
-        if (wearableType.allowsMultipleLayers) {
-            val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
-            if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
-                val mutationToken = Any()
-                pendingLayerOrderMutations.add(mutationToken)
-                try {
+        try {
+            syncWearableCofLinks(
+                newItem = newItem,
+                replacedIds = replacedIds,
+                wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
+                slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
+                    preSyncSlotOrder?.let { slot to it }
+                },
+            )
+            val updatedWearables = _wornWearables.updateAndGet { current ->
+                WearableLayerOrderPlanner.planReplacement(
+                    currentWearables = current,
+                    slot = wearableType,
+                    newWorn = newWorn,
+                    replacedItemId = existingInSlot?.itemId,
+                )
+            }
+            transmitWornWearables(updatedWearables)
+            if (wearableType.allowsMultipleLayers) {
+                val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
+                if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
                     val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
                         cofCoordinator.syncWearableLayerOrder(wearableType, postSyncSlotOrder)
                     }
-                } finally {
-                    pendingLayerOrderMutations.remove(mutationToken)
                 }
+            }
+        } finally {
+            if (mutationToken != null) {
+                releaseWearableLayerOrderMutation(mutationToken)
             }
         }
 
