@@ -73,10 +73,15 @@ internal class RegionHandoffExecution internal constructor(
  *
  * Destinations are keyed by `(ip, port, seedCapability)` and tracked across both in-flight and
  * already-entered active states under one lock:
- * - Duplicate arrivals matching the in-flight or active destination are suppressed without
- *   touching `switchLock`, scene state, or single-use `seedCapability` URLs.
+ * - Duplicate arrivals matching the in-flight destination, or matching the active destination
+ *   while no handoff is in flight, are suppressed without touching `switchLock`, scene state,
+ *   or single-use `seedCapability` URLs.
  * - Arrivals for a legitimately different destination cancel any superseded in-flight handoff
- *   before launching the new handoff on the provided session [CoroutineScope].
+ *   before launching the new handoff on the provided session [CoroutineScope]. This includes
+ *   crossing back to the recorded active destination while a handoff away from it is still
+ *   in flight: the active record is stale until that handoff completes, so suppressing the
+ *   cross-back would strand the session in the destination it is being told to leave (the
+ *   reliable packet is acked and deduped by sequence, so it is never redelivered).
  * - Failed or cancelled handoffs clear only their own in-flight slot so a later retry to the
  *   same destination can proceed cleanly.
  */
@@ -126,7 +131,10 @@ internal class RegionHandoffCoordinator {
             if (inFlightTarget == target) {
                 return RegionHandoffDecision.Suppressed(RegionHandoffSuppressionReason.IN_FLIGHT)
             }
-            if (activeTarget == target) {
+            // Only suppress as already-active when nothing else is in flight. While a handoff
+            // to a different destination is in flight, activeTarget still names the origin we
+            // are leaving; a handoff back to it is a genuine cross-back, not a duplicate.
+            if (activeTarget == target && inFlightTarget == null) {
                 return RegionHandoffDecision.Suppressed(RegionHandoffSuppressionReason.ALREADY_ACTIVE)
             }
 

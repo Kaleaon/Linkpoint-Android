@@ -62,8 +62,12 @@ class RegionHandoffCoordinatorTest {
                 dupInFlight,
             )
 
-            // Late duplicate for already-active origin while another handoff is in-flight is also suppressed.
-            val dupOrigin = coordinator.submit(
+            // Crossing back to the recorded active origin while the handoff away from it is
+            // still in flight is a genuine cross-back, not a duplicate: the active record is
+            // stale until the in-flight handoff completes. It must start (cancelling the
+            // superseded in-flight handoff), or the session is stranded in targetB because
+            // the reliable CrossedRegion packet is acked/deduped and never redelivered.
+            val crossBack = coordinator.submit(
                 scope = scope,
                 target = targetA,
                 onAccepted = { acceptedCount.incrementAndGet() },
@@ -71,20 +75,22 @@ class RegionHandoffCoordinatorTest {
                 runs.incrementAndGet()
                 true
             }
+            assertTrue(crossBack is RegionHandoffDecision.Started)
             assertEquals(
-                RegionHandoffDecision.Suppressed(RegionHandoffSuppressionReason.ALREADY_ACTIVE),
-                dupOrigin,
+                targetB,
+                (crossBack as RegionHandoffDecision.Started).cancelledPriorTarget,
             )
 
-            release.complete(Unit)
+            crossBack.job.join()
             (first as RegionHandoffDecision.Started).job.join()
+            assertTrue(first.job.isCancelled)
             assertNull(coordinator.inFlightDestination())
-            assertEquals(targetB, coordinator.activeDestination())
+            assertEquals(targetA, coordinator.activeDestination())
 
             // Late duplicate after completion is suppressed as ALREADY_ACTIVE.
             val dupAfterComplete = coordinator.submit(
                 scope = scope,
-                target = targetB,
+                target = targetA,
                 onAccepted = { acceptedCount.incrementAndGet() },
             ) {
                 runs.incrementAndGet()
@@ -95,8 +101,8 @@ class RegionHandoffCoordinatorTest {
                 dupAfterComplete,
             )
 
-            assertEquals(1, runs.get())
-            assertEquals(1, acceptedCount.get())
+            assertEquals(2, runs.get())
+            assertEquals(2, acceptedCount.get())
         } finally {
             scope.cancel()
         }
