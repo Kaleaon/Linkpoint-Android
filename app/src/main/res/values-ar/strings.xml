@@ -751,6 +751,10 @@
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
     <string name="inventory_clipboard_pasted">تم لصق \"%1$s\" في %2$s.</string>
     <string name="inventory_clipboard_pasted_link">تم لصق رابط إلى \"%1$s\" في %2$s.</string>
+    <string name="inventory_clipboard_copied_many">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</string>
+    <string name="inventory_clipboard_pasted_many">تم لصق %1$d عنصرًا في %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</string>
+    <string name="inventory_clipboard_count">%1$d عنصرًا</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>
