@@ -440,6 +440,33 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun screenFilesHaveZeroFixedDpRoundedCornerShapeLiterals() {
+        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val fixedDpRoundedShapePattern = Regex(
+            """(?<![A-Za-z0-9_.])RoundedCornerShape\s*\([^)]*\b\d+(?:\.\d+)?\.dp\b[^)]*\)""",
+        )
+        val lineCommentPattern = Regex("""//[^\n]*""")
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val rel = file.relativeTo(uiDir).path.replace(File.separatorChar, '/')
+                // Exclude component wrappers and NavChrome preview branches in SettingsThemeStyle.kt.
+                if (rel.startsWith("components/") || rel == "SettingsThemeStyle.kt") return@forEach
+                val codeOnly = lineCommentPattern.replace(file.readText(), "")
+                fixedDpRoundedShapePattern.findAll(codeOnly).forEach { match ->
+                    violations += "$rel: hardcoded fixed-dp shape '${match.value}'"
+                }
+            }
+
+        assertTrue(
+            "Screen files must use look/layout shape tokens instead of hardcoded fixed-dp RoundedCornerShape literals:\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun teleportHistoryDropdownGatesAnimationsOnReducedMotion() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/TeleportHistoryDropdown.kt")
         assertTrue(
