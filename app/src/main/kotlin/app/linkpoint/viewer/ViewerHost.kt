@@ -10407,6 +10407,7 @@ class ViewerHost(
             legacyMaterials.trimMemory()
             sounds.trimMemory()
             session.settingsAssets.trimMemory()
+            session.scene.clearRecentAvatarAnimations()
         }
     }
 

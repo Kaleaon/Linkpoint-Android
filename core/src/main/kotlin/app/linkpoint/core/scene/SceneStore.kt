@@ -671,6 +671,7 @@ class SceneStore(
         animationSources: List<java.util.UUID> = emptyList(),
         animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
         timestampMs: Long = System.currentTimeMillis(),
+        recordHistory: Boolean = true,
     ) {
         val cleanSources = animationSources.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }.distinct()
         val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
@@ -695,7 +696,9 @@ class SceneStore(
             animationEntries = pairedEntries,
         )
         serverAvatarAnimations[avatarId] = serverState
-        updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        if (recordHistory) {
+            updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        }
         recomputeAvatarAnimationState(avatarId, serverState)
     }
 
@@ -1753,7 +1756,8 @@ class SceneStore(
         if (removed.isAvatar && removed.fullId != null) {
             serverAvatarAnimations.remove(removed.fullId)
             localPreviewAnimations.remove(removed.fullId)
-            return avatarStates.remove(removed.fullId) != null
+            val removedRecent = recentAvatarAnimations.remove(removed.fullId) != null
+            return avatarStates.remove(removed.fullId) != null || removedRecent
         }
         return false
     }
