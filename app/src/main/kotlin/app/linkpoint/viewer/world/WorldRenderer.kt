@@ -6601,7 +6601,9 @@ class WorldRenderer(
             projectorCandidates += ProjectorCandidate(spec, image, rotation, scale)
         }
         val projector = selectBoundProjector(projectorCandidates) { residentProjectorTextures[it]?.width }
-        val projectorTexture = projector?.let { gpuTextures.peekResident(it.texture, TextureColorSpace.SRGB, allowCompactRgb565 = false)?.texture }
+        val projectorGpuTexture = projector?.let { gpuTextures.peekResident(it.texture, TextureColorSpace.SRGB, allowCompactRgb565 = false) }
+        val projectorTexture = projectorGpuTexture?.texture
+        val projectorRequiresShaderSrgbDecode = projectorGpuTexture?.requiresShaderSrgbDecode == true
         // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
@@ -6710,7 +6712,11 @@ class WorldRenderer(
             batterySaverEnabled = effectiveBatterySaver,
             gpuOverloaded = gpuOverloaded,
         )
-        materials.reproject(projector, projectorTexture)
+        materials.reproject(
+            projector = projector,
+            texture = projectorTexture,
+            requiresShaderSrgbDecode = projectorRequiresShaderSrgbDecode,
+        )
         if (stats.lights != lightEntities.size) {
             stats = stats.copy(lights = lightEntities.size)
         }

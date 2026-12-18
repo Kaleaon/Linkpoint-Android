@@ -34,6 +34,7 @@ class SharedTextureCacheCoordinatorTest {
         val width: Int,
         val height: Int,
         val targetMaxDimension: Int = maxOf(width, height),
+        val requiresShaderSrgbDecode: Boolean = false,
     )
 
     private data class DestroyEvent(
@@ -2566,6 +2567,72 @@ class SharedTextureCacheCoordinatorTest {
             val teardownEvents = backend.destroyEvents.filter { it.kind == "teardown" }
             assertEquals(2, teardownEvents.size)
             assertEquals(setOf(finalSrgb, finalLinear), teardownEvents.map { it.oldHandle }.toSet())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `non-srgb media backend preserves srgb decode intent on srgb lookups while sharing one texture`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val createdColorSpaces = ArrayList<TextureColorSpace>()
+            val backend =
+                object : FakeBackend() {
+                    override fun supportsSrgbMedia(): Boolean = false
+
+                    override fun createMediaTexture(
+                        width: Int,
+                        height: Int,
+                        backgroundColorArgb: Int,
+                        colorSpace: TextureColorSpace,
+                    ): FakeHandle {
+                        createdColorSpaces += colorSpace
+                        return super.createMediaTexture(width, height, backgroundColorArgb).copy(
+                            requiresShaderSrgbDecode = colorSpace == TextureColorSpace.SRGB,
+                        )
+                    }
+
+                    override fun resolveMediaTextureView(
+                        texture: FakeHandle,
+                        colorSpace: TextureColorSpace,
+                    ): FakeHandle = if (colorSpace == TextureColorSpace.LINEAR && texture.requiresShaderSrgbDecode) {
+                        texture.copy(requiresShaderSrgbDecode = false)
+                    } else {
+                        texture
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    forceLinearColorSpace = false,
+                )
+
+            val mediaId = UUID.randomUUID()
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            assertEquals(listOf(TextureColorSpace.SRGB), createdColorSpaces)
+            assertEquals(8L * 8L * 4L, coordinator.mediaTextureBytesUsed)
+
+            val residentSrgb = coordinator.getResidentMedia(mediaId, TextureColorSpace.SRGB)
+            assertNotNull(residentSrgb)
+            assertTrue(residentSrgb!!.requiresShaderSrgbDecode)
+            assertTrue(coordinator.get(mediaId, colorSpace = TextureColorSpace.SRGB)!!.requiresShaderSrgbDecode)
+            assertTrue(coordinator.peekResident(mediaId, TextureColorSpace.SRGB)!!.requiresShaderSrgbDecode)
+
+            val residentLinear = coordinator.getResidentMedia(mediaId, TextureColorSpace.LINEAR)
+            assertNotNull(residentLinear)
+            assertFalse(residentLinear!!.requiresShaderSrgbDecode)
+            assertEquals(residentSrgb.handleId, residentLinear.handleId)
+
+            // Resizing replaces the single SRGB-fallback texture and preserves requiresShaderSrgbDecode on replacement.
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF112233.toInt(), clearFirst = false))
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals("replaced_media", backend.destroyEvents[0].kind)
+            assertTrue(backend.destroyEvents[0].replacement!!.requiresShaderSrgbDecode)
         } finally {
             scope.cancel()
         }
