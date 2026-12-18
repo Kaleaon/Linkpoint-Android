@@ -302,6 +302,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt",
         "WorldScreen.kt",
         "components/LiquidGlassShaders.kt",
+        "components/RegionHealthBadge.kt",
         "components/SkinNativeControls.kt",
         "components/TeleportHistoryDropdown.kt",
         "components/ThemedToolChrome.kt",

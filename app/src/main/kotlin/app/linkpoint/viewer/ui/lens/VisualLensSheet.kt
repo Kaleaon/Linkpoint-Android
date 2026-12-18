@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +53,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
 /**
  * Bottom sheet presenting Visual Lens OCR text, decoded QR payloads, safe SLURL/web link chips,
@@ -134,9 +135,10 @@ fun VisualLensSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(
+                    CrystalLoader(
                         modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
+                        variant = CrystalLoaderVariant.Inline,
+                        contentDescription = null,
                     )
                     Text(
                         text = stringResource(R.string.visual_lens_scanning),
