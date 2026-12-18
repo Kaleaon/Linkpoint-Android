@@ -1370,6 +1370,8 @@
     <string name="service_action_unmute_readout">إلغاء كتم القراءة</string>
     <string name="service_channel">الاتصال</string>
     <string name="service_title">Linkpoint متصل</string>
+    <string name="settings_backup_auto_backup_summary">تضمين تفضيلات العارض غير السرية في النسخ الاحتياطي التلقائي المشفر لنظام Android ونقل الأجهزة. قم بإيقافه لإبقاء الإعدادات محلية مع الاحتفاظ بالتصدير اليدوي.</string>
+    <string name="settings_backup_auto_backup_title">النسخ الاحتياطي التلقائي لإعدادات Android</string>
     <string name="settings_backup_cancel">إلغاء</string>
     <string name="settings_backup_cat_advanced_storage">متقدم والتخزين</string>
     <string name="settings_backup_cat_advanced_storage_summary">حدود التخزين المؤقت وخيارات الأقسام ووضع المطور والإبلاغ عن الأخطاء وإعدادات خادم MCP</string>

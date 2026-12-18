@@ -56,6 +56,7 @@
         android:name=".LinkpointApp"
         android:allowBackup="true"
         android:appCategory="game"
+        android:backupAgent=".data.LinkpointBackupAgent"
         android:fullBackupContent="@xml/full_backup_content"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"

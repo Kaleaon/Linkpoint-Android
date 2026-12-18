@@ -1268,6 +1268,8 @@
     <string name="service_action_unmute_readout">Rétablir la lecture</string>
     <string name="service_channel">Connexion</string>
     <string name="service_title">Linkpoint est connecté</string>
+    <string name="settings_backup_auto_backup_summary">Inclure les préférences non secrètes du viewer dans la sauvegarde automatique chiffrée Android et le transfert d\'appareil. Désactivez pour garder les réglages locaux tout en conservant l\'export manuel.</string>
+    <string name="settings_backup_auto_backup_title">Sauvegarde automatique Android des paramètres</string>
     <string name="settings_backup_cancel">Annuler</string>
     <string name="settings_backup_cat_advanced_storage">Avancé et stockage</string>
     <string name="settings_backup_cat_advanced_storage_summary">Limites de cache et options de compartiments, mode développeur, rapports de bogues et paramètres du serveur MCP</string>

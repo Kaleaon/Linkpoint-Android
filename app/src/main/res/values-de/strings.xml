@@ -1234,6 +1234,8 @@
     <string name="service_action_unmute_readout">Vorlesen einschalten</string>
     <string name="service_channel">Anschluss</string>
     <string name="service_title">Linkpoint ist verbunden</string>
+    <string name="settings_backup_auto_backup_summary">Nicht-geheime Viewer-Einstellungen in verschlüsselte Android-Auto-Sicherung und Geräteübertragung einbeziehen. Deaktivieren, um Einstellungen lokal zu behalten und den manuellen Export weiterhin zu nutzen.</string>
+    <string name="settings_backup_auto_backup_title">Automatische Android-Einstellungssicherung</string>
     <string name="settings_backup_cancel">Abbrechen</string>
     <string name="settings_backup_cat_advanced_storage">Erweitert &amp; Speicher</string>
     <string name="settings_backup_cat_advanced_storage_summary">Cache-Limits und Bucket-Schalter, Entwicklermodus, Fehlerberichte und MCP-Servereinstellungen</string>

@@ -1200,6 +1200,8 @@
     <string name="service_action_unmute_readout">取消静音朗读</string>
     <string name="service_channel">连接</string>
     <string name="service_title">Linkpoint 已连接</string>
+    <string name="settings_backup_auto_backup_summary">将非机密客户端偏好设置包含在加密的 Android 自动备份和设备传输中。关闭后设置仅保留在本地，同时保留手动导出功能。</string>
+    <string name="settings_backup_auto_backup_title">Android 自动备份设置</string>
     <string name="settings_backup_cancel">取消</string>
     <string name="settings_backup_cat_advanced_storage">高级与存储</string>
     <string name="settings_backup_cat_advanced_storage_summary">缓存限制与分区开关、开发者模式、错误报告和 MCP 服务器设置</string>
