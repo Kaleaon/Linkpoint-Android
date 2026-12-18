@@ -291,6 +291,37 @@ fun LinkpointApp(host: ViewerHost) {
                         )
                     }
                 }
+                if (worldSession == null && state == ConnectionState.CONNECTED && !isInPip) {
+                    val pendingOutbox by host.pendingOutboxItems.collectAsState()
+                    val bannerVisible by host.outboxReviewBannerVisible.collectAsState()
+                    val sheetOpen by host.outboxReviewSheetOpen.collectAsState()
+                    val outboxSyncing by host.outboxSyncing.collectAsState()
+                    val outboxSyncNotice by host.outboxSyncNotice.collectAsState()
+                    if (bannerVisible && pendingOutbox.isNotEmpty() && !sheetOpen) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .safeAreaChromePadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            OfflineOutboxReadyBanner(
+                                pendingCount = pendingOutbox.size,
+                                onReview = { host.openOutboxReviewSheet() },
+                                onDismiss = { host.dismissOutboxReviewBanner() },
+                            )
+                        }
+                    }
+                    if (sheetOpen && pendingOutbox.isNotEmpty()) {
+                        OfflineOutboxReviewSheet(
+                            host = host,
+                            items = pendingOutbox,
+                            syncing = outboxSyncing,
+                            syncNotice = outboxSyncNotice,
+                            onDismiss = { host.dismissOutboxReviewSheet() },
+                        )
+                    }
+                }
                 if (worldSession == null && !isInPip) {
                     UpdateGate(host)
                 }

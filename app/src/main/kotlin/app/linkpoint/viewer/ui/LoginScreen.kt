@@ -3926,6 +3926,7 @@ private fun rememberHasOfflineCompanionData(
             },
         )
     }
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -3933,6 +3934,7 @@ private fun rememberHasOfflineCompanionData(
             cachedFavoritesRevision,
             hostRecentTeleports,
             outfitThumbnailRevision,
+            outboxRevision,
         ),
     ) {
         value = withContext(Dispatchers.IO) {
@@ -3941,6 +3943,7 @@ private fun rememberHasOfflineCompanionData(
                 prefs = prefs,
                 chatLogStore = host.chatLogStore,
                 outfitLookbookStore = host.outfitLookbookStore,
+                offlineOutboxStore = host.offlineOutboxStore,
             )
         }
     }
