@@ -28,9 +28,11 @@ import app.linkpoint.viewer.world.PlanetRenderProfile
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.PlanetRendererConfig
+import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.writeAvatarTransform
 import kotlinx.coroutines.CoroutineScope
@@ -208,6 +210,7 @@ class GlesPlanetRenderer internal constructor(
     private val glContext: GlesPlanetContext,
     private val glOps: GlesPlanetGlOps,
     autoLoadMeshes: Boolean,
+    internal val performanceHintController: RenderPerformanceHintController = RenderPerformanceHintController.create(context),
 ) : PlanetRenderSurface,
     Choreographer.FrameCallback {
     constructor(
@@ -246,6 +249,7 @@ class GlesPlanetRenderer internal constructor(
     private var height = 1
     private var lastFrameNs = 0L
     private var lastRenderedFrameNanos = 0L
+    private var appliedSwapInterval = 1
 
     @Volatile
     private var currentSettings: PlanetRenderSettings = settings
@@ -511,6 +515,7 @@ class GlesPlanetRenderer internal constructor(
         surfaceScaleState.reset()
         surfaceFrameRateApplier.reset()
         presentationPacing.reset()
+        appliedSwapInterval = 1
         attachedHolder = null
         glContext.detachWindowSurface()
         trimDispatcher.onStopped()
@@ -561,6 +566,7 @@ class GlesPlanetRenderer internal constructor(
             drainPendingTrim(fromStoppedHandler = false)
         }
 
+        val workStartNs = System.nanoTime()
         lastRenderedFrameNanos = frameTimeNs
         val dt = if (lastFrameNs == 0L) 0.0 else (frameTimeNs - lastFrameNs) / 1e9
         lastFrameNs = frameTimeNs
@@ -667,9 +673,24 @@ class GlesPlanetRenderer internal constructor(
             presentationPacing.reset()
             null
         }
+        val swapStartNs = System.nanoTime()
+        val workNanos = (swapStartNs - workStartNs).coerceAtLeast(0L)
         when (glContext.swapBuffersStatus(presentationTimeNanos)) {
-            GlesEglStatus.OK -> Unit
+            GlesEglStatus.OK -> {
+                val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                val countedGpuWaitNanos = if (appliedSwapInterval <= 1) swapWaitNanos else 0L
+                val totalDurationNanos = (workNanos + countedGpuWaitNanos).coerceAtLeast(1L)
+                performanceHintController.reportActualWorkDuration(
+                    totalDurationNanos = totalDurationNanos,
+                    cpuDurationNanos = workNanos,
+                    gpuDurationNanos = countedGpuWaitNanos,
+                    workPeriodStartTimestampNanos = workStartNs,
+                    targetFps = currentVSyncDecision.targetFps,
+                )
+            }
+
             GlesEglStatus.CONTEXT_LOST -> handleContextLost()
+
             GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> presentationPacing.reset()
         }
     }
@@ -682,6 +703,7 @@ class GlesPlanetRenderer internal constructor(
         meshLoadJob?.cancel()
         meshScope.cancel()
         displayPowerMonitor.stop()
+        performanceHintController.close()
         surfaceScaleState.reset()
         surfaceFrameRateApplier.reset()
         presentationPacing.reset()
@@ -712,6 +734,7 @@ class GlesPlanetRenderer internal constructor(
     internal fun handleContextLost(recoverySurface: Surface? = attachedHolder?.surface) {
         if (destroyed) return
         presentationPacing.reset()
+        appliedSwapInterval = 1
         resetGlHandles()
         glContext.destroy()
         val surface =
@@ -797,14 +820,22 @@ class GlesPlanetRenderer internal constructor(
         if (decisionChanged) {
             currentVSyncDecision = decision
             presentationPacing.onVSyncDecisionChanged(decision)
-            val _ = glContext.setSwapInterval(
-                GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
-                    decision = decision,
-                    supportsPresentationTime = glContext.supportsPresentationTime,
-                ),
+            val fallbackSwapInterval = GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
+                decision = decision,
+                supportsPresentationTime = glContext.supportsPresentationTime,
             )
+            if (glContext.setSwapInterval(fallbackSwapInterval)) {
+                appliedSwapInterval = fallbackSwapInterval.coerceAtLeast(1)
+            }
             surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
         }
+        val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+            effectiveBatterySaver = effectiveBatterySaver,
+            powerState = powerState,
+            pictureInPictureMode = pictureInPictureMode,
+        )
+        performanceHintController.setPreferPowerEfficiency(preferPowerEfficiency)
     }
 
     private fun ensureGlResourcesLocked() {

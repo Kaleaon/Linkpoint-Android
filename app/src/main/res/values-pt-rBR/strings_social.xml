@@ -101,6 +101,12 @@
         <item quantity="many">Filtros, %1$d ativos</item>
         <item quantity="other">Filtros, %1$d ativos</item>
     </plurals>
+    <string name="inventory_landmark_about_title">Sobre o marco</string>
+    <string name="inventory_landmark_coordinates_label">Coordenadas</string>
+    <string name="inventory_landmark_pinned_notice">\"%1$s\" fixado nos Favoritos.</string>
+    <string name="inventory_landmark_slurl_copied_label">SLurl copiada</string>
+    <string name="inventory_landmark_unpin_from_favorites">Remover dos Favoritos</string>
+    <string name="inventory_landmark_unpinned_notice">\"%1$s\" removido dos Favoritos.</string>
     <string name="inventory_preview_animation_action">Pré-visualizar animação</string>
     <string name="inventory_preview_animation_action_desc">Visualizar no seu avatar localmente ou no mundo</string>
     <string name="inventory_preview_animation_sheet_title">Controles de reprodução de animação</string>
