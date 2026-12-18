@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
@@ -2691,6 +2692,11 @@ internal class GlesHudPass(
 
                 o.pcode == PCode.PRIM -> {
                     SharedGeometryKey.Prim(o.params, mask)
+                }
+
+                PCode.isFoliage(o.pcode) -> {
+                    val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+                    SharedGeometryKey.Foliage(o.pcode, species, detailTier = 2, mirrorMask = mask)
                 }
 
                 else -> {
