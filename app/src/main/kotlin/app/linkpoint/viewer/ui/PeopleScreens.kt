@@ -1603,7 +1603,7 @@ fun FriendsScreen(host: ViewerHost) {
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(CircleShape)
+                                                            .clip(LocalLinkpointLook.current.badgeShape)
                                                             .background(cs.surfaceContainerHigh),
                                                         contentAlignment = Alignment.Center,
                                                     ) {

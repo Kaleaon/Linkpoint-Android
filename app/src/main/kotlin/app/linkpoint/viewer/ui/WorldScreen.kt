@@ -7912,8 +7912,9 @@ internal fun WorldFrozenBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Surface(
-        shape = CircleShape,
+        shape = look.badgeShape,
         color = cs.surfaceContainer.copy(alpha = 0.88f),
         contentColor = cs.onSurface,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
@@ -7942,7 +7943,7 @@ internal fun WorldFrozenBanner(
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
             Surface(
                 onClick = onResume,
-                shape = CircleShape,
+                shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
                 contentColor = cs.secondary,
                 border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.50f)),

@@ -29,6 +29,11 @@
     <string name="wear_action_sync">Telefon sync.</string>
     <string name="wear_action_teleport_home">Nach Hause teleportieren</string>
     <string name="wear_action_unmute">Mikro aktivieren</string>
+    <string name="wear_command_error_failed">Befehl fehlgeschlagen</string>
+    <string name="wear_command_error_no_phone">Kein Telefon verbunden</string>
+    <string name="wear_command_sending">Senden…</string>
+    <string name="wear_command_sent">An Telefon gesendet</string>
+    <string name="wear_command_tap_to_retry">Tippen zum Wiederholen</string>
     <string name="wear_complication_friends_title">Freunde</string>
     <string name="wear_complication_im_short">%1$d IM</string>
     <string name="wear_complication_im_title">IMs</string>

@@ -61,12 +61,32 @@ object WorldPicker {
         primFaceCache.getOrPut(params) { PrimVolume.build(params).faces }
     }
 
+    private data class FoliagePickKey(val pcode: Int, val species: Int, val detailTier: Int)
+
+    private val foliageFaceCacheLock = Any()
+    private val foliageFaceCache = object : LinkedHashMap<FoliagePickKey, List<MeshFace>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FoliagePickKey, List<MeshFace>>?): Boolean = size > 64
+    }
+
+    /** Thread-safe cached CPU [MeshFace]s for a procedural system tree or grass patch. */
+    fun foliageFaces(obj: SimObject, detailTier: Int = 2): List<MeshFace> {
+        val tier = detailTier.coerceIn(0, 3)
+        val key = FoliagePickKey(
+            pcode = obj.pcode,
+            species = FoliageMeshGenerator.normalizedSpeciesId(obj.pcode, obj.treeSpecies),
+            detailTier = tier,
+        )
+        return synchronized(foliageFaceCacheLock) {
+            foliageFaceCache.getOrPut(key) { FoliageMeshGenerator.build(obj, detailTier = tier) }
+        }
+    }
+
     /** Default CPU geometry lookup used when no renderer-specific mesh/sculpt cache is supplied. */
     val defaultGeometryProvider: (SimObject, Float) -> List<MeshFace>? = { obj, _ ->
-        if (!obj.isAvatar && obj.pcode == PCode.PRIM && obj.sculpt == null) {
-            primFaces(obj.params)
-        } else {
-            null
+        when {
+            !obj.isAvatar && obj.pcode == PCode.PRIM && obj.sculpt == null -> primFaces(obj.params)
+            !obj.isAvatar && PCode.isFoliage(obj.pcode) -> foliageFaces(obj)
+            else -> null
         }
     }
 
