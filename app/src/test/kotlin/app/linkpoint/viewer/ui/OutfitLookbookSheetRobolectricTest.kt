@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -13,10 +15,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -169,5 +175,64 @@ class OutfitLookbookSheetRobolectricTest {
         assertNull(extractSavedOutfitFolderId(SaveOutfitResult.Failed("Failed")))
         assertNull(extractSavedOutfitFolderId(SaveOutfitResult.NotConnected))
         assertFalse(SaveOutfitResult.Failed("x").isSuccess)
+    }
+
+    @Test
+    fun lookbookOutfitExpandRowExposesLocalizedExpandableStateSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000a01")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000a02")
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000a03")
+        val inventoryField = app.host.session.javaClass.getDeclaredField("_inventory")
+        inventoryField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val inventoryFlow = inventoryField.get(app.host.session) as MutableStateFlow<InventoryState>
+        val previous = inventoryFlow.value
+        try {
+            inventoryFlow.value = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                    outfitId to InventoryFolder(outfitId, myOutfitsId, "Casual Denim", 47, 1),
+                ),
+                items = mapOf(outfitId to emptyList()),
+                loaded = setOf(rootId, myOutfitsId, outfitId),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitLookbookSheet(
+                        host = app.host,
+                        onClose = {},
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val expandedState = app.getString(R.string.a11y_state_expanded)
+            val collapsedState = app.getString(R.string.a11y_state_collapsed)
+            val rowNode = composeRule.onNodeWithTag("lookbook_outfit_expand_$outfitId")
+
+            assertEquals(
+                collapsedState,
+                rowNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = rowNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                expandedState,
+                rowNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = rowNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                collapsedState,
+                rowNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+        } finally {
+            inventoryFlow.value = previous
+        }
     }
 }

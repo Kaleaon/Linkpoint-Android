@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
+import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
@@ -72,6 +73,8 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PlanarUvCacheKey
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
@@ -136,6 +139,7 @@ import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
+import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
 import app.linkpoint.viewer.world.resolveEffectiveMrOrSpecTextureId
 import app.linkpoint.viewer.world.resolveEffectiveNormalTextureId
 import app.linkpoint.viewer.world.resolveLegacyNormalUv
@@ -251,7 +255,9 @@ class GlesWorldRenderer(
         val params: PrimParams,
         val mirrorMask: Int,
         val detail: Int = 24,
+        val planarKey: PlanarUvCacheKey? = null,
     )
+    private val legacyBumpCache = GlesLegacyBumpCache(sharedPool)
 
     private data class MeshCacheKey(
         val assetId: UUID,
@@ -1387,6 +1393,7 @@ class GlesWorldRenderer(
         postBloomPass = null
         envPasses = null
         textures = null
+        legacyBumpCache.resetAfterContextLoss()
         uniformBuffers.resetAfterContextLoss()
         shaders = null
         glInitialized = false
@@ -2851,11 +2858,16 @@ class GlesWorldRenderer(
         if (o.pcode != PCode.PRIM) return null
         val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
         val detail = MeshLod.primDetailForLodName(lod)
+        val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
         if (o.flexible != null) {
-            val flexKey = SharedGeometryKey.Prim(o.params, mask, detail)
+            val flexKey = SharedGeometryKey.Prim(o.params, mask, detail, planarKey)
             val baseFaces =
                 sharedPool.getOrPutFaces(flexKey) {
-                    PrimVolume.build(o.params, detail = detail).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it }
+                    PlanarUvProjector.applyIfNeeded(
+                        PrimVolume.build(o.params, detail = detail).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it },
+                        o.scale,
+                        o.textures,
+                    )
                 } ?: return null
             val bufs =
                 baseFaces.mapNotNull {
@@ -2884,10 +2896,14 @@ class GlesWorldRenderer(
             )
         }
 
-        val cacheKey = PrimCacheKey(o.params, mask, detail)
+        val cacheKey = PrimCacheKey(o.params, mask, detail, planarKey)
         val bufs =
-            primCache[cacheKey] ?: uploadFromSharedOrBuild(SharedGeometryKey.Prim(o.params, mask, detail), isEs3) {
-                PrimVolume.build(o.params, detail = detail).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it }
+            primCache[cacheKey] ?: uploadFromSharedOrBuild(SharedGeometryKey.Prim(o.params, mask, detail, planarKey), isEs3) {
+                PlanarUvProjector.applyIfNeeded(
+                    PrimVolume.build(o.params, detail = detail).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it },
+                    o.scale,
+                    o.textures,
+                )
             }?.also { primCache[cacheKey] = it } ?: return null
         if (bufs.isEmpty()) return null
         return GlesDrawnObject(
@@ -4782,11 +4798,30 @@ class GlesWorldRenderer(
                 val rot = app?.rotation ?: 0f
                 val glowVal = if (glowOn) (app?.glow ?: 0f) else 0f
 
+                val faceTexGen = (app?.texGen ?: FaceAppearance.TEX_GEN_DEFAULT) and FaceAppearance.TEM_TEX_GEN_MASK
+                val faceShininess = LegacySurfaceMaterial.normalizedShininess(app?.shininess ?: 0)
+                val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
+                val effectiveLegacyBump = if (glContext.isEs3 && !isJelly && normalTex == null) {
+                    resolveEffectiveLegacyBumpiness(pbr, legacyMat, faceBumpiness, hud = false)
+                } else {
+                    LegacySurfaceMaterial.BUMP_NONE
+                }
+                val fallbackBumpEntry = if (effectiveLegacyBump != LegacySurfaceMaterial.BUMP_NONE) {
+                    legacyBumpCache.getOrCreate(effectiveLegacyBump, effectiveTexId)
+                } else {
+                    null
+                }
+                val effectiveNormalGlId = normalTex?.glId ?: fallbackBumpEntry?.glId ?: 0
+                val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null
+                val effectiveNormalFlipY = normalTex?.isTopDown ?: fallbackBumpEntry?.isTopDown ?: false
+
                 val resolvedFaceMat =
                     resolveGlesFaceMaterial(
                         pbr = pbr,
                         legacyMaterial = legacyMat,
                         isJelly = isJelly,
+                        shininess = faceShininess,
+                        bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
                     )
                 val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)
                 val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
@@ -4848,6 +4883,9 @@ class GlesWorldRenderer(
                             offsetV = app?.offsetV ?: 0f,
                             cosRot = cos(rot),
                             sinRot = sin(rot),
+                            texGen = faceTexGen,
+                            shininess = faceShininess,
+                            bumpiness = faceBumpiness,
                             alphaCutoff = alphaCutoff,
                             glow = glowVal,
                             fullbright = fullbright,
@@ -4866,14 +4904,14 @@ class GlesWorldRenderer(
                             normalScale = resolvedFaceMat.normalScale,
                             occlusionStrength = resolvedFaceMat.occlusionStrength,
                             doubleSided = resolvedFaceMat.doubleSided,
-                            normalTexGlId = normalTex?.glId ?: 0,
+                            normalTexGlId = effectiveNormalGlId,
                             mrTexGlId = mrTex?.glId ?: 0,
                             emissiveTexGlId = emissiveTex?.glId ?: 0,
-                            hasNormalMap = normalTex != null,
+                            hasNormalMap = effectiveHasNormalMap,
                             hasMrMap = mrTex != null,
                             hasEmissiveMap = emissiveTex != null,
                             textureFlipY = glesTex?.isTopDown == true,
-                            normalTexFlipY = normalTex?.isTopDown == true,
+                            normalTexFlipY = effectiveNormalFlipY,
                             mrTexFlipY = mrTex?.isTopDown == true,
                             emissiveTexFlipY = emissiveTex?.isTopDown == true,
                             baseKhr = resolvedFaceMat.baseKhr,
@@ -5004,6 +5042,12 @@ class GlesWorldRenderer(
                         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                     }
                     GLES20.glUniform1i(prog.uniform("uTex"), 0)
+                }
+                if (isEs3 && isSilhouetteProg) {
+                    val linearOutLoc = prog.uniform("uLinearOutput")
+                    if (linearOutLoc >= 0) {
+                        GLES20.glUniform1f(linearOutLoc, if (!directToneMap) 1f else 0f)
+                    }
                 }
                 if (isEs3 && isLitProg) {
                     val normLoc = prog.uniform("uNormalMap")
@@ -5673,6 +5717,7 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
+            legacyBumpCache.clearLuminanceCache()
         }
         if (request.flushMedia) {
             textures?.clearMediaTextures()
@@ -5827,6 +5872,7 @@ class GlesWorldRenderer(
             envPasses = null
             textures?.destroy()
             textures = null
+            legacyBumpCache.destroy()
             uniformBuffers.destroy()
             shaders?.destroy()
             shaders = null
@@ -6033,7 +6079,13 @@ internal fun computeGlesInitialPosedHalfExtents(
     if (!MeshSkinner.evaluatePosedBounds(jointBounds, flat, boundsScratch, margin = margin)) {
         return fallback
     }
-    return Vec3(boundsScratch[3], boundsScratch[4], boundsScratch[5])
+    val hx = abs(boundsScratch[0]) + abs(boundsScratch[3])
+    val hy = abs(boundsScratch[1]) + abs(boundsScratch[4])
+    val hz = abs(boundsScratch[2]) + abs(boundsScratch[5])
+    if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
+        return fallback
+    }
+    return Vec3(hx, hy, hz)
 }
 
 internal fun updateGlesPosedBoundsFromPalette(
@@ -6046,9 +6098,12 @@ internal fun updateGlesPosedBoundsFromPalette(
     if (!MeshSkinner.evaluatePosedBounds(jb, flatPalette, boundsScratch, margin = margin)) {
         return false
     }
-    val hx = boundsScratch[3]
-    val hy = boundsScratch[4]
-    val hz = boundsScratch[5]
+    val hx = abs(boundsScratch[0]) + abs(boundsScratch[3])
+    val hy = abs(boundsScratch[1]) + abs(boundsScratch[4])
+    val hz = abs(boundsScratch[2]) + abs(boundsScratch[5])
+    if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
+        return false
+    }
     if (abs(d.localHalfExtents.x - hx) <= 1e-4f &&
         abs(d.localHalfExtents.y - hy) <= 1e-4f &&
         abs(d.localHalfExtents.z - hz) <= 1e-4f
@@ -6452,6 +6507,7 @@ internal fun computeGlesObjectSignature(
     h = h * 31 + (o.sculpt?.hashCode() ?: o.params.hashCode())
     h = h * 31 + (lod?.hashCode() ?: 0)
     h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    h = h * 31 + (PlanarUvProjector.cacheKey(o.textures, o.scale)?.hashCode() ?: 0)
     h = h * 31 + ownerKey.hashCode()
     h = h * 31 + attachmentPoint
     h = h * 31 + (if (o.flexible != null) 1 else 0)
@@ -6958,15 +7014,26 @@ internal data class GlesResolvedFaceMaterial(
  * 3. Non-jelly legacy `RenderMaterials` ([legacyMaterial]) converts via [LegacyMaterial.toDielectricPbr]
  *    and routes `normTransform` into `normalKhr`, `specTransform` into `mrKhr`, and specular/emissive
  *    mode flags via Filament's shared resolution helpers.
- * 4. Plain non-material faces remain on the non-PBR path.
+ * 4. Non-jelly legacy `FaceAppearance` [shininess] (`1..3`) or [bumpiness] (`1..17`) routes through
+ *    the existing dielectric PBR path (`metallic = 0.0f`, bounded roughness from [LegacySurfaceMaterial]).
+ * 5. Plain non-material faces remain on the non-PBR path.
  */
 internal fun resolveGlesFaceMaterial(
     pbr: ResolvedPbr?,
     legacyMaterial: LegacyMaterial?,
     isJelly: Boolean,
+    shininess: Int = 0,
+    bumpiness: Int = 0,
 ): GlesResolvedFaceMaterial {
     if (isJelly) return GlesResolvedFaceMaterial()
-    val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr()
+    val maskedShininess = LegacySurfaceMaterial.normalizedShininess(shininess)
+    val hasLegacyBump = LegacySurfaceMaterial.isSupportedBump(bumpiness)
+    val legacySurfaceFallbackPbr = if (pbr == null && legacyMaterial == null && (maskedShininess != 0 || hasLegacyBump)) {
+        LegacySurfaceMaterial.toDielectricPbr(maskedShininess, includeNone = true)
+    } else {
+        null
+    }
+    val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr() ?: legacySurfaceFallbackPbr
     val legacySpecularMode = resolveLegacySpecularMode(pbr, legacyMaterial, hud = false)
     val legacyNormalUv = resolveLegacyNormalUv(pbr, legacyMaterial, hud = false)
     val emissiveMask = resolveDiffuseAlphaEmissiveMask(pbr, legacyMaterial, hud = false)

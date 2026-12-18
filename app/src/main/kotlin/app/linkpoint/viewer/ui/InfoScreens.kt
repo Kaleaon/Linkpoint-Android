@@ -239,6 +239,8 @@ private class InventoryUiState(
     private val setLastFailedRefreshFolderId: (UUID?) -> Unit,
     private val getNotecardEditorMode: () -> NotecardEditMode?,
     private val setNotecardEditorMode: (NotecardEditMode?) -> Unit,
+    private val getLinkManagerRequest: () -> LinkManagerLaunchRequest?,
+    private val setLinkManagerRequest: (LinkManagerLaunchRequest?) -> Unit,
 ) {
     var highlightedEntryId by mutableStateOf<UUID?>(null)
     var pendingScrollTarget by mutableStateOf<FindOriginalResolution.Resolved?>(null)
@@ -304,7 +306,9 @@ private class InventoryUiState(
     var uploadTargetFolderId by mutableStateOf<UUID?>(null)
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
-    var linkManagerRequest by mutableStateOf<LinkManagerLaunchRequest?>(null)
+    var linkManagerRequest: LinkManagerLaunchRequest?
+        get() = getLinkManagerRequest()
+        set(value) = setLinkManagerRequest(value)
     var confirmApplySettingsParcel by mutableStateOf<InventoryItem?>(null)
 
     // Multi-select & bulk action state
@@ -318,6 +322,30 @@ private class InventoryUiState(
     var bulkFailureDetails by mutableStateOf<List<String>>(emptyList())
     var asyncVisible by mutableStateOf<InventoryVisibleEntries?>(null)
     var lastAsyncQuery by mutableStateOf("")
+}
+
+@Composable
+private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
+    var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
+    val notecardEditorModeSaver = remember(host) {
+        notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
+    }
+    var notecardEditorMode by rememberSaveable(stateSaver = notecardEditorModeSaver) {
+        mutableStateOf<NotecardEditMode?>(null)
+    }
+    var linkManagerRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
+        mutableStateOf<LinkManagerLaunchRequest?>(null)
+    }
+    return remember {
+        InventoryUiState(
+            getLastFailedRefreshFolderId = { lastFailedRefreshFolderId },
+            setLastFailedRefreshFolderId = { lastFailedRefreshFolderId = it },
+            getNotecardEditorMode = { notecardEditorMode },
+            setNotecardEditorMode = { notecardEditorMode = it },
+            getLinkManagerRequest = { linkManagerRequest },
+            setLinkManagerRequest = { linkManagerRequest = it },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -347,21 +375,7 @@ fun InventoryScreen(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
-    var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
-    val notecardEditorModeSaver = remember(host) {
-        notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
-    }
-    var notecardEditorMode by rememberSaveable(stateSaver = notecardEditorModeSaver) {
-        mutableStateOf<NotecardEditMode?>(null)
-    }
-    val uiState = remember {
-        InventoryUiState(
-            getLastFailedRefreshFolderId = { lastFailedRefreshFolderId },
-            setLastFailedRefreshFolderId = { lastFailedRefreshFolderId = it },
-            getNotecardEditorMode = { notecardEditorMode },
-            setNotecardEditorMode = { notecardEditorMode = it },
-        )
-    }
+    val uiState = rememberInventoryUiState(host)
     val findOriginalNotLoadedMsg = stringResource(R.string.inventory_find_original_not_loaded)
     val findOriginalBrokenMsg = stringResource(R.string.inventory_find_original_broken)
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
@@ -5174,6 +5188,7 @@ internal fun InventoryLandmarkInspectorSheet(
                             CrystalLoader(
                                 size = 16.dp,
                                 variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
                             )
                             Text(
                                 text = stringResource(R.string.world_map_landmarks_resolving),

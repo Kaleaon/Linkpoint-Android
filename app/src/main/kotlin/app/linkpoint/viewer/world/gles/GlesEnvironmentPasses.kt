@@ -591,6 +591,7 @@ internal class GlesEnvironmentPasses(
                 onUnbindTexture = { textures.touch(it) },
             )
         }
+        val hadTerrain = terrainChunkUpdater.isReady
         val uploadedChunks =
             terrainChunkUpdater.update(
                 h = h,
@@ -607,7 +608,7 @@ internal class GlesEnvironmentPasses(
                 budgetTier = budgetTier,
                 minStep = minStep,
             )
-        if (uploadedChunks > 0) {
+        if (uploadedChunks > 0 || (hadTerrain && !terrainChunkUpdater.isReady)) {
             shadowCacheValid = false
         }
     }
