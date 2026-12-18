@@ -67,6 +67,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -765,6 +766,49 @@ fun McpControlCenterScreen(
                               }
                             }
                         """.trimIndent()
+                    }
+
+                    ThemedButton(
+                        onClick = {
+                            copyText(
+                                "MCP connection block",
+                                McpConnectionBlock.build(
+                                    transport = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                                        McpConnectionBlock.TRANSPORT_RELAY
+                                    } else {
+                                        McpConnectionBlock.TRANSPORT_HTTP
+                                    },
+                                    endpointUrl = primaryDisplayUrl,
+                                    bearerToken = token,
+                                    relayToken = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                                        relayToken
+                                    } else {
+                                        null
+                                    },
+                                    tlsFingerprintSha256 = tlsFingerprint,
+                                    serverRunning = running != null,
+                                ),
+                                isSensitive = true,
+                            )
+                        },
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_copy_connection_block_button"),
+                        variant = ThemedButtonVariant.TONAL,
+                    ) {
+                        Icon(
+                            Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                R.string.settings_mcp_control_center_copy_connection_block,
+                            ),
+                        )
                     }
 
                     ThemedFlowActionRow {
