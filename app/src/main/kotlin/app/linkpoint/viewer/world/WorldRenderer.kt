@@ -1775,6 +1775,9 @@ class WorldRenderer(
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
     private val particleTextureApplied = HashSet<Pair<UUID, Boolean>>()
     private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
+    private val particleBatchDepthTextures = HashMap<Pair<UUID, Boolean>, Texture?>()
+    private val particleSceneIrradiance = FloatArray(3) { 1f }
+    private var activeParticleSceneDepthTexture: Texture? = null
 
     /** Unified CameraRig driving Orbit, Mouselook, Focus, Free Pan, Bookmarks, and OpenXR Stereo. */
     override val cameraRig = CameraRig()
@@ -10273,6 +10276,45 @@ class WorldRenderer(
     private fun bindWaterRefractionMap(texture: Texture?, depthTexture: Texture? = null) {
         environmentRenderer.bindRefractionMap(texture, depthTexture)
         waterPrimRenderer.bindRefractionMap(texture, depthTexture)
+        bindParticleSceneDepthMap(if (texture != null) depthTexture else null)
+    }
+
+    private fun resolveEffectiveParticleDepthTexture(candidate: Texture?): Texture? {
+        val powerPolicy = currentPowerLoadPolicy()
+        val allowDepthFade = shouldEnableParticleSoftDepthFade(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+            hasSceneDepthTexture = candidate != null,
+        )
+        return if (allowDepthFade) candidate else null
+    }
+
+    private fun applyParticleDepthBinding(
+        key: Pair<UUID, Boolean>,
+        mi: MaterialInstance,
+        depthTexture: Texture?,
+        force: Boolean = false,
+    ) {
+        if (!force && key in particleBatchDepthTextures && particleBatchDepthTextures[key] === depthTexture) {
+            return
+        }
+        if (depthTexture != null) {
+            mi.setParameter("uSceneDepthMap", depthTexture, materials.shadowMapSampler)
+            mi.setParameter("uUseSceneDepth", 1f)
+        } else {
+            mi.setParameter("uSceneDepthMap", materials.white, materials.shadowMapSampler)
+            mi.setParameter("uUseSceneDepth", 0f)
+        }
+        particleBatchDepthTextures[key] = depthTexture
+    }
+
+    private fun bindParticleSceneDepthMap(depthTexture: Texture?) {
+        activeParticleSceneDepthTexture = depthTexture
+        val effective = resolveEffectiveParticleDepthTexture(depthTexture)
+        for ((key, pair) in particleBatches) {
+            applyParticleDepthBinding(key, pair.second, effective)
+        }
     }
 
     /**
@@ -11265,6 +11307,11 @@ class WorldRenderer(
         }
         var total = 0
         val particleLimits = resolveFilamentParticleBufferLimits(deviceTier)
+        val effectiveParticleDepth = resolveEffectiveParticleDepthTexture(activeParticleSceneDepthTexture)
+        computeParticleSceneIrradiance(lighting.ambient, lighting.lightColor, particleSceneIrradiance)
+        val irrR = particleSceneIrradiance[0]
+        val irrG = particleSceneIrradiance[1]
+        val irrB = particleSceneIrradiance[2]
         // One batch per (texture, additive) pair; evict inactive empty batches if capacity is reached.
         for (key in groups.keys) {
             if (key in particleBatches) continue
@@ -11275,6 +11322,7 @@ class WorldRenderer(
                     engine.destroyMaterialInstance(mi)
                 }
                 particleTextureApplied.remove(inactiveKey)
+                particleBatchDepthTextures.remove(inactiveKey)
                 if (particleBatchTextures.remove(inactiveKey) != null) {
                     gpuTextures.touch(inactiveKey.first)
                 }
@@ -11282,6 +11330,10 @@ class WorldRenderer(
             val mi = (if (key.second) materials.particleAdd else materials.particle).createInstance()
             mi.setParameter("uUseTexture", 0f)
             mi.setParameter("uTexture", materials.white, materials.sampler)
+            mi.setParameter("uDepthNear", CAMERA_NEAR)
+            mi.setParameter("uDepthFar", CAMERA_FAR)
+            mi.setParameter("uSoftFadeDistance", ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS)
+            applyParticleDepthBinding(key, mi, effectiveParticleDepth, force = true)
             particleBatches[key] = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity) to mi
         }
         if (groups.isNotEmpty()) {
@@ -11289,6 +11341,7 @@ class WorldRenderer(
             gpuTextures.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         }
         for ((key, pair) in particleBatches) {
+            applyParticleDepthBinding(key, pair.second, effectiveParticleDepth)
             val sprites = groups[key].orEmpty()
             val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(key.first)
             if (isInvisibleTex) {
@@ -11331,7 +11384,21 @@ class WorldRenderer(
                 textureResident = key in particleTextureApplied,
             )
             val drawnSprites = if (readyToDraw) sprites else emptyList()
-            total += pair.first.update(drawnSprites, -l[0], -l[1], -l[2], u[0], u[1], u[2], particleEye.x, particleEye.y, particleEye.z)
+            total += pair.first.update(
+                drawnSprites,
+                -l[0],
+                -l[1],
+                -l[2],
+                u[0],
+                u[1],
+                u[2],
+                particleEye.x,
+                particleEye.y,
+                particleEye.z,
+                irradianceR = irrR,
+                irradianceG = irrG,
+                irradianceB = irrB,
+            )
         }
         stats = stats.copy(particles = total)
     }
@@ -11349,6 +11416,7 @@ class WorldRenderer(
         particleBatches.clear()
         particleTextureApplied.clear()
         particleBatchTextures.clear()
+        particleBatchDepthTextures.clear()
     }
 
     private fun rebindParticleBatchTexture(
