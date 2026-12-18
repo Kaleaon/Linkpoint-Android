@@ -147,6 +147,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -3108,6 +3109,7 @@ private fun BuildStudioAddItemDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .themedEnabledState(canMutateContents)
                                 .clickable(enabled = canMutateContents, role = Role.Button) {
                                     if (!canModifyObject) {
                                         onStatus(readOnlyObjectMsg, true)

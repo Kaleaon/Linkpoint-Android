@@ -72,7 +72,7 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
@@ -618,7 +618,7 @@ fun SkinCheckboxIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
         CheckboxControlStyle.TERMINAL_BOX -> {
@@ -998,7 +998,7 @@ fun SkinRadioIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
@@ -1431,6 +1431,7 @@ fun SkinSlider(
                         val shape = RoundedCornerShape(1.dp)
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 12.dp, height = 20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                 .background(cs.primary, shape)
@@ -1441,6 +1442,7 @@ fun SkinSlider(
                     SliderThumbStyle.METRO_BAR -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 10.dp, height = 22.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                                 .background(cs.onSurface, RectangleShape),
@@ -1451,6 +1453,7 @@ fun SkinSlider(
                         val shape = RoundedCornerShape(999.dp)
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 16.dp, height = 20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                 .clip(shape)
@@ -1463,6 +1466,7 @@ fun SkinSlider(
                         val shape = ChamferedCornerShape(3.dp)
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 14.dp, height = 20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                 .clip(shape)
@@ -1475,6 +1479,7 @@ fun SkinSlider(
                         // Beveled horizontal EQ fader knob with center grip line
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 14.dp, height = 22.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                                 .bevel3DFrame(raised = true, thickness = 1.5.dp)
@@ -1493,6 +1498,7 @@ fun SkinSlider(
                     SliderThumbStyle.WIN95_BEVEL -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 12.dp, height = 22.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                                 .bevel3DFrame(raised = true, thickness = 1.5.dp)
@@ -1503,6 +1509,7 @@ fun SkinSlider(
                     SliderThumbStyle.AQUA_ORB -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                 .clip(CircleShape)
@@ -1518,6 +1525,7 @@ fun SkinSlider(
                     SliderThumbStyle.XMB_ORB -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(16.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                                 .clip(CircleShape)
@@ -1529,6 +1537,7 @@ fun SkinSlider(
                     SliderThumbStyle.ART_DECO_DIAMOND -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(16.dp)
                                 .rotate(45f)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
@@ -1541,6 +1550,7 @@ fun SkinSlider(
                         val shape = RoundedCornerShape(2.dp)
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 12.dp, height = 20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                 .clip(shape)
@@ -1553,6 +1563,7 @@ fun SkinSlider(
                         val shape = RoundedCornerShape(999.dp)
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 8.dp, height = 26.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                 .clip(shape)
@@ -1564,6 +1575,7 @@ fun SkinSlider(
                     SliderThumbStyle.SWISS_BAR -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 10.dp, height = 20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1575,6 +1587,7 @@ fun SkinSlider(
                     SliderThumbStyle.BRUTALIST_BLOCK -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 12.dp, height = 22.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1586,6 +1599,7 @@ fun SkinSlider(
                     SliderThumbStyle.SKEUOMORPH_KNOB -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1601,6 +1615,7 @@ fun SkinSlider(
                     SliderThumbStyle.CYBERPUNK_HUD -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(width = 14.dp, height = 20.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1612,6 +1627,7 @@ fun SkinSlider(
                     SliderThumbStyle.ORBITAL_BEACON -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(18.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1623,6 +1639,7 @@ fun SkinSlider(
                     SliderThumbStyle.COMPACT_DOT -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(15.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1634,6 +1651,7 @@ fun SkinSlider(
                     SliderThumbStyle.DOCK_ORB -> {
                         Box(
                             modifier = Modifier
+                                .themedEnabledState(enabled)
                                 .size(18.dp)
                                 .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                 .clip(resolved.controlThumbShape)
@@ -1648,6 +1666,7 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
+                        .themedEnabledState(enabled)
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {

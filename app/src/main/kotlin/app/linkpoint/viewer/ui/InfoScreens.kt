@@ -200,6 +200,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -1815,6 +1816,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .themedEnabledState(!mutationBusy)
                             .clickable(enabled = !mutationBusy, role = Role.Button) {
                                 clearActiveSelection()
                                 if (hasActiveSearch) {
@@ -5645,37 +5647,29 @@ internal fun InventoryActionBottomSheet(
 
                         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
                     }
-                    val shareTint = if (caps.canShare) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    }
                     SafeListItem(
                         headlineContent = {
                             Text(
                                 text = stringResource(R.string.inventory_action_share),
-                                color = if (caps.canShare) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                },
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         },
                         supportingContent = {
                             Text(
                                 text = shareSubtitle,
-                                color = shareTint,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         leadingContent = {
                             Icon(
                                 Icons.Filled.PersonAdd,
                                 contentDescription = null,
-                                tint = shareTint,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .themedEnabledState(caps.canShare)
                             .clickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
                             .testTag("inventory_sheet_share"),
                     )

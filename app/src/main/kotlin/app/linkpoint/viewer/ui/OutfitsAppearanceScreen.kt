@@ -137,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -4092,7 +4093,7 @@ internal fun AppearanceEditorTab(
                                     )
                                 },
                                 modifier =
-                                Modifier.clickable(enabled = canEditTextures, role = Role.Button) {
+                                Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
                                     val chosenUuid = texItem.assetId ?: return@clickable
                                     val wearable = activeWearable ?: return@clickable
                                     applyPreview(
