@@ -1,9 +1,18 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeBoundsPx
 import app.linkpoint.viewer.ui.NavDestination
@@ -76,6 +85,78 @@ class ResponsiveModifierOrderContractTest {
             AdaptiveSheetPresentation.BOTTOM_SHEET,
             resolveAdaptiveSheetSpec(1280.dp, AdaptiveSheetArchetype.DEFAULT).presentation,
         )
+    }
+
+    @Test
+    fun adaptiveSheetShapeForMatchesEveryLayoutPackAndPresentation() {
+        val density = Density(1f)
+        val probeSize = Size(400f, 600f)
+        val dialogShape = RoundedCornerShape(18.dp)
+
+        assertEquals(21, LayoutPacks.ALL.size)
+        for (pack in LayoutPacks.ALL) {
+            assertEquals(
+                "${pack.key} BOTTOM_SHEET must reuse sheetTopShapeFor(pack)",
+                sheetTopShapeFor(pack),
+                adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.BOTTOM_SHEET, dialogShape),
+            )
+            assertEquals(
+                "${pack.key} CENTERED_MODAL must reuse dialogShape",
+                dialogShape,
+                adaptiveSheetShapeFor(pack, AdaptiveSheetPresentation.CENTERED_MODAL, dialogShape),
+            )
+
+            val sideShape = adaptiveSheetShapeFor(
+                pack,
+                AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                dialogShape,
+            )
+            val isSharp = pack.look.card == CardStyle.FLAT ||
+                ((pack.look.card == CardStyle.BOX || pack.look.card == CardStyle.CRT) && pack.cornerSmall == 0.dp) ||
+                (pack.look.card == CardStyle.BEVEL && LookResolver.isSharpBevel(pack))
+
+            if (isSharp) {
+                assertEquals(
+                    "${pack.key} sharp TRAILING_SIDE_SHEET must use RectangleShape",
+                    RectangleShape,
+                    sideShape,
+                )
+            } else {
+                if (pack.look.card == CardStyle.CHAMFER) {
+                    assertTrue("${pack.key} TRAILING_SIDE_SHEET must use CutCornerShape", sideShape is CutCornerShape)
+                } else {
+                    assertTrue("${pack.key} TRAILING_SIDE_SHEET must use RoundedCornerShape", sideShape is RoundedCornerShape)
+                }
+                val cornerShape = sideShape as CornerBasedShape
+                assertEquals(
+                    "${pack.key} TRAILING_SIDE_SHEET topEnd must be 0.dp",
+                    0f,
+                    cornerShape.topEnd.toPx(probeSize, density),
+                    0.01f,
+                )
+                assertEquals(
+                    "${pack.key} TRAILING_SIDE_SHEET bottomEnd must be 0.dp",
+                    0f,
+                    cornerShape.bottomEnd.toPx(probeSize, density),
+                    0.01f,
+                )
+                assertTrue(
+                    "${pack.key} TRAILING_SIDE_SHEET topStart must be >= 0.dp",
+                    cornerShape.topStart.toPx(probeSize, density) >= 0f,
+                )
+                assertTrue(
+                    "${pack.key} TRAILING_SIDE_SHEET bottomStart must be >= 0.dp",
+                    cornerShape.bottomStart.toPx(probeSize, density) >= 0f,
+                )
+                if (pack.look.card == CardStyle.CAP || pack.look.card == CardStyle.CHAMFER) {
+                    assertTrue(
+                        "${pack.key} TRAILING_SIDE_SHEET leading corners must be > 0.dp",
+                        cornerShape.topStart.toPx(probeSize, density) > 0f &&
+                            cornerShape.bottomStart.toPx(probeSize, density) > 0f,
+                    )
+                }
+            }
+        }
     }
 
     @Test
