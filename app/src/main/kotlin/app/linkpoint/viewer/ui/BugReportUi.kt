@@ -304,11 +304,11 @@ fun CrashDetectedDialog(
                 )
                 when (res) {
                     is BugReportSaveResult.Saved -> {
-                        saveNotice = "Saved to ${res.locationLabel}"
+                        saveNotice = ctx.getString(R.string.shell_bug_report_saved_to, res.locationLabel)
                     }
 
                     is BugReportSaveResult.Failed -> {
-                        saveNotice = "Save failed: ${res.reason}"
+                        saveNotice = ctx.getString(R.string.shell_bug_report_save_failed, res.reason)
                     }
                 }
             },
@@ -460,8 +460,8 @@ fun PostCrashLoginBanner(
             ThemedButton(
                 onClick = {
                     when (val res = host.bugReporter.saveReportToDownloads(ctx, crashReport, markAsReviewed = false)) {
-                        is BugReportSaveResult.Saved -> saveNotice = "Saved to ${res.locationLabel}"
-                        is BugReportSaveResult.Failed -> saveNotice = "Save failed: ${res.reason}"
+                        is BugReportSaveResult.Saved -> saveNotice = ctx.getString(R.string.shell_bug_report_saved_to, res.locationLabel)
+                        is BugReportSaveResult.Failed -> saveNotice = ctx.getString(R.string.shell_bug_report_save_failed, res.reason)
                     }
                 },
                 modifier = Modifier
@@ -609,9 +609,13 @@ fun DiagnosticsAndBugReportsContent(
                 if (loaded != null) {
                     pickedSnapshot = loaded
                     includeSnapshotAttachment = true
-                    statusNotice = "Attached snapshot (${loaded.width}x${loaded.height}) to bug report."
+                    statusNotice = ctx.getString(
+                        R.string.shell_bug_report_snapshot_attached_dims,
+                        loaded.width,
+                        loaded.height,
+                    )
                 } else {
-                    statusNotice = "Could not load selected image."
+                    statusNotice = ctx.getString(R.string.shell_bug_report_could_not_load_image)
                 }
             }
         }
@@ -619,8 +623,8 @@ fun DiagnosticsAndBugReportsContent(
 
     fun handleDownloadsResult(result: BugReportSaveResult) {
         when (result) {
-            is BugReportSaveResult.Saved -> statusNotice = "Saved to ${result.locationLabel}"
-            is BugReportSaveResult.Failed -> statusNotice = "Downloads export failed: ${result.reason}"
+            is BugReportSaveResult.Saved -> statusNotice = ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
+            is BugReportSaveResult.Failed -> statusNotice = ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
         }
     }
 
@@ -874,7 +878,7 @@ fun DiagnosticsAndBugReportsContent(
                                     message = "Triggered manually from Diagnostics to verify automatic bug capture and sanitization.",
                                     details = "test_token=secret12345 user=pilot@example.com host=10.24.0.8",
                                 )
-                                statusNotice = "Captured sanitized test bug report."
+                                statusNotice = ctx.getString(R.string.shell_bug_report_captured_test)
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -893,7 +897,12 @@ fun DiagnosticsAndBugReportsContent(
                             enabled = !uploadingReports && (pendingCount + failedCount) > 0,
                             onClick = {
                                 host.bugReporter.uploadPendingReportsAsync()
-                                statusNotice = "Sending ${pendingCount + failedCount} pending report(s) to reporting endpoint..."
+                                val totalPending = pendingCount + failedCount
+                                statusNotice = ctx.resources.getQuantityString(
+                                    R.plurals.shell_bug_report_sending_pending,
+                                    totalPending,
+                                    totalPending,
+                                )
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1005,9 +1014,11 @@ fun DiagnosticsAndBugReportsContent(
                     ) {
                         ThemedButton(
                             onClick = {
-                                pickSnapshotLauncher.launch(
+                                val _ = pickSnapshotLauncher.safeLaunch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
+                                ) {
+                                    statusNotice = ctx.getString(R.string.picker_photo_unavailable)
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -1445,7 +1456,7 @@ fun DiagnosticsAndBugReportsContent(
                         onShare = { host.bugReporter.shareReport(ctx, report) },
                         onCopy = {
                             host.bugReporter.copyReportToClipboard(ctx, report)
-                            statusNotice = "Copied report ${report.fingerprint} to clipboard."
+                            statusNotice = ctx.getString(R.string.shell_bug_report_copied_fingerprint, report.fingerprint)
                         },
                         onUpload = {
                             scope.launch {
@@ -2222,7 +2233,7 @@ private fun MeshAssetReportRow(
                 HorizontalDivider(color = cs.outlineVariant)
                 val extraMeshDetail = (
                     report.bindShapeDeterminant?.let {
-                        " · Bind-Shape Det: ${String.format(java.util.Locale.ROOT, "%.3f", it)}"
+                        " · Bind-Shape Det: ${LocaleFormatters.formatDecimal(it, decimals = 3)}"
                     } ?: ""
                     ) +
                     (
@@ -2244,9 +2255,9 @@ private fun MeshAssetReportRow(
                     text = stringResource(
                         R.string.shell_bug_report_mesh_asset_detail,
                         report.assetId,
-                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.x),
-                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y),
-                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z),
+                        LocaleFormatters.formatDecimal(report.objectScale.x, decimals = 3),
+                        LocaleFormatters.formatDecimal(report.objectScale.y, decimals = 3),
+                        LocaleFormatters.formatDecimal(report.objectScale.z, decimals = 3),
                         extraMeshDetail,
                     ) + invertedRepeatSuffix,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -2266,15 +2277,15 @@ private fun MeshAssetReportRow(
                             f.vertexCount,
                             f.triangleCount,
                             f.degenerateTriangleCount,
-                            String.format(java.util.Locale.ROOT, "%.1f%%", f.reversedNormalRatio * 100f),
+                            LocaleFormatters.formatDecimal(f.reversedNormalRatio * 100f, decimals = 1, template = "%s%%"),
                             f.windingMismatchTriangleCount,
                             f.inwardCentroidTriangleCount,
-                            String.format(java.util.Locale.ROOT, "%.1f%%", f.invertedUvRatio * 100f),
+                            LocaleFormatters.formatDecimal(f.invertedUvRatio * 100f, decimals = 1, template = "%s%%"),
                             f.invertedUvTriangleCount,
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[0]),
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[1]),
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0]),
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1]),
+                            LocaleFormatters.formatDecimal(f.uvMin[0], decimals = 2),
+                            LocaleFormatters.formatDecimal(f.uvMin[1], decimals = 2),
+                            LocaleFormatters.formatDecimal(f.uvMax[0], decimals = 2),
+                            LocaleFormatters.formatDecimal(f.uvMax[1], decimals = 2),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,

@@ -355,6 +355,7 @@ internal fun LandmarkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -475,6 +476,7 @@ internal fun LureCard(
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = cs.secondary,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -581,6 +583,7 @@ internal fun ChatMessageActionSheet(
         title = target.senderName.ifBlank { stringResource(R.string.notif_fallback_resident) },
         subtitle = stringResource(R.string.social_chat_message_actions),
         onClose = onDismiss,
+        scrollableBody = true,
         modifier = modifier.testTag("chat_message_action_sheet"),
     ) {
         if (target.senderId != null) {

@@ -45,10 +45,12 @@ import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -215,37 +217,58 @@ data class BackgroundNotificationStrings(
                 worldAlertsTitle = localized.getString(R.string.notif_channel_world_alerts_name),
                 radarAlertsTitle = localized.getString(R.string.notif_channel_radar_alerts_name),
                 groupNoticeSubject = { subject ->
-                    localized.getString(R.string.notif_group_notice_subject, subject)
+                    localized.getString(R.string.notif_group_notice_subject, LocaleFormatters.isolateBidi(subject))
                 },
                 groupNoticeEmpty = localized.getString(R.string.notif_group_notice_empty),
                 offerLureFallback = localized.getString(R.string.notif_offer_lure_fallback),
                 offerLure = { from, text ->
-                    localized.getString(R.string.notif_offer_lure, from, text)
+                    localized.getString(
+                        R.string.notif_offer_lure,
+                        LocaleFormatters.isolateBidi(from),
+                        LocaleFormatters.isolateBidi(text),
+                    )
                 },
                 offerTeleportRequestFallback = localized.getString(R.string.notif_offer_teleport_request_fallback),
                 offerTeleportRequest = { from, text ->
-                    localized.getString(R.string.notif_offer_teleport_request, from, text)
+                    localized.getString(
+                        R.string.notif_offer_teleport_request,
+                        LocaleFormatters.isolateBidi(from),
+                        LocaleFormatters.isolateBidi(text),
+                    )
                 },
                 offerFriend = { from ->
-                    localized.getString(R.string.notif_offer_friend, from)
+                    localized.getString(R.string.notif_offer_friend, LocaleFormatters.isolateBidi(from))
                 },
                 offerInventoryItemFallback = localized.getString(R.string.notif_offer_inventory_item_fallback),
                 offerInventory = { type, from, text ->
-                    localized.getString(R.string.notif_offer_inventory, type, from, text)
+                    localized.getString(
+                        R.string.notif_offer_inventory,
+                        type,
+                        LocaleFormatters.isolateBidi(from),
+                        LocaleFormatters.isolateBidi(text),
+                    )
                 },
                 offerGroupInvite = { group, from ->
-                    localized.getString(R.string.notif_offer_group_invite, group, from)
+                    localized.getString(
+                        R.string.notif_offer_group_invite,
+                        LocaleFormatters.isolateBidi(group),
+                        LocaleFormatters.isolateBidi(from),
+                    )
                 },
                 offerConferenceInvite = { session, from ->
-                    localized.getString(R.string.notif_offer_conference_invite, session, from)
+                    localized.getString(
+                        R.string.notif_offer_conference_invite,
+                        LocaleFormatters.isolateBidi(session),
+                        LocaleFormatters.isolateBidi(from),
+                    )
                 },
                 dialogMessageFallback = localized.getString(R.string.notif_dialog_message_fallback),
                 permissionFallback = localized.getString(R.string.notif_permission_fallback),
                 permissionDebit = { obj, perms ->
-                    localized.getString(R.string.notif_permission_debit, obj, perms)
+                    localized.getString(R.string.notif_permission_debit, LocaleFormatters.isolateBidi(obj), perms)
                 },
                 permissionRequest = { obj, perms ->
-                    localized.getString(R.string.notif_permission_request, obj, perms)
+                    localized.getString(R.string.notif_permission_request, LocaleFormatters.isolateBidi(obj), perms)
                 },
                 worldAlertFallback = localized.getString(R.string.notif_world_alert_fallback),
             )
@@ -433,6 +456,8 @@ internal data class UnreadConversationSnapshot(
     val replyPeerId: UUID? = null,
     val replySessionId: UUID? = null,
     val suppressBubbleNotification: Boolean = false,
+    val catchUpSummary: String? = null,
+    val burstMessageCount: Int = messages.size,
 )
 
 /** Immutable snapshot of the grouped summary card across all active background conversations. */
@@ -464,6 +489,7 @@ internal class UnreadNotificationStore(
         var deepLink: NotificationDeepLink,
         var totalUnreadCount: Int = 0,
         val lines: ArrayDeque<UnreadLine> = ArrayDeque(),
+        val burstLines: ArrayDeque<UnreadLine> = ArrayDeque(),
         var replyPeerId: UUID? = null,
         var replySessionId: UUID? = null,
     )
@@ -516,17 +542,24 @@ internal class UnreadNotificationStore(
         } else {
             convo.totalUnreadCount = 0
         }
-        convo.lines.addLast(
-            UnreadLine(
-                text = cleanLine,
-                timestampMs = timestampMs,
-                entryKey = entryKey,
-                senderName = senderName?.trim()?.takeIf { it.isNotEmpty() },
-                outgoing = false,
-            ),
+        val appendedLine = UnreadLine(
+            text = cleanLine,
+            timestampMs = timestampMs,
+            entryKey = entryKey,
+            senderName = senderName?.trim()?.takeIf { it.isNotEmpty() },
+            outgoing = false,
         )
+        convo.lines.addLast(appendedLine)
         while (convo.lines.size > MAX_INBOX_LINES) {
             convo.lines.removeFirst()
+        }
+        if (countAsUnread) {
+            convo.burstLines.addLast(appendedLine)
+            while (convo.burstLines.size > MAX_BURST_BUFFER_LINES) {
+                convo.burstLines.removeFirst()
+            }
+        } else {
+            convo.burstLines.clear()
         }
         return convo.toSnapshot()
     }
@@ -551,6 +584,7 @@ internal class UnreadNotificationStore(
         val cleanSender = senderName.trim().ifEmpty { "You" }
         convo.deliveryChannel = convo.baseChannel
         convo.totalUnreadCount = 0
+        convo.burstLines.clear()
         convo.lines.addLast(
             UnreadLine(
                 text = cleanText,
@@ -766,6 +800,25 @@ internal class UnreadNotificationStore(
             }
         }
         val last = messageList.last()
+        val burstCount = burstLines.size.coerceAtLeast(messageList.size)
+        val catchUpLine = if (totalUnreadCount > MAX_INBOX_LINES && burstLines.size > MAX_INBOX_LINES) {
+            val digestMessages = burstLines.mapIndexed { idx, line ->
+                app.linkpoint.core.chat.ChatDigestMessage(
+                    id = idx.toLong(),
+                    senderName = line.senderName?.takeIf { it.isNotBlank() } ?: title,
+                    text = line.text,
+                    timestampMs = line.timestampMs,
+                    isOutgoing = line.outgoing,
+                    isSystem = false,
+                )
+            }
+            app.linkpoint.core.chat.ExtractiveChatDigestEngine.formatNotificationCatchUpLine(
+                messages = digestMessages,
+                totalUnreadCount = totalUnreadCount,
+            ).takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         return UnreadConversationSnapshot(
             conversationKey = conversationKey,
             notificationId = notificationId,
@@ -780,6 +833,8 @@ internal class UnreadNotificationStore(
             messages = messageList,
             replyPeerId = replyPeerId,
             replySessionId = replySessionId,
+            catchUpSummary = catchUpLine,
+            burstMessageCount = burstCount,
         )
     }
 
@@ -797,6 +852,7 @@ internal class UnreadNotificationStore(
 
     companion object {
         const val MAX_INBOX_LINES = 6
+        const val MAX_BURST_BUFFER_LINES = 40
         const val MAX_LINE_LENGTH = 240
     }
 }
@@ -1168,12 +1224,50 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
+        val prefs = Prefs(context)
+        val aiThreadKey = when (replyTarget) {
+            is DirectReplyTarget.PrivateIm -> {
+                val keyId = replyTarget.peerId ?: replyTarget.sessionId
+                keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+            }
+
+            is DirectReplyTarget.GroupChat -> {
+                app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(replyTarget.groupId.toString())
+            }
+
+            null -> when (snapshot.deepLink.destination) {
+                NotificationDestination.PRIVATE_IM -> {
+                    val keyId = snapshot.replyPeerId ?: snapshot.deepLink.targetId ?: snapshot.replySessionId
+                    keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+                }
+
+                NotificationDestination.GROUP_CHAT -> {
+                    snapshot.deepLink.targetId?.let {
+                        app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(it.toString())
+                    }
+                }
+
+                NotificationDestination.LOCAL_CHAT -> {
+                    app.linkpoint.viewer.chat.ChatIntelligenceController.localThreadKey()
+                }
+
+                else -> null
+            }
+        }
+        val aiThreadOptedOut = aiThreadKey != null && aiThreadKey in prefs.chatAiOptOutThreadIds
+        val effectiveCatchUpSummary = if (prefs.chatAiDigestEnabled && !aiThreadOptedOut) {
+            snapshot.catchUpSummary?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+
         val style: NotificationCompat.Style = if (replyTarget != null) {
             buildMessagingStyle(
                 localized = localized,
                 snapshot = snapshot,
                 isGroup = replyTarget is DirectReplyTarget.GroupChat,
                 conversationPerson = conversationPerson,
+                catchUpSummary = effectiveCatchUpSummary,
             )
         } else {
             val inboxStyle = NotificationCompat.InboxStyle()
@@ -1185,6 +1279,9 @@ internal class AndroidBackgroundNotificationPoster(
                     },
                 )
                 .setSummaryText(summaryFooterFor(localized, snapshot.baseChannel, snapshot.totalUnreadCount))
+            if (effectiveCatchUpSummary != null) {
+                inboxStyle.addLine(effectiveCatchUpSummary)
+            }
             for (line in snapshot.inboxLines) {
                 inboxStyle.addLine(line)
             }
@@ -1250,6 +1347,24 @@ internal class AndroidBackgroundNotificationPoster(
         }
         if (replyTarget != null) {
             val sessionScope = sessionScopeProvider()
+            val smartReplyChoices = if (prefs.chatAiSmartReplyEnabled && !aiThreadOptedOut) {
+                val recent = snapshot.messages.mapIndexed { idx, line ->
+                    app.linkpoint.core.chat.ChatDigestMessage(
+                        id = idx.toLong(),
+                        senderName = line.senderName?.takeIf { it.isNotBlank() } ?: snapshot.title,
+                        text = line.text,
+                        timestampMs = line.timestampMs,
+                        isOutgoing = line.outgoing,
+                        isSystem = false,
+                    )
+                }
+                app.linkpoint.core.chat.SecondLifeSmartReplyRanker.rank(
+                    recentMessages = recent,
+                    mlKitSuggestions = emptyList(),
+                )
+            } else {
+                emptyList()
+            }
             ChatDirectReply.buildReplyAction(
                 context = localized,
                 target = replyTarget,
@@ -1258,6 +1373,7 @@ internal class AndroidBackgroundNotificationPoster(
                 groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
                 gridKey = sessionScope?.gridKey,
                 accountId = sessionScope?.accountId,
+                smartReplyChoices = smartReplyChoices,
             )?.let { builder.addAction(it) }
         }
 
@@ -1509,6 +1625,7 @@ internal class AndroidBackgroundNotificationPoster(
         snapshot: UnreadConversationSnapshot,
         isGroup: Boolean,
         conversationPerson: Person? = null,
+        catchUpSummary: String? = snapshot.catchUpSummary,
     ): NotificationCompat.MessagingStyle {
         val selfPerson = Person.Builder()
             .setName(resolveSelfReplyLabel(localized))
@@ -1516,6 +1633,13 @@ internal class AndroidBackgroundNotificationPoster(
         val style = NotificationCompat.MessagingStyle(selfPerson)
             .setConversationTitle(snapshot.title)
             .setGroupConversation(isGroup)
+        if (!catchUpSummary.isNullOrBlank()) {
+            val catchUpPerson = Person.Builder()
+                .setName(localized.getString(R.string.notif_catch_up_sender_label))
+                .build()
+            val summaryTs = snapshot.messages.firstOrNull()?.timestampMs ?: snapshot.latestTimestampMs
+            style.addMessage(catchUpSummary, summaryTs, catchUpPerson)
+        }
         if (snapshot.messages.isNotEmpty()) {
             val queuedStatus = if (snapshot.messages.any { it.queued }) {
                 localized.getString(R.string.notif_direct_reply_queued_status)
@@ -2440,6 +2564,7 @@ class BackgroundNotificationManager internal constructor(
 
     fun onIncomingGroupNotice(notice: GroupNotice) {
         if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        if (isGroupMuted(notice.groupId)) return
         val classification = AlertEventClassifier.classifyGroupNotice(notice)
         val strings = stringsProvider()
         val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
@@ -3075,10 +3200,11 @@ class BackgroundNotificationManager internal constructor(
         internal fun formatScriptTeleportRequestLine(
             request: app.linkpoint.core.model.ScriptTeleportRequestEvent,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+            locale: Locale = Locale.getDefault(),
         ): String {
             val obj = request.objectName.trim().ifBlank { strings.fallbackScriptedObject }
             val sim = request.simName.trim().ifBlank { "—" }
-            return "$obj → $sim (${request.x}, ${request.y}, ${request.z})"
+            return "${LocaleFormatters.isolateBidi(obj, locale)} ${LocaleFormatters.directionalArrow(locale)} ${LocaleFormatters.isolateBidi(sim, locale)} (${request.x}, ${request.y}, ${request.z})"
         }
 
         /** Builds an Android intent that opens system notification settings for [channel] at [revision]. */

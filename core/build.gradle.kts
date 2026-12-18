@@ -192,6 +192,7 @@ if (liveTest != null) {
     tasks.named("check") {
         dependsOn("compileLiveTestKotlin")
     }
+    val liveLatencyReportDir = layout.buildDirectory.dir("reports/live-latency").get().asFile
     tasks.register<Test>("liveTest") {
         description = "Runs live simulator tests against a real OpenSim or Second Life grid."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -203,6 +204,10 @@ if (liveTest != null) {
         // so parallel forks collide with LoginFailure.
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(20))
+        systemProperty("linkpoint.liveLatency.reportDir", liveLatencyReportDir.absolutePath)
+        doFirst {
+            liveLatencyReportDir.mkdirs()
+        }
         testLogging {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
             exceptionFormat = TestExceptionFormat.FULL
@@ -220,6 +225,11 @@ if (benchmarkTest != null) {
     tasks.named("check") {
         dependsOn("compileBenchmarkTestKotlin")
     }
+    val coreBenchmarkReportDir =
+        providers
+            .gradleProperty("linkpoint.benchmark.reportDir")
+            .map { rootProject.layout.projectDirectory.dir(it) }
+            .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -229,6 +239,23 @@ if (benchmarkTest != null) {
         maxHeapSize = "2g"
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
+        outputs.upToDateWhen { false }
+        val reportDirFile = coreBenchmarkReportDir.get().asFile
+        systemProperty("linkpoint.benchmark.reportDir", reportDirFile.absolutePath)
+        providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.isNotBlank() }?.let {
+            systemProperty("linkpoint.benchmark.commitSha", it)
+        }
+        val commitRef =
+            providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("GITHUB_REF").orNull?.takeIf { it.isNotBlank() }
+        commitRef?.let { systemProperty("linkpoint.benchmark.commitRef", it) }
+        doFirst {
+            if (reportDirFile.isDirectory) {
+                reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
+            } else {
+                reportDirFile.mkdirs()
+            }
+        }
         testLogging {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
             exceptionFormat = TestExceptionFormat.FULL

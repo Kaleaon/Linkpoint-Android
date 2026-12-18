@@ -598,6 +598,7 @@ fun OutfitLookbookSheet(
                             .testTag("lookbook_outfit_card_${folder.id}"),
                         border = if (isActive) BorderStroke(2.dp, cs.primary) else null,
                         accentBarColor = if (isActive) cs.primary else null,
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -743,6 +744,9 @@ fun OutfitLookbookSheet(
                                         onFindOriginalItem = { contentItem ->
                                             val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                             host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                                        },
+                                        onEditWearableItem = { worn ->
+                                            host.requestWearableEdit(worn.wearableType, worn.itemId)
                                         },
                                     )
                                 }

@@ -29,10 +29,12 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -96,10 +98,13 @@ class RuntimeTierPropagationAppTest {
 
         // Start on STANDARD (fast probe override returns a capable GPU initially, then we invoke reclassification).
         RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { "Adreno (TM) 740" }
-        val host = ViewerHost(app, prefs)
-        runBlocking {
-            host.renderBackendProbeJob?.join()
-        }
+        val probeDispatcher = StandardTestDispatcher()
+        val host = ViewerHost(app, prefs, renderBackendProbeDispatcher = probeDispatcher)
+        probeDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${host.renderBackendProbeFailure}",
+            host.renderBackendProbeFailure,
+        )
         assertEquals(DeviceTier.STANDARD, host.deviceTier)
         assertEquals(
             AssetCacheManager.DEFAULT_TOTAL_CACHE_MB.toLong() * AssetCacheManager.BYTES_PER_MIB,
@@ -202,8 +207,17 @@ class RuntimeTierPropagationAppTest {
         // When crt_effects_enabled and glass_effects_enabled are NOT persisted, reclassification disables all three.
         val unpersistedSp = freshSharedPreferences("runtime_tier_unpersisted_ui_effects")
         val unpersistedPrefs = Prefs(unpersistedSp, DeviceTierDefaults.STANDARD)
-        val unpersistedHost = ViewerHost(app, unpersistedPrefs)
-        runBlocking { unpersistedHost.renderBackendProbeJob?.join() }
+        val unpersistedProbeDispatcher = StandardTestDispatcher()
+        val unpersistedHost = ViewerHost(
+            app,
+            unpersistedPrefs,
+            renderBackendProbeDispatcher = unpersistedProbeDispatcher,
+        )
+        unpersistedProbeDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${unpersistedHost.renderBackendProbeFailure}",
+            unpersistedHost.renderBackendProbeFailure,
+        )
         val beforeUnpersisted = runBlocking { withTimeout(5_000L) { unpersistedHost.uiEffectsState.first() } }
         assertTrue(beforeUnpersisted.crtEffectsEnabled)
         assertTrue(beforeUnpersisted.glassEffectsEnabled)
@@ -234,10 +248,13 @@ class RuntimeTierPropagationAppTest {
         prefs.cacheTotalLimitMb = 1024
 
         RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { "Adreno (TM) 740" }
-        val host = ViewerHost(app, prefs)
-        runBlocking {
-            host.renderBackendProbeJob?.join()
-        }
+        val probeDispatcher = StandardTestDispatcher()
+        val host = ViewerHost(app, prefs, renderBackendProbeDispatcher = probeDispatcher)
+        probeDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${host.renderBackendProbeFailure}",
+            host.renderBackendProbeFailure,
+        )
         assertEquals(1024L * AssetCacheManager.BYTES_PER_MIB, host.caches.totalLimitBytes())
 
         host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
@@ -249,6 +266,45 @@ class RuntimeTierPropagationAppTest {
         // User-persisted 1024 MiB limit must NOT be overwritten by CONSTRAINED's 512 MiB default.
         assertEquals(1024, prefs.cacheTotalLimitMb)
         assertEquals(1024L * AssetCacheManager.BYTES_PER_MIB, host.caches.totalLimitBytes())
+    }
+
+    @Test
+    fun `ViewerHost updates unset pbrMaterialsEnabled on runtime CONSTRAINED reclassification without overwriting explicit user choice`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        configureStandardHardware(app)
+        RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { "Adreno (TM) 740" }
+
+        val unsetSp = freshSharedPreferences("runtime_tier_unset_pbr")
+        val unsetPrefs = Prefs(unsetSp, DeviceTierDefaults.STANDARD)
+        val unsetDispatcher = StandardTestDispatcher()
+        val unsetHost = ViewerHost(app, unsetPrefs, renderBackendProbeDispatcher = unsetDispatcher)
+        unsetDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${unsetHost.renderBackendProbeFailure}",
+            unsetHost.renderBackendProbeFailure,
+        )
+        assertTrue(unsetHost.pbrMaterialsEnabled.value)
+
+        unsetHost.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertFalse(unsetHost.pbrMaterialsEnabled.value)
+        assertFalse(unsetPrefs.pbrMaterialsEnabled)
+        assertFalse("Tier reclassification must not persist pbr_materials_enabled", unsetSp.contains("pbr_materials_enabled"))
+
+        val persistedSp = freshSharedPreferences("runtime_tier_persisted_pbr")
+        val persistedPrefs = Prefs(persistedSp, DeviceTierDefaults.STANDARD)
+        persistedPrefs.pbrMaterialsEnabled = true
+        val persistedDispatcher = StandardTestDispatcher()
+        val persistedHost = ViewerHost(app, persistedPrefs, renderBackendProbeDispatcher = persistedDispatcher)
+        persistedDispatcher.scheduler.advanceUntilIdle()
+        assertNull(
+            "async probe must not fail: ${persistedHost.renderBackendProbeFailure}",
+            persistedHost.renderBackendProbeFailure,
+        )
+        assertTrue(persistedHost.pbrMaterialsEnabled.value)
+
+        persistedHost.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertTrue(persistedHost.pbrMaterialsEnabled.value)
+        assertTrue(persistedPrefs.pbrMaterialsEnabled)
     }
 
     @Test

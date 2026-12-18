@@ -154,7 +154,7 @@ class HeadingSemanticsContractTest {
             .substringBefore("private fun RegionRestartSheetContent(")
         assertTrue(
             "SystemDialogSheetContainer must attach linkpointHeading() to categoryLabel",
-            containerFn.contains("categoryLabel.uppercase(Locale.ROOT)") &&
+            containerFn.contains("categoryLabel.uppercase(Locale.getDefault())") &&
                 containerFn.contains(".linkpointHeading()"),
         )
         val regionRestartFn = systemDialogSource

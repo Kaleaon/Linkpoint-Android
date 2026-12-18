@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -335,7 +336,7 @@ fun GridSearchScreen(host: ViewerHost) {
     }
     val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
@@ -2182,11 +2183,14 @@ internal fun SearchResultCard(
             .fillMaxWidth()
             .then(
                 if (actionLabel != null) {
-                    Modifier.clickable(
-                        enabled = !isLoading && !secondaryIsLoading,
-                        role = Role.Button,
-                        onClick = onAction,
-                    )
+                    val rowEnabled = !isLoading && !secondaryIsLoading
+                    Modifier
+                        .themedEnabledState(rowEnabled)
+                        .clickable(
+                            enabled = rowEnabled,
+                            role = Role.Button,
+                            onClick = onAction,
+                        )
                 } else {
                     Modifier
                 },

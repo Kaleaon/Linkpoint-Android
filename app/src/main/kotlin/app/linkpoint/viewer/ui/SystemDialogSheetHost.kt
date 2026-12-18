@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -562,7 +563,7 @@ private fun SystemDialogSheetContainer(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = categoryLabel.uppercase(Locale.ROOT),
+                            text = categoryLabel.uppercase(Locale.getDefault()),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
@@ -720,10 +721,12 @@ internal fun RegionRestartEvacuationSheet(
         )
 
         if (!reconnectingNotice.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = reconnectingNotice,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("region_restart_reconnecting_notice"),
             )
         }
 
@@ -972,10 +975,12 @@ private fun OfferSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "offer_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = reconnectingNotice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("offer_reconnecting_notice"),
             )
         }
         when (offer) {
@@ -1226,10 +1231,12 @@ private fun ScriptPermissionSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_permission_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            Text(
+            ThemedInlineStatusText(
                 text = reconnectingNotice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("script_permission_reconnecting_notice"),
             )
         }
         Text(

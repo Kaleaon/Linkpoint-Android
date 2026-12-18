@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,11 +112,11 @@ internal fun DeveloperSettingsScreen(
     fun handleSaveResult(res: BugReportSaveResult) {
         when (res) {
             is BugReportSaveResult.Saved -> {
-                exportFeedback = "Saved to ${res.locationLabel}"
+                exportFeedback = ctx.getString(R.string.settings_dev_export_saved, res.locationLabel)
             }
 
             is BugReportSaveResult.Failed -> {
-                exportFeedback = "Export failed: ${res.reason}"
+                exportFeedback = ctx.getString(R.string.settings_dev_export_failed, res.reason)
             }
         }
     }
@@ -135,8 +134,6 @@ internal fun DeveloperSettingsScreen(
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(SettingsThemeStyle.listSpacing(layout)),
         ) {
             item(key = "dev_settings_overview_panel") {
                 ThemedToolPanel(

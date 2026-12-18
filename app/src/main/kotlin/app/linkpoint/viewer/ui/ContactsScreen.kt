@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -27,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -220,6 +220,7 @@ internal fun ContactsScreen(host: ViewerHost) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             val e = editing
             when {
@@ -341,12 +342,19 @@ internal fun ContactsScreen(host: ViewerHost) {
                                 for (l in c.links.filter { it.url != null }) {
                                     ThemedChip(onClick = {
                                         // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                        ctx.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                checkNotNull(l.url).toUri(),
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
+                                        val intent = Intent(
+                                            Intent.ACTION_VIEW,
+                                            checkNotNull(l.url).toUri(),
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        try {
+                                            ctx.startActivity(intent)
+                                        } catch (_: ActivityNotFoundException) {
+                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                            scope.launch { val _ = snack.showSnackbar(msg) }
+                                        } catch (_: SecurityException) {
+                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                            scope.launch { val _ = snack.showSnackbar(msg) }
+                                        }
                                     }, label = { Text(l.label) })
                                 }
                             }

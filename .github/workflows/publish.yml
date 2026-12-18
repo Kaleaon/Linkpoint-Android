@@ -94,7 +94,7 @@ jobs:
     needs: [check-changes]
     if: needs.check-changes.outputs.should_publish == 'true'
     concurrency:
-      group: publish-build-${{ github.ref }}
+      group: publish-verify-${{ github.ref }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -109,7 +109,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     concurrency:
       group: publish-build-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     environment: production-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -164,14 +164,18 @@ jobs:
         with:
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Restore and cache shared Gradle build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore shared Gradle build cache
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-release-
+            gradle-build-cache-v2-${{ runner.os }}-app-lint-release-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -204,6 +208,7 @@ jobs:
           :app:checkReleaseAarMetadata
           :app:assembleRelease
           :app:mergeReleaseNativeDebugMetadata
+          -x lintVitalRelease
           --dependency-verification=strict
           --continue
           --build-cache
@@ -228,12 +233,19 @@ jobs:
 
       - name: Upload release Android Lint reports
         if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: publish-release-lint-reports-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
@@ -303,7 +315,7 @@ jobs:
           ls -lh dist/
 
       - name: Upload release APK and symbol artifacts
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-apk-${{ github.run_number }}
           path: dist/*

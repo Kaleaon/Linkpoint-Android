@@ -263,9 +263,7 @@ class AvatarSitHandshakeTest {
 
                 // 3. Request again with the agent already within stop distance -> arrives and confirms AgentSit.
                 val nearAgentPos = Vec3(expectedWorldTarget.x - 0.5f, expectedWorldTarget.y, expectedWorldTarget.z)
-                val ownAvatar = session.scene.get(40L)!!
-                session.scene.putForTest(ownAvatar.copy(position = nearAgentPos))
-                session.setAgentPositionForTest(nearAgentPos)
+                moveOwnAvatarForTest(session, nearAgentPos)
                 grid.sitResponseProvider = { id, _ ->
                     Incoming.AvatarSitResponse(
                         targetId = id,
@@ -468,7 +466,7 @@ class AvatarSitHandshakeTest {
                 assertFalse("Avatar must stand while walking to ForceSit target", session.isSeated.value)
 
                 // Arrive at target and verify AgentSit is confirmed.
-                session.setAgentPositionForTest(expectedWorldTarget)
+                moveOwnAvatarForTest(session, expectedWorldTarget)
                 session.stepAutoPilot()
                 grid.awaitCondition(what = "AgentSit sent upon ForceSit autopilot arrival") { grid.agentSitCount.get() == 2 }
                 val _ = session.isSeated.awaitState(what = "avatar seated at ForceSit target") { it }
@@ -953,7 +951,7 @@ class AvatarSitHandshakeTest {
                 assertFalse("Avatar must remain standing while walking to distant seat", session.isSeated.value)
 
                 // Arrive at target and confirm AgentSit.
-                session.setAgentPositionForTest(expectedWorldTarget)
+                moveOwnAvatarForTest(session, expectedWorldTarget)
                 session.stepAutoPilot()
                 grid.awaitCondition(what = "AgentSit sent upon arrival at distant seat") { grid.agentSitCount.get() == 2 }
                 val _ = session.isSeated.awaitState(what = "seated at distant seat") { it }
@@ -1172,9 +1170,7 @@ class AvatarSitHandshakeTest {
                 val localOffset = Vec3(0f, 0f, 0.55f)
                 val expectedWorldTarget = benchWorldPos + benchWorldRot.rotate(localOffset)
                 val nearAgentPos = Vec3(expectedWorldTarget.x - 0.5f, expectedWorldTarget.y, expectedWorldTarget.z)
-                val ownAvatar = session.scene.get(40L)!!
-                session.scene.putForTest(ownAvatar.copy(position = nearAgentPos))
-                session.setAgentPositionForTest(nearAgentPos)
+                moveOwnAvatarForTest(session, nearAgentPos)
                 val benchId = UUID(0x1234, 1L)
                 val responsesIssued = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -1530,7 +1526,7 @@ class AvatarSitHandshakeTest {
                 )
 
                 // Arrival still completes the pending object sit cleanly.
-                session.setAgentPositionForTest(expectedWorldTarget)
+                moveOwnAvatarForTest(session, expectedWorldTarget)
                 session.stepAutoPilot()
                 grid.awaitCondition(what = "AgentSit sent after passive camera drags") { it.agentSitCount.get() == 1 }
                 val _ = session.isSeated.awaitState(what = "avatar seated after passive camera drags") { it }
@@ -1542,7 +1538,7 @@ class AvatarSitHandshakeTest {
                     scene.get(40L)?.takeIf { it.parentId == 0L }
                 }
                 val farPos = Vec3(expectedWorldTarget.x - 10f, expectedWorldTarget.y, expectedWorldTarget.z)
-                session.setAgentPositionForTest(farPos)
+                moveOwnAvatarForTest(session, farPos)
 
                 assertTrue(session.sitOn(benchId))
                 val _ = session.autoPilot.awaitStateValue(what = "second walk-to-sit autopilot active") { state ->
@@ -1652,5 +1648,17 @@ class AvatarSitHandshakeTest {
                 scope.cancel()
             }
         }
+    }
+
+    /**
+     * Moves both the own-avatar `SceneStore` entry (localId 40) and `ViewerSession._agentPosition`.
+     * Updating only `_agentPosition` races with `agentUpdateLoop()` -> `followOwnAvatar()`, which
+     * overwrites `_agentPosition` from `SceneStore` and can prevent `stepAutoPilot()` from
+     * observing arrival under CPU contention.
+     */
+    private fun moveOwnAvatarForTest(session: ViewerSession, pos: Vec3) {
+        val ownAvatar = checkNotNull(session.scene.get(40L)) { "Expected own avatar (localId=40) in scene" }
+        session.scene.putForTest(ownAvatar.copy(position = pos))
+        session.setAgentPositionForTest(pos)
     }
 }

@@ -569,10 +569,10 @@ internal class BoundedMaterialCache<K, MI>(
     maxEntries: Int,
     private val onEvict: (K, MI) -> Unit,
 ) {
-    var maxEntries: Int = maxEntries.coerceAtLeast(1)
+    var maxEntries: Int = maxEntries.coerceAtLeast(0)
         private set
 
-    private val map = LinkedHashMap<K, MI>(64, 0.75f, true)
+    private val map = LinkedHashMap<K, MI>(if (this.maxEntries == 0) 0 else 64, 0.75f, true)
 
     val size: Int get() = map.size
     val values: Collection<MI> get() = map.values
@@ -583,6 +583,10 @@ internal class BoundedMaterialCache<K, MI>(
     fun getOrPut(key: K, create: () -> MI): MI {
         map[key]?.let { return it }
         val created = create()
+        if (maxEntries <= 0) {
+            onEvict(key, created)
+            return created
+        }
         map[key] = created
         evictOverflow(protectedKey = key)
         return created
@@ -599,7 +603,7 @@ internal class BoundedMaterialCache<K, MI>(
 
     /** Update [maxEntries] at runtime and immediately retire oldest excess entries via [onEvict]. */
     fun resize(newMaxEntries: Int) {
-        maxEntries = newMaxEntries.coerceAtLeast(1)
+        maxEntries = newMaxEntries.coerceAtLeast(0)
         evictOldestTo(maxEntries)
     }
 

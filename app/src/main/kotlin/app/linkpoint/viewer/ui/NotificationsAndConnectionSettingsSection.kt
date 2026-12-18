@@ -44,11 +44,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -82,6 +84,7 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -91,7 +94,9 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.voice.VoiceCallNotifications
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -136,6 +141,7 @@ internal fun KeywordAlertsSettingsPanel(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val config by host.keywordAlertConfig.collectAsState()
     val toneUris by host.notificationToneUris.collectAsState()
@@ -192,9 +198,7 @@ internal fun KeywordAlertsSettingsPanel(
 
     fun launchTonePicker() {
         host.stopNotificationTonePreview()
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
+        val defaultUri: Uri? = Settings.System.DEFAULT_NOTIFICATION_URI
         val existingUri: Uri? = when {
             isSilent -> null
             !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
@@ -210,7 +214,7 @@ internal fun KeywordAlertsSettingsPanel(
             }
             putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
-        val _ = runCatching { ringtonePickerLauncher.launch(intent) }
+        val _ = ringtonePickerLauncher.safeLaunch(intent)
     }
 
     fun previewTone() {
@@ -218,18 +222,22 @@ internal fun KeywordAlertsSettingsPanel(
     }
 
     fun openChannelSettings() {
-        host.backgroundNotifications.ensureChannelsRegistered()
         val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
-        val _ = runCatching {
-            val intent = BackgroundNotificationManager.buildChannelSettingsIntent(
-                packageName = ctx.packageName,
-                channel = channel,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                host.backgroundNotifications.ensureChannelsRegistered()
             }
-            ctx.startActivity(intent)
+            val _ = runCatching {
+                val intent = BackgroundNotificationManager.buildChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    channel = channel,
+                    revision = activeRevision,
+                )
+                if (ctx !is Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(intent)
+            }
         }
     }
 
@@ -502,8 +510,11 @@ internal fun NotificationsSettingsPanel(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
+    val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsState()
+    val notifyAppUpdates by host.notifyAppUpdates.collectAsState()
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsState()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsState()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
@@ -549,7 +560,12 @@ internal fun NotificationsSettingsPanel(
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
     }
 
-    val totalNotificationChannels = BackgroundNotificationChannel.entries.size
+    val extraChannelStates = listOf(
+        notifyIncomingVoiceCalls to stringResource(R.string.sound_notif_channel_voice_incoming_call_title),
+        notifyMissedVoiceCalls to stringResource(R.string.sound_notif_channel_voice_missed_call_title),
+        notifyAppUpdates to stringResource(R.string.sound_notif_channel_app_updates_title),
+    )
+    val totalNotificationChannels = BackgroundNotificationChannel.entries.size + extraChannelStates.size
     val activeLabels = BackgroundNotificationChannel.entries.mapNotNull { channel ->
         val enabled = when (channel) {
             BackgroundNotificationChannel.PRIVATE_IM -> notifyPrivateIm
@@ -574,31 +590,36 @@ internal fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.MCP_APPROVALS -> stringResource(R.string.sound_notif_channel_mcp_approvals_title)
             BackgroundNotificationChannel.EVENT_REMINDERS -> stringResource(R.string.notif_channel_event_reminders_name)
         }
-    }
+    } + extraChannelStates.mapNotNull { (enabled, label) -> if (enabled) label else null }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     fun openIncomingVoiceCallChannelSettings() {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
         val activeRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        if (nm != null) {
-            VoiceCallNotifications.ensureChannels(
-                context = ctx,
-                nm = nm,
-                incomingRevision = activeRevision,
-                incomingToneUri = incomingVoiceCallRingtoneUri,
-            )
-        }
-        val _ = runCatching {
-            val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
-                packageName = ctx.packageName,
-                revision = activeRevision,
-            )
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val toneUri = incomingVoiceCallRingtoneUri
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val nm = ctx.getSystemService(NotificationManager::class.java)
+                if (nm != null) {
+                    VoiceCallNotifications.ensureChannels(
+                        context = ctx,
+                        nm = nm,
+                        incomingRevision = activeRevision,
+                        incomingToneUri = toneUri,
+                    )
+                }
             }
-            ctx.startActivity(intent)
+            val _ = runCatching {
+                val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                    packageName = ctx.packageName,
+                    revision = activeRevision,
+                )
+                if (ctx !is Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(intent)
+            }
         }
     }
 
@@ -1123,11 +1144,11 @@ internal fun ConnectionSettingsPanel(
                     )
                 }
             }
-            val sessionMbText = remember(meteredSessionBytes) {
-                String.format(
-                    Locale.ROOT,
-                    "%.1f",
+            val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+            val sessionMbText = remember(meteredSessionBytes, activeLocaleTags) {
+                LocaleFormatters.formatDecimal(
                     CellularDataSaverPolicy.bytesToMegabytes(meteredSessionBytes),
+                    decimals = 1,
                 )
             }
             Row(

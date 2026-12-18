@@ -727,6 +727,111 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 msg=f"{job_name}/{step_name}: gh api /releases call missing --slurp: {cmd_tokens}",
             )
 
+    def test_build_job_excludes_lint_vital_release_and_depends_on_verify(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(proc.stdout)
+
+        build_job = jobs["build"]
+        needs = build_job.get("needs", [])
+        if isinstance(needs, str):
+            needs = [needs]
+        self.assertIn("verify", needs, "publish.yml build job must remain gated by verify")
+
+        gradle_runs = [
+            str(step.get("run") or "")
+            for step in build_job.get("steps", [])
+            if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+        ]
+        self.assertTrue(gradle_runs, "Expected a ./gradlew step in publish.yml build job")
+        build_cmd = " ".join(gradle_runs)
+        self.assertIn(":app:checkReleaseAarMetadata", build_cmd)
+        self.assertIn(":app:assembleRelease", build_cmd)
+        self.assertIn(":app:mergeReleaseNativeDebugMetadata", build_cmd)
+        self.assertRegex(build_cmd, r"(?:^|\s)-x\s+lintVitalRelease(?:\s|$)")
+        self.assertNotIn("-x :app:lintVitalRelease", build_cmd)
+
+    def test_build_job_persists_build_cache_on_failure_without_config_cache(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs").fetch("build").fetch("steps"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        steps = json.loads(proc.stdout)
+
+        expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+        expected_key = "gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}"
+
+        restore_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{expected_sha}"
+            and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        save_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{expected_sha}"
+            and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(restore_steps), 1, "Expected exactly one build-cache-1 restore step")
+        self.assertEqual(len(save_steps), 1, "Expected exactly one build-cache-1 save step")
+
+        # Must not use combined actions/cache@ for build-cache-1 or cache .gradle/configuration-cache.
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            path = str((step.get("with") or {}).get("path") or "")
+            self.assertFalse(
+                uses.startswith("actions/cache@"),
+                f"publish.yml build job should use split cache restore/save, got {uses}",
+            )
+            self.assertNotIn(
+                "configuration-cache",
+                path,
+                "publish.yml build job runs with production signing secrets and must not cache .gradle/configuration-cache",
+            )
+
+        restore = restore_steps[0]
+        save = save_steps[0]
+        self.assertEqual(restore.get("id"), "restore-build-cache")
+        self.assertEqual(restore["with"]["key"], expected_key)
+        self.assertEqual(save["with"]["key"], expected_key)
+
+        restore_keys = [line.strip() for line in restore["with"]["restore-keys"].splitlines() if line.strip()]
+        self.assertEqual(
+            restore_keys,
+            [
+                "gradle-build-cache-v2-${{ runner.os }}-release-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-lint-release-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-test-",
+                "gradle-build-cache-v2-${{ runner.os }}-core-",
+            ],
+        )
+
+        save_if = str(save.get("if") or "")
+        self.assertIn("always()", save_if)
+        self.assertIn("!cancelled()", save_if)
+        self.assertIn("github.event_name != 'pull_request'", save_if)
+        self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
+
 
 if __name__ == "__main__":
     unittest.main()

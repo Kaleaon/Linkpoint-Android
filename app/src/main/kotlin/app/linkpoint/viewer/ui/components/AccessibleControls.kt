@@ -767,11 +767,15 @@ object AccessibleControlsDefaults {
     /**
      * Formats one or more newly arrived chat/IM entries coalesced within a single throttle window.
      */
-    fun formatCoalescedChatAnnouncement(entries: List<ChatEntry>): String {
+    fun formatCoalescedChatAnnouncement(
+        entries: List<ChatEntry>,
+        senderDisplay: ((ChatEntry) -> String)? = null,
+    ): String {
         if (entries.isEmpty()) return ""
         val latest = entries.last()
         val latestBody = formatChatBodyText(latest)
-        val sender = latest.fromName.ifBlank { "Unknown" }
+        val sender = senderDisplay?.invoke(latest)?.takeIf { it.isNotBlank() }
+            ?: latest.fromName.ifBlank { "Unknown" }
         if (entries.size == 1) {
             return when (latest.kind) {
                 ChatKind.IM -> "Incoming message from $sender: $latestBody"
@@ -979,7 +983,7 @@ class ChatAnnouncementCoalescer(
     val throttleMs: Long = AccessibleControlsDefaults.CHAT_ANNOUNCE_THROTTLE_MS,
 ) {
     private sealed class PendingItem {
-        data class Chat(val entry: ChatEntry) : PendingItem()
+        data class Chat(val entry: ChatEntry, val displaySender: String? = null) : PendingItem()
         data class Group(val entry: GroupChatEntry, val groupName: String?) : PendingItem()
         data class Conference(val entry: ConferenceChatEntry, val conferenceTitle: String?) : PendingItem()
     }
@@ -1011,6 +1015,7 @@ class ChatAnnouncementCoalescer(
         entries: List<ChatEntry>,
         mutedIds: Set<UUID> = emptySet(),
         suppress: Boolean = false,
+        senderDisplay: ((ChatEntry) -> String)? = null,
     ): Boolean {
         if (!initialized) {
             initialized = true
@@ -1026,7 +1031,7 @@ class ChatAnnouncementCoalescer(
             if (entry.outgoing) continue
             if (entry.fromId != null && entry.fromId in mutedIds) continue
             if (entry.text.isBlank()) continue
-            pending += PendingItem.Chat(entry)
+            pending += PendingItem.Chat(entry, senderDisplay?.invoke(entry))
             added = true
         }
         if (suppress) {
@@ -1135,8 +1140,11 @@ class ChatAnnouncementCoalescer(
         pending.clear()
         lastEmitMs = nowMs
         if (snapshot.all { it is PendingItem.Chat }) {
-            val chatEntries = snapshot.map { (it as PendingItem.Chat).entry }
-            return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(chatEntries)
+            val chatItems = snapshot.map { it as PendingItem.Chat }
+            val displayById = chatItems.associate { it.entry.id to it.displaySender }
+            return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
+                chatItems.map { it.entry },
+            ) { entry -> displayById[entry.id] ?: entry.fromName.ifBlank { "Unknown" } }
         }
         if (snapshot.all { it is PendingItem.Group }) {
             val groupEntries = snapshot.map { (it as PendingItem.Group).entry }
@@ -1160,7 +1168,8 @@ class ChatAnnouncementCoalescer(
         }
         return when (val latest = snapshot.last()) {
             is PendingItem.Chat -> {
-                val sender = latest.entry.fromName.ifBlank { "Unknown" }
+                val sender = latest.displaySender?.takeIf { it.isNotBlank() }
+                    ?: latest.entry.fromName.ifBlank { "Unknown" }
                 val body = AccessibleControlsDefaults.formatChatBodyText(latest.entry)
                 "${snapshot.size} new messages. Latest from $sender: $body"
             }
@@ -2134,6 +2143,37 @@ fun ThemedInlineStatusBanner(
             bottomAction?.invoke()
         }
     }
+}
+
+/**
+ * Compact theme-aware inline status text applying [Modifier.linkpointPoliteStatus]
+ * (`LiveRegionMode.Polite`, default) or [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA22 & ARIA19) and
+ * SC 3.3.1 (Error Identification).
+ */
+@Composable
+fun ThemedInlineStatusText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.error,
+    style: TextStyle = MaterialTheme.typography.bodySmall,
+    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
+    announcement: String? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val liveRegionModifier = when (liveRegionMode) {
+        LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(announcement = announcement)
+        else -> Modifier.linkpointPoliteStatus(announcement = announcement)
+    }
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+        modifier = modifier.then(liveRegionModifier),
+    )
 }
 
 /**

@@ -115,6 +115,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -237,10 +238,22 @@ object SharedMediaLogic {
         )
     }
 
+    /** Outcome of evaluating a user tap on a prim face for Shared Media interaction. */
+    sealed interface SharedMediaTapDecision {
+        /** Open [SharedMediaSheet] immediately for [face]. */
+        data class OpenSheet(val face: ResolvedMediaFace) : SharedMediaTapDecision
+
+        /** Focus the unfocused `firstClickInteract = false` media face and consume the tap. */
+        data class FocusFace(val faceIndex: Int, val entry: MediaEntry) : SharedMediaTapDecision
+
+        /** Do not handle as Shared Media; clear media focus and fall through to normal click/touch. */
+        data object Fallthrough : SharedMediaTapDecision
+    }
+
     /**
      * Evaluates whether a Quick-Touch tap on [pickedFaceIndex] should open the Shared Media sheet
      * directly via [ObjectMediaPlayback.firstClickShouldInteract]. Only applies when the tapped
-     * face itself carries a [MediaEntry].
+     * face itself carries a [MediaEntry] and [settingAllows] is true.
      */
     fun shouldOpenSharedMediaOnFirstClick(
         obj: SimObject,
@@ -248,6 +261,7 @@ object SharedMediaLogic {
         mediaImpl: MediaImplState?,
         settingAllows: Boolean = true,
     ): ResolvedMediaFace? {
+        if (!settingAllows) return null
         val entry = obj.mediaEntries.getOrNull(pickedFaceIndex) ?: return null
         val shouldInteract = ObjectMediaPlayback.firstClickShouldInteract(
             focused = mediaImpl?.focused == true,
@@ -262,6 +276,37 @@ object SharedMediaLogic {
             )
         } else {
             null
+        }
+    }
+
+    /**
+     * Evaluates a two-tap Shared Media interaction on [pickedFaceIndex]:
+     * - When [mediaEnabled] is false, always returns [SharedMediaTapDecision.Fallthrough].
+     * - When the face qualifies for immediate interaction (either `firstClickInteract = true` or
+     *   already focused), returns [SharedMediaTapDecision.OpenSheet].
+     * - When [mediaEnabled] is true and the face has an unfocused `firstClickInteract = false`
+     *   [MediaEntry], returns [SharedMediaTapDecision.FocusFace].
+     * - When the face has no [MediaEntry], returns [SharedMediaTapDecision.Fallthrough].
+     */
+    fun evaluateMediaTap(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        mediaImpl: MediaImplState?,
+        mediaEnabled: Boolean,
+    ): SharedMediaTapDecision {
+        if (!mediaEnabled) return SharedMediaTapDecision.Fallthrough
+        val resolved = shouldOpenSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = pickedFaceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = true,
+        )
+        if (resolved != null) return SharedMediaTapDecision.OpenSheet(resolved)
+        val entry = obj.mediaEntries.getOrNull(pickedFaceIndex)
+        return if (entry != null) {
+            SharedMediaTapDecision.FocusFace(pickedFaceIndex, entry)
+        } else {
+            SharedMediaTapDecision.Fallthrough
         }
     }
 
@@ -784,8 +829,8 @@ fun SharedMediaSheet(
             }
             refreshImpl()
         }
-        if (probe.plugin == MediaPlugin.WEB) {
-            webViewRef?.loadUrl(activeUrl)
+        if (probe.plugin == MediaPlugin.WEB && SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)) {
+            webViewRef?.loadUrlWithAppLocale(activeUrl, host)
         }
     }
 
@@ -848,7 +893,7 @@ fun SharedMediaSheet(
                 activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce)
                 activeUrl = bounceUrl
                 urlInput = bounceUrl
-                webViewRef?.loadUrl(bounceUrl)
+                webViewRef?.loadUrlWithAppLocale(bounceUrl, host)
                 refreshImpl()
             }
         }
@@ -1111,15 +1156,12 @@ fun SharedMediaSheet(
                         gridCacheKey = activeGridCacheKey,
                         generation = webViewGeneration,
                         webViewStorage = host.webViewStorage,
+                        appLanguageTag = host.appLanguageTag.collectAsState().value,
                         onWebViewReady = { wv ->
                             webViewRef = wv
                             applySharedMediaWebViewMute(wv, isMuted)
                         },
-                        onWebViewDisposed = { disposed ->
-                            if (webViewRef === disposed) {
-                                webViewRef = null
-                            }
-                        },
+                        onWebViewDisposed = { disposed -> if (webViewRef === disposed) webViewRef = null },
                         onPageTitleChanged = { title -> pageTitle = title },
                         onNavStateChanged = { back, fwd, current ->
                             webCanGoBack = back
@@ -1395,7 +1437,7 @@ fun SharedMediaSheet(
                                 if ((wv.url.isNullOrBlank() || wv.url == "about:blank") &&
                                     SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)
                                 ) {
-                                    wv.loadUrl(activeUrl)
+                                    wv.loadUrlWithAppLocale(activeUrl, host)
                                 }
                             }
                         }
@@ -1834,6 +1876,14 @@ internal class SharedMediaWebViewClient(
     }
 }
 
+private fun WebView.loadUrlWithAppLocale(url: String, host: ViewerHost) {
+    val headers = WebViewLocaleGuard.acceptLanguageHeaders(
+        context = context,
+        explicitLanguageTag = host.appLanguageTag.value.takeIf { it.isNotBlank() },
+    )
+    loadUrl(url, headers)
+}
+
 @Composable
 internal fun SharedMediaWebViewCanvas(
     url: String,
@@ -1847,12 +1897,13 @@ internal fun SharedMediaWebViewCanvas(
     onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit,
     onInterceptNavigation: (String) -> Boolean,
     onError: (SharedMediaStatus) -> Unit,
+    appLanguageTag: String = "",
 ) {
-    var createdWebView by remember(gridCacheKey, generation) { mutableStateOf<WebView?>(null) }
+    var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
     val latestMuted by rememberUpdatedState(isMuted)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
 
-    DisposableEffect(gridCacheKey, generation) {
+    DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
             createdWebView?.let { wv ->
                 wv.stopLoading()
@@ -1868,10 +1919,10 @@ internal fun SharedMediaWebViewCanvas(
         }
     }
 
-    key(gridCacheKey, generation) {
+    key(gridCacheKey, generation, appLanguageTag) {
         AndroidView(
             factory = { context ->
-                WebView(context).apply {
+                WebViewLocaleGuard.createWebView(context).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1904,7 +1955,11 @@ internal fun SharedMediaWebViewCanvas(
                     createdWebView = this
                     onWebViewReady(this)
                     if (url.isNotBlank() && SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url)) {
-                        loadUrl(url)
+                        val headers = WebViewLocaleGuard.acceptLanguageHeaders(
+                            context = context,
+                            explicitLanguageTag = appLanguageTag.takeIf { it.isNotBlank() },
+                        )
+                        loadUrl(url, headers)
                     }
                 }
             },

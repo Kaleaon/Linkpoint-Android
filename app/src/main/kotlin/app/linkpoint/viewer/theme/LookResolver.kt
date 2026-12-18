@@ -206,6 +206,9 @@ data class ResolvedDensityTokens(
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
     val listSpacing: Dp,
+    val screenPadding: Dp,
+    val cardPadding: Dp,
+    val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
     val buttonContentPadding: PaddingValues
@@ -225,6 +228,12 @@ data class ResolvedDensityTokens(
             horizontal = controlHorizontalPadding,
             vertical = rowVerticalPadding,
         )
+
+    val screenContentPadding: PaddingValues
+        get() = PaddingValues(screenPadding)
+
+    val cardContentPadding: PaddingValues
+        get() = PaddingValues(cardPadding)
 
     companion object {
         val MIN_TOUCH_TARGET: Dp = 48.dp
@@ -343,21 +352,20 @@ object LookResolver {
 
     /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
+        NavChrome.BOTTOM_DOCK,
         NavChrome.LIQUID_GLASS,
+        NavChrome.MAC_AQUA,
         NavChrome.ORBITAL_HUD,
         NavChrome.PSP_XMB,
         -> SurfaceTreatment.FROSTED
 
         NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
         -> SurfaceTreatment.GLOSS
 
         NavChrome.SKEUOMORPH,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.BEVEL
 
-        NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.BRUTALIST,
@@ -370,6 +378,7 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
         -> SurfaceTreatment.STANDARD
     }
 
@@ -431,6 +440,9 @@ object LookResolver {
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
             listSpacing = 6.dp,
+            screenPadding = 8.dp,
+            cardPadding = 8.dp,
+            sectionSpacing = 12.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
 
@@ -442,6 +454,9 @@ object LookResolver {
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
             listSpacing = 10.dp,
+            screenPadding = 12.dp,
+            cardPadding = 12.dp,
+            sectionSpacing = 16.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
 
@@ -453,6 +468,9 @@ object LookResolver {
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
             listSpacing = 14.dp,
+            screenPadding = 16.dp,
+            cardPadding = 16.dp,
+            sectionSpacing = 20.dp,
             minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
     }
@@ -787,25 +805,27 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
-        NavChrome.SWISS_GRID -> SliderTrackStyle.HAIRLINE
+        NavChrome.SWISS_GRID,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> SliderTrackStyle.HAIRLINE
 
         NavChrome.BRUTALIST,
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.PSP_XMB,
+        NavChrome.LEFT_RAIL,
         -> SliderTrackStyle.SHARP
 
         NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
 
-        NavChrome.CYBERPUNK -> SliderTrackStyle.CHAMFERED
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> SliderTrackStyle.CHAMFERED
 
         NavChrome.BOTTOM_DOCK,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
-        NavChrome.LEFT_RAIL,
-        NavChrome.BOTTOM_EDITORIAL,
-        NavChrome.STARGATE_COMMAND,
         NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.LIQUID_GLASS,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Refresh
@@ -128,6 +130,7 @@ internal fun WornHudPanel(
     onReattachHud: (HudOption) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onBringHudToFront: (HudOption) -> Unit = {},
     canShowHuds: Boolean = true,
     canTouchHud: (HudOption) -> Boolean = { true },
     rlvaRestrictionNotice: String? = null,
@@ -231,27 +234,40 @@ internal fun WornHudPanel(
                 modifier = Modifier.testTag("world_hud_empty_attached"),
             )
         } else {
+            val effectiveVisibleIds = if (canShowHuds) visibleHudIds else emptyList()
+            val frontHudId = effectiveVisibleIds.lastOrNull()
+            val hasMultipleVisibleHuds = effectiveVisibleIds.size > 1
+            val frontBadgeLabel = stringResource(R.string.world_hud_front_badge)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (option in wornHuds) {
                     val isShown = canShowHuds && option.localId in visibleHudIds
+                    val isFrontHud = isShown && hasMultipleVisibleHuds && option.localId == frontHudId
+                    val showBringToFront = isShown && hasMultipleVisibleHuds && option.localId != frontHudId
                     val statusLabel = stringResource(
                         if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
                     )
                     val toggleCd = stringResource(R.string.world_hud_toggle_cd, option.label)
+                    val bringToFrontCd = stringResource(R.string.world_hud_action_front_cd, option.label)
                     val sizeText = formatHudSizeMetadata(
                         option = option,
                         viewportHeightPx = viewportHeightPx,
                         scaleFactor = hudScaleFor(option.localId),
                     )
-                    val metaText = listOfNotNull(statusLabel, option.pointName, sizeText).joinToString(" · ")
+                    val metaText = listOfNotNull(
+                        statusLabel,
+                        if (isFrontHud) frontBadgeLabel else null,
+                        option.pointName,
+                        sizeText,
+                    ).joinToString(" · ")
 
                     ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_row_${option.localId}"),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
                             modifier = Modifier
@@ -302,6 +318,27 @@ internal fun WornHudPanel(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                if (showBringToFront) {
+                                    ThemedButton(
+                                        onClick = { onBringHudToFront(option) },
+                                        enabled = canShowHuds,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .semantics {
+                                                contentDescription = bringToFrontCd
+                                            }
+                                            .testTag("world_hud_front_${option.localId}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.FlipToFront,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.world_hud_action_front))
+                                    }
+                                }
                                 if (hasSharedMedia(option)) {
                                     ThemedButton(
                                         onClick = { onOpenHudMedia(option) },
@@ -363,7 +400,7 @@ internal fun WornHudPanel(
         if (detachedHuds.isNotEmpty()) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             Text(
-                text = "${stringResource(R.string.world_hud_detached_section).uppercase(Locale.ROOT)} (${detachedHuds.size})",
+                text = "${stringResource(R.string.world_hud_detached_section).uppercase(Locale.getDefault())} (${detachedHuds.size})",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurfaceVariant,
@@ -379,6 +416,7 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_detached_row_${option.localId}"),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Row(
                             modifier = Modifier

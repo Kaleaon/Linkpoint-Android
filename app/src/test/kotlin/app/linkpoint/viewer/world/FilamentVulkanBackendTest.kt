@@ -631,8 +631,8 @@ class FilamentVulkanBackendTest {
     }
 
     @Test
-    fun `mobileMaterialCompiler filamentVersion matches pinned Filament 1_81_1 runtime`() {
-        assertEquals("1.81.1", MobileMaterialCompiler.FILAMENT_VERSION)
+    fun `mobileMaterialCompiler filamentVersion matches pinned Filament 1_82_0 runtime`() {
+        assertEquals("1.82.0", MobileMaterialCompiler.FILAMENT_VERSION)
     }
 
     @Test
@@ -825,8 +825,36 @@ class FilamentVulkanBackendTest {
             filamentApiPreference = FilamentGraphicsApi.AUTO,
             vulkanCapability = vk112SamsungA53,
         )
+        assertEquals(FilamentBackendApi.VULKAN, statusVk112.activeFilamentApi)
         assertTrue(statusVk112.pbrAutoDisabledForVulkan)
         assertFalse(statusVk112.effectivePbrEnabled(userEnabled = true))
+
+        // Vulkan 1.1 device running Filament OpenGL ES must NOT trigger the Vulkan < 1.2 guard.
+        val statusVk112FilamentGles = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+            vulkanCapability = vk112SamsungA53,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, statusVk112FilamentGles.activeBackend)
+        assertEquals(FilamentBackendApi.OPENGL_ES, statusVk112FilamentGles.activeFilamentApi)
+        assertFalse(statusVk112FilamentGles.pbrAutoDisabledForVulkan)
+        assertTrue(statusVk112FilamentGles.effectivePbrEnabled(userEnabled = true))
+        assertFalse(statusVk112FilamentGles.effectivePbrEnabled(userEnabled = false))
+
+        // Vulkan 1.1 device running standalone OpenGL ES must NOT trigger the Vulkan < 1.2 guard.
+        val statusVk112StandaloneGles = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.OPENGL_ES,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vk112SamsungA53,
+        )
+        assertEquals(RenderEngineBackend.OPENGL_ES, statusVk112StandaloneGles.activeBackend)
+        assertFalse(statusVk112StandaloneGles.pbrAutoDisabledForVulkan)
+        assertTrue(statusVk112StandaloneGles.effectivePbrEnabled(userEnabled = true))
+        assertFalse(statusVk112StandaloneGles.effectivePbrEnabled(userEnabled = false))
 
         val statusVk12 = RenderBackendProbe.evaluatePreFlight(
             requested = RenderEngineBackend.FILAMENT,

@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.saveable.Saver
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.scene.Vec3
+import java.util.UUID
 import kotlin.math.floor
 
 /**
@@ -16,6 +18,8 @@ enum class ParcelDraftField {
     DESCRIPTION,
     MUSIC_URL,
     MEDIA_URL,
+    OBSCURE_MUSIC,
+    OBSCURE_MEDIA,
     FLAGS,
     LANDING_TYPE,
     LANDING_LOCATION,
@@ -40,6 +44,8 @@ data class ParcelEditDraft(
     val description: String = baseline.description,
     val musicUrl: String = baseline.musicUrl,
     val mediaUrl: String = baseline.mediaUrl,
+    val obscureMusic: Boolean = baseline.obscureMusic,
+    val obscureMedia: Boolean = baseline.obscureMedia,
     val flags: Long = baseline.parcelFlags,
     val landingType: ParcelLandingType = ParcelLandingType.fromCode(baseline.landingType),
     val landingLocation: Vec3 = baseline.userLocation,
@@ -76,6 +82,16 @@ data class ParcelEditDraft(
         field = ParcelDraftField.MEDIA_URL,
         matchesBaseline = value == baseline.mediaUrl,
     ) { copy(mediaUrl = value) }
+
+    fun withObscureMusic(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.OBSCURE_MUSIC,
+        matchesBaseline = value == baseline.obscureMusic,
+    ) { copy(obscureMusic = value) }
+
+    fun withObscureMedia(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.OBSCURE_MEDIA,
+        matchesBaseline = value == baseline.obscureMedia,
+    ) { copy(obscureMedia = value) }
 
     fun withFlags(value: Long): ParcelEditDraft = updateField(
         field = ParcelDraftField.FLAGS,
@@ -149,6 +165,8 @@ data class ParcelEditDraft(
             description = if (ParcelDraftField.DESCRIPTION in dirtyFields) description else incoming.description,
             musicUrl = if (ParcelDraftField.MUSIC_URL in dirtyFields) musicUrl else incoming.musicUrl,
             mediaUrl = if (ParcelDraftField.MEDIA_URL in dirtyFields) mediaUrl else incoming.mediaUrl,
+            obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in dirtyFields) obscureMusic else incoming.obscureMusic,
+            obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in dirtyFields) obscureMedia else incoming.obscureMedia,
             flags = if (ParcelDraftField.FLAGS in dirtyFields) flags else incoming.parcelFlags,
             landingType = if (ParcelDraftField.LANDING_TYPE in dirtyFields) {
                 landingType
@@ -234,6 +252,8 @@ data class ParcelEditDraft(
             description = if (ParcelDraftField.DESCRIPTION in fieldsToClear) baseline.description else description,
             musicUrl = if (ParcelDraftField.MUSIC_URL in fieldsToClear) baseline.musicUrl else musicUrl,
             mediaUrl = if (ParcelDraftField.MEDIA_URL in fieldsToClear) baseline.mediaUrl else mediaUrl,
+            obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in fieldsToClear) baseline.obscureMusic else obscureMusic,
+            obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in fieldsToClear) baseline.obscureMedia else obscureMedia,
             flags = if (ParcelDraftField.FLAGS in fieldsToClear) baseline.parcelFlags else flags,
             landingType = if (ParcelDraftField.LANDING_TYPE in fieldsToClear) {
                 ParcelLandingType.fromCode(baseline.landingType)
@@ -304,6 +324,8 @@ data class ParcelEditDraft(
         ParcelDraftField.DESCRIPTION -> description == server.description
         ParcelDraftField.MUSIC_URL -> musicUrl == server.musicUrl
         ParcelDraftField.MEDIA_URL -> mediaUrl == server.mediaUrl
+        ParcelDraftField.OBSCURE_MUSIC -> obscureMusic == server.obscureMusic
+        ParcelDraftField.OBSCURE_MEDIA -> obscureMedia == server.obscureMedia
         ParcelDraftField.FLAGS -> flags == server.parcelFlags
         ParcelDraftField.LANDING_TYPE -> landingType == ParcelLandingType.fromCode(server.landingType)
         ParcelDraftField.LANDING_LOCATION -> landingLocation == server.userLocation
@@ -319,8 +341,14 @@ data class ParcelEditDraft(
         fun fieldsForUpdateFlags(updateFlags: Long): Set<ParcelDraftField> = buildSet {
             if ((updateFlags and ParcelUpdateFlags.NAME) != 0L) add(ParcelDraftField.NAME)
             if ((updateFlags and ParcelUpdateFlags.DESC) != 0L) add(ParcelDraftField.DESCRIPTION)
-            if ((updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L) add(ParcelDraftField.MUSIC_URL)
-            if ((updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L) add(ParcelDraftField.MEDIA_URL)
+            if ((updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L) {
+                add(ParcelDraftField.MUSIC_URL)
+                add(ParcelDraftField.OBSCURE_MUSIC)
+            }
+            if ((updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L) {
+                add(ParcelDraftField.MEDIA_URL)
+                add(ParcelDraftField.OBSCURE_MEDIA)
+            }
             if ((updateFlags and ParcelUpdateFlags.PARCEL_FLAGS) != 0L) add(ParcelDraftField.FLAGS)
             if ((updateFlags and ParcelUpdateFlags.LANDING_TYPE) != 0L) add(ParcelDraftField.LANDING_TYPE)
             if ((updateFlags and ParcelUpdateFlags.USER_LOCATION) != 0L) add(ParcelDraftField.LANDING_LOCATION)
@@ -341,6 +369,10 @@ data class ParcelEditDraft(
             ParcelDraftField.MUSIC_URL -> previous.musicUrl != incoming.musicUrl
 
             ParcelDraftField.MEDIA_URL -> previous.mediaUrl != incoming.mediaUrl
+
+            ParcelDraftField.OBSCURE_MUSIC -> previous.obscureMusic != incoming.obscureMusic
+
+            ParcelDraftField.OBSCURE_MEDIA -> previous.obscureMedia != incoming.obscureMedia
 
             ParcelDraftField.FLAGS -> previous.parcelFlags != incoming.parcelFlags
 
@@ -385,3 +417,179 @@ internal fun parcelRetryBoundsForPosition(position: Vec3?): ParcelSelectionBound
         north = south + step,
     )
 }
+
+private const val PARCEL_DRAFT_SAVER_VERSION = 1
+private const val PARCEL_DRAFT_SAVER_FIELD_COUNT = 22
+
+/**
+ * Compact [Saver] for [ParcelEditDraft] storing only primitive values and enum names (never the
+ * full [ParcelInfo] graph) so all 13 dirty-tracked fields, [ParcelEditDraft.dirtyFields], and
+ * [ParcelEditDraft.localId] survive configuration changes and process death.
+ *
+ * On restore, [currentParcelProvider] supplies the live server [ParcelInfo] baseline when its
+ * `localId` matches (reconciling clean fields while preserving dirty edits); otherwise a minimal
+ * placeholder baseline is created until the next `ParcelProperties` update calls
+ * [ParcelEditDraft.reconcile].
+ */
+fun parcelEditDraftSaver(
+    currentParcelProvider: () -> ParcelInfo?,
+): Saver<ParcelEditDraft?, List<Any>> = Saver(
+    save = { draft ->
+        if (draft == null) {
+            emptyList()
+        } else {
+            listOf(
+                PARCEL_DRAFT_SAVER_VERSION,
+                draft.localId,
+                draft.name,
+                draft.description,
+                draft.musicUrl,
+                draft.mediaUrl,
+                draft.obscureMusic,
+                draft.obscureMedia,
+                draft.flags,
+                draft.landingType.name,
+                draft.landingLocation.x,
+                draft.landingLocation.y,
+                draft.landingLocation.z,
+                draft.landingLookAt.x,
+                draft.landingLookAt.y,
+                draft.landingLookAt.z,
+                draft.autoReturnText,
+                draft.passPriceText,
+                draft.passHoursText,
+                draft.dirtyFields.joinToString(",") { it.name },
+                draft.serverChangedWhileDirty,
+                draft.dismissedSwitchLocalId?.toString().orEmpty(),
+            )
+        }
+    },
+    restore = restore@{ saved ->
+        if (saved.size < PARCEL_DRAFT_SAVER_FIELD_COUNT) return@restore null
+        val version = saved[0] as? Int ?: return@restore null
+        if (version != PARCEL_DRAFT_SAVER_VERSION) return@restore null
+        val localId = saved[1] as? Int ?: return@restore null
+        val name = saved[2] as? String ?: return@restore null
+        val description = saved[3] as? String ?: return@restore null
+        val musicUrl = saved[4] as? String ?: return@restore null
+        val mediaUrl = saved[5] as? String ?: return@restore null
+        val obscureMusic = saved[6] as? Boolean ?: return@restore null
+        val obscureMedia = saved[7] as? Boolean ?: return@restore null
+        val flags = (saved[8] as? Number)?.toLong() ?: return@restore null
+        val landingTypeName = saved[9] as? String ?: return@restore null
+        val landingType = ParcelLandingType.entries.firstOrNull { it.name == landingTypeName }
+            ?: ParcelLandingType.DIRECT
+        val locX = (saved[10] as? Number)?.toFloat() ?: return@restore null
+        val locY = (saved[11] as? Number)?.toFloat() ?: return@restore null
+        val locZ = (saved[12] as? Number)?.toFloat() ?: return@restore null
+        val lookX = (saved[13] as? Number)?.toFloat() ?: return@restore null
+        val lookY = (saved[14] as? Number)?.toFloat() ?: return@restore null
+        val lookZ = (saved[15] as? Number)?.toFloat() ?: return@restore null
+        val autoReturnText = saved[16] as? String ?: return@restore null
+        val passPriceText = saved[17] as? String ?: return@restore null
+        val passHoursText = saved[18] as? String ?: return@restore null
+        val dirtyNamesRaw = saved[19] as? String ?: return@restore null
+        val serverChangedWhileDirty = saved[20] as? Boolean ?: false
+        val dismissedSwitchLocalId = (saved[21] as? String)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
+
+        val dirtyFields = if (dirtyNamesRaw.isEmpty()) {
+            emptySet()
+        } else {
+            dirtyNamesRaw.split(",").mapNotNull { token ->
+                ParcelDraftField.entries.firstOrNull { it.name == token }
+            }.toSet()
+        }
+        val landingLocation = Vec3(locX, locY, locZ)
+        val landingLookAt = Vec3(lookX, lookY, lookZ)
+        val liveParcel = currentParcelProvider()?.takeIf { it.localId == localId }
+        val baseline = liveParcel ?: ParcelInfo(
+            localId = localId,
+            name = name,
+            description = description,
+            areaSqm = 0,
+            ownerId = UUID(0L, 0L),
+            maxPrims = 0,
+            totalPrims = 0,
+            musicUrl = musicUrl,
+            mediaUrl = mediaUrl,
+            obscureMusic = obscureMusic,
+            obscureMedia = obscureMedia,
+            parcelFlags = flags,
+            landingType = landingType.code,
+            userLocation = landingLocation,
+            userLookAt = landingLookAt,
+            otherCleanTime = autoReturnText.toIntOrNull() ?: 0,
+            passPrice = passPriceText.toIntOrNull() ?: 0,
+            passHours = passHoursText.toFloatOrNull() ?: 0f,
+        )
+        ParcelEditDraft(
+            baseline = baseline,
+            localId = localId,
+            name = if (liveParcel != null && ParcelDraftField.NAME !in dirtyFields) liveParcel.name else name,
+            description = if (liveParcel != null && ParcelDraftField.DESCRIPTION !in dirtyFields) {
+                liveParcel.description
+            } else {
+                description
+            },
+            musicUrl = if (liveParcel != null && ParcelDraftField.MUSIC_URL !in dirtyFields) {
+                liveParcel.musicUrl
+            } else {
+                musicUrl
+            },
+            mediaUrl = if (liveParcel != null && ParcelDraftField.MEDIA_URL !in dirtyFields) {
+                liveParcel.mediaUrl
+            } else {
+                mediaUrl
+            },
+            obscureMusic = if (liveParcel != null && ParcelDraftField.OBSCURE_MUSIC !in dirtyFields) {
+                liveParcel.obscureMusic
+            } else {
+                obscureMusic
+            },
+            obscureMedia = if (liveParcel != null && ParcelDraftField.OBSCURE_MEDIA !in dirtyFields) {
+                liveParcel.obscureMedia
+            } else {
+                obscureMedia
+            },
+            flags = if (liveParcel != null && ParcelDraftField.FLAGS !in dirtyFields) {
+                liveParcel.parcelFlags
+            } else {
+                flags
+            },
+            landingType = if (liveParcel != null && ParcelDraftField.LANDING_TYPE !in dirtyFields) {
+                ParcelLandingType.fromCode(liveParcel.landingType)
+            } else {
+                landingType
+            },
+            landingLocation = if (liveParcel != null && ParcelDraftField.LANDING_LOCATION !in dirtyFields) {
+                liveParcel.userLocation
+            } else {
+                landingLocation
+            },
+            landingLookAt = if (liveParcel != null && ParcelDraftField.LANDING_LOOK_AT !in dirtyFields) {
+                liveParcel.userLookAt
+            } else {
+                landingLookAt
+            },
+            autoReturnText = if (liveParcel != null && ParcelDraftField.AUTO_RETURN !in dirtyFields) {
+                liveParcel.otherCleanTime.toString()
+            } else {
+                autoReturnText
+            },
+            passPriceText = if (liveParcel != null && ParcelDraftField.PASS_PRICE !in dirtyFields) {
+                liveParcel.passPrice.coerceAtLeast(0).toString()
+            } else {
+                passPriceText
+            },
+            passHoursText = if (liveParcel != null && ParcelDraftField.PASS_HOURS !in dirtyFields) {
+                formatParcelPassHoursInput(liveParcel.passHours)
+            } else {
+                passHoursText
+            },
+            dirtyFields = dirtyFields,
+            serverChangedWhileDirty = serverChangedWhileDirty,
+            pendingParcelSwitch = null,
+            dismissedSwitchLocalId = dismissedSwitchLocalId,
+        )
+    },
+)

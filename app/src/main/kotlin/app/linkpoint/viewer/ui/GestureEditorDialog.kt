@@ -738,6 +738,7 @@ fun GestureEditorDialog(
     mode: GestureEditMode,
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
@@ -759,7 +760,7 @@ fun GestureEditorDialog(
         val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_ANIMATION,
-            dispatcher = Dispatchers.Default,
+            dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
         withContext(Dispatchers.Main.immediate) {
@@ -782,7 +783,7 @@ fun GestureEditorDialog(
         val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_SOUND,
-            dispatcher = Dispatchers.Default,
+            dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
         withContext(Dispatchers.Main.immediate) {
@@ -865,6 +866,7 @@ fun GestureEditorDialog(
         onReloadAnimations = { animationReloadNonce++ },
         onReloadSounds = { soundReloadNonce++ },
         textFieldModifier = { Modifier.worldTextInputFocus(host.worldInput) },
+        filterDispatcher = filterDispatcher,
         onPreview = { draftAsset, displayName ->
             host.session.executeGestureSteps(
                 ActiveGesture(
@@ -938,6 +940,9 @@ internal fun GestureEditorDialogContent(
     onReloadAnimations: (() -> Unit)? = null,
     onReloadSounds: (() -> Unit)? = null,
     textFieldModifier: () -> Modifier = { Modifier },
+    // Seam for tests: off-main-thread projection and step-picker filtering run on this
+    // dispatcher. Production keeps the Dispatchers.Default default; tests can inject a
+    // dedicated dispatcher so filtering does not starve on the shared pool under CI load.
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
@@ -1609,9 +1614,9 @@ private fun GestureStepEditorDialog(
     onReloadAnimations: (() -> Unit)?,
     onReloadSounds: (() -> Unit)?,
     textFieldModifier: () -> Modifier,
-    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onConfirm: (GestureStep) -> Unit,
     onDismiss: () -> Unit,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cs = MaterialTheme.colorScheme
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()

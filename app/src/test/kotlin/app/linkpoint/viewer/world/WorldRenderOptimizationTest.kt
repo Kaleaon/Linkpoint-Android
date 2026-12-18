@@ -13,6 +13,8 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentTaaBoxType
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
@@ -1817,6 +1819,16 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
         assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertTrue(
+            "resolveMainViewPostProcessingEnabled must stay true with all optional passes off so Filament encodes linear world output to sRGB",
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+            ),
+        )
         assertFalse(
             "WorldRenderer must not fall back to linearPassThroughColorGrading",
             rendererSrc.contains("linearPassThroughColorGrading"),
@@ -2041,6 +2053,27 @@ class WorldRenderOptimizationTest {
             neutralKey,
             dofKey,
         )
+
+        for (focusMode in app.linkpoint.core.scene.DofFocusMode.entries) {
+            val modeGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+                app.linkpoint.core.scene.CinematicLookSettings(
+                    dofEnabled = true,
+                    dofFocusMode = focusMode,
+                    dofFocusDistanceMeters = 3.4f,
+                    dofApertureFStop = 2.8f,
+                ),
+            )
+            val modeKey = WorldRenderOptimization.buildColorGradingKey(
+                grade = modeGrade,
+                lutQuality = dofProfile.lutQuality,
+                wideColorGamutEnabled = dofProfile.wideColorGamutEnabled,
+            )
+            assertEquals(
+                "Switching DoF focus mode to $focusMode must not trigger ColorGrading LUT rebuild",
+                neutralKey,
+                modeKey,
+            )
+        }
 
         // Bloom slider edits change FilamentPostProcessPlan without altering ColorGradingBuildKey.
         val bloomLow = app.linkpoint.core.scene.FilamentRenderPolicy.resolvePostProcess(
@@ -2424,8 +2457,9 @@ class WorldRenderOptimizationTest {
         assertTrue("Legacy preset should default predictiveTexturePreloading to true", legacySnap.predictiveTexturePreloading)
         assertTrue("Legacy preset should default auroraGodRaysEnabled to true", legacySnap.auroraGodRaysEnabled)
         assertTrue("Legacy preset should default auroraSkyEnabled to true", legacySnap.auroraSkyEnabled)
+        assertTrue("Legacy preset should default pbrMaterialsEnabled to true", legacySnap.pbrMaterialsEnabled)
 
-        // Round-trip a LOW preset where all four new toggles are false
+        // Round-trip a LOW preset where all five new toggles are false
         val encodedLow = SavedGraphicsPresetCodec.encode(
             listOf(SavedGraphicsPreset(name = "Ultra Low", snapshot = GraphicsPreset.LOW.toSnapshot())),
         )
@@ -2436,6 +2470,23 @@ class WorldRenderOptimizationTest {
         assertFalse(decodedLow[0].snapshot.predictiveTexturePreloading)
         assertFalse(decodedLow[0].snapshot.auroraGodRaysEnabled)
         assertFalse(decodedLow[0].snapshot.auroraSkyEnabled)
+        assertFalse(decodedLow[0].snapshot.pbrMaterialsEnabled)
+        assertFalse(
+            GraphicsPreset.LOW.toSnapshot().approxEquals(
+                GraphicsPreset.LOW.toSnapshot().copy(pbrMaterialsEnabled = true),
+            ),
+        )
+        assertFalse(GraphicsPreset.LOW.pbrMaterialsEnabled)
+        for (preset in listOf(
+            GraphicsPreset.LOW_MID,
+            GraphicsPreset.MID,
+            GraphicsPreset.MID_HIGH,
+            GraphicsPreset.HIGH,
+            GraphicsPreset.HIGH_ULTRA,
+            GraphicsPreset.ULTRA,
+        )) {
+            assertTrue("Expected ${preset.name} to enable PBR materials", preset.pbrMaterialsEnabled)
+        }
     }
 
     @Test
@@ -2463,6 +2514,7 @@ class WorldRenderOptimizationTest {
         assertEquals(low.predictiveTexturePreloading, constrained.predictiveTexturePreloading)
         assertEquals(low.auroraGodRaysEnabled, constrained.auroraGodRaysEnabled)
         assertEquals(low.auroraSkyEnabled, constrained.auroraSkyEnabled)
+        assertEquals(low.pbrMaterialsEnabled, constrained.pbrMaterialsEnabled)
     }
 
     @Test
@@ -4095,5 +4147,109 @@ class WorldRenderOptimizationTest {
             )
             assertFalse("Skipped path $skippedPath should not trigger blendTierChanged on allowTwoPassBlend change", guard.blendTierChanged)
         }
+    }
+
+    @Test
+    fun `resolveQualityPostOptions and resolveWorldViewAntiAliasing propagate shared TAA quality policy with FSR mutual exclusion and equality guard`() {
+        // HIGH (4): preventFlickering + AABB_VARIANCE + calibrated varianceGamma, depthDisocclusion off.
+        val highProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            presetLevel = GraphicsPreset.HIGH.level,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val highAa = resolveWorldViewAntiAliasing(highProfile, deviceTier = DeviceTier.STANDARD)
+        assertTrue(highAa.taaEnabled)
+        assertTrue(highAa.taaPreventFlickering)
+        assertEquals(FilamentTaaBoxType.AABB_VARIANCE, highAa.taaBoxType)
+        assertEquals(FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA, highAa.taaVarianceGamma, 1e-4f)
+        assertFalse(highAa.taaDepthDisocclusion)
+        assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highAa.taaSharpness, 1e-4f)
+
+        // HIGH_ULTRA (5) and ULTRA (6): depthDisocclusion enabled on non-constrained tiers.
+        for (preset in listOf(GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                presetLevel = preset.level,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val resolved = resolveWorldViewAntiAliasing(profile, deviceTier = DeviceTier.HIGH_END)
+            assertTrue("${preset.name} must enable preventFlickering", resolved.taaPreventFlickering)
+            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, resolved.taaBoxType)
+            assertTrue("${preset.name} must enable depthDisocclusion", resolved.taaDepthDisocclusion)
+            assertTrue(
+                "${preset.name} varianceGamma must stay in [0.6, 1.25]",
+                resolved.taaVarianceGamma in FilamentRenderPolicy.MIN_TAA_VARIANCE_GAMMA..FilamentRenderPolicy.MAX_TAA_VARIANCE_GAMMA,
+            )
+            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, resolved.taaSharpness, 1e-4f)
+        }
+
+        // Dynamic resolution without FSR 1.0 enables 1.25f TAA upscaling and upscaling sharpness.
+        val taaUpscaleProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = false,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val taaUpscaleAa = resolveWorldViewAntiAliasing(taaUpscaleProfile, deviceTier = DeviceTier.HIGH_END)
+        assertEquals(WorldRenderOptimization.DEFAULT_TAA_UPSCALING_FACTOR, taaUpscaleAa.taaUpscalingFactor, 1e-4f)
+        assertEquals(FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS, taaUpscaleAa.taaSharpness, 1e-4f)
+
+        // FSR 1.0 active: TAA sharpness MUST be 0.0f so it never double-sharpens with DynamicResolutionOptions.sharpness.
+        val fsrProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            dynamicResolutionActive = true,
+            fsrUpscalingActive = true,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val fsrAa = resolveWorldViewAntiAliasing(fsrProfile, deviceTier = DeviceTier.HIGH_END)
+        assertEquals(WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR, fsrAa.taaUpscalingFactor, 1e-4f)
+        assertEquals(0.0f, fsrAa.taaSharpness, 1e-4f)
+        assertTrue(fsrAa.taaPreventFlickering)
+        assertTrue(fsrAa.taaDepthDisocclusion)
+
+        // Unrelated SSAO, SSR, or bloom changes keep the resolved TAA plan identical (zero redundant TAA writes).
+        val bloomOrSsaoChangedProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.LOW,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            bloomEnabled = true,
+            presetLevel = GraphicsPreset.HIGH.level,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val bloomOrSsaoChangedAa = resolveWorldViewAntiAliasing(bloomOrSsaoChangedProfile, deviceTier = DeviceTier.STANDARD)
+        assertFalse(
+            "SSAO/SSR/bloom changes must not trigger view.temporalAntiAliasingOptions re-application",
+            FilamentRenderPolicy.shouldUpdateTaaOptions(highAa.taaPlan, bloomOrSsaoChangedAa.taaPlan),
+        )
+
+        // Throttling or CONSTRAINED tier clamps resolved TAA plan back to DISABLED.
+        val throttledAa = resolveWorldViewAntiAliasing(
+            profile = taaUpscaleProfile,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(FilamentTaaQualityPlan.DISABLED, throttledAa.taaPlan)
+
+        val constrainedAa = resolveWorldViewAntiAliasing(
+            profile = taaUpscaleProfile,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(FilamentTaaQualityPlan.DISABLED, constrainedAa.taaPlan)
     }
 }

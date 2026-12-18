@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.ExpandLess
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -94,6 +96,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -111,6 +114,59 @@ import java.util.UUID
 
 /** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
 internal const val MAX_PRIMARY_ACTIONS = 6
+
+@Composable
+private fun WorldActionSharedMediaBanner(
+    mediaFace: SharedMediaLogic.ResolvedMediaFace,
+    mediaImpl: ObjectMediaPlayback.MediaImplState?,
+    onOpen: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
+    val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
+    ThemedClickableSurface(
+        onClick = onOpen,
+        color = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_action_media_url_badge"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Public,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_shared_media_badge_status,
+                    mediaFace.faceIndex,
+                    stateLabel,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun WorldActionAccordionSection(
@@ -202,7 +258,7 @@ internal fun WorldActionAccordionSection(
     }
 }
 
-internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): String? = when (progress) {
+internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
     is UnpackProgressState.Done -> progress.summary
     is UnpackProgressState.Unconfirmed -> progress.reason
@@ -244,6 +300,8 @@ internal fun resolveObjectOwnerName(
 }
 
 internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+    obj.isTree -> "Tree"
+    obj.isGrass -> "Grass"
     obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
     obj.sculpt != null -> "Sculpt"
     obj.pcode == PCode.PRIM -> "Prim"
@@ -309,9 +367,11 @@ fun WorldActionSheet(
     modifier: Modifier = Modifier,
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
+    onScanSign: (PickHit) -> Unit = {},
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val session = host.session
     val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsState()
@@ -441,15 +501,15 @@ fun WorldActionSheet(
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
+    val context = LocalContext.current
     var trackingUnpack by remember(hit) { mutableStateOf(unpackProgress is UnpackProgressState.Working) }
-
     LaunchedEffect(unpackProgress, trackingUnpack) {
         if (unpackProgress is UnpackProgressState.Working) {
             trackingUnpack = true
         }
         if (trackingUnpack) {
             worldActionUnpackStatusMessage(unpackProgress)?.let { message ->
-                statusMsg = message
+                statusMsg = message.asString(context)
             }
         }
     }
@@ -468,12 +528,12 @@ fun WorldActionSheet(
         title = displayName,
         subtitle =
         if (hit.isAvatar) {
-            stringResource(R.string.world_action_sheet_resident_distance, "%.1f".format(hit.distance))
+            stringResource(R.string.world_action_sheet_resident_distance, LocaleFormatters.formatDecimal(hit.distance, decimals = 1))
         } else if (props?.isForSale == true) {
             stringResource(
                 R.string.world_action_sheet_object_subtitle_for_sale,
                 ownerName,
-                "%.1f".format(hit.distance),
+                LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
                 hit.faceIndex,
                 props.salePrice,
                 props.saleTypeLabel,
@@ -482,7 +542,7 @@ fun WorldActionSheet(
             stringResource(
                 R.string.world_action_sheet_object_subtitle,
                 ownerName,
-                "%.1f".format(hit.distance),
+                LocaleFormatters.formatDecimal(hit.distance, decimals = 1),
                 hit.faceIndex,
             )
         },
@@ -543,7 +603,7 @@ fun WorldActionSheet(
                                             session.offerTeleport(targetId)
                                         }
                                     ) {
-                                        statusMsg = "Teleport offer sent"
+                                        statusMsg = context.getString(R.string.world_action_status_tp_offer_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
@@ -558,7 +618,7 @@ fun WorldActionSheet(
                                             session.sendFriendRequest(targetId)
                                         }
                                     ) {
-                                        statusMsg = "Friend request sent"
+                                        statusMsg = context.getString(R.string.world_action_status_friend_request_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
@@ -600,7 +660,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                                statusMsg = "3D Beacon set"
+                                statusMsg = context.getString(R.string.world_action_status_beacon_set)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
@@ -754,53 +814,11 @@ fun WorldActionSheet(
                 val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 
                 if (mediaFace != null) {
-                    val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
-                    val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
-                    ThemedClickableSurface(
-                        onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
-                        color = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_action_media_url_badge"),
-                    ) {
-                        Row(
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Public,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text =
-                                stringResource(
-                                    R.string.world_shared_media_badge_status,
-                                    mediaFace.faceIndex,
-                                    stateLabel,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
-                            )
-                        }
-                    }
+                    WorldActionSharedMediaBanner(
+                        mediaFace = mediaFace,
+                        mediaImpl = mediaImpl,
+                        onOpen = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
+                    )
                 }
 
                 val objectPrimaryActions = buildList<@Composable () -> Unit> {
@@ -821,22 +839,26 @@ fun WorldActionSheet(
                             label = touchLabel,
                             icon = Icons.Filled.TouchApp,
                             enabled = !touchBlockedByRlva,
-                            stateDescription = if (touchBlockedByRlva) {
-                                stringResource(R.string.world_action_sheet_blocked_by_rlva)
-                            } else {
-                                null
-                            },
+                            stateDescription = if (touchBlockedByRlva) stringResource(R.string.world_action_sheet_blocked_by_rlva) else null,
                             onClick = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                                    statusMsg = context.getString(R.string.world_action_sheet_touch_blocked_rlva_max, LocaleFormatters.formatMeters(maxTouchDist ?: 0f))
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
                                 ) {
-                                    statusMsg = "Touched face ${hit.faceIndex}"
+                                    statusMsg = context.getString(R.string.world_action_status_touched_face, hit.faceIndex)
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
+                        )
+                    }
+                    add {
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_action_scan_sign),
+                            icon = Icons.Filled.DocumentScanner,
+                            onClick = { onScanSign(hit) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_scan_sign"),
                         )
                     }
                     if (isSeated) {
@@ -869,7 +891,7 @@ fun WorldActionSheet(
                                 onClick = {
                                     if (sitBlockedByRlva) {
                                         statusMsg = if (sitTooFarByRlva) {
-                                            "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                            ctx.getString(R.string.world_action_sheet_sit_blocked_rlva_max, LocaleFormatters.formatMeters(maxSitDist ?: 0f))
                                         } else {
                                             "Sit blocked by RLVa"
                                         }
@@ -950,7 +972,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Explore,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                                statusMsg = "3D Beacon set"
+                                statusMsg = context.getString(R.string.world_action_status_beacon_set)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                         )
@@ -1069,7 +1091,7 @@ fun WorldActionSheet(
                                         if (ok) {
                                             onDismiss()
                                         } else {
-                                            statusMsg = "Detach blocked by RLVa"
+                                            statusMsg = context.getString(R.string.world_action_status_detach_blocked_rlva)
                                         }
                                     }
                                 },
@@ -1110,7 +1132,7 @@ fun WorldActionSheet(
                                         }
                                     ) {
                                         worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->
-                                            statusMsg = message
+                                            statusMsg = message.asString(context)
                                         }
                                     }
                                 },
@@ -1124,7 +1146,7 @@ fun WorldActionSheet(
                                             session.takeObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = "Take request sent"
+                                        statusMsg = context.getString(R.string.world_action_status_take_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
@@ -1137,7 +1159,7 @@ fun WorldActionSheet(
                                             session.takeCopyObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = "Take Copy request sent"
+                                        statusMsg = context.getString(R.string.world_action_status_take_copy_sent)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
@@ -1461,7 +1483,7 @@ fun WorldActionSheet(
                                             session.trashObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = "Move to Trash request sent"
+                                        statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
                                         onDismiss()
                                     }
                                 },
@@ -1534,7 +1556,7 @@ fun WorldActionSheet(
                                     session.renameObject(obj.localId, editName, editDesc)
                                 }
                             ) {
-                                statusMsg = "Updated name & description"
+                                statusMsg = context.getString(R.string.world_action_status_updated_name_desc)
                                 showEdit = false
                             }
                         },
@@ -1546,8 +1568,8 @@ fun WorldActionSheet(
 
             statusMsg?.let {
                 val isUnpackAlert = trackingUnpack && (
-                    it == (unpackProgress as? UnpackProgressState.Error)?.reason ||
-                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason
+                    it == (unpackProgress as? UnpackProgressState.Error)?.reason?.asString() ||
+                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason?.asString()
                     )
                 Text(
                     text = it,
@@ -1589,7 +1611,7 @@ fun WorldActionSheet(
                         session.returnObject(worldActionRoot.localId)
                     }
                 ) {
-                    statusMsg = "Return request sent"
+                    statusMsg = context.getString(R.string.world_action_status_return_sent)
                 }
             },
             onDismiss = { showReturnConfirmDialog = false },
@@ -1644,7 +1666,7 @@ internal fun ObjectDetailsSummary(
             if (obj.light != null) add("Light")
             if (obj.isAnimesh) add("Animesh")
             if (resolvedMedia != null) add("Shared Media")
-            if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
+            if (props?.isForSale == true) add("For Sale ${LocaleFormatters.isolateLtr("L$${props.salePrice}")} (${props.saleTypeLabel})")
         }.joinToString(" · ")
 
     Column(
@@ -1671,17 +1693,25 @@ internal fun ObjectDetailsSummary(
             }
             DetailRow(
                 "Sale",
-                if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",
+                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
             )
         }
-        DetailRow("Distance", "%.2f m".format(hit.distance))
+        DetailRow(
+            "Distance",
+            stringResource(
+                R.string.world_unit_meters_format,
+                LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
+            ),
+        )
         DetailRow(
             "Hit Face",
-            "Face ${hit.faceIndex} · UV (%.2f, %.2f) · ST (%.2f, %.2f)".format(
-                hit.uv.x,
-                hit.uv.y,
-                hit.st.x,
-                hit.st.y,
+            stringResource(
+                R.string.world_action_sheet_hit_face_uv_st,
+                hit.faceIndex,
+                LocaleFormatters.formatDecimal(hit.uv.x, decimals = 2),
+                LocaleFormatters.formatDecimal(hit.uv.y, decimals = 2),
+                LocaleFormatters.formatDecimal(hit.st.x, decimals = 2),
+                LocaleFormatters.formatDecimal(hit.st.y, decimals = 2),
             ),
         )
         if (resolvedMedia != null) {
@@ -1691,8 +1721,25 @@ internal fun ObjectDetailsSummary(
             DetailRow("Home URL", resolvedMedia.entry.homeUrl.ifBlank { "—" })
             DetailRow("Media State", SharedMediaLogic.formatPlaybackState(mediaImpl?.state))
         }
-        DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
-        DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
+        DetailRow(
+            "Geometry",
+            stringResource(
+                R.string.world_action_sheet_geometry_dimensions,
+                kind,
+                LocaleFormatters.formatDecimal(obj.scale.x, decimals = 2),
+                LocaleFormatters.formatDecimal(obj.scale.y, decimals = 2),
+                LocaleFormatters.formatDecimal(obj.scale.z, decimals = 2),
+            ),
+        )
+        DetailRow(
+            "Position",
+            LocaleFormatters.format(
+                "(%1\$s, %2\$s, %3\$s)",
+                LocaleFormatters.formatDecimal(hit.worldPoint.x, decimals = 1),
+                LocaleFormatters.formatDecimal(hit.worldPoint.y, decimals = 1),
+                LocaleFormatters.formatDecimal(hit.worldPoint.z, decimals = 1),
+            ),
+        )
         DetailRow("Traits", traits)
         val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
         if (effectiveCostState != null) {
@@ -1930,17 +1977,26 @@ fun ObjectDetailsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val detailsContext = LocalContext.current
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
+                val dialogTouchBlockedMaxMsg = stringResource(
+                    R.string.world_action_sheet_touch_blocked_rlva_max,
+                    LocaleFormatters.formatMeters(maxTouchDist ?: 0f),
+                )
+                val dialogSitBlockedMaxMsg = stringResource(
+                    R.string.world_action_sheet_sit_blocked_rlva_max,
+                    LocaleFormatters.formatMeters(maxSitDist ?: 0f),
+                )
                 ThemedButton(
                     enabled = !touchBlockedByRlva,
                     onClick = {
                         if (touchBlockedByRlva) {
-                            feedback = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                            feedback = dialogTouchBlockedMaxMsg
                         } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
                                 val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                             }
                         ) {
-                            feedback = "Touched $displayName"
+                            feedback = detailsContext.getString(R.string.world_action_status_touched_object, displayName)
                         }
                     },
                     modifier = Modifier
@@ -1987,7 +2043,7 @@ fun ObjectDetailsDialog(
                         onClick = {
                             if (sitBlockedByRlva) {
                                 feedback = if (sitTooFarByRlva) {
-                                    "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                    dialogSitBlockedMaxMsg
                                 } else {
                                     "Sit blocked by RLVa"
                                 }
@@ -2042,7 +2098,7 @@ fun ObjectDetailsDialog(
                 ThemedButton(
                     onClick = {
                         host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                        feedback = "3D Beacon set"
+                        feedback = detailsContext.getString(R.string.world_action_status_beacon_set)
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
                     variant = ThemedButtonVariant.OUTLINED,

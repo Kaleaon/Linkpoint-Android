@@ -41,6 +41,9 @@ private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptEr
 private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
 
+private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
+    MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
+
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
  */
@@ -188,6 +191,14 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var avatarPoseState: AvatarPoseState
     val latestWeatherFrame: WeatherFrame
 
+    /**
+     * When true, holds local world simulation clocks (`elapsedSeconds`, `envTimeSeconds`)
+     * constant and pauses avatar animations, Animesh, flexi prims, texture animations,
+     * water surfaces, weather, and particles while keeping camera controls, EEP lighting,
+     * and post-processing interactive.
+     */
+    var freezeFrameEnabled: Boolean
+
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
 
@@ -207,6 +218,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var doubleTapLandEnabled: Boolean
         get() = false
         set(_) {}
+    var sharedMediaEnabled: Boolean
     var onWorldDoubleTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
@@ -251,6 +263,13 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val studioLightThermalCapActive: StateFlow<Boolean>
         get() = DefaultStudioLightThermalCapState
 
+    /**
+     * Live resolved Depth of Field focus distance in meters (tracking the active camera target in
+     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual distance otherwise).
+     */
+    val liveDofFocusDistanceMeters: StateFlow<Float>
+        get() = DefaultLiveDofFocusDistanceState
+
     val stats: WorldStats
     val isDisplayP3OutputActive: Boolean
         get() = false
@@ -275,6 +294,16 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
 
+    fun armReplayBuffer(
+        resolution: VideoResolution,
+        windowSeconds: Int = app.linkpoint.core.scene.VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS,
+        audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+    ): Boolean = false
+
+    fun disarmReplayBuffer(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
+
+    fun saveReplayClip(metadata: SnapshotMetadata? = null): Boolean = false
+
     val wornHuds: List<HudOption>
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
@@ -289,6 +318,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
+    var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+    fun selfComplexityReport(): AvatarComplexityReport?
     fun resetAvatarSkeleton(ownAvatarId: UUID? = null)
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
@@ -297,6 +328,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun selectHud(id: Long?)
     fun setHudVisible(id: Long, visible: Boolean)
     fun toggleHudVisibility(id: Long)
+    fun bringHudToFront(id: Long): Boolean = false
     fun showAllHuds()
     fun hideAllHuds()
     fun onRlvaRestrictionsChanged() = Unit

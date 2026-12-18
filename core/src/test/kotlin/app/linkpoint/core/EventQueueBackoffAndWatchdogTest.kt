@@ -523,7 +523,7 @@ class EventQueueBackoffAndWatchdogTest {
             val eqPolls = AtomicInteger(0)
             val seenAcks = CopyOnWriteArrayList<Any?>()
             val stalledPollStarted = CompletableDeferred<Unit>()
-            val stalledPollCancelled = AtomicBoolean(false)
+            val stalledPollCancelled = CompletableDeferred<Unit>()
 
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -556,7 +556,7 @@ class EventQueueBackoffAndWatchdogTest {
                                     delay(60_000L)
                                     HttpResponse(499, ByteArray(0))
                                 } finally {
-                                    stalledPollCancelled.set(true)
+                                    val _ = stalledPollCancelled.complete(Unit)
                                 }
                             }
 
@@ -613,7 +613,7 @@ class EventQueueBackoffAndWatchdogTest {
                         .firstOrNull { it.text.contains("Recovered after stall") }
                 }
                 assertTrue(notice.text.contains("Recovered after stall"))
-                assertTrue("Stalled poll must be cancelled by watchdog restart", stalledPollCancelled.get())
+                withTimeout(5_000L) { stalledPollCancelled.await() }
                 assertEquals("Single-use seed must not be re-POSTed by watchdog", 1, seedFetches.get())
                 assertEquals("Restarted poll #3 must preserve ack=88", 88, seenAcks[2])
                 assertEquals(ConnectionState.CONNECTED, s.state.value)

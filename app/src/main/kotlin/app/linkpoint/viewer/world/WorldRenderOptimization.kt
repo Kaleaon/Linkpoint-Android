@@ -7,6 +7,8 @@ import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentTaaBoxType
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -108,6 +110,7 @@ enum class GraphicsPreset(
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
 ) {
     LOW(
         level = 0,
@@ -142,6 +145,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = false,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        pbrMaterialsEnabled = false,
     ),
     LOW_MID(
         level = 1,
@@ -354,6 +358,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = predictiveTexturePreloading,
         auroraGodRaysEnabled = auroraGodRaysEnabled,
         auroraSkyEnabled = auroraSkyEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled,
     )
 
     companion object {
@@ -394,6 +399,7 @@ data class GraphicsQualitySnapshot(
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceMeters),
@@ -427,7 +433,8 @@ data class GraphicsQualitySnapshot(
         keepWorldSceneInBackground == other.keepWorldSceneInBackground &&
         predictiveTexturePreloading == other.predictiveTexturePreloading &&
         auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
-        auroraSkyEnabled == other.auroraSkyEnabled
+        auroraSkyEnabled == other.auroraSkyEnabled &&
+        pbrMaterialsEnabled == other.pbrMaterialsEnabled
 }
 
 /**
@@ -473,6 +480,7 @@ object SavedGraphicsPresetCodec {
                 .put("preloadTex", s.predictiveTexturePreloading)
                 .put("auroraGodRays", s.auroraGodRaysEnabled)
                 .put("auroraSky", s.auroraSkyEnabled)
+                .put("pbrMaterials", s.pbrMaterialsEnabled)
             arr.put(obj)
         }
         return arr.toString()
@@ -509,6 +517,7 @@ object SavedGraphicsPresetCodec {
                     predictiveTexturePreloading = obj.optBoolean("preloadTex", true),
                     auroraGodRaysEnabled = obj.optBoolean("auroraGodRays", true),
                     auroraSkyEnabled = obj.optBoolean("auroraSky", true),
+                    pbrMaterialsEnabled = obj.optBoolean("pbrMaterials", true),
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
@@ -866,7 +875,23 @@ object WorldRenderOptimization {
         val ssaoBentNormals: Boolean = false,
         val ssaoSsctEnabled: Boolean = false,
         val terrainTriplanarEnabled: Boolean = false,
-    )
+        val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+    ) {
+        val taaPreventFlickering: Boolean
+            get() = taaPlan.preventFlickering
+
+        val taaBoxType: FilamentTaaBoxType
+            get() = taaPlan.boxType
+
+        val taaVarianceGamma: Float
+            get() = taaPlan.varianceGamma
+
+        val taaDepthDisocclusion: Boolean
+            get() = taaPlan.depthDisocclusion
+
+        val taaSharpness: Float
+            get() = taaPlan.sharpness
+    }
 
     /**
      * Resolve safe Filament 1.81.1 AA, TAA upscaling, HDR color buffer precision, SSAO, SSR, and
@@ -937,19 +962,23 @@ object WorldRenderOptimization {
         val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
         val requiresPost = wantTaa || effectiveSsr
 
-        val taaEnabled = wantTaa && postProcessingActive
-        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive && !fsrUpscalingActive
-        val taaUpscalingFactor = if (taaUpscalingEnabled) {
-            DEFAULT_TAA_UPSCALING_FACTOR
-        } else {
-            DISABLED_TAA_UPSCALING_FACTOR
-        }
-        val taaMotionVectorsEnabled = taaEnabled && postProcessingActive && motionVectorsSupported && !stereoActive
-        val taaFeedback = if (taaMotionVectorsEnabled) {
-            DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS
-        } else {
-            DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
-        }
+        val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
+        val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
+            presetLevel = clampedPresetLevel,
+            taaRequested = wantTaa,
+            postProcessingActive = postProcessingActive,
+            dynamicResolutionActive = dynamicResolutionActive,
+            fsrUpscalingActive = fsrUpscalingActive,
+            motionVectorsEnabled = taaMotionVectorsEnabled,
+            batterySaver = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+        )
+        val taaEnabled = taaPlan.enabled
+        val taaUpscalingEnabled = taaEnabled && taaPlan.upscaling > DISABLED_TAA_UPSCALING_FACTOR
+        val taaUpscalingFactor = taaPlan.upscaling
+        val taaFeedback = taaPlan.feedback
         val fxaaEnabled = when {
             antiAliasingMode == AntiAliasingMode.FXAA -> true
             else -> false
@@ -1024,6 +1053,7 @@ object WorldRenderOptimization {
             ssaoBentNormals = ssaoBentNormals,
             ssaoSsctEnabled = ssaoSsctEnabled,
             terrainTriplanarEnabled = terrainTriplanarEnabled,
+            taaPlan = taaPlan,
         )
     }
 
@@ -1045,8 +1075,10 @@ object WorldRenderOptimization {
 
     /**
      * Resolve whether Filament's main View post-processing stage should be enabled for the active
-     * pass and view configuration (bloom, color grading, depth of field, TAA/SSR, or view-level
-     * features such as dynamic resolution, FXAA, or temporal dithering that require post-processing).
+     * pass and view configuration (bloom, color grading, depth of field, TAA/SSR, view-level
+     * features such as dynamic resolution, FXAA, or temporal dithering, or linear world shader
+     * output that requires Filament's post-processing `ColorGrading` stage for linear-to-sRGB
+     * encoding even when all optional passes are off).
      */
     fun resolveMainViewPostProcessingEnabled(
         bloomEnabled: Boolean,
@@ -1054,11 +1086,13 @@ object WorldRenderOptimization {
         dofEnabled: Boolean,
         taaOrSsrRequired: Boolean,
         filamentViewRequiresPostProcessing: Boolean,
+        linearOutputRequiresSrgbEncode: Boolean = true,
     ): Boolean = bloomEnabled ||
         colorGradingActive ||
         dofEnabled ||
         taaOrSsrRequired ||
-        filamentViewRequiresPostProcessing
+        filamentViewRequiresPostProcessing ||
+        linearOutputRequiresSrgbEncode
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 

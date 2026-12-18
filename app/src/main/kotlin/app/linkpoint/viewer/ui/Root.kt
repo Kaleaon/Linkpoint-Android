@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,6 +105,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -118,6 +118,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -163,6 +164,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -177,6 +179,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -190,7 +193,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun LinkpointApp(host: ViewerHost) {
+fun LinkpointApp(
+    host: ViewerHost,
+    onInitialContentReady: () -> Unit = {},
+) {
     val hostActivity = LocalContext.current.findActivity()
     LaunchedEffect(host, hostActivity) {
         val activeActivity = hostActivity ?: return@LaunchedEffect
@@ -247,19 +253,30 @@ fun LinkpointApp(host: ViewerHost) {
             largeTypeEnabled = largeTypeEnabled,
             uiEffectsState = uiEffects,
         ) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { testTagsAsResourceId = true },
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 val state by host.session.state.collectAsState()
                 val isInPip by host.isInPictureInPictureMode.collectAsState()
                 val worldSession by host.worldSession.collectAsState()
                 when {
                     worldSession != null -> PlanetScreen(host, worldSession!!, isInPip = isInPip)
 
-                    state == ConnectionState.DISCONNECTED -> LoginScreen(host)
+                    state == ConnectionState.DISCONNECTED -> {
+                        LaunchedEffect(Unit) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            onInitialContentReady()
+                        }
+                        LoginScreen(host)
+                    }
 
                     state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
                         ConnectingScreen(host, state)
 
-                    else -> Main(host, state, isInPip)
+                    else -> Main(host, state, isInPip, onFirstViewportFrameReady = onInitialContentReady)
                 }
                 if (worldSession == null && state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
@@ -288,6 +305,37 @@ fun LinkpointApp(host: ViewerHost) {
                             onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
                             onExtend = { id -> host.extendMcpApproval(id) },
                             modifier = Modifier.widthIn(max = 460.dp),
+                        )
+                    }
+                }
+                if (worldSession == null && state == ConnectionState.CONNECTED && !isInPip) {
+                    val pendingOutbox by host.pendingOutboxItems.collectAsState()
+                    val bannerVisible by host.outboxReviewBannerVisible.collectAsState()
+                    val sheetOpen by host.outboxReviewSheetOpen.collectAsState()
+                    val outboxSyncing by host.outboxSyncing.collectAsState()
+                    val outboxSyncNotice by host.outboxSyncNotice.collectAsState()
+                    if (bannerVisible && pendingOutbox.isNotEmpty() && !sheetOpen) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .safeAreaChromePadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            OfflineOutboxReadyBanner(
+                                pendingCount = pendingOutbox.size,
+                                onReview = { host.openOutboxReviewSheet() },
+                                onDismiss = { host.dismissOutboxReviewBanner() },
+                            )
+                        }
+                    }
+                    if (sheetOpen && pendingOutbox.isNotEmpty()) {
+                        OfflineOutboxReviewSheet(
+                            host = host,
+                            items = pendingOutbox,
+                            syncing = outboxSyncing,
+                            syncNotice = outboxSyncNotice,
+                            onDismiss = { host.dismissOutboxReviewSheet() },
                         )
                     }
                 }
@@ -392,6 +440,7 @@ private fun Main(
     host: ViewerHost,
     state: ConnectionState,
     isInPictureInPictureMode: Boolean = false,
+    onFirstViewportFrameReady: () -> Unit = {},
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -526,7 +575,7 @@ private fun Main(
                 is ViewerNotice.Teleport -> Unit
 
                 is ViewerNotice.Info -> {
-                    val _ = snack.showSnackbar(n.text)
+                    val _ = snack.showSnackbar(n.typedReason.formatLocalized(context))
                 }
 
                 // Presented in branded TeleportModalSheet
@@ -560,9 +609,10 @@ private fun Main(
         }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val maskedBalanceLabel = stringResource(R.string.privacy_shield_masked_balance)
     val balanceText =
-        remember(balance, privacyShield.isActive, maskedBalanceLabel) {
+        remember(balance, privacyShield.isActive, maskedBalanceLabel, activeLocaleTags) {
             privacyShield.formatBalance(balance, maskedBalanceLabel)
         }
 
@@ -643,6 +693,7 @@ private fun Main(
                         splitCockpitEnabled = true
                         splitPaneTab = pane
                     },
+                    onFirstViewportFrameReady = onFirstViewportFrameReady,
                 )
             }
         }
@@ -1303,7 +1354,7 @@ private fun RootSplitCockpitContent(
 }
 
 @Composable
-private fun RootDestinationBody(
+internal fun RootDestinationBody(
     host: ViewerHost,
     currentDestination: NavDestination,
     isZen: Boolean,
@@ -1344,6 +1395,7 @@ private fun RootDestinationBody(
                     worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
                 }
                 if (!isZen && canSplit && !splitCockpitEnabled) {
+                    val performUiAudio = rememberUiAudioPerformer()
                     val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
                     ThemedHudChip(
                         label = stringResource(R.string.shell_root_split_cockpit_label),
@@ -1353,7 +1405,11 @@ private fun RootDestinationBody(
                         } else {
                             Icons.AutoMirrored.Filled.ViewSidebar
                         },
-                        onClick = onExpandSplitCockpit,
+                        onClick = {
+                            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                            onExpandSplitCockpit()
+                        },
+                        playInteractionSound = false,
                         accessibilityLabel =
                         stringResource(
                             if (isTabletopSplit) {
@@ -1387,7 +1443,9 @@ private fun RootDestinationBody(
             }
 
             NavDestination.OBJECTS -> {
-                Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                ResponsiveScreenContainer(contentPadding = PaddingValues(12.dp)) {
+                    AreaSearchPanel(host = host)
+                }
             }
 
             NavDestination.PARCEL -> {
@@ -2182,7 +2240,7 @@ internal fun HeaderActionIcons(
                     .clip(voiceShape)
                     .background(voiceContainerColor, voiceShape)
                     .border(BorderStroke(1.dp, voiceBorderColor), voiceShape)
-                    .clickable(
+                    .audioClickable(
                         role = Role.Button,
                         onClick = { showVoiceControls = true },
                     ).semantics(mergeDescendants = true) {
@@ -2211,13 +2269,10 @@ internal fun HeaderActionIcons(
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                onClick = {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    onOpenBalance()
-                },
+                onClick = onOpenBalance,
             ).testTag("topbar_balance_pill"),
     ) {
         Row(
@@ -2581,7 +2636,7 @@ internal fun HeaderActionIcons(
                                 },
                                 modifier =
                                 Modifier
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         showAccountHub = false
                                         showAltSwitcher = true
                                     }.testTag("topbar_alt_switcher_button"),
@@ -2785,7 +2840,9 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = state.packGeometry.toolbarHeightDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
@@ -2990,6 +3047,7 @@ private fun PolishedGlassShell(
                     modifier = Modifier.background(cs.surfaceContainer),
                 ) {
                     TopAppBar(
+                        modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors =
                         TopAppBarDefaults.topAppBarColors(
@@ -3203,15 +3261,11 @@ private fun TerminalWireframeShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surface)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_terminal_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surface,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_terminal_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
                     AdaptiveCompactNavBar(
@@ -3234,7 +3288,7 @@ private fun TerminalWireframeShell(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(navShape)
                                 .border(
-                                    1.dp,
+                                    chromeRuleWidth,
                                     if (active) cs.primary else cs.outlineVariant,
                                     navShape,
                                 ).background(
@@ -3331,7 +3385,7 @@ private fun LcarsSplitFrameShell(
         snackbarHost = { LinkpointSnackbarHost(state.snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
-        val lcarsInsets = safeAreaChromeInsets().union(WindowInsets.ime)
+        val lcarsInsets = safeAreaChromeInsets()
         Column(
             modifier =
             Modifier
@@ -3408,7 +3462,7 @@ private fun LcarsSplitFrameShell(
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
                             )
                         }
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(panelGap))
                         // Horizontal sweep bar + live title
                         Column(
                             modifier =
@@ -3422,7 +3476,7 @@ private fun LcarsSplitFrameShell(
                                 Modifier
                                     .fillMaxWidth()
                                     .height(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(panelGap),
                             ) {
                                 Box(
                                     Modifier
@@ -3468,7 +3522,7 @@ private fun LcarsSplitFrameShell(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(panelGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -3523,7 +3577,7 @@ private fun LcarsSplitFrameShell(
                 }
             }
 
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(panelGap))
 
             // Split-frame body on wide screens; full-width viewport on compact phones
             Row(
@@ -3717,7 +3771,8 @@ private fun LcarsSplitFrameShell(
                     modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .imePadding(),
                     shape =
                     if (state.isWide) {
                         look.panelShape
@@ -3983,33 +4038,36 @@ private fun MetroPivotShell(
                             testTag = "metro_appbar_dest_${dest.testTagKey}",
                         )
                     }
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerLow)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-                        .testTag("shell_metro_appbar"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.testTag("shell_metro_appbar"),
                 ) {
-                    Text(
-                        text = "${localizedTabLabel(
-                            state.selectedDestination,
-                            ShellTabLabelCasing.LOWERCASE,
-                        )}  ·  ${state.balance}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    ThemedOverflowActionMenu(
-                        actions = secondaryActions,
-                        contentDescription = stringResource(R.string.tab_more),
-                        triggerTestTag = "metro_appbar_more_button",
-                    )
+                    Row(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${localizedTabLabel(
+                                state.selectedDestination,
+                                ShellTabLabelCasing.LOWERCASE,
+                            )}  ·  ${state.balance}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        ThemedOverflowActionMenu(
+                            actions = secondaryActions,
+                            contentDescription = stringResource(R.string.tab_more),
+                            triggerTestTag = "metro_appbar_more_button",
+                        )
+                    }
                 }
             },
             content = content,
@@ -4116,7 +4174,10 @@ private fun RuleAndRailShell(
                             )
                         }
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(
+                        thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
+                        color = cs.outlineVariant.copy(alpha = 0.5f),
+                    )
                 }
             }
 
@@ -4145,15 +4206,11 @@ private fun RuleAndRailShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerLow)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_rule_rail_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary)
                     Spacer(Modifier.height(2.dp))
@@ -4258,7 +4315,7 @@ private fun PressEditorialShell(
                     color = cs.onSurfaceVariant,
                 )
                 HorizontalDivider(
-                    thickness = 1.5.dp,
+                    thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
                     color = cs.onBackground,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
@@ -4328,15 +4385,11 @@ private fun PressEditorialShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surface)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_press_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surface,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_press_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
@@ -4447,7 +4500,7 @@ private fun OrbitalHudShell(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                             .clip(navShape)
                             .border(
-                                width = if (active) 1.5.dp else 1.dp,
+                                width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                                 color = if (active) cs.primary else cs.outlineVariant,
                                 shape = navShape,
                             ).background(
@@ -4691,15 +4744,11 @@ private fun CompactDockShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerLow)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .safeBottomBarPadding()
-                        .testTag("shell_compact_bar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerLow,
+                    border = chromeBorder,
+                    modifier = Modifier.testTag("shell_compact_bar"),
                 ) {
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant)
                     AdaptiveCompactNavBar(
@@ -4915,7 +4964,7 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
         PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.CONTACTS.name -> null
+        PeopleHubTab.RECENT.name, PeopleHubTab.CONTACTS.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 

@@ -39,6 +39,8 @@ class UiLocalizationCoverageTest {
         return File("app/$relativePath")
     }
 
+    private fun readUtf8(file: File): String = Files.readString(file.toPath())
+
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
         "EEP", "BOM", "LSL", "LOD", "VRAM", "RGB", "XYZ", "X", "Y", "Z", "W",
@@ -1226,7 +1228,7 @@ class UiLocalizationCoverageTest {
                     allowlist = passthroughAllowlist,
                 )
 
-                val rawXml = Files.readString(localeFile.toPath())
+                val rawXml = readUtf8(localeFile)
                 semanticViolations += findRawXmlEntityViolations(
                     localeDirName = localeDirName,
                     fileName = fileName,
@@ -1604,14 +1606,14 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
+
     @Test
     fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
         val scanRoots = listOf(
             "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
             "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
         )
-        val lineCommentRegex = Regex("""//[^\n]*""")
-        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
             "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
@@ -1631,14 +1633,7 @@ class UiLocalizationCoverageTest {
                 .toList()
             for (file in kotlinFiles) {
                 val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
-                val rawSource = Files.readString(file.toPath())
-                val codeOnly = blockCommentRegex.replace(rawSource) { match ->
-                    match.value.replace(Regex("""[^\n]"""), " ")
-                }.let { withoutBlock ->
-                    lineCommentRegex.replace(withoutBlock) { match ->
-                        " ".repeat(match.value.length)
-                    }
-                }
+                val codeOnly = readKotlinSourceWithoutComments(file)
                 for ((ruleName, regex) in forbiddenPatterns) {
                     var match = regex.find(codeOnly)
                     while (match != null) {
@@ -1661,5 +1656,216 @@ class UiLocalizationCoverageTest {
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val privacyShieldFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
+        val sceneDiagnosticsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
+        assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
+
+        val forbiddenPatterns = listOf(
+            "direct_float_format" to Regex(""""[^"\n]*%[+-]?\d*\.\d+f[^"\n]*"\s*\.format\s*\("""),
+            "locale_us" to Regex("""\bLocale\.US\b"""),
+            "locale_root" to Regex("""\bLocale\.ROOT\b"""),
+            "date_time_of_pattern" to Regex("""\bDateTimeFormatter\.ofPattern\b"""),
+        )
+
+        // Explicit technical allowlist for ASCII tokens, test tags, ISO codes, hex colors,
+        // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
+        val technicalAllowlist: Map<String, Set<String>> = mapOf(
+            "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
+            "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
+            "viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
+            "viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
+            "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
+            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
+            "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
+            "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
+            "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
+            "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
+            "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
+            "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
+            "viewer/ui/WorldScreen.kt" to setOf("locale_root"),
+        )
+
+        val scanFiles = buildList {
+            for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+                add("viewer/ui/${file.relativeTo(uiDir).path.replace('\\', '/')}" to file)
+            }
+            add("viewer/PrivacyShield.kt" to privacyShieldFile)
+            add("viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
+        }
+
+        val violations = mutableListOf<String>()
+        for ((relative, file) in scanFiles) {
+            val allowedRules = technicalAllowlist[relative].orEmpty()
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                if (ruleName in allowedRules) continue
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    val offset = match.range.first
+                    var lineNumber = 1
+                    for (i in 0 until offset) {
+                        if (codeOnly[i] == '\n') lineNumber++
+                    }
+                    val snippet = match.value.trim().replace('\n', ' ')
+                    violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                    match = match.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found unlocalized UI formatting calls bypassing LocaleFormatters. " +
+                "Route user-facing decimals, currency, timestamps, and case-folding through LocaleFormatters / Locale.getDefault(). " +
+                "Violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    private fun stripKotlinCommentsPreservingLines(rawSource: String): String {
+        val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
+        val lineCommentRegex = Regex("""//[^\n]*""")
+        val withoutBlock = blockCommentRegex.replace(rawSource) { match ->
+            match.value.replace(Regex("""[^\n]"""), " ")
+        }
+        return lineCommentRegex.replace(withoutBlock) { match ->
+            " ".repeat(match.value.length)
+        }
+    }
+
+    internal fun findManualEnglishPluralViolations(
+        relativePath: String,
+        rawSource: String,
+    ): List<String> {
+        val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
+        val pluralRegex = Regex("""\bif\s*\([^)\n]*(?:==|!=)\s*1\b[^)\n]*\)\s*"[^"\n]*"""")
+        val violations = mutableListOf<String>()
+        var match = pluralRegex.find(codeOnly)
+        while (match != null) {
+            val offset = match.range.first
+            var lineNumber = 1
+            for (i in 0 until offset) {
+                if (codeOnly[i] == '\n') lineNumber++
+            }
+            violations += "$relativePath:$lineNumber: ${match.value.trim()}"
+            match = match.next()
+        }
+        return violations
+    }
+
+    internal fun findHardcodedUiStateNoticeViolations(
+        relativePath: String,
+        rawSource: String,
+    ): List<String> {
+        val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
+        val stateNoticeRegex = Regex(
+            """\b(?:statusMessage|statusText|errorMessage|errorText|actionStatus|bannerMessage|feedbackMessage|notecardError|contentsError|balanceError|exportStatus|uploadError|importError|saveError|loadError|onStatus|setStatus)\s*(?:=|\()\s*"[A-Za-z][^"\n]*"""",
+        )
+        val violations = mutableListOf<String>()
+        var match = stateNoticeRegex.find(codeOnly)
+        while (match != null) {
+            val offset = match.range.first
+            var lineNumber = 1
+            for (i in 0 until offset) {
+                if (codeOnly[i] == '\n') lineNumber++
+            }
+            violations += "$relativePath:$lineNumber: ${match.value.trim()}"
+            match = match.next()
+        }
+        return violations
+    }
+
+    @Test
+    fun appKotlinSourcesDoNotUseManualEnglishPluralization() {
+        val kotlinRoot = resolveAppFile("src/main/kotlin")
+        assertTrue("App Kotlin source directory must exist: ${kotlinRoot.path}", kotlinRoot.isDirectory)
+
+        val violations = mutableListOf<String>()
+        val kotlinFiles = kotlinRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList()
+        for (file in kotlinFiles) {
+            val relative = file.relativeTo(kotlinRoot).path.replace('\\', '/')
+            val source = readUtf8(file)
+            violations += findManualEnglishPluralViolations(relative, source)
+        }
+
+        assertTrue(
+            "Found manual English pluralization (`== 1` / `!= 1` string branches) in app/src/main/kotlin. " +
+                "Use Android <plurals> resources with UiText.PluralResource, pluralStringResource, or getQuantityString instead.\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun viewerUiDoesNotAssignHardcodedEnglishStateNotices() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        val violations = mutableListOf<String>()
+        val kotlinFiles = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && !it.name.startsWith("Mcp") }
+            .sortedBy { it.path }
+            .toList()
+        for (file in kotlinFiles) {
+            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+            val source = readUtf8(file)
+            violations += findHardcodedUiStateNoticeViolations(relative, source)
+        }
+
+        assertTrue(
+            "Found hardcoded English UI state/error/status notices in viewer/ui. " +
+                "Move user-facing notices to strings_*.xml and use stringResource / getString / UiText.\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun manualPluralAndStateNoticeDetectorsCatchViolations() {
+        val badPluralSource = """
+            fun label(count: Int): String {
+                val suffix = if (count == 1) "" else "s"
+                val alt = if (count != 1) "items" else "item"
+                return "${'$'}count item${'$'}suffix ${'$'}alt"
+            }
+        """.trimIndent()
+        val pluralViolations = findManualEnglishPluralViolations("BadSample.kt", badPluralSource)
+        assertEquals(2, pluralViolations.size)
+
+        val goodPluralSource = """
+            // if (count == 1) "commented out"
+            fun label(count: Int): UiText = UiText.PluralResource(R.plurals.world_map_resident_count, count, count)
+        """.trimIndent()
+        assertTrue(findManualEnglishPluralViolations("GoodSample.kt", goodPluralSource).isEmpty())
+
+        val badStateSource = """
+            fun onSave() {
+                statusMessage = "Saved settings"
+                onStatus("Applied region settings.")
+                notecardError = "Object ID is unavailable."
+            }
+        """.trimIndent()
+        val stateViolations = findHardcodedUiStateNoticeViolations("BadUi.kt", badStateSource)
+        assertEquals(3, stateViolations.size)
+
+        val goodStateSource = """
+            fun onSave(ctx: Context) {
+                // statusMessage = "Commented out"
+                statusMessage = ctx.getString(R.string.world_estate_status_applied_region_settings)
+                onStatus(ctx.getString(R.string.world_estate_status_applied_estate_settings))
+                notecardError = ""
+            }
+        """.trimIndent()
+        assertTrue(findHardcodedUiStateNoticeViolations("GoodUi.kt", goodStateSource).isEmpty())
     }
 }

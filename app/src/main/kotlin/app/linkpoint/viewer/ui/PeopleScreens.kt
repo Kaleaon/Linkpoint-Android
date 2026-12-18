@@ -11,8 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -161,6 +159,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -465,25 +465,30 @@ internal object RadarAccessibility {
     fun summarizeRadarObjects(
         nearbyObjects: List<AreaSearchItem>,
         selfPosition: FloatArray?,
-    ): String {
-        if (nearbyObjects.isEmpty()) return EMPTY_OBJECT_SUMMARY
-        val countLabel = if (nearbyObjects.size == 1) "1 object nearby" else "${nearbyObjects.size} objects nearby"
-        val nearest = findNearestObject(nearbyObjects) ?: return "Region radar: $countLabel"
+    ): UiText {
+        if (nearbyObjects.isEmpty()) return UiText.StringResource(R.string.social_radar_empty_objects)
+        val countLabel = UiText.PluralResource(
+            R.plurals.social_radar_objects_nearby,
+            nearbyObjects.size,
+            nearbyObjects.size,
+        )
+        val nearest = findNearestObject(nearbyObjects)
+            ?: return UiText.StringResource(R.string.social_radar_summary_base, countLabel)
         val meters = saturatingRoundedMeters(nearest.distanceMeters)
-            ?: return "Region radar: $countLabel"
-        val unit = if (meters == 1) "meter" else "meters"
+            ?: return UiText.StringResource(R.string.social_radar_summary_base, countLabel)
+        val metersLabel = UiText.PluralResource(R.plurals.social_radar_meters, meters, meters)
         val self = selfPosition?.takeIf { it.size >= 2 && it[0].isFinite() && it[1].isFinite() }
-            ?: return "Region radar: $countLabel, nearest $meters $unit"
+            ?: return UiText.StringResource(R.string.social_radar_summary_nearest, countLabel, metersLabel)
         val dx = (nearest.worldPos.x - self[0]).toDouble()
         val dy = (nearest.worldPos.y - self[1]).toDouble()
         return if (dx == 0.0 && dy == 0.0) {
-            "Region radar: $countLabel, nearest $meters $unit at current position"
+            UiText.StringResource(R.string.social_radar_summary_nearest_here, countLabel, metersLabel)
         } else {
             val bearing = compassBearing(dx, dy)
             if (bearing == null) {
-                "Region radar: $countLabel, nearest $meters $unit"
+                UiText.StringResource(R.string.social_radar_summary_nearest, countLabel, metersLabel)
             } else {
-                "Region radar: $countLabel, nearest $meters $unit $bearing"
+                UiText.StringResource(R.string.social_radar_summary_nearest_bearing, countLabel, metersLabel, bearing)
             }
         }
     }
@@ -502,30 +507,50 @@ internal object RadarAccessibility {
         selfPosition: FloatArray?,
         friendIds: Set<UUID> = emptySet(),
         mutedIds: Set<UUID> = emptySet(),
-    ): String {
-        if (nearby.isEmpty()) return EMPTY_SUMMARY
+    ): UiText {
+        if (nearby.isEmpty()) return UiText.StringResource(R.string.social_radar_empty_avatars)
 
-        val countLabel = if (nearby.size == 1) {
-            "1 avatar nearby"
+        val countLabel = UiText.PluralResource(
+            R.plurals.social_radar_avatars_nearby,
+            nearby.size,
+            nearby.size,
+        )
+
+        val friendCount = if (friendIds.isNotEmpty()) {
+            nearby.count { it.id in friendIds && it.id !in mutedIds }
         } else {
-            "${nearby.size} avatars nearby"
+            0
+        }
+        val blockedCount = if (mutedIds.isNotEmpty()) {
+            nearby.count { it.id in mutedIds }
+        } else {
+            0
+        }
+        val roleBreakdown: UiText? = when {
+            friendCount > 0 && blockedCount > 0 -> UiText.StringResource(
+                R.string.social_radar_list_join,
+                UiText.PluralResource(R.plurals.social_radar_friends_count, friendCount, friendCount),
+                UiText.StringResource(R.string.social_radar_blocked_count, blockedCount),
+            )
+
+            friendCount > 0 -> UiText.PluralResource(R.plurals.social_radar_friends_count, friendCount, friendCount)
+
+            blockedCount > 0 -> UiText.StringResource(R.string.social_radar_blocked_count, blockedCount)
+
+            else -> null
         }
 
-        val roleBreakdown = buildList {
-            if (friendIds.isNotEmpty()) {
-                val friendCount = nearby.count { it.id in friendIds && it.id !in mutedIds }
-                if (friendCount > 0) {
-                    add(if (friendCount == 1) "1 friend" else "$friendCount friends")
-                }
-            }
-            if (mutedIds.isNotEmpty()) {
-                val blockedCount = nearby.count { it.id in mutedIds }
-                if (blockedCount > 0) {
-                    add("$blockedCount blocked")
-                }
-            }
-        }.joinToString(", ")
-        val roleSuffix = if (roleBreakdown.isNotEmpty()) ", $roleBreakdown" else ""
+        fun baseSummary(): UiText = if (roleBreakdown != null) {
+            UiText.StringResource(R.string.social_radar_summary_with_roles, countLabel, roleBreakdown)
+        } else {
+            UiText.StringResource(R.string.social_radar_summary_base, countLabel)
+        }
+
+        fun nearestSummary(metersLabel: UiText): UiText = if (roleBreakdown != null) {
+            UiText.StringResource(R.string.social_radar_summary_nearest_roles, countLabel, metersLabel, roleBreakdown)
+        } else {
+            UiText.StringResource(R.string.social_radar_summary_nearest, countLabel, metersLabel)
+        }
 
         val self = selfPosition?.takeIf {
             it.size >= 2 && it[0].isFinite() && it[1].isFinite()
@@ -548,30 +573,49 @@ internal object RadarAccessibility {
         }
 
         val nearest = nearby.minByOrNull { effectiveDistance(it) ?: Double.MAX_VALUE }
-            ?: return "Region radar: $countLabel$roleSuffix"
+            ?: return baseSummary()
 
         val nearestDistance = effectiveDistance(nearest)
         if (self == null) {
-            if (nearestDistance == null) return "Region radar: $countLabel$roleSuffix"
-            val meters = saturatingRoundedMeters(nearestDistance)
-                ?: return "Region radar: $countLabel$roleSuffix"
-            val unit = if (meters == 1) "meter" else "meters"
-            return "Region radar: $countLabel, nearest $meters $unit$roleSuffix"
+            if (nearestDistance == null) return baseSummary()
+            val meters = saturatingRoundedMeters(nearestDistance) ?: return baseSummary()
+            return nearestSummary(UiText.PluralResource(R.plurals.social_radar_meters, meters, meters))
         }
 
         val dx = (nearest.x - self[0]).toDouble()
         val dy = (nearest.y - self[1]).toDouble()
-        val meters = saturatingRoundedMeters(nearestDistance ?: hypot(dx, dy))
-            ?: return "Region radar: $countLabel$roleSuffix"
-        val unit = if (meters == 1) "meter" else "meters"
+        val meters = saturatingRoundedMeters(nearestDistance ?: hypot(dx, dy)) ?: return baseSummary()
+        val metersLabel = UiText.PluralResource(R.plurals.social_radar_meters, meters, meters)
         return if (dx == 0.0 && dy == 0.0) {
-            "Region radar: $countLabel, nearest $meters $unit at current position$roleSuffix"
+            if (roleBreakdown != null) {
+                UiText.StringResource(
+                    R.string.social_radar_summary_nearest_here_roles,
+                    countLabel,
+                    metersLabel,
+                    roleBreakdown,
+                )
+            } else {
+                UiText.StringResource(R.string.social_radar_summary_nearest_here, countLabel, metersLabel)
+            }
         } else {
             val bearing = compassBearing(dx, dy)
             if (bearing == null) {
-                "Region radar: $countLabel, nearest $meters $unit$roleSuffix"
+                nearestSummary(metersLabel)
+            } else if (roleBreakdown != null) {
+                UiText.StringResource(
+                    R.string.social_radar_summary_nearest_bearing_roles,
+                    countLabel,
+                    metersLabel,
+                    bearing,
+                    roleBreakdown,
+                )
             } else {
-                "Region radar: $countLabel, nearest $meters $unit $bearing$roleSuffix"
+                UiText.StringResource(
+                    R.string.social_radar_summary_nearest_bearing,
+                    countLabel,
+                    metersLabel,
+                    bearing,
+                )
             }
         }
     }
@@ -720,10 +764,18 @@ fun AutoPilotStatusBanner(
                 Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
                 val label = when (autoPilot) {
                     is AutoPilotState.Following ->
-                        "Following ${autoPilot.targetName} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_following_status,
+                            autoPilot.targetName,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     is AutoPilotState.WalkingTo ->
-                        "Walking to ${autoPilot.label} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+                        stringResource(
+                            R.string.autopilot_walking_status,
+                            autoPilot.label,
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                        )
 
                     AutoPilotState.Idle -> ""
                 }
@@ -749,16 +801,17 @@ fun AutoPilotStatusBanner(
     }
 }
 
-/** Four unified social sections hosted inside [PeopleHubScreen]. */
+/** Five unified social sections hosted inside [PeopleHubScreen]. */
 enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) {
     FRIENDS(R.string.social_people_hub_tab_friends),
     NEARBY(R.string.social_people_hub_tab_nearby),
     GROUPS(R.string.social_people_hub_tab_groups),
+    RECENT(R.string.social_people_hub_tab_recent),
     CONTACTS(R.string.social_people_hub_tab_contacts),
 }
 
 /**
- * Unified People hub uniting Friends, Nearby (Radar), Groups, and Contacts under one navigation
+ * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -767,6 +820,7 @@ fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val groups by host.session.groups.collectAsState()
+    val recentPeople by host.session.recentPeople.collectAsState()
     val unreadNotices by host.session.unreadNoticeCount.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val requestedSubTab by host.peopleHubTab.collectAsState()
@@ -824,6 +878,7 @@ fun PeopleHubScreen(host: ViewerHost) {
                     PeopleHubTab.FRIENDS -> if (friends.isNotEmpty()) " (${friends.size})" else ""
                     PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
                     PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
+                    PeopleHubTab.RECENT -> if (recentPeople.isNotEmpty()) " (${recentPeople.size})" else ""
                     PeopleHubTab.CONTACTS, null -> ""
                 }
                 "${entry.label}$countSuffix"
@@ -843,6 +898,7 @@ fun PeopleHubScreen(host: ViewerHost) {
                     PeopleHubTab.FRIENDS -> FriendsScreen(host)
                     PeopleHubTab.NEARBY -> RadarScreen(host)
                     PeopleHubTab.GROUPS -> GroupsScreen(host)
+                    PeopleHubTab.RECENT -> RecentPeopleScreen(host)
                     PeopleHubTab.CONTACTS -> ContactsScreen(host)
                 }
             }
@@ -1428,7 +1484,7 @@ fun FriendsScreen(host: ViewerHost) {
 
                                 activeSet != null -> stringResource(
                                     R.string.social_contact_sets_no_friends_in_set,
-                                    activeSet.name,
+                                    LocaleFormatters.isolateBidi(activeSet.name),
                                 )
 
                                 activePeopleSubView == "online" -> "No friends online right now."
@@ -1470,14 +1526,10 @@ fun FriendsScreen(host: ViewerHost) {
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.cardShape)
                                         .semantics { selected = isSelected }
-                                        .clickable(role = Role.Button) {
+                                        .audioClickable(role = Role.Button) {
                                             if (conferenceSelectMode) {
                                                 if (f.id != host.session.selfId) {
-                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                        selectedConferenceIds - f.id
-                                                    } else {
-                                                        selectedConferenceIds + f.id
-                                                    }
+                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) selectedConferenceIds - f.id else selectedConferenceIds + f.id
                                                 }
                                             } else {
                                                 selectedFriendId = f.id
@@ -1489,6 +1541,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         isSelected -> cs.secondaryContainer.copy(alpha = 0.35f)
                                         else -> null
                                     },
+                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     SafeListItem(
                                         headlineContent = {
@@ -1556,7 +1609,7 @@ fun FriendsScreen(host: ViewerHost) {
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(CircleShape)
+                                                            .clip(LocalLinkpointLook.current.badgeShape)
                                                             .background(cs.surfaceContainerHigh),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1900,7 +1953,7 @@ internal fun RadarScreenContent(
         confirmEstateBanTarget?.let { (targetId, targetName) ->
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.radar_estate_ban_confirm_title),
-                message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
                 confirmLabel = stringResource(R.string.radar_action_estate_ban),
                 confirmTestTag = "radar_estate_ban_confirm_btn",
                 dismissTestTag = "radar_estate_ban_dismiss_btn",
@@ -1943,7 +1996,7 @@ internal fun RadarScreenContent(
                     ) { Text(stringResource(R.string.social_info_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname))
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
 
@@ -2393,7 +2446,7 @@ private fun RadarPlotPanel(
                     mutedIds = mutedIds,
                 )
             }
-        }
+        }.asString()
         val nearestAvatar = remember(nearby, agentPos) {
             RadarAccessibility.findNearestAvatar(nearby, selfPosArray)
         }
@@ -3721,6 +3774,7 @@ private fun ColumnScope.RadarObjectListSection(
                             width = if (isSelectedObj) 1.5.dp else 1.dp,
                             color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
                         ),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
@@ -3786,7 +3840,7 @@ private fun ColumnScope.RadarObjectListSection(
                                             },
                                         )
                                     }
-                                    .combinedClickable(
+                                    .audioCombinedClickable(
                                         role = Role.Button,
                                         onClick = {
                                             if (selectedObjectLocalId == obj.localId) {
@@ -4213,6 +4267,7 @@ private fun RadarAvatarCard(
                     else -> cs.outlineVariant
                 },
             ),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SafeListItem(
@@ -4326,7 +4381,7 @@ private fun RadarAvatarCard(
                                 )
                             }
                         }
-                        .combinedClickable(
+                        .audioCombinedClickable(
                             role = Role.Button,
                             onClick = {
                                 if (conferenceSelectMode) {
@@ -4812,7 +4867,7 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_chat_range_title),
@@ -4845,7 +4900,7 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_local_chat_title),

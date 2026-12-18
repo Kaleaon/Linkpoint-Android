@@ -72,7 +72,7 @@ fun SkinSwitchIndicator(
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
@@ -618,7 +618,7 @@ fun SkinCheckboxIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
         CheckboxControlStyle.TERMINAL_BOX -> {
@@ -998,7 +998,7 @@ fun SkinRadioIndicator(
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
-    val disabledAlpha = if (enabled) 1f else 0.45f
+    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
@@ -1397,6 +1397,8 @@ fun SkinRadioIndicator(
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
+internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SkinSlider(
@@ -1426,220 +1428,222 @@ fun SkinSlider(
             interactionSource = interactionSource,
             modifier = modifier,
             thumb = {
-                when (profile.sliderThumbStyle) {
-                    SliderThumbStyle.TERMINAL_BLOCK -> {
-                        val shape = RoundedCornerShape(1.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(width = 12.dp, height = 20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                                .background(cs.primary, shape)
-                                .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
-                        )
-                    }
-
-                    SliderThumbStyle.METRO_BAR -> {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 10.dp, height = 22.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                .background(cs.onSurface, RectangleShape),
-                        )
-                    }
-
-                    SliderThumbStyle.LCARS_PILL -> {
-                        val shape = RoundedCornerShape(999.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(width = 16.dp, height = 20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                                .clip(shape)
-                                .background(cs.primary)
-                                .border(1.5.dp, cs.background, shape),
-                        )
-                    }
-
-                    SliderThumbStyle.STARGATE_CHAMFER -> {
-                        val shape = ChamferedCornerShape(3.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                                .clip(shape)
-                                .background(cs.primary)
-                                .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
-                        )
-                    }
-
-                    SliderThumbStyle.WINAMP_FADER -> {
-                        // Beveled horizontal EQ fader knob with center grip line
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 22.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                                .background(cs.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                Box(modifier = Modifier.themedEnabledState(enabled)) {
+                    when (profile.sliderThumbStyle) {
+                        SliderThumbStyle.TERMINAL_BLOCK -> {
+                            val shape = RoundedCornerShape(1.dp)
                             Box(
                                 modifier = Modifier
-                                    .width(2.dp)
-                                    .height(10.dp)
-                                    .background(cs.primary),
+                                    .size(width = 12.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .background(cs.primary, shape)
+                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
                             )
                         }
-                    }
 
-                    SliderThumbStyle.WIN95_BEVEL -> {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 12.dp, height = 22.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                                .background(cs.surfaceContainer),
-                        )
-                    }
+                        SliderThumbStyle.METRO_BAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 10.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .background(cs.onSurface, RectangleShape),
+                            )
+                        }
 
-                    SliderThumbStyle.AQUA_ORB -> {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(lp.specularHighlight, cs.primaryContainer),
-                                    ),
+                        SliderThumbStyle.LCARS_PILL -> {
+                            val shape = RoundedCornerShape(999.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 16.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(cs.primary)
+                                    .border(1.5.dp, cs.background, shape),
+                            )
+                        }
+
+                        SliderThumbStyle.STARGATE_CHAMFER -> {
+                            val shape = ChamferedCornerShape(3.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(cs.primary)
+                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
+                            )
+                        }
+
+                        SliderThumbStyle.WINAMP_FADER -> {
+                            // Beveled horizontal EQ fader knob with center grip line
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                    .background(cs.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(10.dp)
+                                        .background(cs.primary),
                                 )
-                                .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
-                        )
-                    }
+                            }
+                        }
 
-                    SliderThumbStyle.XMB_ORB -> {
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
-                                .clip(CircleShape)
-                                .background(cs.primary)
-                                .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
-                        )
-                    }
+                        SliderThumbStyle.WIN95_BEVEL -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                    .background(cs.surfaceContainer),
+                            )
+                        }
 
-                    SliderThumbStyle.ART_DECO_DIAMOND -> {
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .rotate(45f)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                .background(resolved.controlTrackOn)
-                                .border(1.5.dp, resolved.controlThumbOn),
-                        )
-                    }
+                        SliderThumbStyle.AQUA_ORB -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(lp.specularHighlight, cs.primaryContainer),
+                                        ),
+                                    )
+                                    .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
+                            )
+                        }
 
-                    SliderThumbStyle.EDITORIAL_MARKER -> {
-                        val shape = RoundedCornerShape(2.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(width = 12.dp, height = 20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                                .clip(shape)
-                                .background(cs.onSurface)
-                                .border(1.dp, cs.surface, shape),
-                        )
-                    }
+                        SliderThumbStyle.XMB_ORB -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                    .clip(CircleShape)
+                                    .background(cs.primary)
+                                    .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
+                            )
+                        }
 
-                    SliderThumbStyle.M3_EXPRESSIVE_BAR -> {
-                        val shape = RoundedCornerShape(999.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(width = 8.dp, height = 26.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
-                                .clip(shape)
-                                .background(resolved.controlTrackOn)
-                                .border(1.5.dp, cs.surface, shape),
-                        )
-                    }
+                        SliderThumbStyle.ART_DECO_DIAMOND -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .rotate(45f)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, resolved.controlThumbOn),
+                            )
+                        }
 
-                    SliderThumbStyle.SWISS_BAR -> {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 10.dp, height = 20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(resolved.controlTrackOn)
-                                .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
-                        )
-                    }
+                        SliderThumbStyle.EDITORIAL_MARKER -> {
+                            val shape = RoundedCornerShape(2.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(cs.onSurface)
+                                    .border(1.dp, cs.surface, shape),
+                            )
+                        }
 
-                    SliderThumbStyle.BRUTALIST_BLOCK -> {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 12.dp, height = 22.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(resolved.controlTrackOn)
-                                .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
-                        )
-                    }
+                        SliderThumbStyle.M3_EXPRESSIVE_BAR -> {
+                            val shape = RoundedCornerShape(999.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 8.dp, height = 26.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, cs.surface, shape),
+                            )
+                        }
 
-                    SliderThumbStyle.SKEUOMORPH_KNOB -> {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(lp.specularHighlight, cs.surfaceContainerHigh),
-                                    ),
-                                )
-                                .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
-                        )
-                    }
+                        SliderThumbStyle.SWISS_BAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 10.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                            )
+                        }
 
-                    SliderThumbStyle.CYBERPUNK_HUD -> {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 20.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(cs.primary)
-                                .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), resolved.controlThumbShape),
-                        )
-                    }
+                        SliderThumbStyle.BRUTALIST_BLOCK -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
+                            )
+                        }
 
-                    SliderThumbStyle.ORBITAL_BEACON -> {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(resolved.controlTrackOn)
-                                .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.85f), resolved.controlThumbShape),
-                        )
-                    }
+                        SliderThumbStyle.SKEUOMORPH_KNOB -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(lp.specularHighlight, cs.surfaceContainerHigh),
+                                        ),
+                                    )
+                                    .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
+                            )
+                        }
 
-                    SliderThumbStyle.COMPACT_DOT -> {
-                        Box(
-                            modifier = Modifier
-                                .size(15.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(resolved.controlTrackOn)
-                                .border(1.25.dp, resolved.controlThumbOn, resolved.controlThumbShape),
-                        )
-                    }
+                        SliderThumbStyle.CYBERPUNK_HUD -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(cs.primary)
+                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), resolved.controlThumbShape),
+                            )
+                        }
 
-                    SliderThumbStyle.DOCK_ORB -> {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                .clip(resolved.controlThumbShape)
-                                .background(resolved.controlTrackOn)
-                                .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
-                        )
+                        SliderThumbStyle.ORBITAL_BEACON -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.85f), resolved.controlThumbShape),
+                            )
+                        }
+
+                        SliderThumbStyle.COMPACT_DOT -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.25.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                            )
+                        }
+
+                        SliderThumbStyle.DOCK_ORB -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                            )
+                        }
                     }
                 }
             },
@@ -1648,6 +1652,7 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
+                        .themedEnabledState(enabled)
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {

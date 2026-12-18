@@ -671,6 +671,7 @@ class SceneStore(
         animationSources: List<java.util.UUID> = emptyList(),
         animationSequences: List<Pair<java.util.UUID, Int>> = emptyList(),
         timestampMs: Long = System.currentTimeMillis(),
+        recordHistory: Boolean = true,
     ) {
         val cleanSources = animationSources.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }.distinct()
         val resolvedSequences = if (animationSequences.isNotEmpty() || animations.isEmpty()) {
@@ -695,7 +696,9 @@ class SceneStore(
             animationEntries = pairedEntries,
         )
         serverAvatarAnimations[avatarId] = serverState
-        updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        if (recordHistory) {
+            updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        }
         recomputeAvatarAnimationState(avatarId, serverState)
     }
 
@@ -714,6 +717,29 @@ class SceneStore(
             val _ = recentAvatarAnimations.remove(avatarId)
         }
         _appearanceRevision.update { it + 1L }
+    }
+
+    /**
+     * Prune inactive (stopped) animation history entries while retaining currently playing
+     * (`active == true`) entries so the Animation Explorer Active tab stays intact after
+     * aggressive memory trims.
+     */
+    fun trimRecentAvatarAnimations() {
+        var removedAny = false
+        for (avatarId in recentAvatarAnimations.keys.toList()) {
+            val _ = recentAvatarAnimations.computeIfPresent(avatarId) { _, current ->
+                val activeOnly = current.filter { it.active }
+                if (activeOnly.size == current.size) {
+                    current
+                } else {
+                    removedAny = true
+                    activeOnly.ifEmpty { null }
+                }
+            }
+        }
+        if (removedAny) {
+            _appearanceRevision.update { it + 1L }
+        }
     }
 
     /**
@@ -999,7 +1025,11 @@ class SceneStore(
     fun process(rx: Received): List<Long> {
         if (rx.id !in ObjectDecoder.MESSAGE_IDS) return emptyList()
         val now = clockNanos()
-        val need = ArrayList<Long>()
+        var need: LinkedHashSet<Long>? = null
+        fun addNeed(localId: Long) {
+            val set = need ?: LinkedHashSet<Long>().also { need = it }
+            set += localId
+        }
         var structuralChanged = false
         var appearanceChanged = false
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
@@ -1030,53 +1060,7 @@ class SceneStore(
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
                     recordMediaAndWaterDirty(prev, incoming)
-                    val prevAttachItemId = prev?.attachItemId
-                    if (
-                        prev != null &&
-                        (prevAttachItemId != null || prev.isTemporaryOnRez) &&
-                        prev.parentId != 0L &&
-                        prev.attachmentPoint > 0 &&
-                        (
-                            incoming.attachmentPoint == 0 ||
-                                incoming.attachItemId != prevAttachItemId ||
-                                incoming.parentId != prev.parentId
-                            )
-                    ) {
-                        enqueueAttachmentLifecycleEvent(
-                            AttachmentLifecycleEvent.Detached(
-                                localId = prev.localId,
-                                fullId = prev.fullId,
-                                parentId = prev.parentId,
-                                attachmentPoint = prev.attachmentPoint,
-                                attachItemId = prevAttachItemId,
-                                isTemporary = prev.isTemporaryOnRez,
-                            ),
-                        )
-                    }
-                    val incomingAttachItemId = incoming.attachItemId
-                    if (
-                        (incomingAttachItemId != null || incoming.isTemporaryOnRez) &&
-                        incoming.parentId != 0L &&
-                        incoming.attachmentPoint > 0 &&
-                        (
-                            prev == null ||
-                                prev.attachItemId != incomingAttachItemId ||
-                                prev.parentId != incoming.parentId ||
-                                prev.attachmentPoint != incoming.attachmentPoint ||
-                                prev.isTemporaryOnRez != incoming.isTemporaryOnRez
-                            )
-                    ) {
-                        enqueueAttachmentLifecycleEvent(
-                            AttachmentLifecycleEvent.Attached(
-                                localId = incoming.localId,
-                                fullId = incoming.fullId,
-                                parentId = incoming.parentId,
-                                attachmentPoint = incoming.attachmentPoint,
-                                attachItemId = incomingAttachItemId,
-                                isTemporary = incoming.isTemporaryOnRez,
-                            ),
-                        )
-                    }
+                    emitAttachmentLifecycleEvents(prev, incoming)
                     if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null && existingAuthState == null) {
                         val id = incoming.fullId
                         val te = incoming.textures
@@ -1122,6 +1106,7 @@ class SceneStore(
                             c.textures ?: o.textures
                         }
                         val updated = o.copy(
+                            attachmentPoint = if (o.isAvatar) o.attachmentPoint else c.attachmentPoint,
                             position = c.position,
                             rotation = c.rotation,
                             velocity = c.velocity,
@@ -1151,12 +1136,18 @@ class SceneStore(
                         updated
                     }
                     if (updatedObj != null) {
+                        val prev = prevObj
+                        if (prev != null && !prev.isAvatar && prev.attachmentPoint != updatedObj.attachmentPoint) {
+                            structuralChanged = true
+                            recordMediaAndWaterDirty(prev, updatedObj)
+                            emitAttachmentLifecycleEvents(prev, updatedObj)
+                        }
                         recordMotionState(prevObj, updatedObj, now)
                         val movedIds = ArrayList<Long>(4)
                         updateSpatialSubtree(updatedObj, movedIds)
                         for (q in motionQueues) q.addAll(movedIds)
                     } else {
-                        need.add(c.localId) // motion for an object we never heard of: ask for it
+                        addNeed(c.localId) // motion for an object we never heard of: ask for it
                     }
                 }
 
@@ -1179,13 +1170,27 @@ class SceneStore(
                     }
                 }
 
-                is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
+                is ObjectChange.NeedsFull -> {
+                    for (entry in c.entries) {
+                        val existing = objects[entry.localId]
+                        if (existing == null || existing.crc != entry.crc) {
+                            addNeed(entry.localId)
+                        } else if (existing.updateFlags != entry.updateFlags) {
+                            // Official probeCache semantics: CRC alone decides a
+                            // cache hit; the probe's UpdateFlags are the object's
+                            // current flags and are adopted, never compared -- a
+                            // flag-only change must not request a full update.
+                            objects[entry.localId] = existing.copy(updateFlags = entry.updateFlags)
+                            structuralChanged = true
+                        }
+                    }
+                }
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
         if (structuralChanged) bumpStructuralVersion()
         version++
-        return need
+        return need?.toList() ?: emptyList()
     }
 
     /**
@@ -1753,7 +1758,8 @@ class SceneStore(
         if (removed.isAvatar && removed.fullId != null) {
             serverAvatarAnimations.remove(removed.fullId)
             localPreviewAnimations.remove(removed.fullId)
-            return avatarStates.remove(removed.fullId) != null
+            val removedRecent = recentAvatarAnimations.remove(removed.fullId) != null
+            return avatarStates.remove(removed.fullId) != null || removedRecent
         }
         return false
     }
@@ -1770,6 +1776,56 @@ class SceneStore(
                 childrenByParent[cid]?.let { next.addAll(it) }
             }
             frontier = next
+        }
+    }
+
+    private fun emitAttachmentLifecycleEvents(prev: SimObject?, incoming: SimObject) {
+        val prevAttachItemId = prev?.attachItemId
+        if (
+            prev != null &&
+            (prevAttachItemId != null || prev.isTemporaryOnRez) &&
+            prev.parentId != 0L &&
+            prev.attachmentPoint > 0 &&
+            (
+                incoming.attachmentPoint == 0 ||
+                    incoming.attachItemId != prevAttachItemId ||
+                    incoming.parentId != prev.parentId
+                )
+        ) {
+            enqueueAttachmentLifecycleEvent(
+                AttachmentLifecycleEvent.Detached(
+                    localId = prev.localId,
+                    fullId = prev.fullId,
+                    parentId = prev.parentId,
+                    attachmentPoint = prev.attachmentPoint,
+                    attachItemId = prevAttachItemId,
+                    isTemporary = prev.isTemporaryOnRez,
+                ),
+            )
+        }
+        val incomingAttachItemId = incoming.attachItemId
+        if (
+            (incomingAttachItemId != null || incoming.isTemporaryOnRez) &&
+            incoming.parentId != 0L &&
+            incoming.attachmentPoint > 0 &&
+            (
+                prev == null ||
+                    prev.attachItemId != incomingAttachItemId ||
+                    prev.parentId != incoming.parentId ||
+                    prev.attachmentPoint != incoming.attachmentPoint ||
+                    prev.isTemporaryOnRez != incoming.isTemporaryOnRez
+                )
+        ) {
+            enqueueAttachmentLifecycleEvent(
+                AttachmentLifecycleEvent.Attached(
+                    localId = incoming.localId,
+                    fullId = incoming.fullId,
+                    parentId = incoming.parentId,
+                    attachmentPoint = incoming.attachmentPoint,
+                    attachItemId = incomingAttachItemId,
+                    isTemporary = incoming.isTemporaryOnRez,
+                ),
+            )
         }
     }
 

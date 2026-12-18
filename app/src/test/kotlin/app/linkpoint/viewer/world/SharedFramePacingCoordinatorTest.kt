@@ -688,7 +688,7 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
-    fun `ADPF timing fields capture CPU work, GLES swap wait, GPU backpressure inflation, and skipped frames`() {
+    fun `ADPF timing fields exclude healthy GLES swap waits while preserving GPU backpressure inflation and skipped frames`() {
         val coordinator = createCoordinator()
         val _ = coordinator.syncDisplayTelemetry(
             telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
@@ -712,7 +712,7 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(0L, baseline.adpfGpuDurationNanos)
         assertEquals(5_000_000L, baseline.adpfTotalDurationNanos)
 
-        // 2. Healthy GLES frame with swapBuffers wait reports separate CPU and GPU wait durations.
+        // 2. Healthy GLES frame with swapBuffers V-Sync wait (swapInterval == 1) excludes idle wait from ADPF GPU time.
         nowNs += 16_666_667L
         val glesSwapWait = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -720,13 +720,33 @@ class SharedFramePacingCoordinatorTest {
             gpuWaitNanos = 3_000_000L,
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
+            swapInterval = 1,
         )
         assertFalse(glesSwapWait.deadlineMissed)
+        assertEquals(7_500_000L, glesSwapWait.effectiveFrameDurationNanos)
         assertEquals(4_500_000L, glesSwapWait.adpfCpuDurationNanos)
-        assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
-        assertEquals(7_500_000L, glesSwapWait.adpfTotalDurationNanos)
+        assertEquals(0L, glesSwapWait.adpfGpuDurationNanos)
+        assertEquals(4_500_000L, glesSwapWait.adpfTotalDurationNanos)
 
-        // 3. Filament explicitGpuFallenBehind inflates ADPF total and GPU durations past target interval.
+        // 2b. Healthy GLES frame with swapInterval > 1 (e.g. 30 FPS on 60 Hz panel) also excludes display wait from ADPF GPU time.
+        val glesSwapInterval2 = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs + 33_333_333L,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 16_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 2,
+        )
+        nowNs += 33_333_333L
+        assertFalse(glesSwapInterval2.deadlineMissed)
+        assertEquals(4_500_000L, glesSwapInterval2.adpfCpuDurationNanos)
+        assertEquals(0L, glesSwapInterval2.adpfGpuDurationNanos)
+        assertEquals(4_500_000L, glesSwapInterval2.adpfTotalDurationNanos)
+
+        // 3. Filament explicitGpuFallenBehind inflates ADPF total duration past target interval
+        // without fabricating a synthetic GPU duration when gpuWaitNanos is omitted.
         nowNs += 16_666_667L
         val gpuBehind = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -740,13 +760,10 @@ class SharedFramePacingCoordinatorTest {
             "GPU-behind frame must inflate ADPF total duration above 60 Hz target",
             gpuBehind.adpfTotalDurationNanos > target60Ns,
         )
-        assertEquals(
-            gpuBehind.adpfTotalDurationNanos - gpuBehind.adpfCpuDurationNanos,
-            gpuBehind.adpfGpuDurationNanos,
-        )
-        assertTrue(gpuBehind.adpfGpuDurationNanos > 0L)
+        assertEquals(0L, gpuBehind.adpfGpuDurationNanos)
 
-        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval.
+        // 4. Missed V-Sync deadline inflates ADPF total to at least the presented interval while
+        // reporting only the measured GLES gpuWaitNanos when swapInterval <= 1.
         nowNs += 33_333_333L
         val missed = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -754,13 +771,29 @@ class SharedFramePacingCoordinatorTest {
             gpuWaitNanos = 8_000_000L,
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
+            swapInterval = 1,
         )
         assertTrue(missed.deadlineMissed)
         assertEquals(5_000_000L, missed.adpfCpuDurationNanos)
         assertEquals(33_333_333L, missed.adpfTotalDurationNanos)
-        assertEquals(28_333_333L, missed.adpfGpuDurationNanos)
+        assertEquals(8_000_000L, missed.adpfGpuDurationNanos)
 
-        // 5. Skipped beginFrame emits inflated ADPF overrun duration while keeping effectiveFrameDurationNanos == 0.
+        // 5. GLES swapInterval > 1 excludes V-Sync idle wait from adpfGpuDurationNanos.
+        nowNs += 33_333_333L
+        val swapInterval2 = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 12_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 30f,
+            swapInterval = 2,
+        )
+        assertEquals(4_500_000L, swapInterval2.adpfCpuDurationNanos)
+        assertEquals(0L, swapInterval2.adpfGpuDurationNanos)
+
+        // 6. Skipped beginFrame emits inflated ADPF overrun total duration with 0L GPU duration
+        // while keeping effectiveFrameDurationNanos == 0.
         val skipped = coordinator.recordSkippedFrame(
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
@@ -772,11 +805,7 @@ class SharedFramePacingCoordinatorTest {
             "Skipped frame must report overrun ADPF total duration above 60 Hz target",
             skipped.adpfTotalDurationNanos > target60Ns,
         )
-        assertEquals(
-            skipped.adpfTotalDurationNanos - skipped.adpfCpuDurationNanos,
-            skipped.adpfGpuDurationNanos,
-        )
-        assertTrue(skipped.adpfGpuDurationNanos > 0L)
+        assertEquals(0L, skipped.adpfGpuDurationNanos)
     }
 
     @Test
@@ -1424,5 +1453,408 @@ class SharedFramePacingCoordinatorTest {
         assertTrue(afterUpgrade.vsyncDirty)
         assertEquals(120f, afterUpgrade.decision.targetFps, 0.01f)
         assertEquals(1, afterUpgrade.decision.vsyncInterval)
+    }
+
+    @Test
+    fun `preferPowerEfficiency activates for Battery Saver, Game Mode Battery, Picture-in-Picture, and thermal pressure and resets on recovery`() {
+        val coordinator = createCoordinator()
+        val normal = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = false, batteryPercent = 80),
+        )
+
+        val baseline = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertFalse(baseline.preferPowerEfficiency)
+        assertFalse(coordinator.preferPowerEfficiency)
+
+        // 1. In-app Battery Saver toggle.
+        val appSaver = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = true,
+        )
+        assertTrue(appSaver.preferPowerEfficiency)
+        assertTrue(appSaver.preferPowerEfficiencyChanged)
+        assertTrue(coordinator.preferPowerEfficiency)
+
+        val appSaverOff = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(appSaverOff.preferPowerEfficiency)
+        assertTrue(appSaverOff.preferPowerEfficiencyChanged)
+
+        // 2. OS Battery Saver.
+        val osSaver = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(osPowerSaveMode = true)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(osSaver.preferPowerEfficiency)
+        assertTrue(osSaver.preferPowerEfficiencyChanged)
+
+        val osSaverOff = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(osSaverOff.preferPowerEfficiency)
+        assertTrue(osSaverOff.preferPowerEfficiencyChanged)
+
+        // 3. Android Game Mode BATTERY.
+        val gameBattery = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(gameMode = AndroidGameMode.BATTERY)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(gameBattery.preferPowerEfficiency)
+        assertTrue(gameBattery.preferPowerEfficiencyChanged)
+
+        val gameStandard = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(gameMode = AndroidGameMode.STANDARD)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(gameStandard.preferPowerEfficiency)
+        assertTrue(gameStandard.preferPowerEfficiencyChanged)
+
+        // 4. Picture-in-Picture mode.
+        val pipOn = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(inPictureInPicture = true)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(pipOn.preferPowerEfficiency)
+        assertTrue(pipOn.preferPowerEfficiencyChanged)
+
+        val pipOff = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(pipOff.preferPowerEfficiency)
+        assertTrue(pipOff.preferPowerEfficiencyChanged)
+
+        // 5. Thermal pressure: ELEVATED (PRE_THROTTLE) and THROTTLING (THROTTLED), then recovery to NONE.
+        val elevated = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(thermalHeadroom = 0.80f)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertEquals(ThermalPressure.ELEVATED, normal.powerState.copy(thermalHeadroom = 0.80f).thermalPressure)
+        assertTrue(elevated.preferPowerEfficiency)
+        assertTrue(elevated.preferPowerEfficiencyChanged)
+
+        val throttled = coordinator.syncDisplayTelemetry(
+            telemetry = normal.copy(powerState = normal.powerState.copy(thermalThrottling = true)),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertTrue(throttled.preferPowerEfficiency)
+        assertFalse("Already active preferPowerEfficiency should not report changed", throttled.preferPowerEfficiencyChanged)
+
+        val recovered = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(recovered.preferPowerEfficiency)
+        assertTrue(recovered.preferPowerEfficiencyChanged)
+        assertFalse(coordinator.preferPowerEfficiency)
+
+        // Steady-state no-op preserves current preferPowerEfficiency with preferPowerEfficiencyChanged == false.
+        val steady = coordinator.syncDisplayTelemetry(
+            telemetry = normal,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+        )
+        assertFalse(steady.preferPowerEfficiency)
+        assertFalse(steady.preferPowerEfficiencyChanged)
+    }
+
+    @Test
+    fun `rendered frames above 250 ms clamp into EMA, count as overloaded, never increment healthyFrames, and step down to CONSERVE`() {
+        val gov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        // Drive EMA low first so a single >250 ms frame at 24 FPS would still leave EMA below pressureThresholdMs
+        // if severe stalls were not explicitly classified as overloaded.
+        repeat(15) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 4_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+
+        // Repeated 300 ms frames must clamp into EMA, never count as healthy, and step FULL -> BALANCED -> CONSERVE.
+        var previousEma = gov.currentSnapshot.emaFrameTimeMs
+        repeat(3) {
+            val snap = gov.recordFrameTimeNanos(
+                frameDurationNanos = 300_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+            assertTrue("EMA must increase on clamped >250 ms stall", snap.emaFrameTimeMs > previousEma)
+            assertTrue("EMA must remain bounded at 250 ms", snap.emaFrameTimeMs <= AdaptiveFrameGovernor.MAX_FRAME_SAMPLE_MS)
+            previousEma = snap.emaFrameTimeMs
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+
+        // Sustained >250 ms stalls transition BALANCED -> CONSERVE.
+        repeat(3) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 350_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+
+        // Intermittent >250 ms stall while in low-EMA BALANCED must reset healthyFrames and prevent premature step-up.
+        val intermittentGov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 3,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val _ = intermittentGov.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 24f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(BudgetTier.BALANCED, intermittentGov.currentSnapshot.tier)
+
+        // Two healthy frames at 24 FPS (ema < relaxThresholdMs = 32.5 ms) leave healthyFrames one short of step-up.
+        repeat(2) {
+            val _ = intermittentGov.recordFrameTimeNanos(
+                frameDurationNanos = 4_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, intermittentGov.currentSnapshot.tier)
+
+        // A single 320 ms stall must be classified as overloaded (never healthy) and reset healthyFrames to 0.
+        val stallSnap = intermittentGov.recordFrameTimeNanos(
+            frameDurationNanos = 320_000_000L,
+            targetFps = 24f,
+            batterySaverEnabled = false,
+        )
+        assertEquals(BudgetTier.BALANCED, stallSnap.tier)
+
+        // Two more fast frames after the stall cannot reach stepUpThresholdFrames = 3 because healthyFrames was reset.
+        repeat(2) {
+            val _ = intermittentGov.recordFrameTimeNanos(
+                frameDurationNanos = 4_000_000L,
+                targetFps = 24f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(
+            "Intermittent >250 ms stall must reset healthyFrames and prevent premature step-up",
+            BudgetTier.BALANCED,
+            intermittentGov.currentSnapshot.tier,
+        )
+    }
+
+    @Test
+    fun `Filament CPU deadline misses trigger V-Sync and budget step-down even when explicitGpuFallenBehind is false`() {
+        val coordinator = createCoordinator(
+            stepDownBehindFrames = 3,
+            stepUpHealthyFrames = 5,
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 5,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+        assertFalse(coordinator.isGpuOverloaded)
+
+        // Baseline frame establishes presentation timestamp.
+        var nowNs = 1_000_000_000L
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+
+        // Sustained Filament CPU-bound frames (25 ms work > 16.67 ms + 2 ms tolerance) with explicitGpuFallenBehind = false.
+        var sawVsyncStepDown = false
+        var sawBalanced = false
+        repeat(8) {
+            nowNs += 25_000_000L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 25_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+            )
+            assertTrue("CPU work above 60 Hz deadline must flag deadlineMissed", result.deadlineMissed)
+            if (result.vsyncDirty && coordinator.isGpuOverloaded) {
+                sawVsyncStepDown = true
+            }
+            if (result.budget.tier == BudgetTier.BALANCED) {
+                sawBalanced = true
+            }
+        }
+        assertTrue("CPU deadline misses must step down AdaptiveVSyncController even when explicitGpuFallenBehind is false", sawVsyncStepDown)
+        assertTrue("Expected isGpuOverloaded to be true after sustained Filament CPU misses", coordinator.isGpuOverloaded)
+        assertTrue("Expected governor to step through BALANCED", sawBalanced)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `multi-second stalls keep EMA bounded at 250 ms and recover cleanly to FULL after healthy frames`() {
+        val coordinator = createCoordinator(
+            stepDownBehindFrames = 3,
+            stepUpHealthyFrames = 5,
+            stepDownThresholdFrames = 3,
+            stepUpThresholdFrames = 5,
+        )
+        val fixed60Hz = DisplayPowerTelemetry(refreshRateHz = 60f)
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var nowNs = 1_000_000_000L
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+        )
+
+        // Repeated 5-second stalls drive governor to CONSERVE while keeping emaFrameTimeMs <= 250 ms.
+        repeat(40) {
+            nowNs += 5_000_000_000L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+            )
+            assertTrue(
+                "EMA must stay clamped at or below 250 ms during multi-second stalls (was ${result.budget.emaFrameTimeMs})",
+                result.budget.emaFrameTimeMs <= AdaptiveFrameGovernor.MAX_FRAME_SAMPLE_MS,
+            )
+        }
+        assertTrue(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+
+        // Healthy 60 Hz frames decay the bounded 250 ms EMA and recover both V-Sync and BudgetTier.FULL.
+        repeat(45) {
+            nowNs += 16_666_667L
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 5_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+            )
+        }
+        assertFalse("V-Sync load step-down should recover after sustained healthy frames", coordinator.isGpuOverloaded)
+        assertEquals("Governor should recover to FULL without unbounded EMA decay delay", BudgetTier.FULL, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `lifecycle reset and cubemap capture prevent multi-second pause gaps from triggering false stall overloads`() {
+        val coordinator = createCoordinator(
+            stepDownBehindFrames = 1,
+            stepUpHealthyFrames = 5,
+            stepDownThresholdFrames = 1,
+            stepUpThresholdFrames = 5,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        // 1. Lifecycle reset before a 2-second pause suppresses false stall on the first resumed frame.
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        val _ = coordinator.resetOnLifecycleTransition(
+            resetRenderedTimestamp = true,
+            resetLoadState = true,
+        )
+        assertEquals(0L, coordinator.lastPresentedFrameNanos)
+
+        val resumedAfterPause = coordinator.recordRenderedFrame(
+            frameTimeNanos = 3_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(0L, resumedAfterPause.presentedIntervalNanos)
+        assertFalse(resumedAfterPause.deadlineMissed)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        // 2. Cubemap capture clears lastPresentedFrameNanos so the next normal frame after a 1-second gap is not a stall.
+        val cubemapFrame = coordinator.recordRenderedFrame(
+            frameTimeNanos = 4_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            capturingCubemap = true,
+        )
+        assertEquals(0L, cubemapFrame.presentedIntervalNanos)
+        assertEquals(0L, coordinator.lastPresentedFrameNanos)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        val resumedAfterCubemap = coordinator.recordRenderedFrame(
+            frameTimeNanos = 5_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(0L, resumedAfterCubemap.presentedIntervalNanos)
+        assertFalse(resumedAfterCubemap.deadlineMissed)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
     }
 }

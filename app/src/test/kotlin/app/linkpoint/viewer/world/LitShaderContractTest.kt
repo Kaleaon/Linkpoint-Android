@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.SpotProjector
+import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -468,5 +470,108 @@ class LitShaderContractTest {
             MaterialBuilder.ReflectionMode.DEFAULT,
             MobileMaterialCompiler.mapReflectionMode("ibl"),
         )
+    }
+
+    @Test
+    fun allLitShadersDecodeSpotProjectorSamplesOnlyWhenFlagExceedsOnePointFive() {
+        for (spec in litShaders) {
+            val src = mat(spec.fileName)
+            assertTrue(
+                "${spec.fileName}: must guard projPlcol.rgb srgbToLinear decode with uUseProjector > 1.5",
+                src.contains("vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n                    }"),
+            )
+            assertTrue(
+                "${spec.fileName}: must guard projAmbTex.rgb srgbToLinear decode with uUseProjector > 1.5",
+                src.contains("vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n                    }"),
+            )
+        }
+    }
+
+    @Test
+    fun terrainMaterialDecodesFallbackSrgbDetailEmissiveAndProjectorOnlyWhenFlagExceedsOnePointFive() {
+        val src = mat("terrain.mat")
+        assertTrue(
+            "terrain.mat must decode detail XY sample via srgbToLinear when useDetail > 1.5",
+            src.contains("if (useDetail > 1.5) {\n            cXY = srgbToLinear(cXY);\n        }"),
+        )
+        assertTrue(
+            "terrain.mat must decode triplanar detail XZ/YZ samples via srgbToLinear when useDetail > 1.5",
+            src.contains("if (useDetail > 1.5) {\n            cXZ = srgbToLinear(cXZ);\n            cYZ = srgbToLinear(cYZ);\n        }"),
+        )
+        assertTrue(
+            "terrain.mat must decode emissive XY sample via srgbToLinear when useEmissive > 1.5",
+            src.contains("if (useEmissive > 1.5) {\n            eXY = srgbToLinear(eXY);\n        }"),
+        )
+        assertTrue(
+            "terrain.mat must decode triplanar emissive XZ/YZ samples via srgbToLinear when useEmissive > 1.5",
+            src.contains("if (useEmissive > 1.5) {\n            eXZ = srgbToLinear(eXZ);\n            eYZ = srgbToLinear(eYZ);\n        }"),
+        )
+        assertTrue(
+            "terrain.mat must decode projector diffuse sample via srgbToLinear when uUseProjector > 1.5",
+            src.contains("vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n                    }"),
+        )
+        assertTrue(
+            "terrain.mat must decode projector ambient sample via srgbToLinear when uUseProjector > 1.5",
+            src.contains("vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);\n                    if (materialParams.uUseProjector > 1.5) {\n                        projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n                    }"),
+        )
+    }
+
+    @Test
+    fun projectorUniformStateTracksShaderSrgbDecodeAcrossUpdatesAndReplacements() {
+        val state = ProjectorUniformState<String>()
+        val projector = SpotProjector(
+            localId = 1L,
+            texture = java.util.UUID.randomUUID(),
+            origin = Vec3(0f, 0f, 5f),
+            axis = Vec3(0f, 0f, -1f),
+            right = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 1f, 0f),
+            tanHalfFov = 0.5f,
+            aspect = 1f,
+            near = 0.1f,
+            far = 10.1f,
+            range = 10f,
+            focus = 0f,
+            ambiance = 0.1f,
+            projLod = 8f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            falloff = 1f,
+            size = 10f,
+            center = Vec3(0f, 0f, 0f),
+        )
+        val texA = "proj-a"
+        val texB = "proj-b"
+
+        assertEquals(
+            ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_ONLY,
+            state.updateProjector(projector, texA, requiresShaderSrgbDecode = false),
+        )
+        assertFalse(state.currentProjectorRequiresShaderSrgbDecode)
+
+        // Same projector & texture with changed decode requirement must re-apply.
+        assertEquals(
+            ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_ONLY,
+            state.updateProjector(projector, texA, requiresShaderSrgbDecode = true),
+        )
+        assertTrue(state.currentProjectorRequiresShaderSrgbDecode)
+
+        // Stationary frame with identical decode flag returns NONE.
+        assertEquals(
+            ProjectorUniformState.ReprojectAction.NONE,
+            state.updateProjector(projector, texA, requiresShaderSrgbDecode = true),
+        )
+
+        // Preview promotion / replacement updates currentProjectorRequiresShaderSrgbDecode.
+        state.onProjectorTextureReplaced(texB, replacementRequiresShaderSrgbDecode = false)
+        assertFalse(state.currentProjectorRequiresShaderSrgbDecode)
+
+        state.onProjectorTextureReplaced(texA, replacementRequiresShaderSrgbDecode = true)
+        assertTrue(state.currentProjectorRequiresShaderSrgbDecode)
+
+        // Eviction clears decode flag.
+        state.onProjectorTextureReplaced(null, replacementRequiresShaderSrgbDecode = true)
+        assertFalse(state.currentProjectorRequiresShaderSrgbDecode)
     }
 }

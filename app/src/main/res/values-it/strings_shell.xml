@@ -27,7 +27,9 @@
     <string name="custom_grid_nearby_heading">Grid nelle vicinanze</string>
     <string name="custom_grid_nearby_item_cd">Seleziona grid vicino %1$s su %2$s</string>
     <string name="custom_grid_nearby_scanning">Ricerca sulla rete Wi-Fi…</string>
+    <string name="dest_grid_console_all_count">TUTTI: %1$d</string>
     <string name="dest_grid_console_clear">CANCELLA</string>
+    <string name="dest_grid_console_clear_filter">CANCELLA FILTRO</string>
     <string name="dest_grid_console_cleared_notice">Registri di telemetria della console cancellati</string>
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="one">%1$d voce di registro copiata negli appunti</item>
@@ -39,10 +41,20 @@
     <string name="dest_grid_console_download_failed_notice">Esportazione dei registri non riuscita: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Registri esportati in %1$s</string>
     <string name="dest_grid_console_empty">Nessuna voce di telemetria registrata.</string>
-    <string name="dest_grid_console_entries_count">VOCI: %1$d</string>
+    <string name="dest_grid_console_empty_all_severities_off">Tutti i filtri di gravità sono disattivati. Attiva un livello o cancella i filtri per visualizzare i registri nel buffer.</string>
+    <string name="dest_grid_console_empty_filter_no_match">Nessun registro nel buffer corrisponde ai filtri di gravità e ricerca attivi.</string>
+    <string name="dest_grid_console_empty_query_no_match">Nessun registro nel buffer corrisponde a \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERRORI: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nessun errore di telemetria registrato.</string>
     <string name="dest_grid_console_filter_label">Filtra registri di telemetria</string>
+    <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_pause">PAUSA</string>
+    <string name="dest_grid_console_resume">RIPRENDI</string>
+    <plurals name="dest_grid_console_resume_buffered">
+        <item quantity="one">RIPRENDI (+%1$d nuovo)</item>
+        <item quantity="many">RIPRENDI (+%1$d nuovi)</item>
+        <item quantity="other">RIPRENDI (+%1$d nuovi)</item>
+    </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="one">Registro telemetria live (%1$d voce)</item>
         <item quantity="many">Registro telemetria live (%1$d voci)</item>
@@ -272,6 +284,7 @@
         <item quantity="other">Carica altro (%1$d rimanenti)</item>
     </plurals>
     <string name="offline_hub_chat_loading_more">Caricamento di altri…</string>
+    <string name="offline_hub_chat_queue_im_reply">Accoda risposta IM</string>
     <string name="offline_hub_chat_search_label">Cerca trascrizioni</string>
     <string name="offline_hub_chat_search_placeholder">Filtra per residente, canale o messaggio</string>
     <string name="offline_hub_chat_share_failed">Condivisione non riuscita: %1$s</string>
@@ -302,12 +315,71 @@
     <string name="offline_hub_outfits_filter_all">Tutti (%1$d)</string>
     <string name="offline_hub_outfits_filter_pinned">Fissati (%1$d)</string>
     <string name="offline_hub_outfits_pinned_badge">Fissato</string>
+    <string name="offline_hub_outfits_queued_next_login">In coda per l\'accesso</string>
     <string name="offline_hub_outfits_search_label">Cerca outfit</string>
     <string name="offline_hub_outfits_search_placeholder">Filtra per nome outfit</string>
+    <string name="offline_hub_outfits_wear_next_login">Indossa al prossimo accesso</string>
     <string name="offline_hub_read_only_badge">Dati offline di sola lettura</string>
+    <string name="offline_hub_status_offline_empty">Modalità offline · Metti in coda risposte, note e completi per il prossimo accesso</string>
+    <plurals name="offline_hub_status_offline_queued">
+        <item quantity="one">Modalità offline · %1$d elemento in coda per il prossimo accesso</item>
+        <item quantity="many">Modalità offline · %1$d elementi in coda per il prossimo accesso</item>
+        <item quantity="other">Modalità offline · %1$d elementi in coda per il prossimo accesso</item>
+    </plurals>
     <string name="offline_hub_tab_chat_logs">Log chat</string>
     <string name="offline_hub_tab_landmarks">Segnaposto</string>
+    <string name="offline_hub_tab_outbox">Posta in uscita</string>
+    <string name="offline_hub_tab_outbox_count">Posta in uscita (%1$d)</string>
     <string name="offline_hub_tab_outfits">Abiti</string>
+    <string name="offline_outbox_action_cancel">Annulla</string>
+    <string name="offline_outbox_action_discard">Elimina</string>
+    <string name="offline_outbox_action_edit">Modifica</string>
+    <string name="offline_outbox_action_queue">Accoda</string>
+    <string name="offline_outbox_action_retry">Riprova</string>
+    <string name="offline_outbox_action_save">Salva</string>
+    <string name="offline_outbox_banner_dismiss_cd">Chiudi avviso posta in uscita</string>
+    <string name="offline_outbox_banner_review">Rivedi</string>
+    <plurals name="offline_outbox_banner_subtitle">
+        <item quantity="one">%1$d elemento in coda pronto per la revisione</item>
+        <item quantity="many">%1$d elementi in coda pronti per la revisione</item>
+        <item quantity="other">%1$d elementi in coda pronti per la revisione</item>
+    </plurals>
+    <string name="offline_outbox_banner_title">Posta in uscita pronta</string>
+    <string name="offline_outbox_compose_notecard">Nuova bozza nota</string>
+    <string name="offline_outbox_empty">Nessuna azione in coda per questo account. Scrivi una nota, accoda una risposta IM dai registri chat o scegli un completo per il prossimo accesso.</string>
+    <string name="offline_outbox_empty_content">Inserisci del contenuto prima di salvare.</string>
+    <string name="offline_outbox_encryption_unavailable">La crittografia sicura Keystore non è disponibile su questo dispositivo. Gli elementi offline non possono essere salvati in chiaro.</string>
+    <string name="offline_outbox_im_dialog_body_label">Messaggio</string>
+    <string name="offline_outbox_im_dialog_body_placeholder">Scrivi la risposta per il prossimo accesso</string>
+    <string name="offline_outbox_im_dialog_edit_title">Modifica IM in coda</string>
+    <string name="offline_outbox_im_dialog_recipient">Destinatario: %1$s</string>
+    <string name="offline_outbox_im_dialog_title">Accoda risposta IM</string>
+    <string name="offline_outbox_im_queued_status">Risposta IM per %1$s messa in coda.</string>
+    <string name="offline_outbox_item_im_title">IM a %1$s</string>
+    <string name="offline_outbox_item_notecard_title">Nota · %1$s</string>
+    <string name="offline_outbox_item_outfit_add">Indossa completo (aggiungi)</string>
+    <string name="offline_outbox_item_outfit_replace">Indossa completo (sostituisci)</string>
+    <string name="offline_outbox_notecard_body_label">Contenuto</string>
+    <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d byte UTF-8</string>
+    <string name="offline_outbox_notecard_desc_label">Descrizione (opzionale)</string>
+    <string name="offline_outbox_notecard_dialog_edit_title">Modifica bozza nota</string>
+    <string name="offline_outbox_notecard_dialog_title">Bozza nota offline</string>
+    <string name="offline_outbox_notecard_title_label">Titolo</string>
+    <string name="offline_outbox_notecard_too_large">La nota supera il limite di %1$d byte UTF-8.</string>
+    <string name="offline_outbox_outfit_dialog_edit_title">Modifica completo in coda</string>
+    <string name="offline_outbox_outfit_queued_status">\"%1$s\" in coda per il prossimo accesso.</string>
+    <string name="offline_outbox_outfit_replace_label">Sostituisci completo attuale</string>
+    <string name="offline_outbox_queue_full">Limite posta in uscita raggiunto (%1$d elementi). Elimina o sincronizza prima gli elementi esistenti.</string>
+    <string name="offline_outbox_review_later">Più tardi</string>
+    <string name="offline_outbox_review_sheet_subtitle">Conferma le azioni in coda prima dell\'invio da questo account.</string>
+    <string name="offline_outbox_review_sheet_title">Rivedi posta in uscita offline</string>
+    <string name="offline_outbox_review_sync_all">Sincronizza tutto (%1$d)</string>
+    <string name="offline_outbox_review_sync_selected">Sincronizza selezionati (%1$d)</string>
+    <string name="offline_outbox_review_syncing">Sincronizzazione…</string>
+    <string name="offline_outbox_stale_badge">Oltre 24 ore</string>
+    <string name="offline_outbox_status_failed">Non riuscito</string>
+    <string name="offline_outbox_status_pending">In attesa</string>
+    <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Consenti audio della parcella su rete a consumo</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -468,6 +540,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS raccolta bug</string>
     <string name="shell_bug_report_capabilities">Capacità (%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">Segnalazioni acquisite (%1$d)</string>
+    <string name="shell_bug_report_captured_test">Segnalazione di test sanitizzata acquisita.</string>
     <string name="shell_bug_report_capturing_and_sending">Acquisizione e invio…</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Cancella</string>
@@ -483,9 +556,11 @@
     <string name="shell_bug_report_confirm_clear_shader_cache_action">Svuota cache</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">Elimina tutti i file della cache shader mobile .filamat compilati. Verranno ricompilati al prossimo caricamento della vista 3D.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">Svuotare la cache shader?</string>
+    <string name="shell_bug_report_copied_fingerprint">Segnalazione %1$s copiata negli appunti.</string>
     <string name="shell_bug_report_copy_markdown">Copia Markdown</string>
     <string name="shell_bug_report_copy_report">Copia report</string>
     <string name="shell_bug_report_copy_report_cd">Copia segnalazione</string>
+    <string name="shell_bug_report_could_not_load_image">Impossibile caricare l\'immagine selezionata.</string>
     <string name="shell_bug_report_crash_banner_title">Arresto anomalo rilevato — Invia segnalazione</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Gli shader .mat personalizzati vengono compilati nativamente sul dispositivo in binari OpenGL ES .filamat e salvati nella cache.</string>
     <string name="shell_bug_report_delete_report_cd">Elimina segnalazione</string>
@@ -494,6 +569,7 @@
 Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Chiudi avviso report di crash</string>
     <string name="shell_bug_report_downloads">Download: %1$s</string>
+    <string name="shell_bug_report_downloads_export_failed">Esportazione in Download non riuscita: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">L\'endpoint deve essere un URL https:// valido (oppure http://localhost per test locali).</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">Apri la scheda Mondo 3D per inizializzare Filament e popolare le metriche dei materiali in tempo reale.</string>
     <plurals name="shell_bug_report_env_profile_matches">
@@ -558,10 +634,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_all_downloads_cd">Salva tutte le segnalazioni acquisite nella cartella Download</string>
     <string name="shell_bug_report_save_crash_downloads_cd">Salva report di crash nella cartella Download</string>
     <string name="shell_bug_report_save_endpoint">Salva endpoint</string>
+    <string name="shell_bug_report_save_failed">Salvataggio non riuscito: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Salva segnalazione manuale nella cartella Download</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salva segnalazione in Download</string>
     <string name="shell_bug_report_save_snapshot">Salva istantanea</string>
     <string name="shell_bug_report_save_to_downloads">Salva in Download</string>
+    <string name="shell_bug_report_saved_to">Salvato in %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scansiona mesh 3D caricate</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scansiona mesh 3D caricate, mappe sculpt, prim procedurali e matrici bind-shape del rig per normali/avvolgimento invertiti, coordinate UV invertite e scala negativa.</string>
     <string name="shell_bug_report_send_bug_report">Invia segnalazione bug</string>
@@ -575,6 +653,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_send_pending_now">Invia segnalazioni in sospeso (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">Invia ora le segnalazioni in sospeso all’endpoint di log configurato</string>
     <string name="shell_bug_report_send_to_endpoint">Invia al server di segnalazione</string>
+    <plurals name="shell_bug_report_sending_pending">
+        <item quantity="one">Invio di %1$d segnalazione in sospeso all\'endpoint…</item>
+        <item quantity="many">Invio di %1$d segnalazioni in sospeso all\'endpoint…</item>
+        <item quantity="other">Invio di %1$d segnalazioni in sospeso all\'endpoint…</item>
+    </plurals>
     <string name="shell_bug_report_sending_reports">Invio segnalazioni…</string>
     <string name="shell_bug_report_sending_to_endpoint">Invio al server…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostica sessione · %1$s</string>
@@ -584,6 +667,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_share_report_cd">Condividi segnalazione</string>
     <string name="shell_bug_report_short_summary">Breve riepilogo</string>
     <string name="shell_bug_report_snapshot_attached_cd">Istantanea allegata a %1$s</string>
+    <string name="shell_bug_report_snapshot_attached_dims">Istantanea (%1$dx%2$d) allegata alla segnalazione.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Scegli un\'immagine sotto o scatta da Mondo 3D / Phototools.</string>
     <string name="shell_bug_report_status_error">Errore</string>
@@ -609,6 +693,25 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_link">LINK</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_dest_account_create_failed">Impossibile creare l\'account: %1$s</string>
+    <string name="shell_dest_account_saved">Account locale %1$s salvato.</string>
+    <string name="shell_dest_invalid_input">input non valido</string>
+    <string name="shell_dest_oar_export_failed">Esportazione OAR non riuscita: %1$s</string>
+    <plurals name="shell_dest_oar_exported">
+        <item quantity="one">Esportato %1$d prim (%2$s).</item>
+        <item quantity="many">Esportati %1$d prim (%2$s).</item>
+        <item quantity="other">Esportati %1$d prim (%2$s).</item>
+    </plurals>
+    <string name="shell_dest_oar_import_failed">Importazione OAR non riuscita: %1$s</string>
+    <plurals name="shell_dest_oar_imported">
+        <item quantity="one">Importato %1$d prim (%2$d voci archivio) da %3$s.</item>
+        <item quantity="many">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
+        <item quantity="other">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
+    </plurals>
+    <string name="shell_dest_oar_open_failed">Impossibile aprire il file OAR di destinazione</string>
+    <string name="shell_dest_password_reset_failed">Reimpostazione password non riuscita: %1$s</string>
+    <string name="shell_dest_password_updated">Password aggiornata per %1$s.</string>
+    <string name="shell_dest_unknown_error">errore sconosciuto</string>
     <string name="shell_dev_3d_hud_active_subtitle">Overlay mobile Ispeziona 3D attivo sulla vista Mondo</string>
     <string name="shell_dev_3d_hud_disabled_summary">Disattivato — nasconde ispettore oggetti 3D, filtri isolamento livelli e HUD di autodiagnosi dalla vista Mondo.</string>
     <string name="shell_dev_3d_hud_enabled_summary">Attivato — mostra il pulsante mobile Ispeziona 3D per toccare e ispezionare, isolare livelli, controllare mesh e lanciare autodiagnosi.</string>
@@ -646,6 +749,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
+    <string name="shell_grid_splash_http_error">La pagina ha restituito HTTP %1$s</string>
     <string name="shell_grid_splash_live_status_unavailable">Stato live non disponibile</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nessun URL Guida alle destinazioni configurato per %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
@@ -656,6 +760,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_refresh_info_cd">Aggiorna info griglia</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Aggiorna info grid live</string>
     <string name="shell_grid_splash_reload">Ricarica</string>
+    <string name="shell_grid_splash_renderer_closed">Renderer anteprima web chiuso — tocca Ricarica o Apri nel browser.</string>
     <string name="shell_grid_splash_start_destination_selected">Destinazione iniziale selezionata</string>
     <string name="shell_grid_splash_status">Stato: %1$s</string>
     <string name="shell_grid_splash_subtitle">Schermata live griglia e destinazioni</string>
@@ -768,6 +873,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Le password vengono inviate solo al servizio di accesso della grid e non vengono salvate su questo dispositivo.</string>
     <string name="shell_login_password_optional">Password (facoltativa)</string>
     <string name="shell_login_password_saved_disclosure">Le password salvate e gli hash MFA sono crittografati a riposo in Android Keystore e inviati solo alla grid selezionata.</string>
+    <string name="shell_login_qr_destination_set">Destinazione impostata: %1$s</string>
+    <string name="shell_login_qr_mcp_hint">I codici QR MCP vengono scansionati dal tuo client IA esterno.</string>
     <string name="shell_login_read_the_terms_of_service">Leggi i Termini di servizio di %1$s</string>
     <string name="shell_login_region_region_x_y_z">Regione, Regione/x/y/z o SLurl</string>
     <string name="shell_login_remember_name">Ricorda il mio nome su questo dispositivo</string>
@@ -801,6 +908,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Il tuo pianeta offline personale, generato dal seme %1$d. Cammina tutto intorno — passando per entrambi i poli. Nessun account richiesto.</string>
     <string name="shell_login_world_seed">Mondo · seme %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Accesso grid</string>
+    <string name="shell_logs_cleared">Log salvati cancellati.</string>
+    <string name="shell_logs_open_dest_failed">Impossibile aprire il file di destinazione.</string>
+    <string name="shell_logs_share_failed">Condivisione non riuscita: %1$s</string>
+    <string name="shell_logs_share_unavailable">Condivisione non disponibile su questo dispositivo.</string>
     <string name="shell_mcp_agent_safety_kill_switch">Sicurezza agenti e arresto di emergenza</string>
     <string name="shell_mcp_allowlisted_host_active">Host consentito attivo: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Arresto di emergenza attivato</string>

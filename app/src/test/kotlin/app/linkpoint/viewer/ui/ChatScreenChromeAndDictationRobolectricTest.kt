@@ -9,12 +9,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -27,6 +32,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.ChatTranslationController
@@ -459,5 +465,186 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val _ = searchBtn.performClick()
         composeRule.waitForIdle()
         assertEquals("SEARCH", host.activeAppTab.value)
+    }
+
+    @Test
+    fun localChatComposerShowsLiveChannelBadgeAndChannelAwareTalkBackDescription() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.chatDrafts.clear(ChatDraftKey.Local)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(360.dp).fillMaxSize()) {
+                    ChatScreen(host)
+                }
+            }
+        }
+
+        val channelBadge = composeRule.onNodeWithTag("local_chat_channel_label")
+        val input = composeRule.onNodeWithTag("chat_composer_input")
+        val rangeSwitch = composeRule.onNodeWithTag("chat_shout_switch")
+
+        // Default state: Ch 0, Say range, >= 48.dp range switch touch target.
+        val _ = channelBadge.assertIsDisplayed().assertTextEquals("Ch 0")
+        val _ = input.assertIsDisplayed()
+            .assertContentDescriptionEquals("Local chat message on channel 0 (Say)")
+        val _ = rangeSwitch.assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Positive channel prefix updates badge and TalkBack description live.
+        input.performTextReplacement("/1 dance")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch 1")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel 1 (Say)")
+
+        // Negative channel prefix updates badge and TalkBack description live.
+        input.performTextReplacement("/-42 reset")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch -42")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel -42 (Say)")
+
+        // Non-numeric slash commands keep Ch 0 and reflect range overrides in TalkBack description.
+        input.performTextReplacement("/tp 128 128 30")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch 0")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel 0 (Say)")
+
+        input.performTextReplacement("/shout hi")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch 0")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel 0 (Shout)")
+
+        input.performTextReplacement("/whisper psst")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch 0")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel 0 (Whisper)")
+
+        // Range switch still cycles Say -> Shout -> Whisper and updates TalkBack description.
+        input.performTextReplacement("")
+        composeRule.waitForIdle()
+        val _ = rangeSwitch.performClick()
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch 0")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel 0 (Shout)")
+
+        // /say overrides Shout range back to Say in TalkBack description.
+        input.performTextReplacement("/say hi")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertTextEquals("Ch 0")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel 0 (Say)")
+
+        // Long negative channel number renders on one line while preserving usable input width.
+        input.performTextReplacement("/-2147483648 reset")
+        composeRule.waitForIdle()
+        val _ = channelBadge.assertIsDisplayed().assertTextEquals("Ch -2147483648")
+        val _ = input.assertContentDescriptionEquals("Local chat message on channel -2147483648 (Shout)")
+            .assertWidthIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun imAndConferenceComposersOmitLocalChannelBadgeAndRetainHintAccessibilityLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val confId = UUID.randomUUID()
+        val sid = Messages.imSessionId(selfId, peerId)
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Aria Vale",
+                    text = "Hey there!",
+                    sessionId = sid,
+                    outgoing = false,
+                    timestampMs = 1_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceSessions",
+            mapOf(
+                confId to ConferenceSession(
+                    sessionId = confId,
+                    title = "Design Sync",
+                    participantIds = setOf(UUID.randomUUID()),
+                    participantNames = emptyMap(),
+                    startedAtMs = 1_000L,
+                ),
+            ),
+        )
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(360.dp).fillMaxSize()) {
+                    ChatScreen(host)
+                }
+            }
+        }
+
+        // IM thread composer omits local_chat_channel_label and retains IM hint accessibility label.
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_thread_row_$peerId"))
+        val _ = composeRule.onNodeWithTag("im_thread_row_$peerId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Aria Vale"))
+
+        // Conference thread composer omits local_chat_channel_label and retains conference hint label.
+        composeRule.runOnUiThread {
+            host.conferenceTarget.value = confId to "Design Sync"
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Design Sync"))
+    }
+
+    @Test
+    fun groupComposerOmitsLocalChannelBadgeAndRetainsHintAccessibilityLabel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groupId = UUID.randomUUID()
+
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Builders Guild", acceptNotices = true)),
+        )
+        setSessionFlow(host.session, "_activeGroupSessions", setOf(groupId))
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(360.dp).fillMaxSize()) {
+                    ChatScreen(host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("group_thread_chip_$groupId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Builders Guild"))
     }
 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -119,6 +119,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EditHistoryStack
@@ -140,13 +141,18 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -154,9 +160,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 enum class BuildStudioTab(
@@ -423,6 +431,74 @@ private val ROTATION_STEPS = listOf(
     AxisStepOption(45f, "45°"),
 )
 
+private val BUILD_SIZE_RANGE = 0.01f..64f
+
+internal enum class ScaleAxis {
+    X,
+    Y,
+    Z,
+}
+
+private fun sanitizeScaleAnchor(
+    anchor: Vec3,
+    range: ClosedFloatingPointRange<Float> = BUILD_SIZE_RANGE,
+): Vec3 = Vec3(
+    x = anchor.x.takeIf { it.isFinite() && it > 0f }?.coerceIn(range.start, range.endInclusive) ?: range.start,
+    y = anchor.y.takeIf { it.isFinite() && it > 0f }?.coerceIn(range.start, range.endInclusive) ?: range.start,
+    z = anchor.z.takeIf { it.isFinite() && it > 0f }?.coerceIn(range.start, range.endInclusive) ?: range.start,
+)
+
+private fun hasTrailingDecimalSeparator(
+    raw: String,
+    locale: Locale = Locale.getDefault(),
+): Boolean {
+    val trimmed = raw.filterNot(LocaleFormatters::isDirectionalMark).trim()
+    if (trimmed.isEmpty()) return false
+    val last = trimmed.last()
+    val localeSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    return last == '.' || last == ',' || last == '\u066B' || last == localeSeparator
+}
+
+internal fun computeProportionalScale(
+    editedAxis: ScaleAxis,
+    newValue: Float,
+    anchor: Vec3,
+    range: ClosedFloatingPointRange<Float> = BUILD_SIZE_RANGE,
+): Vec3 {
+    val ax = anchor.x.takeIf { it.isFinite() && it > 0f } ?: range.start
+    val ay = anchor.y.takeIf { it.isFinite() && it > 0f } ?: range.start
+    val az = anchor.z.takeIf { it.isFinite() && it > 0f } ?: range.start
+    if (!newValue.isFinite() || newValue <= 0f) {
+        return Vec3(
+            x = ax.coerceIn(range.start, range.endInclusive),
+            y = ay.coerceIn(range.start, range.endInclusive),
+            z = az.coerceIn(range.start, range.endInclusive),
+        )
+    }
+    val editedAnchor = when (editedAxis) {
+        ScaleAxis.X -> ax
+        ScaleAxis.Y -> ay
+        ScaleAxis.Z -> az
+    }
+    val minAxis = minOf(ax, ay, az)
+    val maxAxis = maxOf(ax, ay, az)
+    val minFactor = range.start / minAxis
+    val maxFactor = range.endInclusive / maxAxis
+    if (minFactor > maxFactor) {
+        return Vec3(
+            x = ax.coerceIn(range.start, range.endInclusive),
+            y = ay.coerceIn(range.start, range.endInclusive),
+            z = az.coerceIn(range.start, range.endInclusive),
+        )
+    }
+    val factor = (newValue / editedAnchor).coerceIn(minFactor, maxFactor)
+    return Vec3(
+        x = (ax * factor).coerceIn(range.start, range.endInclusive),
+        y = (ay * factor).coerceIn(range.start, range.endInclusive),
+        z = (az * factor).coerceIn(range.start, range.endInclusive),
+    )
+}
+
 internal fun nudgeAxisDecimal(
     raw: String,
     delta: Float,
@@ -529,6 +605,7 @@ private fun TransformSectionHeader(
     pasteTag: String,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
+    leadingActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -539,6 +616,7 @@ private fun TransformSectionHeader(
             title = title,
             modifier = Modifier.weight(1f),
         )
+        leadingActions?.invoke(this)
         ThemedIconButton(
             onClick = onCopy,
             modifier = Modifier.testTag(copyTag),
@@ -560,6 +638,199 @@ private fun TransformSectionHeader(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun BuildStudioSizeSection(
+    host: ViewerHost,
+    transformFields: BuildStudioTransformFields,
+    copiedSize: Vec3?,
+    isObjectLocked: Boolean,
+    invalidNumberMsg: String,
+    fixInvalidNumbersStatus: String,
+    copiedSizeStatus: String,
+    pastedSizeStatus: String,
+    sizeRatioLockedStatus: String,
+    sizeRatioUnlockedStatus: String,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val onSizeAxisChange: (ScaleAxis, String) -> Unit = { axis, raw ->
+        if (!transformFields.lockSizeAspectRatio) {
+            when (axis) {
+                ScaleAxis.X -> {
+                    transformFields.sx = raw
+                    if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
+                }
+
+                ScaleAxis.Y -> {
+                    transformFields.sy = raw
+                    if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
+                }
+
+                ScaleAxis.Z -> {
+                    transformFields.sz = raw
+                    if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
+                }
+            }
+        } else {
+            val parsed = if (hasTrailingDecimalSeparator(raw)) null else LocaleFormatters.parseDecimalFloat(raw)
+            if (parsed == null || parsed <= 0f) {
+                when (axis) {
+                    ScaleAxis.X -> {
+                        transformFields.sx = raw
+                        if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
+                    }
+
+                    ScaleAxis.Y -> {
+                        transformFields.sy = raw
+                        if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
+                    }
+
+                    ScaleAxis.Z -> {
+                        transformFields.sz = raw
+                        if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
+                    }
+                }
+            } else {
+                val scaled = computeProportionalScale(
+                    editedAxis = axis,
+                    newValue = parsed,
+                    anchor = transformFields.scaleRatioAnchor,
+                    range = BUILD_SIZE_RANGE,
+                )
+                val scaledEdited = when (axis) {
+                    ScaleAxis.X -> scaled.x
+                    ScaleAxis.Y -> scaled.y
+                    ScaleAxis.Z -> scaled.z
+                }
+                val wasClamped = abs(scaledEdited - parsed) > 1e-4f
+                val editedText = if (wasClamped) LocaleFormatters.formatDecimal(scaledEdited, decimals = 3) else raw
+                transformFields.sx = if (axis == ScaleAxis.X) editedText else LocaleFormatters.formatDecimal(scaled.x, decimals = 3)
+                transformFields.sy = if (axis == ScaleAxis.Y) editedText else LocaleFormatters.formatDecimal(scaled.y, decimals = 3)
+                transformFields.sz = if (axis == ScaleAxis.Z) editedText else LocaleFormatters.formatDecimal(scaled.z, decimals = 3)
+                if (transformFields.errors.sx != null || transformFields.errors.sy != null || transformFields.errors.sz != null) {
+                    transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
+                }
+            }
+        }
+    }
+    TransformSectionHeader(
+        title = stringResource(R.string.world_build_studio_size_section),
+        copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
+        pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
+        pasteEnabled = !isObjectLocked && copiedSize != null,
+        copyTag = "build_copy_size",
+        pasteTag = "build_paste_size",
+        leadingActions = {
+            ThemedIconButton(
+                onClick = {
+                    val nextLocked = !transformFields.lockSizeAspectRatio
+                    if (nextLocked) {
+                        val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
+                        val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
+                        val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
+                        if (parsedSx != null && parsedSx > 0f &&
+                            parsedSy != null && parsedSy > 0f &&
+                            parsedSz != null && parsedSz > 0f
+                        ) {
+                            transformFields.reanchorScaleRatio(Vec3(parsedSx, parsedSy, parsedSz))
+                        }
+                    }
+                    transformFields.lockSizeAspectRatio = nextLocked
+                    onStatus(
+                        if (nextLocked) sizeRatioLockedStatus else sizeRatioUnlockedStatus,
+                        false,
+                    )
+                },
+                enabled = !isObjectLocked,
+                checked = transformFields.lockSizeAspectRatio,
+                stateDescription = stringResource(
+                    if (transformFields.lockSizeAspectRatio) {
+                        R.string.world_build_studio_size_lock_ratio_state_on
+                    } else {
+                        R.string.world_build_studio_size_lock_ratio_state_off
+                    },
+                ),
+                modifier = Modifier.testTag("build_size_lock_ratio"),
+            ) {
+                Icon(
+                    imageVector = if (transformFields.lockSizeAspectRatio) {
+                        Icons.Filled.Link
+                    } else {
+                        Icons.Filled.LinkOff
+                    },
+                    contentDescription = stringResource(
+                        if (transformFields.lockSizeAspectRatio) {
+                            R.string.world_build_studio_size_unlock_ratio_cd
+                        } else {
+                            R.string.world_build_studio_size_lock_ratio_cd
+                        },
+                    ),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        onCopy = {
+            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
+            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
+            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
+            transformFields.errors = transformFields.errors.copy(
+                sx = if (parsedSx == null) invalidNumberMsg else null,
+                sy = if (parsedSy == null) invalidNumberMsg else null,
+                sz = if (parsedSz == null) invalidNumberMsg else null,
+            )
+            if (parsedSx == null || parsedSy == null || parsedSz == null) {
+                onStatus(fixInvalidNumbersStatus, true)
+            } else {
+                host.buildTransformClipboard.value =
+                    host.buildTransformClipboard.value.copy(
+                        size = Vec3(parsedSx, parsedSy, parsedSz),
+                    )
+                onStatus(copiedSizeStatus, false)
+            }
+        },
+        onPaste = {
+            val copied = copiedSize ?: return@TransformSectionHeader
+            transformFields.sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
+            transformFields.sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
+            transformFields.sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
+            transformFields.reanchorScaleRatio(copied)
+            transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
+            onStatus(pastedSizeStatus, false)
+        },
+    )
+    ResponsiveAxisTripleRow(
+        firstValue = transformFields.sx,
+        onFirstChange = { onSizeAxisChange(ScaleAxis.X, it) },
+        firstLabel = stringResource(R.string.world_build_studio_size_x),
+        secondValue = transformFields.sy,
+        onSecondChange = { onSizeAxisChange(ScaleAxis.Y, it) },
+        secondLabel = stringResource(R.string.world_build_studio_size_y),
+        thirdValue = transformFields.sz,
+        onThirdChange = { onSizeAxisChange(ScaleAxis.Z, it) },
+        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+        host = host,
+        firstTag = "build_size_x",
+        secondTag = "build_size_y",
+        thirdTag = "build_size_z",
+        firstError = transformFields.errors.sx,
+        secondError = transformFields.errors.sy,
+        thirdError = transformFields.errors.sz,
+        stepOptions = POSITION_SIZE_STEPS,
+        decimals = 3,
+        valueRange = BUILD_SIZE_RANGE,
+        stepTagPrefix = "build_size",
+        enabled = !isObjectLocked,
+    )
+    if (transformFields.lockSizeAspectRatio) {
+        Text(
+            text = stringResource(R.string.world_build_studio_size_ratio_locked_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("build_size_lock_ratio_hint"),
+        )
     }
 }
 
@@ -817,10 +1088,10 @@ fun BuildStudioSheet(
         mutableStateOf<String?>(null)
     }
     val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
-        is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel)
-        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary)
-        is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason)
-        is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason)
+        is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel.asString())
+        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary.asString())
+        is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason.asString())
+        is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason.asString())
         UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
@@ -841,7 +1112,7 @@ fun BuildStudioSheet(
         val card = readingNotecard ?: return@LaunchedEffect
         val taskId = objId ?: run {
             notecardLoading = false
-            notecardError = "Object ID is unavailable."
+            notecardError = resources.getString(R.string.world_build_studio_notecard_object_id_unavailable)
             return@LaunchedEffect
         }
         notecardLoading = true
@@ -1163,13 +1434,13 @@ fun BuildStudioSheet(
 
         // Pinned compact single-row multi-select / Link & Delink strip
         if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
-            Surface(
-                color = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth().testTag("build_multiselect_bar"),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1205,7 +1476,7 @@ fun BuildStudioSheet(
                         )
                         if (selectedObject != null) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -1267,7 +1538,14 @@ fun BuildStudioSheet(
                                         onLinkSelected()
                                     }
                                 ) {
-                                    setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
+                                    setStatus(
+                                        resources.getQuantityString(
+                                            R.plurals.world_build_studio_linked_prims,
+                                            effectiveSelectedIds.size,
+                                            effectiveSelectedIds.size,
+                                            rootLocalId ?: 0L,
+                                        ),
+                                    )
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
@@ -1294,7 +1572,7 @@ fun BuildStudioSheet(
                                             session.delinkObjects(ids)
                                         }
                                     ) {
-                                        setStatus("Delink requested")
+                                        setStatus(resources.getString(R.string.world_build_studio_status_delink_requested))
                                     }
                                 }
                             },
@@ -1426,7 +1704,7 @@ fun BuildStudioSheet(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
@@ -1489,8 +1767,8 @@ fun BuildStudioSheet(
                     if (selectedObject != null) {
                         ThemedSectionTitle(stringResource(R.string.world_build_section_prim_type_preset))
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             for (preset in PrimPreset.entries) {
                                 ThemedChip(
@@ -1518,7 +1796,7 @@ fun BuildStudioSheet(
                                                 base.copy(params = nextParams)
                                             }
                                             shapeParams = nextParams
-                                            setStatus("Changed shape to ${preset.label}")
+                                            setStatus(resources.getString(R.string.world_build_studio_status_changed_shape, preset.label))
                                         }
                                     },
                                     label = { Text(preset.label) },
@@ -1572,7 +1850,7 @@ fun BuildStudioSheet(
                                     recordEditTransition(BuildEditKind.SHAPE) { base ->
                                         base.copy(params = shapeParams)
                                     }
-                                    setStatus("Sent shape update")
+                                    setStatus(resources.getString(R.string.world_build_studio_status_sent_shape_update))
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
@@ -1799,7 +2077,7 @@ fun BuildStudioSheet(
                                         session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
                                     }
                                 ) {
-                                    setStatus("Removed ${deleteTarget.name}")
+                                    setStatus(resources.getString(R.string.world_build_studio_status_removed_item, deleteTarget.name))
                                 }
                             } catch (e: IllegalArgumentException) {
                                 setStatus(e.message ?: readOnlyObjectMsg, isError = true)
@@ -1915,7 +2193,7 @@ fun BuildStudioSheet(
                                         session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
                                     }
                                 ) {
-                                    setStatus("Moved ${noCopyTarget.name}")
+                                    setStatus(resources.getString(R.string.world_build_studio_status_moved_item, noCopyTarget.name))
                                 }
                             } catch (e: IllegalArgumentException) {
                                 setStatus(e.message ?: readOnlyObjectMsg, isError = true)
@@ -1948,7 +2226,13 @@ private class BuildStudioTransformFields(
     var rx by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.x, decimals = 1))
     var ry by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.y, decimals = 1))
     var rz by mutableStateOf(LocaleFormatters.formatDecimal(initialRotation.z, decimals = 1))
+    var lockSizeAspectRatio by mutableStateOf(false)
+    var scaleRatioAnchor by mutableStateOf(sanitizeScaleAnchor(initialScale))
     var errors by mutableStateOf(BuildTransformErrors())
+
+    fun reanchorScaleRatio(anchor: Vec3) {
+        scaleRatioAnchor = sanitizeScaleAnchor(anchor)
+    }
 
     fun applySnapshot(snapshot: BuildObjectSnapshot) {
         px = LocaleFormatters.formatDecimal(snapshot.position.x, decimals = 3)
@@ -1957,6 +2241,7 @@ private class BuildStudioTransformFields(
         sx = LocaleFormatters.formatDecimal(snapshot.scale.x, decimals = 3)
         sy = LocaleFormatters.formatDecimal(snapshot.scale.y, decimals = 3)
         sz = LocaleFormatters.formatDecimal(snapshot.scale.z, decimals = 3)
+        reanchorScaleRatio(snapshot.scale)
         rx = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.x, decimals = 1)
         ry = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.y, decimals = 1)
         rz = LocaleFormatters.formatDecimal(snapshot.rotationEulerDeg.z, decimals = 1)
@@ -1982,10 +2267,11 @@ private fun BuildStudioCreateTab(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
     ThemedSectionTitle(stringResource(R.string.world_build_section_rez_prim))
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         for (preset in PrimPreset.entries) {
             ThemedHudChip(
@@ -2001,7 +2287,7 @@ private fun BuildStudioCreateTab(
                             session.rezPrim(preset)
                         }
                     ) {
-                        onStatus("Rezzed ${preset.label} 2m ahead", false)
+                        onStatus(resources.getString(R.string.world_build_studio_status_rezzed_preset, preset.label), false)
                     }
                 },
                 modifier =
@@ -2015,8 +2301,8 @@ private fun BuildStudioCreateTab(
     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedHudChip(
             label = stringResource(R.string.world_build_studio_multi_select),
@@ -2051,7 +2337,15 @@ private fun BuildStudioCreateTab(
                             onLinkSelected()
                         }
                     ) {
-                        onStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)", false)
+                        onStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_build_studio_linked_prims,
+                                effectiveSelectedIds.size,
+                                effectiveSelectedIds.size,
+                                rootLocalId ?: 0L,
+                            ),
+                            false,
+                        )
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
@@ -2063,7 +2357,7 @@ private fun BuildStudioCreateTab(
                 icon = Icons.Filled.Refresh,
                 onClick = {
                     onClearMultiSelect()
-                    onStatus("Cleared multi-select", false)
+                    onStatus(resources.getString(R.string.world_build_studio_status_cleared_multi_select), false)
                 },
                 modifier =
                 Modifier
@@ -2077,8 +2371,8 @@ private fun BuildStudioCreateTab(
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
         ThemedSectionTitle(stringResource(R.string.world_build_section_selected_actions))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.automation_duplicate_button),
@@ -2093,7 +2387,7 @@ private fun BuildStudioCreateTab(
                             session.duplicateObject(selectedObject.localId)
                         }
                     ) {
-                        onStatus("Duplicated object", false)
+                        onStatus(resources.getString(R.string.world_build_studio_status_duplicated_object), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
@@ -2111,7 +2405,7 @@ private fun BuildStudioCreateTab(
                             session.delinkObjects(listOf(selectedObject.localId))
                         }
                     ) {
-                        onStatus("Delink requested", false)
+                        onStatus(resources.getString(R.string.world_build_studio_status_delink_requested), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
@@ -2151,6 +2445,7 @@ private fun BuildStudioObjectTab(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
     var name by remember(selectedObject.localId, inspectName) {
@@ -2187,7 +2482,7 @@ private fun BuildStudioObjectTab(
                     session.renameObject(selectedObject.localId, name, desc)
                 }
             ) {
-                onStatus("Saved object info", false)
+                onStatus(resources.getString(R.string.world_build_studio_status_saved_object_info), false)
             }
         },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
@@ -2199,6 +2494,8 @@ private fun BuildStudioObjectTab(
     val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
     val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
     val pastedSizeStatus = stringResource(R.string.world_build_studio_size_pasted)
+    val sizeRatioLockedStatus = stringResource(R.string.world_build_studio_size_ratio_locked_status)
+    val sizeRatioUnlockedStatus = stringResource(R.string.world_build_studio_size_ratio_unlocked_status)
     val copiedRotStatus = stringResource(R.string.world_build_studio_rotation_copied)
     val pastedRotStatus = stringResource(R.string.world_build_studio_rotation_pasted)
     val lockedNoticeMsg = stringResource(R.string.world_build_studio_locked_notice)
@@ -2287,72 +2584,18 @@ private fun BuildStudioObjectTab(
         stepTagPrefix = "build_pos",
         enabled = !isObjectLocked,
     )
-    TransformSectionHeader(
-        title = stringResource(R.string.world_build_studio_size_section),
-        copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
-        pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.size != null,
-        copyTag = "build_copy_size",
-        pasteTag = "build_paste_size",
-        onCopy = {
-            val parsedSx = LocaleFormatters.parseDecimalFloat(transformFields.sx)
-            val parsedSy = LocaleFormatters.parseDecimalFloat(transformFields.sy)
-            val parsedSz = LocaleFormatters.parseDecimalFloat(transformFields.sz)
-            transformFields.errors = transformFields.errors.copy(
-                sx = if (parsedSx == null) invalidNumberMsg else null,
-                sy = if (parsedSy == null) invalidNumberMsg else null,
-                sz = if (parsedSz == null) invalidNumberMsg else null,
-            )
-            if (parsedSx == null || parsedSy == null || parsedSz == null) {
-                onStatus(fixInvalidNumbersStatus, true)
-            } else {
-                host.buildTransformClipboard.value =
-                    host.buildTransformClipboard.value.copy(
-                        size = Vec3(parsedSx, parsedSy, parsedSz),
-                    )
-                onStatus(copiedSizeStatus, false)
-            }
-        },
-        onPaste = {
-            val copied = transformClipboard.size ?: return@TransformSectionHeader
-            transformFields.sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
-            transformFields.sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
-            transformFields.sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
-            transformFields.errors = transformFields.errors.copy(sx = null, sy = null, sz = null)
-            onStatus(pastedSizeStatus, false)
-        },
-    )
-    ResponsiveAxisTripleRow(
-        firstValue = transformFields.sx,
-        onFirstChange = {
-            transformFields.sx = it
-            if (transformFields.errors.sx != null) transformFields.errors = transformFields.errors.copy(sx = null)
-        },
-        firstLabel = stringResource(R.string.world_build_studio_size_x),
-        secondValue = transformFields.sy,
-        onSecondChange = {
-            transformFields.sy = it
-            if (transformFields.errors.sy != null) transformFields.errors = transformFields.errors.copy(sy = null)
-        },
-        secondLabel = stringResource(R.string.world_build_studio_size_y),
-        thirdValue = transformFields.sz,
-        onThirdChange = {
-            transformFields.sz = it
-            if (transformFields.errors.sz != null) transformFields.errors = transformFields.errors.copy(sz = null)
-        },
-        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+    BuildStudioSizeSection(
         host = host,
-        firstTag = "build_size_x",
-        secondTag = "build_size_y",
-        thirdTag = "build_size_z",
-        firstError = transformFields.errors.sx,
-        secondError = transformFields.errors.sy,
-        thirdError = transformFields.errors.sz,
-        stepOptions = POSITION_SIZE_STEPS,
-        decimals = 3,
-        valueRange = 0.01f..64f,
-        stepTagPrefix = "build_size",
-        enabled = !isObjectLocked,
+        transformFields = transformFields,
+        copiedSize = transformClipboard.size,
+        isObjectLocked = isObjectLocked,
+        invalidNumberMsg = invalidNumberMsg,
+        fixInvalidNumbersStatus = fixInvalidNumbersStatus,
+        copiedSizeStatus = copiedSizeStatus,
+        pastedSizeStatus = pastedSizeStatus,
+        sizeRatioLockedStatus = sizeRatioLockedStatus,
+        sizeRatioUnlockedStatus = sizeRatioUnlockedStatus,
+        onStatus = onStatus,
     )
     TransformSectionHeader(
         title = stringResource(R.string.world_build_studio_rotation_section),
@@ -2491,7 +2734,7 @@ private fun BuildStudioObjectTab(
                         scale = targetScale,
                     )
                 }
-                onStatus("Applied transform & rotation", false)
+                onStatus(resources.getString(R.string.world_build_studio_status_applied_transform), false)
             }
         },
         modifier =
@@ -2546,13 +2789,13 @@ private fun BuildStudioObjectTab(
                 )
             }
         ) {
-            onStatus("Updated Next Owner permissions", false)
+            onStatus(resources.getString(R.string.world_build_studio_status_updated_next_owner_perms), false)
         }
     }
     val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
             selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
@@ -2616,7 +2859,7 @@ private fun BuildStudioObjectTab(
     )
 
     ThemedSectionTitle(stringResource(R.string.inventory_properties_for_sale))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         listOf(
             0 to "Not for sale",
             1 to "Original",
@@ -2631,7 +2874,7 @@ private fun BuildStudioObjectTab(
         }
     }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedTextField(
@@ -2666,7 +2909,7 @@ private fun BuildStudioObjectTab(
                     onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
                         base.copy(sale = nextSale)
                     }
-                    onStatus("Updated sale settings", false)
+                    onStatus(resources.getString(R.string.world_build_studio_status_updated_sale_settings), false)
                 }
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
@@ -2695,7 +2938,7 @@ private fun BuildStudioPrimFlagsSection(
 ) {
     ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         FlagToggle(
@@ -2846,6 +3089,7 @@ private fun BuildStudioPermissionsTab(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
     val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
     val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
     val groupMask = inspectInfo?.groupMask ?: 0L
@@ -2903,7 +3147,7 @@ private fun BuildStudioPermissionsTab(
                 )
             }
         ) {
-            onStatus("Updated Group permissions", false)
+            onStatus(resources.getString(R.string.world_build_studio_status_updated_group_perms), false)
         }
     }
 
@@ -2934,7 +3178,7 @@ private fun BuildStudioPermissionsTab(
                 )
             }
         ) {
-            onStatus("Updated Everyone permissions", false)
+            onStatus(resources.getString(R.string.world_build_studio_status_updated_everyone_perms), false)
         }
     }
     PermissionSwitchRow(
@@ -2962,7 +3206,7 @@ private fun BuildStudioPermissionsTab(
                 )
             }
         ) {
-            onStatus("Updated Everyone permissions", false)
+            onStatus(resources.getString(R.string.world_build_studio_status_updated_everyone_perms), false)
         }
     }
 
@@ -2989,7 +3233,7 @@ private fun BuildStudioPermissionsTab(
                 )
             }
         ) {
-            onStatus("Updated Next Owner permissions", false)
+            onStatus(resources.getString(R.string.world_build_studio_status_updated_next_owner_perms), false)
         }
     }
     PermissionSwitchRow(
@@ -3033,6 +3277,7 @@ private fun BuildStudioAddItemDialog(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -3074,7 +3319,7 @@ private fun BuildStudioAddItemDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = filter,
@@ -3108,7 +3353,8 @@ private fun BuildStudioAddItemDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(enabled = canMutateContents, role = Role.Button) {
+                                .themedEnabledState(canMutateContents)
+                                .audioClickable(enabled = canMutateContents, role = Role.Button) {
                                     if (!canModifyObject) {
                                         onStatus(readOnlyObjectMsg, true)
                                         onDismiss()
@@ -3124,7 +3370,7 @@ private fun BuildStudioAddItemDialog(
                                                     session.copyInventoryToTask(selectedObject.localId, invItem)
                                                 }
                                             ) {
-                                                onStatus("Added ${invItem.name}", false)
+                                                onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
                                             }
                                         } catch (e: IllegalArgumentException) {
                                             onStatus(e.message ?: readOnlyObjectMsg, true)
@@ -3224,8 +3470,8 @@ private fun BuildStudioClickActionSection(
     val clickActionUpdatedTemplate =
         stringResource(R.string.world_build_studio_click_action_updated, "%1\$s")
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         clickActionOptions.forEach { (actionCode, actionLabel, tag) ->
             ThemedChip(
@@ -3336,8 +3582,8 @@ private fun BuildStudioGroupDeedSection(
         modifier = Modifier.testTag("build_perm_group_name"),
     )
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
             enabled = isConnected,
@@ -3411,7 +3657,7 @@ private fun BuildStudioGroupPickerDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 enabled = isConnected,
@@ -3530,7 +3776,7 @@ private fun ResponsiveAxisTripleRow(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -3567,7 +3813,7 @@ private fun ResponsiveAxisTripleRow(
             if (maxWidth >= 360.dp) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     AxisNudgeRowChrome(
                         value = firstValue,
@@ -3645,7 +3891,7 @@ private fun ResponsiveAxisTripleRow(
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     AxisNudgeStackedChrome(
                         value = firstValue,
@@ -3749,7 +3995,7 @@ private fun AxisNudgeRowChrome(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -3826,7 +4072,7 @@ private fun AxisNudgeStackedChrome(
         fieldContent()
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -3958,7 +4204,10 @@ private fun TextureModeToggle(
                                 Modifier
                             },
                         ).semantics { selected = active }
-                        .clickable(role = Role.Tab) { onModeChange(entry) }
+                        .audioClickable(
+                            role = Role.Tab,
+                            sound = if (active) null else UiInteractionSound.TAB_SWITCH,
+                        ) { onModeChange(entry) }
                         .testTag(
                             if (entry ==
                                 TextureEditMode.LEGACY
@@ -4014,6 +4263,7 @@ internal fun BuildStudioContentsTab(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val objId = selectedObject.fullId
     val activeGroupId by session.activeGroupId.collectAsState()
@@ -4076,8 +4326,8 @@ internal fun BuildStudioContentsTab(
     }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
             enabled = canMutateContents,
@@ -4094,7 +4344,7 @@ internal fun BuildStudioContentsTab(
                                 session.createTaskScript(selectedObject.localId)
                             }
                         ) {
-                            onStatus("Created New Script in prim", false)
+                            onStatus(resources.getString(R.string.world_build_studio_status_created_new_script), false)
                         }
                     } catch (e: IllegalArgumentException) {
                         onStatus(e.message ?: readOnlyMsg, true)
@@ -4139,7 +4389,7 @@ internal fun BuildStudioContentsTab(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.world_build_studio_scripts_section_title, scriptItems.size),
@@ -4148,8 +4398,8 @@ internal fun BuildStudioContentsTab(
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         enabled = canMutateContents,
@@ -4219,8 +4469,8 @@ internal fun BuildStudioContentsTab(
         val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 enabled = isConnected && !copyingContents,
@@ -4237,10 +4487,7 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                         }
                     ) {
-                        onStatus(
-                            "Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…",
-                            false,
-                        )
+                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_items, items.size, items.size), false)
                     }
                 },
                 modifier =
@@ -4266,10 +4513,7 @@ internal fun BuildStudioContentsTab(
                             host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                         }
                     ) {
-                        onStatus(
-                            "Copying & wearing ${items.size} item${if (items.size == 1) "" else "s"}…",
-                            false,
-                        )
+                        onStatus(resources.getQuantityString(R.plurals.world_build_studio_copying_wearing_items, items.size, items.size), false)
                     }
                 },
                 modifier =
@@ -4317,7 +4561,7 @@ internal fun BuildStudioContentsTab(
                         vertical = 10.dp,
                     ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ErrorOutline,
@@ -4408,7 +4652,7 @@ internal fun BuildStudioContentsTab(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
                                 imageVector =
@@ -4597,7 +4841,7 @@ internal fun BuildStudioContentsTab(
                                         } else {
                                             when (val outcome = copyResult.getOrThrow()) {
                                                 is TaskItemCopyResult.Verified -> {
-                                                    onStatus("Copied ${item.name} to Inventory", false)
+                                                    onStatus(resources.getString(R.string.world_build_studio_status_copied_to_inventory, item.name), false)
                                                 }
 
                                                 is TaskItemCopyResult.PermissionDenied -> {
@@ -4751,9 +4995,9 @@ private fun BuildStudioStatusBanner(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (status.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
@@ -4794,9 +5038,8 @@ private fun BuildStudioTextureTab(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    var sceneVersion by remember(
-        selectedObject.localId,
-    ) { mutableLongStateOf(session.scene.version) }
+    val resources = LocalContext.current.resources
+    var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
         while (isTextureTabActive) {
             val currentVersion = session.scene.version
@@ -4926,8 +5169,8 @@ private fun BuildStudioTextureTab(
         )
     }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
             selected = faceIdx < 0,
@@ -4959,7 +5202,7 @@ private fun BuildStudioTextureTab(
         TextureEditMode.LEGACY -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -5054,13 +5297,13 @@ private fun BuildStudioTextureTab(
                 modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Image,
@@ -5149,7 +5392,7 @@ private fun BuildStudioTextureTab(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedTextField(
                     repU,
                     {
@@ -5222,8 +5465,8 @@ private fun BuildStudioTextureTab(
             FlagToggle("Fullbright", fullbright) { fullbright = it }
             ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (option in LegacyMappingOption.entries) {
                     ThemedChip(
@@ -5238,8 +5481,8 @@ private fun BuildStudioTextureTab(
             }
             ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (option in LegacyShininessOption.entries) {
                     ThemedChip(
@@ -5310,7 +5553,7 @@ private fun BuildStudioTextureTab(
                     if (parsedTex == null) {
                         legacyTexUuidError = invalidUuidMsg
                         showLegacyManualUuid = true
-                        onStatus("Invalid Texture UUID. $invalidUuidMsg", true)
+                        onStatus(resources.getString(R.string.world_build_studio_status_invalid_texture_uuid, invalidUuidMsg), true)
                         return@ThemedButton
                     }
                     legacyTexUuidError = null
@@ -5351,7 +5594,7 @@ private fun BuildStudioTextureTab(
                         val nextTex = BuildTextureSnapshot.from(updatedTe)
                         extendedFields.textureSnapshot = nextTex
                         onRecordTextureEdit(prevTex, nextTex)
-                        onStatus("Updated texture & appearance", false)
+                        onStatus(resources.getString(R.string.world_build_studio_status_updated_texture), false)
                     }
                 },
                 modifier =
@@ -5509,8 +5752,8 @@ private fun BuildStudioPbrSection(
         )
     }
 
-    val controlsEnabled =
-        isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
+    val pbrContext = LocalContext.current
+    val controlsEnabled = isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
 
     fun applyBaseMaterial(parsed: UUID) {
         if (!session.isConnected()) {
@@ -5523,11 +5766,11 @@ private fun BuildStudioPbrSection(
         }
         val objectId = liveObject.fullId
         if (objectId == null) {
-            onStatus("Object UUID unavailable", true)
+            onStatus(pbrContext.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
             return
         }
         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
-        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount)
+        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
         scope.launch {
             pbrCommitInFlight = true
             try {
@@ -5556,9 +5799,9 @@ private fun BuildStudioPbrSection(
                     appliedBaseMaterialOverride = parsed
                     host.materials.request(parsed)
                     onSceneVersionRefresh()
-                    onStatus("Applied base material to $targetLabel", false)
+                    onStatus(pbrContext.getString(R.string.world_build_studio_status_applied_base_material, targetLabel), false)
                 } else {
-                    onStatus("Failed to apply base material to $targetLabel", true)
+                    onStatus(pbrContext.getString(R.string.world_build_studio_status_failed_base_material, targetLabel), true)
                 }
             } finally {
                 pbrCommitInFlight = false
@@ -5582,11 +5825,11 @@ private fun BuildStudioPbrSection(
             is PbrCommitPlan.Ready -> {
                 val objectId = liveObject.fullId
                 if (objectId == null) {
-                    onStatus("Object UUID unavailable", true)
+                    onStatus(pbrContext.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return
                 }
                 val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
-                val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount)
+                val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
                 val previousState = editorState
                 editorState = plan.nextState
                 scope.launch {
@@ -5609,9 +5852,9 @@ private fun BuildStudioPbrSection(
                             )
                         if (succeeded) {
                             onSceneVersionRefresh()
-                            onStatus("Committed PBR override to $targetLabel", false)
+                            onStatus(pbrContext.getString(R.string.world_build_studio_status_committed_pbr_override, targetLabel), false)
                         } else {
-                            onStatus("Commit failed for $targetLabel. Reverted to last saved values.", true)
+                            onStatus(pbrContext.getString(R.string.world_build_studio_status_commit_pbr_failed, targetLabel), true)
                         }
                     } finally {
                         pbrCommitInFlight = false
@@ -5644,8 +5887,8 @@ private fun BuildStudioPbrSection(
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -5679,7 +5922,7 @@ private fun BuildStudioPbrSection(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Box(
                             modifier =
@@ -5717,7 +5960,7 @@ private fun BuildStudioPbrSection(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Layers,
@@ -5800,7 +6043,7 @@ private fun BuildStudioPbrSection(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     enabled = isConnected && !pbrCommitInFlight,
@@ -5809,7 +6052,7 @@ private fun BuildStudioPbrSection(
                         if (parsed == null) {
                             baseMatUuidError = invalidUuidMsg
                             showBaseManualUuid = true
-                            onStatus("Enter a valid Base Material UUID", true)
+                            onStatus(pbrContext.getString(R.string.world_build_studio_status_enter_valid_base_material_uuid), true)
                             return@ThemedButton
                         }
                         baseMatUuidError = null
@@ -5839,11 +6082,11 @@ private fun BuildStudioPbrSection(
                         }
                         val objectId = liveObject.fullId
                         if (objectId == null) {
-                            onStatus("Object UUID unavailable", true)
+                            onStatus(pbrContext.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                             return@ThemedButton
                         }
                         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
-                        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount)
+                        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
                         scope.launch {
                             pbrCommitInFlight = true
                             try {
@@ -5871,9 +6114,9 @@ private fun BuildStudioPbrSection(
                                 if (flushed) {
                                     appliedBaseMaterialOverride = null
                                     onSceneVersionRefresh()
-                                    onStatus("Cleared PBR override on $targetLabel", false)
+                                    onStatus(pbrContext.getString(R.string.world_build_studio_status_cleared_pbr_override, targetLabel), false)
                                 } else {
-                                    onStatus("Failed to clear PBR override on $targetLabel", true)
+                                    onStatus(pbrContext.getString(R.string.world_build_studio_status_failed_clear_pbr_override, targetLabel), true)
                                 }
                             } finally {
                                 pbrCommitInFlight = false
@@ -5917,7 +6160,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { metallic = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.MetallicFactor(metallic)) },
         modifier = Modifier.testTag("build_pbr_metallic"),
     )
@@ -5927,7 +6170,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { roughness = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.RoughnessFactor(roughness)) },
         modifier = Modifier.testTag("build_pbr_roughness"),
     )
@@ -5974,7 +6217,7 @@ private fun BuildStudioPbrSection(
     ThemedSectionTitle(stringResource(R.string.world_build_studio_pbr_alpha_rendering))
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         val alphaModes =
             listOf(
@@ -6002,7 +6245,7 @@ private fun BuildStudioPbrSection(
         onValueChange = { alphaCutoff = it },
         valueRange = 0f..1f,
         enabled = controlsEnabled,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.AlphaCutoff(alphaCutoff)) },
         modifier = Modifier.testTag("build_pbr_alpha_cutoff"),
     )
@@ -6035,7 +6278,7 @@ private fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texBaseColorStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.BaseColorTexture(it)) }
-                .onFailure { onStatus("Invalid Base Color Texture UUID", true) }
+                .onFailure { onStatus(pbrContext.getString(R.string.world_build_studio_status_invalid_base_color_uuid), true) }
         },
         onClear = {
             texBaseColorStr = ""
@@ -6062,7 +6305,7 @@ private fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texMetallicRoughnessStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(it)) }
-                .onFailure { onStatus("Invalid Metallic-Roughness Texture UUID", true) }
+                .onFailure { onStatus(pbrContext.getString(R.string.world_build_studio_status_invalid_mr_uuid), true) }
         },
         onClear = {
             texMetallicRoughnessStr = ""
@@ -6089,7 +6332,7 @@ private fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texNormalStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.NormalTexture(it)) }
-                .onFailure { onStatus("Invalid Normal Texture UUID", true) }
+                .onFailure { onStatus(pbrContext.getString(R.string.world_build_studio_status_invalid_normal_uuid), true) }
         },
         onClear = {
             texNormalStr = ""
@@ -6116,7 +6359,7 @@ private fun BuildStudioPbrSection(
             BuildStudioTextureLogic
                 .parseOptionalUuid(texEmissiveStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.EmissiveTexture(it)) }
-                .onFailure { onStatus("Invalid Emissive Texture UUID", true) }
+                .onFailure { onStatus(pbrContext.getString(R.string.world_build_studio_status_invalid_emissive_uuid), true) }
         },
         onClear = {
             texEmissiveStr = ""
@@ -6148,8 +6391,8 @@ internal fun PbrColorCard(
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
@@ -6163,7 +6406,7 @@ internal fun PbrColorCard(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     val swatchShape = MaterialTheme.shapes.extraSmall
                     Box(
@@ -6256,8 +6499,8 @@ private fun PbrTextureSlotRow(
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -6293,7 +6536,7 @@ private fun PbrTextureSlotRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Image,

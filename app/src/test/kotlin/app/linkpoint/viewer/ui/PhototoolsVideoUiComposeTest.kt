@@ -190,4 +190,70 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_audio_world").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsNotEnabled()
     }
+
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
+    @Test
+    fun instantReplayControlsToggleArmingSaveReplayAndSelectWindow() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var videoState by mutableStateOf(VideoRecordingSnapshot())
+        var replayWindowSeconds by mutableStateOf(15)
+        var armClicks = 0
+        var disarmClicks = 0
+        var saveReplayClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                    captureMode = PhototoolsCaptureMode.VIDEO,
+                    videoRecordingSupported = true,
+                    videoRecordingState = videoState,
+                    selectedReplayWindowSeconds = replayWindowSeconds,
+                    onSelectReplayWindowSeconds = { replayWindowSeconds = it },
+                    onArmReplayBuffer = {
+                        armClicks++
+                        videoState = videoState.copy(
+                            state = VideoRecordingState.ARMED_REPLAY,
+                            replayWindowSeconds = replayWindowSeconds,
+                            replayBufferedMs = 8_000L,
+                            replayBufferedBytes = 1_024_000L,
+                        )
+                    },
+                    onDisarmReplayBuffer = {
+                        disarmClicks++
+                        videoState = videoState.copy(
+                            state = VideoRecordingState.IDLE,
+                            replayBufferedMs = 0L,
+                            replayBufferedBytes = 0L,
+                        )
+                    },
+                    onSaveReplayClip = { saveReplayClicks++ },
+                )
+            }
+        }
+
+        // Select 30s replay window
+        composeRule.onNodeWithTag("phototools_video_replay_window_30s").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(30, replayWindowSeconds)
+
+        // Arm instant replay
+        composeRule.onNodeWithTag("phototools_video_replay_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, armClicks)
+        composeRule.onNodeWithTag("phototools_video_replay_status").performScrollTo().assertIsDisplayed()
+
+        // Save replay clip while armed
+        composeRule.onNodeWithTag("phototools_video_replay_save").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_replay_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, saveReplayClicks)
+
+        // Disarm instant replay
+        composeRule.onNodeWithTag("phototools_video_replay_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, disarmClicks)
+    }
 }

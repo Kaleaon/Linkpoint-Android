@@ -6,6 +6,12 @@
 # genuine per-locale dictionary cognates/loanwords ([values-*]) belong in this file.
 
 [global]
+plurals:chat_ai_digest_slurls_badge[few]
+plurals:chat_ai_digest_slurls_badge[many]
+plurals:chat_ai_digest_slurls_badge[one]
+plurals:chat_ai_digest_slurls_badge[other]
+plurals:chat_ai_digest_slurls_badge[two]
+plurals:chat_ai_digest_slurls_badge[zero]
 string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
@@ -37,8 +43,11 @@ string:qr_summary_tls
 string:qs_tile_content_description
 string:service_title_connected_grid
 string:settings_cellular_data_saver_budget_mb
+string:settings_chat_ai_threshold_option
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
+string:settings_controls_unit_multiplier
+string:settings_controls_unit_rad_per_sec
 string:settings_estate_top_objects_caption
 string:settings_graphics_badge_vulkan_below_1_2
 string:settings_keyword_alerts_preview_sender
@@ -61,12 +70,16 @@ string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
 string:social_chat_im_chip_pending_tp
+string:social_info_group_notice_suffix
 string:social_profile_classified_meta_base
 string:social_profile_group_stats
 string:social_profile_portrait_second_life
+string:social_radar_list_join
 string:social_voice_pill_ptt
 string:system_dialog_offer_sender_action
 string:tab_radar
+string:world_a11y_target_label
+string:world_action_sheet_geometry_dimensions
 string:world_area_search_range_256m
 string:world_area_search_range_512m
 string:world_build_studio_f
@@ -91,15 +104,22 @@ string:world_map_coord_z
 string:world_map_mini_coords
 string:world_map_mini_north
 string:world_minimap_north_up_short
+string:world_phototools_dof_distance_meters
+string:world_phototools_unit_candela
+string:world_phototools_unit_ev
+string:world_phototools_unit_fstop
+string:world_phototools_unit_kelvin
 string:world_quick_prefs_audio_chat
 string:world_script_debug_coords
 string:world_shared_media_badge_status
 string:world_tools_rlva_count
+string:world_unit_meters_format
 string:world_world_action_uuid
 
 [values-es]
 string:commerce_grid_search_maturity_general
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
 string:experiences_maturity_general
 string:frame_rate_cap_auto
 string:group_land_area_sqm
@@ -121,6 +141,7 @@ string:social_chat_local
 string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
+string:social_recent_filter_chat
 string:tab_chat
 string:tab_inventory_rail
 string:world_build_studio_pbr_tex_normal_short
@@ -128,6 +149,8 @@ string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_phototools_dof_mode_auto
+string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
@@ -138,8 +161,10 @@ string:world_touch_joystick_state_neutral
 string:world_world_objs_fps_mb
 
 [values-pt-rBR]
+plurals:social_inventory_bulk_succeeded[one]
 string:chat_link_clipboard_link_label
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:inventory_properties_sale_original
@@ -163,12 +188,16 @@ string:shell_root_split_cockpit_label
 string:social_chat_local
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_web
+string:social_recent_filter_chat
 string:tab_inventory_rail
+string:world_build_studio_face_indexed
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
 string:world_build_studio_rot_y
 string:world_build_studio_rot_z
 string:world_gesture_editor_step_chat
+string:world_phototools_dof_mode_auto
+string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_shared_media_face_chip
@@ -180,9 +209,13 @@ string:world_touch_cockpit_tab_trackpad
 string:world_world_menu
 string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
+string:world_action_sheet_hit_face_uv_st
 
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
+plurals:chat_ai_digest_mentions_badge[many]
+plurals:chat_ai_digest_mentions_badge[one]
+plurals:chat_ai_digest_mentions_badge[other]
 plurals:chat_conference_participant_count[many]
 plurals:chat_conference_participant_count[one]
 plurals:chat_conference_participant_count[other]
@@ -193,6 +226,8 @@ string:blacklist_filter_permanent
 string:blacklist_scope_permanent
 string:chat_conference_roster
 string:commerce_grid_search_page_number
+string:dest_grid_console_info_count
+string:dest_grid_console_pause
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_post_notice_body
@@ -227,14 +262,17 @@ string:social_chat_messages
 string:social_info_inventory_sort_alpha
 string:social_people_hub_tab_contacts
 string:social_people_message
+string:social_recent_filter_chat
 string:tab_inventory_rail
 string:tab_transactions
 string:upload_kind_animation_folder
 string:upload_kind_animation_short
 string:upload_kind_image_folder
 string:upload_kind_image_short
+string:world_action_sheet_hit_face_uv_st
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
+string:world_build_studio_face_indexed
 string:world_build_studio_pbr_alpha_opaque
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rotation
@@ -243,6 +281,7 @@ string:world_gesture_editor_field_description
 string:world_gesture_editor_step_chat
 string:world_map_destination_label
 string:world_minimap_rotate_cam_short
+string:world_phototools_dof_mode_auto
 string:world_phototools_saturation_label
 string:world_places_tab_destinations
 string:world_quick_prefs_joystick_horizontal_section
@@ -261,6 +300,8 @@ string:world_world_objs_fps_mb
 string:world_world_performance_perf_fps
 
 [values-de]
+plurals:social_radar_meters[one]
+plurals:social_radar_meters[other]
 plurals:world_world_ao_animation_count[one]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
@@ -269,6 +310,8 @@ string:commerce_grid_search_region_chip
 string:commerce_grid_search_region_coords
 string:commerce_grid_search_teleport
 string:commerce_inventory_shopping_too_bytes_utf_8
+string:dest_grid_console_info_count
+string:dest_grid_console_pause
 string:dest_guide_open_teleport
 string:dest_teleport_go
 string:frame_rate_cap_auto
@@ -315,6 +358,10 @@ string:social_info_inventory_sort_alpha
 string:social_info_teleport
 string:social_profile_extras_partner
 string:social_profile_extras_web
+string:social_recent_filter_chat
+string:social_recent_filter_im
+string:social_recent_sort_name
+string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_live_count
 string:sound_audio_profile_neutral
@@ -337,6 +384,7 @@ string:world_map_hud_coords
 string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
+string:world_phototools_dof_mode_auto
 string:world_quick_prefs_joystick_horizontal_section
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
@@ -353,6 +401,7 @@ plurals:world_world_ao_slot_count[many]
 plurals:world_world_ao_slot_count[one]
 plurals:world_world_ao_slot_count[other]
 string:commerce_buy_land_subtitle
+string:dest_grid_console_info_count
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_member_status_unknown
@@ -386,6 +435,9 @@ string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_partner
 string:social_profile_extras_web
+string:social_recent_filter_chat
+string:social_recent_filter_im
+string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
@@ -405,6 +457,7 @@ string:world_map_sim_grid_coords
 string:world_map_sim_status_offline
 string:world_map_sim_status_online
 string:world_minimap_rotate_cam_short
+string:world_phototools_dof_mode_auto
 string:world_phototools_quality_aa_label
 string:world_shared_media_chip_label
 string:world_shared_media_live
@@ -426,8 +479,12 @@ string:world_world_performance_vram_mb_sync_csm_ibl
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:social_recent_filter_im
+string:social_recent_source_im
 
 [values-ko]
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
 string:presence_widget_unread_im_badge
+string:social_recent_filter_im
+string:social_recent_source_im

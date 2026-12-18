@@ -16,8 +16,12 @@ name: OpenSim Live Tests
 #   relevant paths changed (protocol/live-session `core/` paths, `mockgrid/`,
 #   `tools/opensim/`, `tools/ci/report_junit.py`, `tools/ci/detect_ci_changes.py`,
 #   Gradle build configs, or this workflow file).
-# - Nightly schedules and manual dispatches with big_oar=true also run
-#   tools/opensim/live.py --big against the cached 6.84 GB real-world OAR.
+# - Nightly schedules and manual dispatches run the four deterministic self-contained
+#   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
+#   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
+#   publishing machine-readable JSON benchmark reports as workflow artifacts.
+# - Manual dispatches with big_oar=true still support running
+#   `tools/opensim/live.py --big` against the cached 6.84 GB real-world OAR.
 # - SecondLifeLiveTest is intentionally excluded so untrusted forks can never
 #   access Second Life credentials.
 
@@ -29,6 +33,17 @@ on:
     - cron: '0 4 * * *'
   workflow_dispatch:
     inputs:
+      workload_profile:
+        description: 'Run deterministic OAR workload profile benchmark(s)'
+        type: choice
+        default: 'all'
+        options:
+          - 'all'
+          - 'sparse-baseline'
+          - 'dense-pbr'
+          - 'crowded-avatars'
+          - 'teleport-churn'
+          - 'none'
       big_oar:
         description: 'Run --big against the cached 6.84 GB real-world OAR (Furniture Vault)'
         type: boolean
@@ -47,7 +62,7 @@ jobs:
     name: OpenSim Live Gate
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.big_oar)) && 140 || 60 }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
     steps:
       - name: Evaluate triggers and PR changed files via API
         id: preflight
@@ -99,8 +114,8 @@ jobs:
           input_big_oar = os.environ.get("INPUT_BIG_OAR", "").strip().lower() == "true"
 
           if event_name == "schedule":
-              print("Scheduled nightly run: enabling OpenSim live tests with --big.")
-              emit("true", False, True)
+              print("Scheduled nightly run: enabling OpenSim live gate (workload profiles run in opensim-workload-benchmarks).")
+              emit("true", False, False)
               raise SystemExit(0)
 
           if event_name == "workflow_dispatch":
@@ -272,7 +287,7 @@ jobs:
 
       - name: Set up .NET 8
         if: steps.decision.outputs.run_opensim == 'true'
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
 
@@ -375,14 +390,113 @@ jobs:
           fi
           python3 tools/opensim/report_junit.py \
             --results-dir core/build/test-results/liveTest \
+            --latency-dir core/build/reports/live-latency \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
 
+      - name: Upload OpenSim latency and packet-loss metrics
+        if: always() && steps.decision.outputs.run_opensim == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-live-latency-metrics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: core/build/reports/live-latency/**/*.json
+          if-no-files-found: ignore
+
       - name: Upload OpenSim console log and JUnit reports on failure
         if: (failure() || cancelled()) && steps.decision.outputs.run_opensim == 'true'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opensim-live-failure-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/linkpoint-opensim/opensim.log
+            core/build/test-results/liveTest/**/*.xml
+            core/build/reports/tests/liveTest/**
+          if-no-files-found: ignore
+
+  opensim-workload-benchmarks:
+    name: OpenSim Workload (${{ matrix.profile }})
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile:
+          - sparse-baseline
+          - dense-pbr
+          - crowded-avatars
+          - teleport-churn
+    steps:
+      - name: Check whether this profile is selected
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PROFILE: ${{ inputs.workload_profile }}
+          MATRIX_PROFILE: ${{ matrix.profile }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
+            echo "run_profile=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping profile ${MATRIX_PROFILE} (requested ${INPUT_PROFILE})."
+            echo "run_profile=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out repository
+        if: steps.select.outputs.run_profile == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Set up JDK 21
+        if: steps.select.outputs.run_profile == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up .NET 8
+        if: steps.select.outputs.run_profile == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install libgdiplus for OpenSim
+        if: steps.select.outputs.run_profile == 'true'
+        run: ./tools/opensim/install_libgdiplus.sh
+
+      - name: Set up Gradle
+        if: steps.select.outputs.run_profile == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: false
+
+      - name: Cache OpenSim 0.9.3.0 distribution
+        if: steps.select.outputs.run_profile == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
+          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
+
+      - name: Run OpenSim workload profile benchmark
+        id: run-workload
+        if: steps.select.outputs.run_profile == 'true'
+        timeout-minutes: 35
+        run: |
+          python3 tools/opensim/live.py \
+            --profile "${{ matrix.profile }}" \
+            --report-dir build/opensim-workload-reports
+
+      - name: Upload workload benchmark JSON report
+        if: always() && steps.select.outputs.run_profile == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-workload-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/opensim-workload-reports/${{ matrix.profile }}.json
+          if-no-files-found: ignore
+
+      - name: Upload OpenSim console log and JUnit reports on failure
+        if: (failure() || cancelled()) && steps.select.outputs.run_profile == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensim-workload-failure-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             /tmp/linkpoint-opensim/opensim.log
             core/build/test-results/liveTest/**/*.xml
