@@ -312,17 +312,17 @@ class SharedFramePacingCoordinator(
 
         val adpfCpuDurationNanos = safeWorkNanos
         val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
-        val baseTotalNanos = maxOf(effectiveFrameDurationNanos, safeWorkNanos + safeGpuWaitNanos)
         val adpfTotalDurationNanos = if (backpressureActive) {
             val backpressureFloorNanos = maxOf(workDeadlineThresholdNanos, (targetIntervalNanos * 5L) / 4L)
-            maxOf(baseTotalNanos, backpressureFloorNanos)
+            maxOf(effectiveFrameDurationNanos, backpressureFloorNanos)
         } else {
-            baseTotalNanos
+            safeWorkNanos
         }
-        val adpfGpuDurationNanos = maxOf(
-            safeGpuWaitNanos,
-            (adpfTotalDurationNanos - adpfCpuDurationNanos).coerceAtLeast(0L),
-        )
+        val adpfGpuDurationNanos = if (backpressureActive) {
+            (adpfTotalDurationNanos - adpfCpuDurationNanos).coerceAtLeast(0L)
+        } else {
+            0L
+        }
 
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.recordFrameTimeNanos(
