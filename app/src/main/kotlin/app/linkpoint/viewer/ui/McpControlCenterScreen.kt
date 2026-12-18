@@ -71,7 +71,9 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -191,8 +193,8 @@ fun McpControlCenterScreen(
         // ---- Emergency Kill Switch Banner / Panic Control ----
         item {
             ThemedCard(
-                containerColor = if (killEngaged) cs.errorContainer else null,
-                contentColor = if (killEngaged) cs.onErrorContainer else null,
+                containerColor = if (killEngaged) cs.opaqueContainerColors(ContainerTone.ERROR).container else null,
+                contentColor = if (killEngaged) cs.opaqueContainerColors(ContainerTone.ERROR).content else null,
                 border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
                 accentBarColor = if (killEngaged) cs.error else null,
                 modifier = Modifier.fillMaxWidth(),
@@ -210,7 +212,7 @@ fun McpControlCenterScreen(
                             contentDescription = stringResource(
                                 if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
                             ),
-                            tint = if (killEngaged) cs.error else cs.primary,
+                            tint = if (killEngaged) cs.opaqueContainerColors(ContainerTone.ERROR).content else cs.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -427,7 +429,7 @@ fun McpControlCenterScreen(
                         accessScope == McpAccessScope.INTERNET_RELAY
                     ) {
                         Surface(
-                            color = cs.tertiaryContainer.copy(alpha = 0.45f),
+                            color = cs.opaqueContainerColors(ContainerTone.TERTIARY).container,
                             shape = look.cardShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -437,7 +439,7 @@ fun McpControlCenterScreen(
                                     R.string.settings_mcp_control_center_internet_security_active_tls_https,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onTertiaryContainer,
+                                color = cs.opaqueContainerColors(ContainerTone.TERTIARY).content,
                                 modifier = Modifier.padding(10.dp),
                             )
                         }

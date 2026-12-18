@@ -55,6 +55,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -234,7 +236,7 @@ internal fun PostDisconnectChatSheet(
 
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = cs.errorContainer.copy(alpha = 0.25f),
+                color = cs.subtleContainerTint(ContainerTone.ERROR),
                 contentColor = cs.error,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.40f)),
                 modifier = Modifier

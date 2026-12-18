@@ -4408,7 +4408,7 @@ fun WorldScreen(
                                         }
                                     },
                                     colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
+                                        containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                         contentColor = cs.onTertiaryContainer,
                                     ),
                                     border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
@@ -5359,7 +5359,7 @@ private fun BoxScope.WorldMovementPadOverlay(
                                 cs.surfaceContainerLow.copy(alpha = 0.78f)
                             },
                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
-                            disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f),
+                            disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f), // guardrail-allow-container-alpha: disabled button container alpha over 3D viewport HUD
                             disabledContentColor = cs.onPrimaryContainer.copy(alpha = 0.85f),
                         ),
                         modifier = Modifier
@@ -7218,7 +7218,7 @@ internal fun HudAdjustModeBanner(
                 )
                 Surface(
                     shape = look.badgeShape,
-                    color = cs.primaryContainer.copy(alpha = 0.92f),
+                    color = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                     contentColor = cs.onPrimaryContainer,
                     modifier = Modifier.testTag("world_hud_scale_badge"),
                 ) {
@@ -7269,7 +7269,7 @@ internal fun DiagnosticPickModeBanner(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.95f),
+        color = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
         border = BorderStroke(1.5.dp, cs.tertiary),
         modifier = Modifier
@@ -7330,7 +7330,7 @@ internal fun RenderFallbackModeBanner(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = cs.tertiaryContainer.copy(alpha = 0.94f),
+        color = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onTertiaryContainer,
         border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
         modifier = Modifier
@@ -7710,7 +7710,7 @@ internal fun WorldCaptureStatusBanner(
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = cs.secondaryContainer.copy(alpha = 0.92f),
+        color = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
         contentColor = cs.onSecondaryContainer,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }

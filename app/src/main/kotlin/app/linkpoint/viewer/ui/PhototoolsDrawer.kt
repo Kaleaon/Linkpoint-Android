@@ -71,7 +71,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -437,7 +439,7 @@ fun PhototoolsDrawer(
                                 width = 1.dp,
                                 color =
                                 if (offscreenPostEnabled) {
-                                    cs.primaryContainer.copy(alpha = 0.55f)
+                                    cs.subtleContainerTint(ContainerTone.PRIMARY)
                                 } else {
                                     cs.outlineVariant
                                 },
@@ -1749,7 +1751,7 @@ fun PhototoolsDrawer(
                     Surface(
                         shape = LocalLinkpointLook.current.badgeShape,
                         color = if (videoRecordingState.isRecording) {
-                            cs.errorContainer.copy(alpha = 0.35f)
+                            cs.subtleContainerTint(ContainerTone.ERROR)
                         } else {
                             cs.surfaceVariant.copy(alpha = 0.65f)
                         },

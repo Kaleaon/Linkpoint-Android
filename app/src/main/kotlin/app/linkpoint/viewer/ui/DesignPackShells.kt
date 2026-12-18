@@ -37,9 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 
@@ -151,6 +154,7 @@ internal fun PipBoyConsoleShell(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                    val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
                         Row(
@@ -158,7 +162,7 @@ internal fun PipBoyConsoleShell(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(navShape)
-                                .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                .background(if (active) activeTabColors.container else Color.Transparent)
                                 .border(
                                     width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
                                     color = if (active) cs.primary else cs.outlineVariant,
@@ -178,7 +182,7 @@ internal fun PipBoyConsoleShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
                                 iconSize = 16.dp,
                                 active = active,
                             )
@@ -186,7 +190,7 @@ internal fun PipBoyConsoleShell(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                color = if (active) activeTabColors.content else cs.onSurfaceVariant,
                                 softWrap = true,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -359,7 +363,7 @@ private fun PipBoyTelemetryCell(
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     Row(
         modifier = modifier
-            .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
+            .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
             .border(1.dp, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -392,7 +396,7 @@ private fun PipBoyLinkGaugeCell(
     val filledBars = if (statusLabel.contains("AWAY") || statusLabel.contains("BUSY")) 5 else 8
     Column(
         modifier = modifier
-            .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
+            .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
             .border(1.dp, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -485,12 +489,13 @@ internal fun StargateCommandShell(
                     color = cs.primary,
                 )
                 HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
-                        color = if (active) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainer,
+                        color = if (active) activeTabColors.container else cs.surfaceContainer,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                             color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
@@ -510,7 +515,7 @@ internal fun StargateCommandShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
                                 iconSize = 18.dp,
                                 active = active,
                             )
@@ -518,7 +523,7 @@ internal fun StargateCommandShell(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                color = if (active) activeTabColors.content else cs.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
                                 maxLines = 2,
@@ -607,11 +612,12 @@ internal fun StargateCommandShell(
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.selectedDestination.compactSelection() == dest
+                            val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                             Box(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 52.dp)
                                     .clip(navShape)
-                                    .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                    .background(if (active) activeTabColors.container else Color.Transparent)
                                     .border(
                                         width = if (active) 1.25.dp else 0.75.dp,
                                         color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
@@ -634,12 +640,12 @@ internal fun StargateCommandShell(
                                         modifier = Modifier
                                             .width(if (active) 18.dp else 8.dp)
                                             .height(2.5.dp)
-                                            .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                                            .background(if (active) activeTabColors.content else cs.outlineVariant.copy(alpha = 0.45f)),
                                     )
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                        tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
@@ -647,7 +653,7 @@ internal fun StargateCommandShell(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) cs.primary else cs.onSurfaceVariant,
+                                        color = if (active) activeTabColors.content else cs.onSurfaceVariant,
                                         maxLines = 1,
                                         softWrap = !isScrollable,
                                         overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -764,7 +770,7 @@ internal fun LiquidGlassShell(
                                         if (active) {
                                             Modifier
                                                 .clip(navShape)
-                                                .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
                                                 .border(
                                                     chromeRuleWidth,
                                                     cs.outlineVariant,
@@ -881,7 +887,7 @@ internal fun LiquidGlassShell(
                                         if (active) {
                                             Modifier
                                                 .clip(navShape)
-                                                .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
                                                 .border(
                                                     1.dp,
                                                     cs.outlineVariant,
