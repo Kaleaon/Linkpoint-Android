@@ -823,6 +823,20 @@ object LitMaterial {
     )
 
     /**
+     * Computes the effective linear-space RGBA `uColor` uniform for an opaque
+     * planar mirror face (`prim_mirror.mat`) by linearizing the display-sRGB
+     * TextureEntry face colour (`app.color[0..2]`, clamped to `0f..1f`) with
+     * the IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear] and fixing
+     * alpha to `1f` for opaque blending.
+     */
+    fun resolveMirrorColor(app: FaceAppearance): FloatArray = floatArrayOf(
+        srgbChannelToLinear(app.color[0]),
+        srgbChannelToLinear(app.color[1]),
+        srgbChannelToLinear(app.color[2]),
+        1f,
+    )
+
+    /**
      * Computes the linear-space RGBA `beamColor` uniform for `beacon.mat` by
      * linearizing display-sRGB RGB channels (clamped to `0f..1f`) with the
      * IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear] while keeping alpha
@@ -2888,9 +2902,9 @@ class Materials(
                 )
             }
         }
-        val c = app.color
         if (mat.hasParameter("uColor")) {
-            mi.setParameter("uColor", c[0], c[1], c[2], 1f)
+            val uColor = LitMaterial.resolveMirrorColor(app)
+            mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
         }
         return mi
     }
