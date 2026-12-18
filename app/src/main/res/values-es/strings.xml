@@ -698,6 +698,10 @@
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
+    <string name="inventory_clipboard_copied_many">%1$d elementos copiados: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_pasted_many">%1$d elementos pegados en %2$s.</string>
+    <string name="inventory_clipboard_pasted_link_many">Enlaces a %1$d elementos pegados en %2$s.</string>
+    <string name="inventory_clipboard_count">%1$d elementos</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
