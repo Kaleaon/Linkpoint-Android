@@ -59,6 +59,7 @@
         "mockgrid/build.gradle.kts",
         ".github/CODEOWNERS",
         ".github/sensitive-paths.json",
+        ".github/main-push-guardrail-baseline.json",
         "**/AndroidManifest.xml",
         "app/src/main/res/xml/network_security_config.xml",
         "app/src/debug/res/xml/network_security_config.xml",
