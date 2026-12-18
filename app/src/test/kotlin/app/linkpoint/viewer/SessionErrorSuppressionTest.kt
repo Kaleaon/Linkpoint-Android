@@ -37,6 +37,34 @@ class SessionErrorSuppressionTest {
     }
 
     @Test
+    fun maxWornWearablesExceededIsSuppressedByTypedReasonWhileConnected() {
+        val englishNotice = ViewerNotice.Error(
+            text = "Cannot wear more than 60 wearables at once",
+            typedReason = SessionNoticeReason.MaxWornWearablesExceeded(60),
+        )
+        assertTrue(
+            "Expected 60-wearable platform cap notice must not file a NON_FATAL_ERROR bug report",
+            shouldSuppressSessionErrorBugReport(englishNotice, ConnectionState.CONNECTED),
+        )
+        assertFalse(
+            "shouldReportSessionErrorNotice must suppress MaxWornWearablesExceeded",
+            shouldReportSessionErrorNotice(ConnectionState.CONNECTED, englishNotice),
+        )
+
+        val localizedNotice = ViewerNotice.Error(
+            text = "Es können nicht mehr als 60 Kleidungsstücke gleichzeitig getragen werden",
+            typedReason = SessionNoticeReason.MaxWornWearablesExceeded(60),
+        )
+        assertTrue(
+            "Suppression must key off SessionNoticeReason.MaxWornWearablesExceeded rather than English text",
+            shouldSuppressSessionErrorBugReport(localizedNotice, ConnectionState.CONNECTED),
+        )
+        assertFalse(
+            shouldReportSessionErrorNotice(ConnectionState.CONNECTED, localizedNotice),
+        )
+    }
+
+    @Test
     fun genuineNonTransientSessionErrorIsStillReported() {
         val notice = ViewerNotice.Error(
             text = "Could not reach the region's capabilities: HTTP 500",
