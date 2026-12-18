@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -1746,6 +1747,296 @@ object MeshSkinner {
             out[c + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
         }
         return out
+    }
+
+    /** Number of scratch floats written by [evaluatePosedBounds]: `[cx, cy, cz, hx, hy, hz]`. */
+    const val POSED_BOUNDS_SCRATCH_SIZE: Int = 6
+
+    /** Default safety margin (meters) added to posed half-extents to absorb inter-frame motion. */
+    const val DEFAULT_POSED_BOUNDS_MARGIN: Float = 0.15f
+
+    /** Minimum clamped posed half-extent (meters) so degenerate meshes keep a valid non-zero box. */
+    const val MIN_POSED_HALF_EXTENT: Float = 0.02f
+
+    /** Maximum clamped posed half-extent (meters) guarding against extreme or corrupt transforms. */
+    const val MAX_POSED_HALF_EXTENT: Float = 256f
+
+    /**
+     * Compact per-joint bind-space bounding boxes precomputed once for a rigged mesh or
+     * [AvatarBodyMesh].
+     *
+     * Each entry `i` in [activeJointIndices] references a joint index into [LlMesh.MeshSkin.jointNames]
+     * whose bind-space AABB `[minX, minY, minZ, maxX, maxY, maxZ]` is stored at `jointMinMax[i * 6 .. i * 6 + 5]`.
+     * Vertices with no valid positive joint weight are collected into [uninfluencedMinMax] so
+     * partially weighted meshes never shrink their bounds.
+     */
+    class JointBounds(
+        val activeJointIndices: IntArray,
+        val jointMinMax: FloatArray,
+        val uninfluencedMinMax: FloatArray? = null,
+    ) {
+        val activeJointCount: Int get() = activeJointIndices.size
+    }
+
+    /**
+     * Precompute compact per-joint bind-space bounding boxes across [faces] for a skin with
+     * [skinJointCount] joints. Each finite vertex contributes to the box of every influencing joint
+     * with positive weight (`> 1e-6f`); uninfluenced vertices contribute to a static fallback box.
+     *
+     * Returns `null` when [faces] contain no finite vertices.
+     */
+    fun computeJointBounds(
+        faces: List<MeshFace>,
+        skinJointCount: Int,
+    ): JointBounds? {
+        val safeJointCount = skinJointCount.coerceAtLeast(0)
+        val jointUsed = BooleanArray(safeJointCount)
+        val rawMinMax = FloatArray(safeJointCount * 6)
+        for (j in 0 until safeJointCount) {
+            val base = j * 6
+            rawMinMax[base] = Float.MAX_VALUE
+            rawMinMax[base + 1] = Float.MAX_VALUE
+            rawMinMax[base + 2] = Float.MAX_VALUE
+            rawMinMax[base + 3] = -Float.MAX_VALUE
+            rawMinMax[base + 4] = -Float.MAX_VALUE
+            rawMinMax[base + 5] = -Float.MAX_VALUE
+        }
+        var activeCount = 0
+        var hasUninfluenced = false
+        var uMinX = Float.MAX_VALUE
+        var uMinY = Float.MAX_VALUE
+        var uMinZ = Float.MAX_VALUE
+        var uMaxX = -Float.MAX_VALUE
+        var uMaxY = -Float.MAX_VALUE
+        var uMaxZ = -Float.MAX_VALUE
+
+        for (face in faces) {
+            val n = face.vertexCount
+            if (n <= 0) continue
+            val pos = face.positions
+            if (pos.size < n * 3) continue
+            val joints = face.skinJoints
+            val weights = face.skinWeights
+            val hasSkinData = safeJointCount > 0 &&
+                joints != null &&
+                weights != null &&
+                joints.size >= n * 4 &&
+                weights.size >= n * 4
+
+            for (v in 0 until n) {
+                val p3 = v * 3
+                val vx = pos[p3]
+                val vy = pos[p3 + 1]
+                val vz = pos[p3 + 2]
+                if (!vx.isFinite() || !vy.isFinite() || !vz.isFinite()) continue
+
+                var influenced = false
+                if (hasSkinData) {
+                    val base = v * 4
+                    for (k in 0 until 4) {
+                        val w = weights[base + k]
+                        if (!w.isFinite() || w <= 1e-6f) continue
+                        val jIdx = joints[base + k]
+                        if (jIdx !in 0 until safeJointCount) continue
+                        if (!jointUsed[jIdx]) {
+                            jointUsed[jIdx] = true
+                            activeCount++
+                        }
+                        val b = jIdx * 6
+                        if (vx < rawMinMax[b]) rawMinMax[b] = vx
+                        if (vy < rawMinMax[b + 1]) rawMinMax[b + 1] = vy
+                        if (vz < rawMinMax[b + 2]) rawMinMax[b + 2] = vz
+                        if (vx > rawMinMax[b + 3]) rawMinMax[b + 3] = vx
+                        if (vy > rawMinMax[b + 4]) rawMinMax[b + 4] = vy
+                        if (vz > rawMinMax[b + 5]) rawMinMax[b + 5] = vz
+                        influenced = true
+                    }
+                }
+                if (!influenced) {
+                    hasUninfluenced = true
+                    if (vx < uMinX) uMinX = vx
+                    if (vy < uMinY) uMinY = vy
+                    if (vz < uMinZ) uMinZ = vz
+                    if (vx > uMaxX) uMaxX = vx
+                    if (vy > uMaxY) uMaxY = vy
+                    if (vz > uMaxZ) uMaxZ = vz
+                }
+            }
+        }
+
+        if (activeCount == 0 && !hasUninfluenced) return null
+
+        val activeJointIndices = IntArray(activeCount)
+        val compactMinMax = FloatArray(activeCount * 6)
+        var outIdx = 0
+        for (j in 0 until safeJointCount) {
+            if (!jointUsed[j]) continue
+            activeJointIndices[outIdx] = j
+            rawMinMax.copyInto(
+                destination = compactMinMax,
+                destinationOffset = outIdx * 6,
+                startIndex = j * 6,
+                endIndex = j * 6 + 6,
+            )
+            outIdx++
+        }
+        val uninfluenced = if (hasUninfluenced) {
+            floatArrayOf(uMinX, uMinY, uMinZ, uMaxX, uMaxY, uMaxZ)
+        } else {
+            null
+        }
+        return JointBounds(
+            activeJointIndices = activeJointIndices,
+            jointMinMax = compactMinMax,
+            uninfluencedMinMax = uninfluenced,
+        )
+    }
+
+    /**
+     * Evaluate posed local-space union bounds in O(activeJoints) time with zero heap allocations.
+     *
+     * Transforms each active joint's bind-space AABB in [jointBounds] by its column-major 4x4
+     * affine matrix in [flatPalette] (Arvo's affine AABB transform), unions any static
+     * [JointBounds.uninfluencedMinMax] fallback box, adds [margin], clamps half-extents into
+     * `[minHalfExtent, maxHalfExtent]`, and writes `[cx, cy, cz, hx, hy, hz]` into
+     * [outCenterHalfExtents] (length >= [POSED_BOUNDS_SCRATCH_SIZE]).
+     *
+     * Non-finite matrix entries or transformed coordinates are skipped safely. Returns `true`
+     * when valid finite bounds were written, or `false` otherwise.
+     */
+    fun evaluatePosedBounds(
+        jointBounds: JointBounds,
+        flatPalette: FloatArray,
+        outCenterHalfExtents: FloatArray,
+        margin: Float = DEFAULT_POSED_BOUNDS_MARGIN,
+        minHalfExtent: Float = MIN_POSED_HALF_EXTENT,
+        maxHalfExtent: Float = MAX_POSED_HALF_EXTENT,
+    ): Boolean {
+        if (outCenterHalfExtents.size < POSED_BOUNDS_SCRATCH_SIZE) return false
+        val safeMargin = if (margin.isFinite() && margin > 0f) margin else 0f
+        val safeMinHalf = if (minHalfExtent.isFinite() && minHalfExtent > 0f) minHalfExtent else MIN_POSED_HALF_EXTENT
+        val safeMaxHalf = if (maxHalfExtent.isFinite() && maxHalfExtent >= safeMinHalf) maxHalfExtent else MAX_POSED_HALF_EXTENT
+
+        var uMinX = Float.MAX_VALUE
+        var uMinY = Float.MAX_VALUE
+        var uMinZ = Float.MAX_VALUE
+        var uMaxX = -Float.MAX_VALUE
+        var uMaxY = -Float.MAX_VALUE
+        var uMaxZ = -Float.MAX_VALUE
+        var any = false
+
+        val activeJoints = jointBounds.activeJointIndices
+        val boxes = jointBounds.jointMinMax
+        val paletteJointCount = flatPalette.size / 16
+
+        for (i in activeJoints.indices) {
+            val jIdx = activeJoints[i]
+            if (jIdx !in 0 until paletteJointCount) continue
+            val mOff = jIdx * 16
+            val m0 = flatPalette[mOff]
+            val m1 = flatPalette[mOff + 1]
+            val m2 = flatPalette[mOff + 2]
+            val m4 = flatPalette[mOff + 4]
+            val m5 = flatPalette[mOff + 5]
+            val m6 = flatPalette[mOff + 6]
+            val m8 = flatPalette[mOff + 8]
+            val m9 = flatPalette[mOff + 9]
+            val m10 = flatPalette[mOff + 10]
+            val m12 = flatPalette[mOff + 12]
+            val m13 = flatPalette[mOff + 13]
+            val m14 = flatPalette[mOff + 14]
+            if (!m0.isFinite() || !m1.isFinite() || !m2.isFinite() ||
+                !m4.isFinite() || !m5.isFinite() || !m6.isFinite() ||
+                !m8.isFinite() || !m9.isFinite() || !m10.isFinite() ||
+                !m12.isFinite() || !m13.isFinite() || !m14.isFinite()
+            ) {
+                continue
+            }
+
+            val bOff = i * 6
+            val bMinX = boxes[bOff]
+            val bMinY = boxes[bOff + 1]
+            val bMinZ = boxes[bOff + 2]
+            val bMaxX = boxes[bOff + 3]
+            val bMaxY = boxes[bOff + 4]
+            val bMaxZ = boxes[bOff + 5]
+
+            val cx = (bMinX + bMaxX) * 0.5f
+            val cy = (bMinY + bMaxY) * 0.5f
+            val cz = (bMinZ + bMaxZ) * 0.5f
+            val hx = (bMaxX - bMinX) * 0.5f
+            val hy = (bMaxY - bMinY) * 0.5f
+            val hz = (bMaxZ - bMinZ) * 0.5f
+
+            val tcx = m0 * cx + m4 * cy + m8 * cz + m12
+            val tcy = m1 * cx + m5 * cy + m9 * cz + m13
+            val tcz = m2 * cx + m6 * cy + m10 * cz + m14
+            val thx = abs(m0) * hx + abs(m4) * hy + abs(m8) * hz
+            val thy = abs(m1) * hx + abs(m5) * hy + abs(m9) * hz
+            val thz = abs(m2) * hx + abs(m6) * hy + abs(m10) * hz
+
+            val jMinX = tcx - thx
+            val jMinY = tcy - thy
+            val jMinZ = tcz - thz
+            val jMaxX = tcx + thx
+            val jMaxY = tcy + thy
+            val jMaxZ = tcz + thz
+            if (!jMinX.isFinite() || !jMinY.isFinite() || !jMinZ.isFinite() ||
+                !jMaxX.isFinite() || !jMaxY.isFinite() || !jMaxZ.isFinite()
+            ) {
+                continue
+            }
+            if (jMinX < uMinX) uMinX = jMinX
+            if (jMinY < uMinY) uMinY = jMinY
+            if (jMinZ < uMinZ) uMinZ = jMinZ
+            if (jMaxX > uMaxX) uMaxX = jMaxX
+            if (jMaxY > uMaxY) uMaxY = jMaxY
+            if (jMaxZ > uMaxZ) uMaxZ = jMaxZ
+            any = true
+        }
+
+        val uninfluenced = jointBounds.uninfluencedMinMax
+        if (uninfluenced != null && uninfluenced.size >= 6) {
+            val fMinX = uninfluenced[0]
+            val fMinY = uninfluenced[1]
+            val fMinZ = uninfluenced[2]
+            val fMaxX = uninfluenced[3]
+            val fMaxY = uninfluenced[4]
+            val fMaxZ = uninfluenced[5]
+            if (fMinX.isFinite() && fMinY.isFinite() && fMinZ.isFinite() &&
+                fMaxX.isFinite() && fMaxY.isFinite() && fMaxZ.isFinite()
+            ) {
+                if (fMinX < uMinX) uMinX = fMinX
+                if (fMinY < uMinY) uMinY = fMinY
+                if (fMinZ < uMinZ) uMinZ = fMinZ
+                if (fMaxX > uMaxX) uMaxX = fMaxX
+                if (fMaxY > uMaxY) uMaxY = fMaxY
+                if (fMaxZ > uMaxZ) uMaxZ = fMaxZ
+                any = true
+            }
+        }
+
+        if (!any) return false
+
+        val outCx = (uMinX + uMaxX) * 0.5f
+        val outCy = (uMinY + uMaxY) * 0.5f
+        val outCz = (uMinZ + uMaxZ) * 0.5f
+        val rawHx = (uMaxX - uMinX) * 0.5f + safeMargin
+        val rawHy = (uMaxY - uMinY) * 0.5f + safeMargin
+        val rawHz = (uMaxZ - uMinZ) * 0.5f + safeMargin
+        if (!outCx.isFinite() || !outCy.isFinite() || !outCz.isFinite() ||
+            !rawHx.isFinite() || !rawHy.isFinite() || !rawHz.isFinite()
+        ) {
+            return false
+        }
+
+        outCenterHalfExtents[0] = outCx
+        outCenterHalfExtents[1] = outCy
+        outCenterHalfExtents[2] = outCz
+        outCenterHalfExtents[3] = rawHx.coerceIn(safeMinHalf, safeMaxHalf)
+        outCenterHalfExtents[4] = rawHy.coerceIn(safeMinHalf, safeMaxHalf)
+        outCenterHalfExtents[5] = rawHz.coerceIn(safeMinHalf, safeMaxHalf)
+        return true
     }
 
     /**
