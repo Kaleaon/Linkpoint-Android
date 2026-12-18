@@ -1,21 +1,26 @@
 package app.linkpoint.viewer.ui.poser
 
+import android.content.ContentResolver
 import android.content.Context
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseDetector
 import com.google.mlkit.vision.pose.PoseLandmark
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -26,6 +31,8 @@ import kotlin.coroutines.resumeWithException
  * no camera images or pose landmarks are ever transmitted over the network.
  */
 object PoseCaptureBridge {
+
+    internal const val MAX_PHOTO_POSE_EDGE_PX = 1024
 
     private val MLKIT_TO_BODY_LANDMARK: Map<Int, BodyLandmarkType> = mapOf(
         PoseLandmark.NOSE to BodyLandmarkType.NOSE,
@@ -107,34 +114,86 @@ object PoseCaptureBridge {
         }
     }
 
+    /** Map an [ExifInterface] orientation constant to clockwise rotation degrees for ML Kit. */
+    internal fun exifOrientationToRotationDegrees(orientation: Int): Int = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90,
+        ExifInterface.ORIENTATION_TRANSPOSE,
+        -> 90
+
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+
+        ExifInterface.ORIENTATION_ROTATE_270,
+        ExifInterface.ORIENTATION_TRANSVERSE,
+        -> 270
+
+        else -> 0
+    }
+
+    /** Read EXIF orientation from [uri] and return clockwise rotation degrees (`0`, `90`, `180`, `270`). */
+    internal fun readExifRotationDegrees(
+        contentResolver: ContentResolver,
+        uri: Uri,
+    ): Int = try {
+        contentResolver.openInputStream(uri)?.use { stream ->
+            val exif = ExifInterface(stream)
+            val orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+            exifOrientationToRotationDegrees(orientation)
+        } ?: 0
+    } catch (_: IOException) {
+        0
+    } catch (_: SecurityException) {
+        0
+    } catch (_: IllegalArgumentException) {
+        0
+    }
+
     /** Detect 3D body landmarks on-device from a user-selected photo [uri]. */
     suspend fun detectPoseFromUri(
         context: Context,
         uri: Uri,
     ): Result<Map<BodyLandmarkType, BodyLandmark3D>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val inputImage = InputImage.fromFilePath(context, uri)
-            val options = PoseDetectorOptions.Builder()
-                .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
-                .build()
-            val detector = PoseDetection.getClient(options)
+        try {
+            val bitmap = BoundedBitmapDecoder.decodeUri(
+                contentResolver = context.contentResolver,
+                uri = uri,
+                maxEdgePx = MAX_PHOTO_POSE_EDGE_PX,
+            ) ?: return@withContext Result.failure(IOException())
             try {
-                val pose = suspendCancellableCoroutine<Pose> { cont ->
-                    val task = detector.process(inputImage)
-                    val _ = task.addOnSuccessListener { result ->
-                        if (cont.isActive) cont.resume(result)
+                val rotationDegrees = readExifRotationDegrees(context.contentResolver, uri)
+                val inputImage = InputImage.fromBitmap(bitmap, rotationDegrees)
+                val options = PoseDetectorOptions.Builder()
+                    .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
+                    .build()
+                val detector = PoseDetection.getClient(options)
+                try {
+                    val pose = suspendCancellableCoroutine<Pose> { cont ->
+                        val task = detector.process(inputImage)
+                        val _ = task.addOnSuccessListener { result ->
+                            if (cont.isActive) cont.resume(result)
+                        }
+                        val _ = task.addOnFailureListener { err ->
+                            if (cont.isActive) cont.resumeWithException(err)
+                        }
+                        val _ = task.addOnCanceledListener {
+                            if (cont.isActive) cont.cancel()
+                        }
                     }
-                    val _ = task.addOnFailureListener { err ->
-                        if (cont.isActive) cont.resumeWithException(err)
-                    }
-                    val _ = task.addOnCanceledListener {
-                        if (cont.isActive) cont.cancel()
-                    }
+                    Result.success(mapMlKitPose(pose))
+                } finally {
+                    detector.close()
                 }
-                mapMlKitPose(pose)
             } finally {
-                detector.close()
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

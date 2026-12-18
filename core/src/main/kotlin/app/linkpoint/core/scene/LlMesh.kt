@@ -37,7 +37,13 @@ object LlMesh {
         }
     }
 
-    class Decoded(val lod: String, val faces: List<MeshFace>, val hasSkin: Boolean, val skin: MeshSkin? = null)
+    class Decoded(val lod: String, val faces: List<MeshFace>, val hasSkin: Boolean, val skin: MeshSkin? = null) {
+        /** Lazily precomputed compact per-joint bind-space bounding boxes for posed AABB updates. */
+        val jointBounds: MeshSkinner.JointBounds? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val activeSkin = skin ?: return@lazy null
+            MeshSkinner.computeJointBounds(faces, activeSkin.jointNames.size)
+        }
+    }
 
     /** Decode the best available level of detail, or the one named by [preferred]. Throws on malformed assets. */
     fun decode(

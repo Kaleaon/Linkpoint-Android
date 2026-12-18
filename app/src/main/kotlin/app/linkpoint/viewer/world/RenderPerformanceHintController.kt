@@ -23,6 +23,8 @@ internal interface PerformanceHintSessionAdapter {
 
     fun setThreads(tids: IntArray) {}
 
+    fun setPreferPowerEfficiency(enabled: Boolean) {}
+
     fun close()
 }
 
@@ -31,8 +33,9 @@ internal interface PerformanceHintSessionAdapter {
  * and registered background frame-prep worker TIDs so the OS scheduler can tune CPU/GPU clocks
  * smoothly from per-frame CPU, GPU, and total work durations.
  *
- * - API 35+: reports structured [WorkDuration] (CPU, GPU, total, and start timestamp) and updates
- *   session thread sets via [PerformanceHintManager.Session.setThreads].
+ * - API 35+: reports structured [WorkDuration] (CPU, GPU, total, and start timestamp), signals
+ *   power-efficiency preference via [PerformanceHintManager.Session.setPreferPowerEfficiency], and
+ *   updates session thread sets via [PerformanceHintManager.Session.setThreads].
  * - API 34: updates session thread sets via `setThreads` and reports total effective durations via
  *   `reportActualWorkDuration(Long)`.
  * - API 31–33: reports total effective durations via `reportActualWorkDuration(Long)` and skips
@@ -51,6 +54,8 @@ class RenderPerformanceHintController internal constructor(
     private var appliedTids: IntArray = IntArray(0)
     private var threadsDirty: Boolean = false
     private var frameSetThreadsRetryAttempts: Int = 0
+    private var desiredPreferPowerEfficiency: Boolean = false
+    private var appliedPreferPowerEfficiency: Boolean? = null
     private var creationAttempted: Boolean = false
     private var closed: Boolean = false
 
@@ -104,6 +109,28 @@ class RenderPerformanceHintController internal constructor(
         }
         val activeSession = session ?: return
         syncThreadsLocked(activeSession)
+    }
+
+    /**
+     * Signals whether the ADPF session should prefer power efficiency over peak clock frequency
+     * (API 35+).
+     *
+     * Caches the desired flag if called before session creation, deduplicates unchanged values,
+     * swallows platform binder exceptions, and no-ops cleanly on API 34 and below.
+     */
+    @Synchronized
+    fun setPreferPowerEfficiency(enabled: Boolean) {
+        if (closed || sdkInt < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        desiredPreferPowerEfficiency = enabled
+        val activeSession = session ?: return
+        if (appliedPreferPowerEfficiency == enabled) return
+        val updated = runCatching {
+            activeSession.setPreferPowerEfficiency(enabled)
+            true
+        }.getOrDefault(false)
+        if (updated) {
+            appliedPreferPowerEfficiency = enabled
+        }
     }
 
     /**
@@ -181,6 +208,8 @@ class RenderPerformanceHintController internal constructor(
         threadsDirty = false
         frameSetThreadsRetryAttempts = 0
         workerTids.clear()
+        desiredPreferPowerEfficiency = false
+        appliedPreferPowerEfficiency = null
         if (activeSession != null) {
             val _ = runCatching { activeSession.close() }
         }
@@ -230,6 +259,17 @@ class RenderPerformanceHintController internal constructor(
             appliedTids = tids
             threadsDirty = false
             frameSetThreadsRetryAttempts = 0
+            if (sdkInt >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                if (desiredPreferPowerEfficiency) {
+                    val updated = runCatching {
+                        created.setPreferPowerEfficiency(true)
+                        true
+                    }.getOrDefault(false)
+                    appliedPreferPowerEfficiency = updated
+                } else {
+                    appliedPreferPowerEfficiency = false
+                }
+            }
         }
     }
 
@@ -314,6 +354,12 @@ class RenderPerformanceHintController internal constructor(
                 override fun setThreads(tids: IntArray) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         platformSession.setThreads(tids)
+                    }
+                }
+
+                override fun setPreferPowerEfficiency(enabled: Boolean) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                        platformSession.setPreferPowerEfficiency(enabled)
                     }
                 }
 
