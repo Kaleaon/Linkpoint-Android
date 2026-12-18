@@ -177,7 +177,17 @@ class SpotProjectorMaterialTest {
             "diffuse fetch at the ramped lod",
             term.contains("vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);"),
         )
-        assertTrue("no double software decode on diffuse", !term.contains("srgbToLinear(projPlcol.rgb)"))
+        assertTrue(
+            "diffuse software sRGB decode is strictly guarded by uUseProjector > 1.5",
+            term.contains(
+                "if (materialParams.uUseProjector > 1.5) {\n                        projPlcol.rgb = srgbToLinear(projPlcol.rgb);\n                    }",
+            ),
+        )
+        assertEquals(
+            "no unguarded double software decode on diffuse",
+            1,
+            term.split("srgbToLinear(projPlcol.rgb)").size - 1,
+        )
         assertTrue(
             "edge det",
             term.contains("float projDet = materialParams.uProjLod > 0.0 ? min(projLod / (materialParams.uProjLod * 0.5), 1.0) : 1.0;"),
@@ -261,7 +271,17 @@ class SpotProjectorMaterialTest {
             "ambiance sampled at full lod",
             term.contains("vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);"),
         )
-        assertTrue("no double software decode on ambiance", !term.contains("srgbToLinear(projAmbTex.rgb)"))
+        assertTrue(
+            "ambiance software sRGB decode is strictly guarded by uUseProjector > 1.5",
+            term.contains(
+                "if (materialParams.uUseProjector > 1.5) {\n                        projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);\n                    }",
+            ),
+        )
+        assertEquals(
+            "no unguarded double software decode on ambiance",
+            1,
+            term.split("srgbToLinear(projAmbTex.rgb)").size - 1,
+        )
         assertTrue(
             "radial falloff",
             term.contains("float projRadial = clamp((0.25 - dot(projAmbOff, projAmbOff)) / 0.25, 0.0, 1.0);"),

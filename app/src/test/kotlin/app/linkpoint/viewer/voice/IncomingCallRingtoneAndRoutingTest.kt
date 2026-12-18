@@ -11,6 +11,7 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.incomingCallAlertSnapshots
 import app.linkpoint.viewer.resolveIncomingCallAlertMode
+import app.linkpoint.viewer.resolveTelecomIncomingCall
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1052,5 +1053,72 @@ class IncomingCallRingtoneAndRoutingTest {
         assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
         assertEquals(2, focusBridge.mediaRequestCount)
         assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun `resolveTelecomIncomingCall suppresses incoming call on DND, alert toggle off, or matching silence`() {
+        val call = sampleCall("call-telecom-1")
+
+        // Allowed when DND is off, alerts are enabled, and call is not silenced.
+        assertEquals(
+            call,
+            resolveTelecomIncomingCall(
+                incoming = call,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = null,
+            ),
+        )
+
+        // Silencing a different call ID does not suppress this call.
+        assertEquals(
+            call,
+            resolveTelecomIncomingCall(
+                incoming = call,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = "call-other",
+            ),
+        )
+
+        // Null incoming call stays null.
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = null,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = null,
+            ),
+        )
+
+        // Do Not Disturb suppresses Telecom incoming call registration.
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = call,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = null,
+            ),
+        )
+
+        // Incoming voice call alerts toggle off suppresses Telecom incoming call registration.
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = call,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = false,
+                silencedCallId = null,
+            ),
+        )
+
+        // Matching silencedCallId suppresses Telecom incoming call registration.
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = call,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = "call-telecom-1",
+            ),
+        )
     }
 }
