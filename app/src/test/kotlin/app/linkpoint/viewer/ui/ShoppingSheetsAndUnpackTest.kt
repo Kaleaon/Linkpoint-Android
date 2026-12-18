@@ -56,7 +56,7 @@ class ShoppingSheetsAndUnpackTest {
     fun unpackProgressStateUnconfirmedRetainsBoxLocalIdForManualCleanup() {
         val state = UnpackProgressState.Unconfirmed(
             itemName = "Starter Box",
-            reason = "Kept in-world",
+            reason = UiText.DynamicString("Kept in-world"),
             boxLocalId = 12345L,
         )
         assertEquals("Starter Box", state.itemName)
@@ -65,7 +65,7 @@ class ShoppingSheetsAndUnpackTest {
 
         val noCopyState = UnpackProgressState.Unconfirmed(
             itemName = "Rare Box",
-            reason = "Kept in-world",
+            reason = UiText.DynamicString("Kept in-world"),
             boxLocalId = 67890L,
             hasNoCopyContents = true,
         )
@@ -149,10 +149,22 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun objectBuySheetLogicComputesContentsHeaderAndBlockedReasons() {
-        assertEquals("Contents (loading…)", ObjectBuySheetLogic.contentsSectionHeader(null, null))
-        assertEquals("Contents (unavailable)", ObjectBuySheetLogic.contentsSectionHeader(null, "Timed out"))
-        assertEquals("Contents (1 item)", ObjectBuySheetLogic.contentsSectionHeader(1, null))
-        assertEquals("Contents (3 items)", ObjectBuySheetLogic.contentsSectionHeader(3, "Stale error"))
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_object_buy_contents_loading),
+            ObjectBuySheetLogic.contentsSectionHeader(null, null),
+        )
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_object_buy_contents_unavailable),
+            ObjectBuySheetLogic.contentsSectionHeader(null, "Timed out"),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_object_buy_contents_header, 1, 1),
+            ObjectBuySheetLogic.contentsSectionHeader(1, null),
+        )
+        assertEquals(
+            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_object_buy_contents_header, 3, 3),
+            ObjectBuySheetLogic.contentsSectionHeader(3, "Stale error"),
+        )
 
         assertEquals(
             "Waiting for L$ balance before purchase.",

@@ -767,7 +767,7 @@ class ReconnectingSimulatorGateTest {
                 },
                 disconnectedBannerProvider = { disconnectedBanner },
             )
-            assertEquals(disconnectedMsg, outcome.bannerMessage)
+            assertEquals(UiText.DynamicString(disconnectedMsg), outcome.bannerMessage)
             assertFalse(outcome.performHaptic)
 
             // Verify connected RLVa false return still shows "Touch blocked by RLVa".
@@ -784,7 +784,10 @@ class ReconnectingSimulatorGateTest {
                 onTouch = { false },
                 disconnectedBannerProvider = { null },
             )
-            assertEquals("Touch blocked by RLVa", rlvaOutcome.bannerMessage)
+            assertEquals(
+                UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva_simple),
+                rlvaOutcome.bannerMessage,
+            )
             assertTrue(rlvaOutcome.performHaptic)
         } finally {
             scope.cancel()
