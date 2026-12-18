@@ -4245,102 +4245,116 @@ internal fun AppearanceEditorTab(
 
     val activeTextureSlot = pickingTextureSlot
     if (activeTextureSlot != null) {
-        ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
-            onDismissRequest = { pickingTextureSlot = null },
-            scrollableBody = false,
-            confirmButton = {
+        AppearanceTexturePickerDialog(
+            host = host,
+            activeTextureSlot = activeTextureSlot,
+            canEditTextures = canEditTextures,
+            manualTextureUuid = manualTextureUuid,
+            onManualTextureUuidChange = { manualTextureUuid = it },
+            inventoryTextures = inventoryTextures,
+            onApplyTexture = { textureUuid ->
+                val wearable = activeWearable ?: return@AppearanceTexturePickerDialog
+                applyPreview(wearable.withTexture(activeTextureSlot.teIndex, textureUuid), params)
+                pickingTextureSlot = null
+            },
+            onDismiss = { pickingTextureSlot = null },
+        )
+    }
+}
+
+@Composable
+private fun AppearanceTexturePickerDialog(
+    host: ViewerHost,
+    activeTextureSlot: WearableTextureSlotSpec,
+    canEditTextures: Boolean,
+    manualTextureUuid: String,
+    onManualTextureUuidChange: (String) -> Unit,
+    inventoryTextures: List<InventoryItem>,
+    onApplyTexture: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedDialog(
+        title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
+        onDismissRequest = onDismiss,
+        scrollableBody = false,
+        confirmButton = {
+            ThemedButton(
+                enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
+                onClick = {
+                    val parsedUuid =
+                        runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@ThemedButton
+                    onApplyTexture(parsedUuid)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.settings_outfits_appearance_apply_uuid))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ThemedButton(
-                    enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
-                    onClick = {
-                        val wearable = activeWearable ?: return@ThemedButton
-                        val parsedUuid =
-                            runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@ThemedButton
-                        applyPreview(wearable.withTexture(activeTextureSlot.teIndex, parsedUuid), params)
-                        pickingTextureSlot = null
-                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    enabled = canEditTextures,
+                    onClick = { onApplyTexture(FaceAppearance.NULL_ID) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text(stringResource(R.string.settings_outfits_appearance_apply_uuid))
+                    Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
                 }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ThemedButton(
-                        variant = ThemedButtonVariant.TEXT,
-                        enabled = canEditTextures,
-                        onClick = {
-                            val wearable = activeWearable ?: return@ThemedButton
-                            applyPreview(
-                                wearable.withTexture(activeTextureSlot.teIndex, FaceAppearance.NULL_ID),
-                                params,
-                            )
-                            pickingTextureSlot = null
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
-                    }
-                    ThemedButton(
-                        variant = ThemedButtonVariant.TEXT,
-                        onClick = { pickingTextureSlot = null },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_cache_settings_cancel))
-                    }
+                ThemedButton(
+                    variant = ThemedButtonVariant.TEXT,
+                    onClick = onDismiss,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
-            },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                if (inventoryTextures.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.height(220.dp)) {
-                        items(inventoryTextures, key = { it.id }) { texItem ->
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        texItem.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        texItem.assetId.toString().take(8),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                                modifier =
-                                Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
-                                    val chosenUuid = texItem.assetId ?: return@clickable
-                                    val wearable = activeWearable ?: return@clickable
-                                    applyPreview(
-                                        wearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
-                                        params,
-                                    )
-                                    pickingTextureSlot = null
-                                },
-                            )
-                        }
-                    }
-                }
-                ThemedTextField(
-                    value = manualTextureUuid,
-                    onValueChange = { manualTextureUuid = it.trim() },
-                    label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("appearance_texture_uuid_input"),
-                )
             }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            if (inventoryTextures.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(modifier = Modifier.height(220.dp)) {
+                    items(inventoryTextures, key = { it.id }) { texItem ->
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    texItem.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    texItem.assetId.toString().take(8),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                            modifier =
+                            Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
+                                val chosenUuid = texItem.assetId ?: return@clickable
+                                onApplyTexture(chosenUuid)
+                            },
+                        )
+                    }
+                }
+            }
+            ThemedTextField(
+                value = manualTextureUuid,
+                onValueChange = { onManualTextureUuidChange(it.trim()) },
+                label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("appearance_texture_uuid_input"),
+            )
         }
     }
 }
