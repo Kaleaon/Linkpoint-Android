@@ -472,7 +472,7 @@ internal fun decodeAndEncodeImageForUpload(
  * - **Images / Textures**: Photo Picker / Document Picker → pure-Kotlin JPEG2000 `.j2c` (`<= 1024 px`
  *   power-of-two, lossless alpha).
  * - **Animations**: `.bvh` → SL binary `.anim` v1.0 with priority and loop settings (60s max).
- * - **Sounds**: `.wav` → 44.1 kHz mono Ogg Vorbis via `MediaCodec` (30s max).
+ * - **Sounds**: `.wav` → 44.1 kHz mono Ogg Vorbis via bundled native `libvorbisenc` (30s max).
  * - **PBR Materials**: glTF 2.0 PBR material JSON (`AT_MATERIAL = 57`).
  * - **Notecards & LSL Scripts**: `.txt` and `.lsl` UTF-8 assets.
  */
