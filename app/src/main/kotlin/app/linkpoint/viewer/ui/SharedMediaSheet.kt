@@ -1494,8 +1494,7 @@ fun SharedMediaSheet(
                 },
                 label = {
                     Text(
-                        text = props?.touchName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_area_search_action_touch),
+                        text = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_area_search_action_touch),
                         maxLines = 1,
                     )
                 },
