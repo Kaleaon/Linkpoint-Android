@@ -566,6 +566,16 @@ jobs:
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
           if-no-files-found: ignore
 
+      - name: Upload multi-teleport PSS soak and trim JSON reports
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-pss-soak-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/managed_device_android_test_additional_output/**/*.json
+            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
+
       - name: Upload macrobenchmark JSON and instrumentation reports
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
