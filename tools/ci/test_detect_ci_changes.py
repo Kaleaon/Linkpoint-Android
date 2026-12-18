@@ -332,6 +332,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_wear_changes_trigger_app_test_and_lint(self) -> None:
+        xml_flags = detector.classify_changed_files(["wear/src/main/res/values/strings.xml"])
+        self.assertTrue(xml_flags["code"], xml_flags)
+        self.assertTrue(xml_flags["app"], xml_flags)
+        self.assertFalse(xml_flags["spotless"], xml_flags)
+        self.assertFalse(xml_flags["core"], xml_flags)
+        self.assertFalse(xml_flags["mockgrid"], xml_flags)
+        self.assertFalse(xml_flags["app_build"], xml_flags)
+        self.assertFalse(xml_flags["app_instrumentation"], xml_flags)
+        self.assertFalse(xml_flags["opensim"], xml_flags)
+
+        kts_flags = detector.classify_changed_files(["wear/build.gradle.kts"])
+        self.assertTrue(kts_flags["code"], kts_flags)
+        self.assertTrue(kts_flags["app"], kts_flags)
+        self.assertTrue(kts_flags["spotless"], kts_flags)
+        self.assertTrue(kts_flags["jvm_gradle"], kts_flags)
+        self.assertFalse(kts_flags["core"], kts_flags)
+        self.assertFalse(kts_flags["mockgrid"], kts_flags)
+
     def test_app_test_only_runs_spotless_and_app_tests_but_skips_core_mockgrid_matc_release_build_and_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         self.assertEqual(

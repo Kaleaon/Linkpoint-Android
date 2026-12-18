@@ -55,6 +55,7 @@ android {
 
     buildTypes {
         debug {
+            isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
@@ -71,6 +72,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    androidResources {
+        generateLocaleConfig = true
     }
 
     packaging {
