@@ -915,6 +915,7 @@
     <string name="settings_outfits_appearance_attachment">Anlage</string>
     <string name="settings_outfits_appearance_body_shape">Aussehen</string>
     <string name="settings_outfits_appearance_body_shape_studio">Körperform-Studio</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">Wird in der Form gespeichert; keine lokale 3D-Vorschau</string>
     <string name="settings_outfits_appearance_clear_texture">klar</string>
     <string name="settings_outfits_appearance_close_sheet">Körperform-Studio schließen</string>
     <string name="settings_outfits_appearance_collapse_sheet">Kollapsformblatt</string>

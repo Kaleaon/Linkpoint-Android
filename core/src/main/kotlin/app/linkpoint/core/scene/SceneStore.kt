@@ -1030,53 +1030,7 @@ class SceneStore(
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
                     recordMediaAndWaterDirty(prev, incoming)
-                    val prevAttachItemId = prev?.attachItemId
-                    if (
-                        prev != null &&
-                        (prevAttachItemId != null || prev.isTemporaryOnRez) &&
-                        prev.parentId != 0L &&
-                        prev.attachmentPoint > 0 &&
-                        (
-                            incoming.attachmentPoint == 0 ||
-                                incoming.attachItemId != prevAttachItemId ||
-                                incoming.parentId != prev.parentId
-                            )
-                    ) {
-                        enqueueAttachmentLifecycleEvent(
-                            AttachmentLifecycleEvent.Detached(
-                                localId = prev.localId,
-                                fullId = prev.fullId,
-                                parentId = prev.parentId,
-                                attachmentPoint = prev.attachmentPoint,
-                                attachItemId = prevAttachItemId,
-                                isTemporary = prev.isTemporaryOnRez,
-                            ),
-                        )
-                    }
-                    val incomingAttachItemId = incoming.attachItemId
-                    if (
-                        (incomingAttachItemId != null || incoming.isTemporaryOnRez) &&
-                        incoming.parentId != 0L &&
-                        incoming.attachmentPoint > 0 &&
-                        (
-                            prev == null ||
-                                prev.attachItemId != incomingAttachItemId ||
-                                prev.parentId != incoming.parentId ||
-                                prev.attachmentPoint != incoming.attachmentPoint ||
-                                prev.isTemporaryOnRez != incoming.isTemporaryOnRez
-                            )
-                    ) {
-                        enqueueAttachmentLifecycleEvent(
-                            AttachmentLifecycleEvent.Attached(
-                                localId = incoming.localId,
-                                fullId = incoming.fullId,
-                                parentId = incoming.parentId,
-                                attachmentPoint = incoming.attachmentPoint,
-                                attachItemId = incomingAttachItemId,
-                                isTemporary = incoming.isTemporaryOnRez,
-                            ),
-                        )
-                    }
+                    emitAttachmentLifecycleEvents(prev, incoming)
                     if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null && existingAuthState == null) {
                         val id = incoming.fullId
                         val te = incoming.textures
@@ -1122,6 +1076,7 @@ class SceneStore(
                             c.textures ?: o.textures
                         }
                         val updated = o.copy(
+                            attachmentPoint = if (o.isAvatar) o.attachmentPoint else c.attachmentPoint,
                             position = c.position,
                             rotation = c.rotation,
                             velocity = c.velocity,
@@ -1151,6 +1106,12 @@ class SceneStore(
                         updated
                     }
                     if (updatedObj != null) {
+                        val prev = prevObj
+                        if (prev != null && !prev.isAvatar && prev.attachmentPoint != updatedObj.attachmentPoint) {
+                            structuralChanged = true
+                            recordMediaAndWaterDirty(prev, updatedObj)
+                            emitAttachmentLifecycleEvents(prev, updatedObj)
+                        }
                         recordMotionState(prevObj, updatedObj, now)
                         val movedIds = ArrayList<Long>(4)
                         updateSpatialSubtree(updatedObj, movedIds)
@@ -1770,6 +1731,56 @@ class SceneStore(
                 childrenByParent[cid]?.let { next.addAll(it) }
             }
             frontier = next
+        }
+    }
+
+    private fun emitAttachmentLifecycleEvents(prev: SimObject?, incoming: SimObject) {
+        val prevAttachItemId = prev?.attachItemId
+        if (
+            prev != null &&
+            (prevAttachItemId != null || prev.isTemporaryOnRez) &&
+            prev.parentId != 0L &&
+            prev.attachmentPoint > 0 &&
+            (
+                incoming.attachmentPoint == 0 ||
+                    incoming.attachItemId != prevAttachItemId ||
+                    incoming.parentId != prev.parentId
+                )
+        ) {
+            enqueueAttachmentLifecycleEvent(
+                AttachmentLifecycleEvent.Detached(
+                    localId = prev.localId,
+                    fullId = prev.fullId,
+                    parentId = prev.parentId,
+                    attachmentPoint = prev.attachmentPoint,
+                    attachItemId = prevAttachItemId,
+                    isTemporary = prev.isTemporaryOnRez,
+                ),
+            )
+        }
+        val incomingAttachItemId = incoming.attachItemId
+        if (
+            (incomingAttachItemId != null || incoming.isTemporaryOnRez) &&
+            incoming.parentId != 0L &&
+            incoming.attachmentPoint > 0 &&
+            (
+                prev == null ||
+                    prev.attachItemId != incomingAttachItemId ||
+                    prev.parentId != incoming.parentId ||
+                    prev.attachmentPoint != incoming.attachmentPoint ||
+                    prev.isTemporaryOnRez != incoming.isTemporaryOnRez
+                )
+        ) {
+            enqueueAttachmentLifecycleEvent(
+                AttachmentLifecycleEvent.Attached(
+                    localId = incoming.localId,
+                    fullId = incoming.fullId,
+                    parentId = incoming.parentId,
+                    attachmentPoint = incoming.attachmentPoint,
+                    attachItemId = incomingAttachItemId,
+                    isTemporary = incoming.isTemporaryOnRez,
+                ),
+            )
         }
     }
 
