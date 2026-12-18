@@ -6,13 +6,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
@@ -171,5 +176,195 @@ class WorldPresentationAndCockpitTest {
         composeRule.onNodeWithTag("world_touch_cockpit_exit_button").performClick()
         composeRule.waitForIdle()
         assertTrue(exitClicked)
+    }
+
+    @Test
+    fun `WorldTouchCockpit trackpad exposes TalkBack customActions that orbit, zoom, and reset CameraRig`() {
+        val cameraRig = CameraRig()
+        val state = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 3,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            showWornHudsOnExternalDisplay = false,
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = state,
+                    cameraRig = cameraRig,
+                    lookSensitivity = 1f,
+                    invertLookY = false,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                )
+            }
+        }
+
+        val trackpadConfig = composeRule
+            .onNodeWithTag("world_touch_cockpit_trackpad_surface")
+            .fetchSemanticsNode()
+            .config
+        assertTrue(
+            "Trackpad should preserve contentDescription",
+            trackpadConfig[SemanticsProperties.ContentDescription].firstOrNull().orEmpty().isNotBlank(),
+        )
+        val actions = trackpadConfig[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf("Orbit Left", "Orbit Right", "Orbit Up", "Orbit Down", "Zoom In", "Zoom Out", "Reset"),
+            actions.map { it.label },
+        )
+        val byLabel = actions.associateBy { it.label }
+
+        val yawBeforeLeft = cameraRig.yaw
+        assertTrue(byLabel.getValue("Orbit Left").action())
+        assertTrue("Orbit Left should increase camera yaw", cameraRig.yaw > yawBeforeLeft)
+
+        val yawBeforeRight = cameraRig.yaw
+        assertTrue(byLabel.getValue("Orbit Right").action())
+        assertTrue("Orbit Right should decrease camera yaw", cameraRig.yaw < yawBeforeRight)
+
+        val pitchBeforeUp = cameraRig.pitch
+        assertTrue(byLabel.getValue("Orbit Up").action())
+        assertTrue("Orbit Up should decrease camera pitch in orbit mode", cameraRig.pitch < pitchBeforeUp)
+
+        val pitchBeforeDown = cameraRig.pitch
+        assertTrue(byLabel.getValue("Orbit Down").action())
+        assertTrue("Orbit Down should increase camera pitch in orbit mode", cameraRig.pitch > pitchBeforeDown)
+
+        val distanceBeforeZoomIn = cameraRig.distance
+        assertTrue(byLabel.getValue("Zoom In").action())
+        assertTrue("Zoom In should decrease camera distance", cameraRig.distance < distanceBeforeZoomIn)
+
+        val distanceBeforeZoomOut = cameraRig.distance
+        assertTrue(byLabel.getValue("Zoom Out").action())
+        assertTrue("Zoom Out should increase camera distance", cameraRig.distance > distanceBeforeZoomOut)
+
+        // Move camera away from default, then verify Reset custom action restores default state.
+        assertTrue(byLabel.getValue("Orbit Left").action())
+        assertTrue(byLabel.getValue("Zoom In").action())
+        assertTrue(byLabel.getValue("Reset").action())
+        assertEquals(0f, cameraRig.yaw, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_PITCH, cameraRig.pitch, 0.0001f)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, cameraRig.distance, 0.0001f)
+    }
+
+    @Test
+    fun `WorldTouchCockpit orbit buttons meet 48dp target size and respect invertLookY`() {
+        val cameraRig = CameraRig()
+        var invertLookY by mutableStateOf(false)
+        val state = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 3,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            showWornHudsOnExternalDisplay = false,
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = state,
+                    cameraRig = cameraRig,
+                    lookSensitivity = 1f,
+                    invertLookY = invertLookY,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                )
+            }
+        }
+
+        val orbitButtonTags = listOf(
+            "world_touch_cockpit_orbit_left",
+            "world_touch_cockpit_orbit_right",
+            "world_touch_cockpit_orbit_up",
+            "world_touch_cockpit_orbit_down",
+        )
+        for (tag in orbitButtonTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            val _ = node.assertWidthIsAtLeast(48.dp)
+            val _ = node.assertHeightIsAtLeast(48.dp)
+        }
+
+        val yawBeforeLeft = cameraRig.yaw
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_left").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Orbit Left button should increase yaw", cameraRig.yaw > yawBeforeLeft)
+
+        val yawBeforeRight = cameraRig.yaw
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_right").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Orbit Right button should decrease yaw", cameraRig.yaw < yawBeforeRight)
+
+        val pitchBeforeNormalUp = cameraRig.pitch
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_up").performClick()
+        composeRule.waitForIdle()
+        val normalUpDelta = cameraRig.pitch - pitchBeforeNormalUp
+        assertTrue("Orbit Up button should decrease pitch when invertLookY=false", normalUpDelta < 0f)
+
+        val pitchBeforeNormalDown = cameraRig.pitch
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_down").performClick()
+        composeRule.waitForIdle()
+        val normalDownDelta = cameraRig.pitch - pitchBeforeNormalDown
+        assertTrue("Orbit Down button should increase pitch when invertLookY=false", normalDownDelta > 0f)
+
+        // Flip invertLookY and verify both buttons and customActions invert vertical orbit direction.
+        invertLookY = true
+        composeRule.waitForIdle()
+
+        val pitchBeforeInvertedUp = cameraRig.pitch
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_up").performClick()
+        composeRule.waitForIdle()
+        val invertedUpDelta = cameraRig.pitch - pitchBeforeInvertedUp
+        assertTrue("Orbit Up button should increase pitch when invertLookY=true", invertedUpDelta > 0f)
+
+        val pitchBeforeInvertedDown = cameraRig.pitch
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_down").performClick()
+        composeRule.waitForIdle()
+        val invertedDownDelta = cameraRig.pitch - pitchBeforeInvertedDown
+        assertTrue("Orbit Down button should decrease pitch when invertLookY=true", invertedDownDelta < 0f)
+
+        val invertedActions = composeRule
+            .onNodeWithTag("world_touch_cockpit_trackpad_surface")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+            .associateBy { it.label }
+        val pitchBeforeActionUp = cameraRig.pitch
+        assertTrue(invertedActions.getValue("Orbit Up").action())
+        assertTrue("Orbit Up customAction should increase pitch when invertLookY=true", cameraRig.pitch > pitchBeforeActionUp)
     }
 }

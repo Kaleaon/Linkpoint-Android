@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
 /**
@@ -229,6 +231,82 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
 }
 
 /**
+ * Pure, JVM-testable resolver for leading-edge sheet corner geometry (`topStart` and `bottomStart`
+ * shaped, trailing `topEnd` and `bottomEnd` flat `0.dp`) used by trailing side sheets across all
+ * 21 layout packs.
+ */
+internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP -> RoundedCornerShape(
+        topStart = 24.dp,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = 10.dp,
+    )
+
+    CardStyle.CHAMFER -> CutCornerShape(
+        topStart = 8.dp,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = 8.dp,
+    )
+
+    CardStyle.BOX, CardStyle.CRT -> if (pack.cornerSmall == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerMedium,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = pack.cornerMedium,
+        )
+    }
+
+    CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(
+        topStart = pack.cornerMedium,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = pack.cornerMedium,
+    )
+
+    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = pack.cornerLarge,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = pack.cornerLarge,
+        )
+    }
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> RoundedCornerShape(
+        topStart = pack.cornerLarge,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = pack.cornerLarge,
+    )
+}
+
+/**
+ * Pure, JVM-testable resolver selecting pack-native corner geometry for each
+ * [AdaptiveSheetPresentation]:
+ * - [AdaptiveSheetPresentation.BOTTOM_SHEET] -> [sheetTopShapeFor]
+ * - [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] -> [sheetLeadingEdgeShapeFor]
+ * - [AdaptiveSheetPresentation.CENTERED_MODAL] -> [dialogShape]
+ */
+internal fun adaptiveSheetShapeFor(
+    pack: LayoutPack,
+    presentation: AdaptiveSheetPresentation,
+    dialogShape: Shape,
+): Shape = when (presentation) {
+    AdaptiveSheetPresentation.BOTTOM_SHEET -> sheetTopShapeFor(pack)
+    AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> sheetLeadingEdgeShapeFor(pack)
+    AdaptiveSheetPresentation.CENTERED_MODAL -> dialogShape
+}
+
+/**
  * Pure, JVM-testable resolver for the pack-native drag handle indicator across all 21 packs.
  */
 internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack.look.card) {
@@ -353,6 +431,8 @@ fun ThemedDockedSheetSurface(
     showDragHandle: Boolean = true,
     applyNavigationBarsPadding: Boolean = true,
     applyImePadding: Boolean = true,
+    shape: Shape? = null,
+    insetsModifier: Modifier? = null,
     dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -368,7 +448,7 @@ fun ThemedDockedSheetSurface(
         extra = lp,
         resolvedLook = resolvedLook,
     )
-    val sheetShape = sheetTopShapeFor(pack)
+    val sheetShape = shape ?: sheetTopShapeFor(pack)
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
     val baseSurfaceModifier = modifier
@@ -405,7 +485,10 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier)
+                .then(
+                    insetsModifier
+                        ?: if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier,
+                )
                 .then(if (applyImePadding) Modifier.imePadding() else Modifier)
                 .then(contentModifier),
         ) {
@@ -607,90 +690,98 @@ private fun ThemedBottomSheetImpl(
         LocalWindowInfo.current.containerSize.width.toDp()
     }
     val adaptiveSpec = resolveAdaptiveSheetSpec(windowWidthDp = windowWidthDp, archetype = archetype)
+    val adaptiveSheetShape = adaptiveSheetShapeFor(
+        pack = pack,
+        presentation = adaptiveSpec.presentation,
+        dialogShape = tokens.dialogShape,
+    )
 
-    val sheetSurfaceContent: @Composable (Modifier, Boolean) -> Unit = { surfaceModifier, displayDragHandle ->
-        CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSpec) {
-            NonModalPanelFocusEffect(
-                panelFocusRequester = headerFocusRequester,
-                restoreFocusRequester = restoreFocusRequester,
-                focusKey = focusKey,
-            )
+    val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?) -> Unit =
+        { surfaceModifier, displayDragHandle, surfaceInsetsModifier ->
+            CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSpec) {
+                NonModalPanelFocusEffect(
+                    panelFocusRequester = headerFocusRequester,
+                    restoreFocusRequester = restoreFocusRequester,
+                    focusKey = focusKey,
+                )
 
-            ThemedDockedSheetSurface(
-                modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                    if (
-                        shouldDismissOverlayOnKeyEvent(
-                            keyEvent.key,
-                            keyEvent.type,
-                            currentCanDismiss || currentOnDismissBlocked != null,
-                        )
-                    ) {
-                        handleDismissRequest()
-                        true
+                ThemedDockedSheetSurface(
+                    modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
+                        if (
+                            shouldDismissOverlayOnKeyEvent(
+                                keyEvent.key,
+                                keyEvent.type,
+                                currentCanDismiss || currentOnDismissBlocked != null,
+                            )
+                        ) {
+                            handleDismissRequest()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    contentModifier = if (title == null && !delegateHeaderFocus) {
+                        Modifier
+                            .focusRequester(headerFocusRequester)
+                            .linkpointFocusable()
                     } else {
-                        false
-                    }
-                },
-                contentModifier = if (title == null && !delegateHeaderFocus) {
-                    Modifier
-                        .focusRequester(headerFocusRequester)
-                        .linkpointFocusable()
-                } else {
-                    Modifier
-                },
-                accentColor = accentColor,
-                paneTitleText = paneTitleText,
-                showDragHandle = displayDragHandle,
-                applyNavigationBarsPadding = true,
-                applyImePadding = true,
-            ) {
-                ProvideModalTransitionAudioScope(transitionAudio) {
-                    if (title != null) {
-                        ThemedToolPanel(
-                            title = title,
-                            subtitle = subtitle,
-                            accentColor = accentColor,
-                            onClose = handleClose,
-                            playCloseSound = !playTransitionSound,
-                            closeTestTag = closeTestTag,
-                            closeContentDescription = closeContentDescription,
-                            headerActions = headerActions,
-                            headerFocusRequester = headerFocusRequester,
-                            scrollableBody = scrollableBody,
-                            embeddedInSheet = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            content = content,
-                        )
-                    } else {
-                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
-                            val maxMeasure = if (archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn) {
-                                null
-                            } else {
-                                resolvedLook.measure
-                            }
-                            if (maxMeasure != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(cs.surfaceDim.copy(alpha = 0.18f)),
-                                    contentAlignment = Alignment.TopCenter,
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .widthIn(max = maxMeasure)
-                                            .fillMaxWidth(),
-                                        content = content,
-                                    )
+                        Modifier
+                    },
+                    accentColor = accentColor,
+                    paneTitleText = paneTitleText,
+                    showDragHandle = displayDragHandle,
+                    applyNavigationBarsPadding = true,
+                    applyImePadding = true,
+                    shape = adaptiveSheetShape,
+                    insetsModifier = surfaceInsetsModifier,
+                ) {
+                    ProvideModalTransitionAudioScope(transitionAudio) {
+                        if (title != null) {
+                            ThemedToolPanel(
+                                title = title,
+                                subtitle = subtitle,
+                                accentColor = accentColor,
+                                onClose = handleClose,
+                                playCloseSound = !playTransitionSound,
+                                closeTestTag = closeTestTag,
+                                closeContentDescription = closeContentDescription,
+                                headerActions = headerActions,
+                                headerFocusRequester = headerFocusRequester,
+                                scrollableBody = scrollableBody,
+                                embeddedInSheet = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                content = content,
+                            )
+                        } else {
+                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
+                                val maxMeasure = if (archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn) {
+                                    null
+                                } else {
+                                    resolvedLook.measure
                                 }
-                            } else {
-                                content()
+                                if (maxMeasure != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(cs.surfaceDim.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.TopCenter,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .widthIn(max = maxMeasure)
+                                                .fillMaxWidth(),
+                                            content = content,
+                                        )
+                                    }
+                                } else {
+                                    content()
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
 
     when (adaptiveSpec.presentation) {
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
@@ -705,7 +796,7 @@ private fun ThemedBottomSheetImpl(
                 modifier = modifier,
             ) {
                 SyncDialogWindowSystemBars()
-                sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle)
+                sheetSurfaceContent(Modifier.testTag("adaptive_bottom_sheet"), showDragHandle, null)
             }
         }
 
@@ -736,6 +827,7 @@ private fun ThemedBottomSheetImpl(
                                 .fillMaxSize()
                                 .testTag("adaptive_trailing_side_sheet"),
                             false,
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.End + WindowInsetsSides.Vertical),
                         )
                     }
                 }
@@ -757,6 +849,7 @@ private fun ThemedBottomSheetImpl(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .safeAreaChromePadding()
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -770,6 +863,7 @@ private fun ThemedBottomSheetImpl(
                                 .fillMaxWidth()
                                 .testTag("adaptive_centered_modal"),
                             false,
+                            Modifier,
                         )
                     }
                 }

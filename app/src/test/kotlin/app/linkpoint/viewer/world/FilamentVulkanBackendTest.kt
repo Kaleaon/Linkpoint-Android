@@ -631,8 +631,8 @@ class FilamentVulkanBackendTest {
     }
 
     @Test
-    fun `mobileMaterialCompiler filamentVersion matches pinned Filament 1_81_1 runtime`() {
-        assertEquals("1.81.1", MobileMaterialCompiler.FILAMENT_VERSION)
+    fun `mobileMaterialCompiler filamentVersion matches pinned Filament 1_82_0 runtime`() {
+        assertEquals("1.82.0", MobileMaterialCompiler.FILAMENT_VERSION)
     }
 
     @Test
