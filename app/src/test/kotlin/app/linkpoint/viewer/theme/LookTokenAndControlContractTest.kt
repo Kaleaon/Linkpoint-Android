@@ -449,6 +449,191 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun screenFilesHaveZeroRawInteractiveSurfaceCallSites() {
+        // Verify parser detects raw interactive Surface calls while ignoring non-interactive containers and comments.
+        val syntheticViolations = findRawInteractiveSurfaceViolations(
+            relPath = "Synthetic.kt",
+            source = """
+                // Surface(onClick = {})
+                /* Surface(selected = true, onClick = {}) */
+                Surface(
+                    shape = look.panelShape,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier.clickable(onClick = {}),
+                ) {}
+                Surface(
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    onClick = {},
+                ) {}
+                Surface(selected = true, onClick = {}) {}
+                Surface(checked = false, onCheckedChange = {}) {}
+            """.trimIndent(),
+        )
+        assertEquals(
+            "Expected synthetic sample to report exactly 3 raw interactive Surface violations",
+            3,
+            syntheticViolations.size,
+        )
+
+        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val allowedWrapperFile = "components${File.separator}ThemedControls.kt"
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filterNot { it.relativeTo(uiDir).path == allowedWrapperFile }
+            .forEach { file ->
+                val rel = file.relativeTo(uiDir).path
+                violations += findRawInteractiveSurfaceViolations(rel, file.readText())
+            }
+
+        assertTrue(
+            "Screen files must use ThemedClickableSurface instead of raw interactive Material 3 Surface:\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun findRawInteractiveSurfaceViolations(relPath: String, source: String): List<String> {
+        val codeOnly = stripCommentsAndStringBodies(source)
+        val surfaceCallPattern = Regex("""(?<![A-Za-z0-9_.])Surface\s*\(""")
+        val interactiveArgPattern = Regex("""\b(onClick|selected|checked|onCheckedChange)\s*=""")
+        val violations = mutableListOf<String>()
+        var searchIndex = 0
+        while (searchIndex < codeOnly.length) {
+            val match = surfaceCallPattern.find(codeOnly, searchIndex) ?: break
+            val argsStart = match.range.last + 1
+            val topLevelArgs = StringBuilder()
+            var parenDepth = 1
+            var braceDepth = 0
+            var bracketDepth = 0
+            var i = argsStart
+            while (i < codeOnly.length && parenDepth > 0) {
+                val c = codeOnly[i]
+                when (c) {
+                    '(' -> parenDepth++
+
+                    ')' -> parenDepth--
+
+                    '{' -> braceDepth++
+
+                    '}' -> if (braceDepth > 0) braceDepth--
+
+                    '[' -> bracketDepth++
+
+                    ']' -> if (bracketDepth > 0) bracketDepth--
+
+                    else -> if (parenDepth == 1 && braceDepth == 0 && bracketDepth == 0) {
+                        topLevelArgs.append(c)
+                    }
+                }
+                i++
+            }
+            val interactiveMatch = interactiveArgPattern.find(topLevelArgs)
+            if (interactiveMatch != null) {
+                val lineNumber = 1 + codeOnly.take(match.range.first).count { it == '\n' }
+                violations += "$relPath:$lineNumber: raw interactive Surface(${interactiveMatch.groupValues[1]} = ...)"
+            }
+            searchIndex = argsStart
+        }
+        return violations
+    }
+
+    private fun stripCommentsAndStringBodies(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        val n = source.length
+        while (i < n) {
+            val c = source[i]
+            val next = if (i + 1 < n) source[i + 1] else '\u0000'
+            when {
+                c == '/' && next == '/' -> {
+                    i += 2
+                    while (i < n && source[i] != '\n') {
+                        i++
+                    }
+                }
+
+                c == '/' && next == '*' -> {
+                    var depth = 1
+                    i += 2
+                    while (i < n && depth > 0) {
+                        val cur = source[i]
+                        val nxt = if (i + 1 < n) source[i + 1] else '\u0000'
+                        when {
+                            cur == '/' && nxt == '*' -> {
+                                depth++
+                                i += 2
+                            }
+
+                            cur == '*' && nxt == '/' -> {
+                                depth--
+                                i += 2
+                            }
+
+                            else -> {
+                                if (cur == '\n') out.append('\n')
+                                i++
+                            }
+                        }
+                    }
+                }
+
+                c == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"' -> {
+                    out.append("\"\"")
+                    i += 3
+                    while (i < n) {
+                        if (source[i] == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
+                            i += 3
+                            break
+                        }
+                        if (source[i] == '\n') out.append('\n')
+                        i++
+                    }
+                }
+
+                c == '"' -> {
+                    out.append("\"\"")
+                    i++
+                    while (i < n) {
+                        val cur = source[i]
+                        if (cur == '\\' && i + 1 < n) {
+                            i += 2
+                        } else if (cur == '"') {
+                            i++
+                            break
+                        } else {
+                            if (cur == '\n') out.append('\n')
+                            i++
+                        }
+                    }
+                }
+
+                c == '\'' -> {
+                    out.append("''")
+                    i++
+                    while (i < n) {
+                        val cur = source[i]
+                        if (cur == '\\' && i + 1 < n) {
+                            i += 2
+                        } else if (cur == '\'') {
+                            i++
+                            break
+                        } else {
+                            i++
+                        }
+                    }
+                }
+
+                else -> {
+                    out.append(c)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    @Test
     fun teleportHistoryDropdownGatesAnimationsOnReducedMotion() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/TeleportHistoryDropdown.kt")
         assertTrue(

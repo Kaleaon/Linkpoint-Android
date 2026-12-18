@@ -234,6 +234,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -272,6 +273,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -896,6 +898,7 @@ fun WorldScreen(
     var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
     var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var sharedMediaTarget by remember { mutableStateOf<SharedMediaTarget?>(null) }
+    var visualLensTarget by remember { mutableStateOf<VisualLensSessionTarget?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var selectedScriptDebugObjectId by remember { mutableStateOf<UUID?>(null) }
@@ -1043,6 +1046,7 @@ fun WorldScreen(
     }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
     val studioLightThermalCapActive by renderer.studioLightThermalCapActive.collectAsState()
+    val liveDofFocusDistanceMeters by renderer.liveDofFocusDistanceMeters.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
     LaunchedEffect(
@@ -1433,6 +1437,7 @@ fun WorldScreen(
     val anyOverlayOpen = selectedPick != null ||
         radialProfileTarget != null ||
         sharedMediaTarget != null ||
+        visualLensTarget != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
@@ -2029,7 +2034,7 @@ fun WorldScreen(
     val worldBackPreviewState = rememberPredictiveBackPreviewState()
     val worldReducedMotion = rememberReducedMotionEnabled()
     // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -2051,6 +2056,8 @@ fun WorldScreen(
                 hudMenuOpen -> hudMenuOpen = false
 
                 camControlsExpanded -> camControlsExpanded = false
+
+                visualLensTarget != null -> visualLensTarget = null
 
                 sharedMediaTarget != null -> sharedMediaTarget = null
 
@@ -3283,6 +3290,7 @@ fun WorldScreen(
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
                     sharedMediaTarget != null ||
+                    visualLensTarget != null ||
                     quickBuyTarget != null ||
                     chatMiniFeedExpanded
 
@@ -4145,6 +4153,10 @@ fun WorldScreen(
                                                 onCapture2d = { trigger2dSnapshot() },
                                                 onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
                                                 onCapture360 = { trigger360Panorama() },
+                                                onOpenVisualLens = {
+                                                    activeTool = ActiveWorldTool.NONE
+                                                    visualLensTarget = VisualLensSessionTarget.ViewportLens
+                                                },
                                                 onOpenEepEditor = {
                                                     if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
                                                         activeTool = ActiveWorldTool.EEP_EDITOR
@@ -4188,6 +4200,7 @@ fun WorldScreen(
                                                 videoRecordingSupported = renderer.supportsViewportVideoRecording,
                                                 videoRecordingState = videoRecordingState,
                                                 studioLightThermalCapActive = studioLightThermalCapActive,
+                                                liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
@@ -4477,6 +4490,20 @@ fun WorldScreen(
                                         selectedPick = null
                                         sharedMediaTarget = SharedMediaTarget(hit = targetHit, faceIndex = faceIndex)
                                     },
+                                    onScanSign = { targetHit ->
+                                        selectedPick = null
+                                        val targetId = targetHit.fullId ?: targetHit.obj.fullId
+                                        val props = targetId?.let { host.session.objectProperties.value[it] }
+                                            ?: host.session.objectPropertiesFor(targetHit.obj.localId, targetId)
+                                        val label = props?.name?.takeIf { it.isNotBlank() }
+                                            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                                            ?: "Object #${targetHit.obj.localId}"
+                                        visualLensTarget = VisualLensSessionTarget.PrimSign(
+                                            hit = targetHit,
+                                            displayName = label,
+                                            faceIndex = targetHit.faceIndex.coerceAtLeast(0),
+                                        )
+                                    },
                                     onDismiss = { selectedPick = null },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -4523,6 +4550,14 @@ fun WorldScreen(
                             },
                             onDismiss = { sharedMediaTarget = null },
                             isHud = target.isHud,
+                        )
+                    }
+                    visualLensTarget?.let { lensTarget ->
+                        VisualLensHost(
+                            host = host,
+                            target = lensTarget,
+                            surfaceViewProvider = { surfaceViewRef },
+                            onDismiss = { visualLensTarget = null },
                         )
                     }
                     quickBuyTarget?.let { rawBuyHit ->
@@ -4959,6 +4994,9 @@ fun WorldScreen(
                             onCapture2d = { trigger2dSnapshot() },
                             onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
                             onCapture360 = { trigger360Panorama() },
+                            onOpenVisualLens = {
+                                visualLensTarget = VisualLensSessionTarget.ViewportLens
+                            },
                             onOpenEepEditor = {
                                 if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
                                     activeTool = ActiveWorldTool.EEP_EDITOR
@@ -4996,6 +5034,8 @@ fun WorldScreen(
                             onSelectCaptureMode = { phototoolsCaptureMode = it },
                             videoRecordingSupported = renderer.supportsViewportVideoRecording,
                             videoRecordingState = videoRecordingState,
+                            studioLightThermalCapActive = studioLightThermalCapActive,
+                            liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                             selectedVideoResolution = selectedVideoResolution,
                             onSelectVideoResolution = { selectedVideoResolution = it },
                             onStartVideoRecording = {

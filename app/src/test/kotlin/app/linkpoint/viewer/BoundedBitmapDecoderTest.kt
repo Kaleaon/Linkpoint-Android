@@ -1,8 +1,15 @@
 package app.linkpoint.viewer
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -14,11 +21,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -191,6 +200,144 @@ class BoundedBitmapDecoderTest {
             }
         } finally {
             host.lastCapturedSnapshot.value = null
+        }
+    }
+
+    private class FakeImageUriProvider : ContentProvider() {
+        var openFileBehavior: (Uri, Int) -> ParcelFileDescriptor? = { _, _ -> null }
+        var openCalls: Int = 0
+            private set
+
+        override fun onCreate(): Boolean = true
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor? {
+            openCalls += 1
+            return openFileBehavior(uri, openCalls)
+        }
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String? = "image/jpeg"
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+    }
+
+    private fun setupFakeProvider(authority: String): Triple<TestLinkpointApp, FakeImageUriProvider, Uri> {
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeImageUriProvider::class.java)
+            .create(info)
+            .get()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val uri = "content://$authority/media/1".toUri()
+        return Triple(app, provider, uri)
+    }
+
+    @Test
+    fun decodeUriSubsamplesLargeImageWithTwoPassBoundsAndPreservesMinimumResolution() {
+        val (app, provider, uri) = setupFakeProvider("app.linkpoint.test.bounded.valid")
+        val jpegBytes = createJpegBytes(width = 1024, height = 512)
+        val tempFile = File.createTempFile("linkpoint_bounded_uri_", ".jpg")
+        try {
+            tempFile.writeBytes(jpegBytes)
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+
+            val strict = BoundedBitmapDecoder.decodeUri(
+                contentResolver = app.contentResolver,
+                uri = uri,
+                maxEdgePx = 200,
+            )
+            assertNotNull("Expected subsampled bitmap from valid URI", strict)
+            try {
+                assertEquals(2, provider.openCalls)
+                assertTrue("Decoded width ${strict!!.width} must be <= 200", strict.width <= 200)
+                assertTrue("Decoded height ${strict.height} must be <= 200", strict.height <= 200)
+                assertEquals(128, strict.width)
+                assertEquals(64, strict.height)
+            } finally {
+                strict?.recycle()
+            }
+
+            val thumbnail = BoundedBitmapDecoder.decodeUri(
+                contentResolver = app.contentResolver,
+                uri = uri,
+                maxWidthPx = OutfitLookbookStore.MAX_THUMB_WIDTH,
+                maxHeightPx = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+                preserveMinimumResolution = true,
+            )
+            assertNotNull("Expected thumbnail candidate bitmap from valid URI", thumbnail)
+            try {
+                assertEquals(256, thumbnail!!.width)
+                assertEquals(128, thumbnail.height)
+            } finally {
+                thumbnail?.recycle()
+            }
+
+            assertNull(BoundedBitmapDecoder.decodeUri(app.contentResolver, uri, maxEdgePx = 0))
+        } finally {
+            val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun decodeUriReturnsNullForCorruptStreamSecurityExceptionAndSecondOpenFailure() {
+        val (app, provider, uri) = setupFakeProvider("app.linkpoint.test.bounded.errors")
+        val validFile = File.createTempFile("linkpoint_bounded_uri_ok_", ".jpg")
+        val corruptFile = File.createTempFile("linkpoint_bounded_uri_corrupt_", ".jpg")
+        try {
+            validFile.writeBytes(createJpegBytes(width = 512, height = 512))
+            corruptFile.writeBytes(byteArrayOf(0x00, 0x01, 0x02, 0x03))
+
+            // Corrupt image bytes -> zero-dimension header
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(corruptFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+            assertNull(BoundedBitmapDecoder.decodeUri(app.contentResolver, uri, maxEdgePx = 256))
+
+            // SecurityException on open
+            provider.openFileBehavior = { _, _ ->
+                throw SecurityException("Permission revoked")
+            }
+            assertNull(BoundedBitmapDecoder.decodeUri(app.contentResolver, uri, maxEdgePx = 256))
+
+            // IllegalArgumentException on open
+            provider.openFileBehavior = { _, _ ->
+                throw IllegalArgumentException("Unsupported URI")
+            }
+            assertNull(BoundedBitmapDecoder.decodeUri(app.contentResolver, uri, maxEdgePx = 256))
+
+            // Second openInputStream call rejected with IOException/FileNotFoundException
+            val firstCall = provider.openCalls + 1
+            provider.openFileBehavior = { _, callCount ->
+                if (callCount == firstCall) {
+                    ParcelFileDescriptor.open(validFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                } else {
+                    throw FileNotFoundException("One-shot provider rejected second open")
+                }
+            }
+            assertNull(BoundedBitmapDecoder.decodeUri(app.contentResolver, uri, maxEdgePx = 256))
+        } finally {
+            val _ = validFile.delete()
+            val _ = corruptFile.delete()
         }
     }
 }
