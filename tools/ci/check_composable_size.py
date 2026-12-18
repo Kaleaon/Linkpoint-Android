@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """CI ratchet guardrail preventing oversized @Composable functions.
 
-Scans app/src/main/kotlin/**/*.kt for @Composable functions exceeding the
-configured line threshold (default: 600 lines), enforces per-function ceilings
-from tools/ci/composable_size_allowlist.txt for legacy functions, rejects
-unlisted oversized @Composable functions, and rejects stale allowlist entries
-so the allowlist ratchets downward over time.
+Scans app/src/main/kotlin/**/*.kt and wear/src/main/kotlin/**/*.kt for
+@Composable functions exceeding the configured line threshold (default: 600 lines),
+enforces per-function ceilings from tools/ci/composable_size_allowlist.txt for
+legacy functions, rejects unlisted oversized @Composable functions, and rejects
+stale allowlist entries so the allowlist ratchets downward over time.
 """
 
 from __future__ import annotations
@@ -18,6 +18,10 @@ from pathlib import Path
 DEFAULT_MAX_LINES = 600
 ALLOWLIST_REL_PATH = Path("tools/ci/composable_size_allowlist.txt")
 SOURCE_ROOT_REL_PATH = Path("app/src/main/kotlin")
+SOURCE_ROOT_REL_PATHS: tuple[Path, ...] = (
+    Path("app/src/main/kotlin"),
+    Path("wear/src/main/kotlin"),
+)
 
 ALLOWLIST_HEADER = """# Allowlist of legacy @Composable functions exceeding the 600-line ceiling.
 # Do NOT add new entries or increase ceilings here; decompose oversized
@@ -127,21 +131,22 @@ def scan_composable_functions_in_source(source: str) -> list[tuple[str, int, int
 
 
 def scan_source_tree(repo_root: Path, max_lines: int = DEFAULT_MAX_LINES) -> dict[str, int]:
-    """Scan app/src/main/kotlin/**/*.kt and return {rel_path:func_name: max_line_count} for functions > max_lines."""
-    source_root = repo_root / SOURCE_ROOT_REL_PATH
-    if not source_root.is_dir():
-        return {}
-
+    """Scan configured Kotlin source roots and return {rel_path:func_name: max_line_count} for functions > max_lines."""
     oversized: dict[str, int] = {}
-    for kt_file in sorted(source_root.rglob("*.kt")):
-        rel_path = kt_file.relative_to(repo_root).as_posix()
-        source = kt_file.read_text(encoding="utf-8")
-        for name, _start, _end, line_count in scan_composable_functions_in_source(source):
-            if line_count > max_lines:
-                key = f"{rel_path}:{name}"
-                # If overloaded composables share a name in one file, track the largest
-                if key not in oversized or line_count > oversized[key]:
-                    oversized[key] = line_count
+    for rel_root in SOURCE_ROOT_REL_PATHS:
+        source_root = repo_root / rel_root
+        if not source_root.is_dir():
+            continue
+
+        for kt_file in sorted(source_root.rglob("*.kt")):
+            rel_path = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            for name, _start, _end, line_count in scan_composable_functions_in_source(source):
+                if line_count > max_lines:
+                    key = f"{rel_path}:{name}"
+                    # If overloaded composables share a name in one file, track the largest
+                    if key not in oversized or line_count > oversized[key]:
+                        oversized[key] = line_count
     return oversized
 
 
