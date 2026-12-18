@@ -405,7 +405,9 @@ class StreamingCacheController(
                 cachedStreamingFallbackBytes = null
             }
             if (dir.exists()) {
-                val _ = runCatching { simpleCacheDeleteAction(dir) }
+                val _ = runCatching { simpleCacheDeleteAction(dir) }.onFailure { err ->
+                    Log.w(TAG, "SimpleCache.delete failed for $dir: ${err.message}")
+                }
                 DiskByteCache.deleteDirectoryContents(dir)
             }
         }
@@ -484,7 +486,9 @@ class StreamingCacheController(
         simpleCacheDir = null
         simpleCacheLimit = -1L
         if (deleteDir && dir.exists()) {
-            val _ = runCatching { simpleCacheDeleteAction(dir) }
+            val _ = runCatching { simpleCacheDeleteAction(dir) }.onFailure { err ->
+                Log.w(TAG, "SimpleCache.delete failed for $dir: ${err.message}")
+            }
             DiskByteCache.deleteDirectoryContents(dir)
         }
     }
