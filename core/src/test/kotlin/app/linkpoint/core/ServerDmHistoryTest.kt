@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1545,11 +1546,9 @@ class ServerDmHistoryTest {
             // Reopening evicted peer[1] via ensureServerDmThreadLoaded must re-fetch with tier page limit.
             session.ensureServerDmThreadLoaded(peers[1])
             withTimeout(2_000L) { reloadedSignal.await() }
-            // Wait briefly for applyServerDmHistoryPage to finish publishing.
+            // Wait for applyServerDmHistoryPage to finish publishing.
             withTimeout(2_000L) {
-                while (peers[1] !in session.serverDmHistory.value) {
-                    delay(10L)
-                }
+                val _ = session.serverDmHistory.first { peers[1] in it }
             }
             assertEquals(1, postCount.get())
             assertEquals(listOf(DeviceTierDefaults.CONSTRAINED.serverDmPageLimit), requestedLimits)
@@ -1776,9 +1775,7 @@ class ServerDmHistoryTest {
             // Release the in-flight fetch and wait for it to finish.
             val _ = releaseInFlight.complete(Unit)
             withTimeout(2_000L) {
-                while (protectedPeer in session.serverDmLoadingPeers.value) {
-                    delay(10L)
-                }
+                val _ = session.serverDmLoadingPeers.first { protectedPeer !in it }
             }
 
             // AGGRESSIVE clears all cached server DM history and companion maps while preserving live chat.
@@ -1794,9 +1791,7 @@ class ServerDmHistoryTest {
             session.ensureServerDmThreadLoaded(peers[0])
             withTimeout(2_000L) { reloadCompleted.await() }
             withTimeout(2_000L) {
-                while (peers[0] !in session.serverDmHistory.value) {
-                    delay(10L)
-                }
+                val _ = session.serverDmHistory.first { peers[0] in it }
             }
             assertTrue(peers[0] in session.serverDmHistory.value)
         } finally {

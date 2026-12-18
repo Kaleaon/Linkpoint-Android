@@ -4,6 +4,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
+ * Alpha at which map label scrims (region name, north indicator) are drawn
+ * over tiles. Single-sourced here so the palette derivation enforces ink
+ * contrast against exactly the composite the labels render.
+ */
+const val MAP_LABEL_SCRIM_ALPHA: Float = 0.78f
+
+/**
  * Cartographic colours shared by the world map and the minimap, derived once
  * from the active theme tokens instead of each surface picking its own
  * scrim/ink/badge combination.
@@ -12,6 +19,14 @@ import androidx.compose.ui.graphics.Color
  * time, so a palette change cannot silently make map chrome illegible:
  * [overlayInk] on [overlayScrim], [badgeForeground] on [badgeBackground],
  * and [waterChromeAccent] on [water] all meet WCAG AA for text.
+ *
+ * Map labels render [overlayScrim] translucently over arbitrary tiles, so
+ * [overlayInk] is enforced against the rendered composite at
+ * [MAP_LABEL_SCRIM_ALPHA] over both tile extremes (black and white), not
+ * just the opaque scrim: AA against the stored pair alone can collapse
+ * once a bright tile shows through. The derived scrim is deepened (or
+ * lightened, for a light scrim) just enough that this is reachable; the
+ * minimap's fainter wash carries no text and is not part of the guarantee.
  */
 @Immutable
 data class MapCartographicPalette(
@@ -35,6 +50,7 @@ data class MapCartographicPalette(
  */
 fun LinkpointColors.mapCartographicPalette(): MapCartographicPalette {
     val water = ColorContrast.blend(sky2, info, 0.35f)
+    val scrim = labelScrim(overlayScrim)
     return MapCartographicPalette(
         water = water,
         waterChromeAccent = ColorContrast.ensureMinContrast(
@@ -42,10 +58,14 @@ fun LinkpointColors.mapCartographicPalette(): MapCartographicPalette {
             bg = water,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         ),
-        overlayScrim = overlayScrim.copy(alpha = 1f),
-        overlayInk = ColorContrast.ensureMinContrast(
+        overlayScrim = scrim,
+        overlayInk = ColorContrast.ensureMinContrastAgainstAll(
             fg = onOverlayScrim,
-            bg = overlayScrim,
+            backgrounds = listOf(
+                scrim,
+                scrimComposite(scrim, Color.Black),
+                scrimComposite(scrim, Color.White),
+            ),
             minRatio = ColorContrast.WCAG_AA_TEXT,
         ),
         badgeBackground = badge.copy(alpha = 1f),
@@ -55,4 +75,34 @@ fun LinkpointColors.mapCartographicPalette(): MapCartographicPalette {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         ),
     )
+}
+
+/** [scrim] at label alpha composited over an opaque [tile] colour. */
+private fun scrimComposite(scrim: Color, tile: Color): Color = ColorContrast.blend(tile, scrim, MAP_LABEL_SCRIM_ALPHA)
+
+/**
+ * Returns [rawScrim] opaque, deepened toward black (lightened toward white
+ * for a light scrim) only as far as needed for the extreme ink (white on a
+ * dark scrim, black on a light one) to meet AA against the worst-case label
+ * composite: a white tile showing through a dark scrim, or a black tile
+ * through a light one. A mid-luminance scrim admits no ink that is AA
+ * against both tile extremes at label alpha, so the scrim itself must move;
+ * scrims that already admit it are returned untouched.
+ */
+private fun labelScrim(rawScrim: Color): Color {
+    val scrim = rawScrim.copy(alpha = 1f)
+    val darkScrim = ColorContrast.relativeLuminance(scrim) <= 0.35
+    val extremeInk = if (darkScrim) Color.White else Color.Black
+    val worstTile = if (darkScrim) Color.White else Color.Black
+    fun passes(candidate: Color): Boolean = ColorContrast.contrastRatio(extremeInk, scrimComposite(candidate, worstTile)) >=
+        ColorContrast.WCAG_AA_TEXT
+    if (passes(scrim)) return scrim
+    val target = if (darkScrim) Color.Black else Color.White
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) * 0.5f
+        if (passes(ColorContrast.blend(scrim, target, mid))) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(scrim, target, hi)
 }

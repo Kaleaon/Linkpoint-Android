@@ -47,8 +47,8 @@ jobs:
           fi
 
           LATEST_TAG="$(
-            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-              --jq '[.[][] | select(.draft == false and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
+            gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | \
+              jq -r '[.[][] | select(.draft == false and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
           )"
 
           if [ -z "$LATEST_TAG" ]; then

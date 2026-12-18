@@ -108,9 +108,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
+                parents=True, exist_ok=True
+            )
 
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
+
+            composable_allowlist_path = root / "tools/ci/composable_size_allowlist.txt"
+            composable_allowlist_path.write_text(
+                "# Stub composable size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
 
             _set_tree_writable(root, writable=False)
             cls._snapshot_root = root
