@@ -1083,6 +1083,17 @@
     <string name="outfits_action_unsupported_item">Este tipo de item não pode ser vestido, anexado ou criado no mundo.</string>
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
     <string name="outfits_active_badge">Ativo</string>
+    <string name="outfits_arc_above_limit">Acima do limite de %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Limite de %1$s · %2$s triângulos</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">%1$s acima do limite · %2$s triângulos</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Ordenar por ARC</string>
+    <string name="outfits_arc_sort_cd">Ordenar anexos vestidos por complexidade do avatar</string>
+    <string name="outfits_arc_tris_only">%1$s triângulos</string>
+    <string name="outfits_arc_unavailable">A complexidade do avatar fica indisponível até que a cena da região seja carregada.</string>
+    <string name="outfits_arc_unlimited">Ilimitado</string>
+    <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>
