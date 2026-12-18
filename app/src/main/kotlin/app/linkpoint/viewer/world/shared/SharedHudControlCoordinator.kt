@@ -503,13 +503,14 @@ class SharedHudControlCoordinator(
                 if (liveObj != null) {
                     val onMediaPick = onHudMediaPickProvider()
                     if (onMediaPick != null) {
+                        val mediaEnabled = mediaEnabledProvider()
                         val mediaImpl = liveObj.fullId?.let { mediaImplProvider(it, hit.pick.faceIndex) }
                         when (
                             val decision = SharedMediaLogic.evaluateMediaTap(
                                 obj = liveObj,
                                 pickedFaceIndex = hit.pick.faceIndex,
                                 mediaImpl = mediaImpl,
-                                mediaEnabled = mediaEnabledProvider(),
+                                mediaEnabled = mediaEnabled,
                             )
                         ) {
                             is SharedMediaLogic.SharedMediaTapDecision.OpenSheet -> {

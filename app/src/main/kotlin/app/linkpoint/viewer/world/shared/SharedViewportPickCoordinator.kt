@@ -196,13 +196,17 @@ class SharedViewportPickCoordinator(
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
             )
-            if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
-                val anchoredHit = hit.copy(screenX = tapX, screenY = tapY)
-                postToMainThread {
-                    if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
+            if (!isDestroyed() && pickGeneration.get() == gen) {
+                if (hit != null) {
+                    val anchoredHit = hit.copy(screenX = tapX, screenY = tapY)
+                    postToMainThread {
+                        if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
+                    }
+                } else {
+                    postToMainThread {
+                        if (!isDestroyed()) onEmptyWorldTap()
+                    }
                 }
-            } else if (hit == null && !isDestroyed() && pickGeneration.get() == gen) {
-                onEmptyWorldTap()
             }
         }
         return true

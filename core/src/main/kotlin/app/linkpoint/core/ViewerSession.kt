@@ -8,6 +8,7 @@ import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
+import app.linkpoint.core.chat.TypingPeerTracker
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -1767,6 +1768,38 @@ class ViewerSession(
 
     /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
+    private val typingPeerTracker = TypingPeerTracker()
+
+    /**
+     * Records an inbound 1-to-1 IM typing signal. A start (or a repeated
+     * start, which some clients send while typing continues) refreshes
+     * the peer's expiry deadline; a stop or a delivered message clears
+     * it. Peers whose stop never arrives — peer crash, lost packet,
+     * offline queue replay — expire instead of showing as typing for
+     * the rest of the session.
+     */
+    internal fun noteTypingPeer(from: UUID, typing: Boolean) {
+        if (from == Messages.NULL_UUID || from == agentIdBacking) return
+        if (!typing) {
+            typingPeerTracker.noteStop(from)
+            _typingPeers.update { it - from }
+            return
+        }
+        val deadline = typingPeerTracker.noteStart(from, clock())
+        _typingPeers.update { it + from }
+        scope.launch {
+            delay((deadline - clock()).coerceAtLeast(1L))
+            val expired = typingPeerTracker.expireDue(clock())
+            if (expired.isNotEmpty()) {
+                _typingPeers.update { it - expired }
+            }
+        }
+    }
+
+    internal fun clearTypingPeers() {
+        typingPeerTracker.clear()
+        _typingPeers.value = emptySet()
+    }
     private val outgoingTypingLock = Any()
     private var localChatTypingActive = false
     private var activeTypingAnimationId: UUID? = null
@@ -4124,7 +4157,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             }
-            _typingPeers.value = emptySet()
+            clearTypingPeers()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             val libraryRootFolderId = result.libraryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -31084,7 +31117,7 @@ class ViewerSession(
             _nearby.value = emptyList()
             coarse = null
             radarPresenceTracker.reset()
-            _typingPeers.value = emptySet()
+            clearTypingPeers()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
             clearRegionRestartState(resolutionSummary = "Session disconnected")

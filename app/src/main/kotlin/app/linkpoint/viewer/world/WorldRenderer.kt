@@ -2353,7 +2353,14 @@ class WorldRenderer(
     )
 
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
-    private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+    private val hudRenderer = HudRenderer(
+        engine = engine,
+        session = session,
+        meshes = meshes,
+        sculpts = sculpts,
+        host = this,
+        mediaEnabledProvider = { sharedMediaEnabled },
+    )
     private val hudControls = SharedHudControlCoordinator(
         session = session,
         multiHudState = multiHudState,
