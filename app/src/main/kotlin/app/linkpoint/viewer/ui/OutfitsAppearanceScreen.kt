@@ -4153,93 +4153,68 @@ internal fun AppearanceEditorTab(
     }
 
     if (showSaveCopyDialog) {
-        ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
-            onDismissRequest = { showSaveCopyDialog = false },
-            confirmButton = {
-                ThemedButton(
-                    enabled = canConfirmCopySave,
-                    onClick = {
-                        val wearableToCopy = activeWearable ?: return@ThemedButton
-                        val slotToCopy = selectedSlot
-                        val itemIdToCopy = wornItemId
-                        val paramsToCopy = params.copyOf()
-                        val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
-                        showSaveCopyDialog = false
-                        savingWearable = true
-                        errorMessage = null
-                        statusMessage = null
-                        val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
-                            try {
-                                val outcome =
-                                    executeWearableCopySave(
-                                        isConnected = isConnected,
-                                        disconnectedError = disconnectedMessage,
-                                        clearSyncStatus = host.session::clearAppearanceSyncStatus,
-                                        currentSyncState = { host.session.appearanceSyncState.value },
-                                        context = ctx,
-                                    ) {
-                                        saveWearableAsCopyAction(
-                                            slotToCopy,
-                                            wearableToCopy,
-                                            chosenName,
-                                            paramsToCopy,
-                                            itemIdToCopy,
-                                        )
-                                    }
-                                val newWorn = outcome.newWorn
-                                if (newWorn != null) {
-                                    val savedCopy = wearableToCopy.asOwnedEditableCopy(
-                                        newName = newWorn.name,
-                                        ownerId = selfId ?: WearablePermissions.NULL_UUID,
-                                    )
-                                    selectedLayerIds = selectedLayerIds + (slotToCopy to newWorn.itemId)
-                                    host.appearanceDraft.onWearableSaved(
-                                        slot = slotToCopy,
-                                        savedWearable = savedCopy,
-                                        itemId = itemIdToCopy,
-                                        newItemId = newWorn.itemId,
-                                    )
-                                }
-                                if (outcome.errorMessage != null) {
-                                    errorMessage = outcome.errorMessage
-                                } else if (newWorn != null) {
-                                    statusMessage = ctx.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name)
-                                } else {
-                                    errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
-                                }
-                            } finally {
-                                savingWearable = false
+        AppearanceSaveCopyDialog(
+            selectedSlot = selectedSlot,
+            copyNameDraft = copyNameDraft,
+            canConfirmCopySave = canConfirmCopySave,
+            host = host,
+            onNameChange = { copyNameDraft = it.take(63) },
+            onDismiss = { showSaveCopyDialog = false },
+            onConfirm = {
+                val wearableToCopy = activeWearable ?: return@AppearanceSaveCopyDialog
+                val slotToCopy = selectedSlot
+                val itemIdToCopy = wornItemId
+                val paramsToCopy = params.copyOf()
+                val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
+                showSaveCopyDialog = false
+                savingWearable = true
+                errorMessage = null
+                statusMessage = null
+                val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
+                    try {
+                        val outcome =
+                            executeWearableCopySave(
+                                isConnected = isConnected,
+                                disconnectedError = disconnectedMessage,
+                                clearSyncStatus = host.session::clearAppearanceSyncStatus,
+                                currentSyncState = { host.session.appearanceSyncState.value },
+                                context = ctx,
+                            ) {
+                                saveWearableAsCopyAction(
+                                    slotToCopy,
+                                    wearableToCopy,
+                                    chosenName,
+                                    paramsToCopy,
+                                    itemIdToCopy,
+                                )
                             }
+                        val newWorn = outcome.newWorn
+                        if (newWorn != null) {
+                            val savedCopy = wearableToCopy.asOwnedEditableCopy(
+                                newName = newWorn.name,
+                                ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                            )
+                            selectedLayerIds = selectedLayerIds + (slotToCopy to newWorn.itemId)
+                            host.appearanceDraft.onWearableSaved(
+                                slot = slotToCopy,
+                                savedWearable = savedCopy,
+                                itemId = itemIdToCopy,
+                                newItemId = newWorn.itemId,
+                            )
                         }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("appearance_confirm_save_copy"),
-                ) {
-                    Text(stringResource(R.string.settings_outfits_appearance_save_as_copy))
+                        if (outcome.errorMessage != null) {
+                            errorMessage = outcome.errorMessage
+                        } else if (newWorn != null) {
+                            statusMessage = ctx.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name)
+                        } else {
+                            errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
+                        }
+                    } finally {
+                        savingWearable = false
+                    }
                 }
             },
-            dismissButton = {
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    onClick = { showSaveCopyDialog = false },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_cache_settings_cancel))
-                }
-            },
-        ) {
-            ThemedTextField(
-                value = copyNameDraft,
-                onValueChange = { copyNameDraft = it.take(63) },
-                label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("appearance_copy_name_input"),
-            )
-        }
+        )
     }
 
     val activeTextureSlot = pickingTextureSlot
@@ -4341,6 +4316,52 @@ internal fun AppearanceEditorTab(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AppearanceSaveCopyDialog(
+    selectedSlot: WearableType,
+    copyNameDraft: String,
+    canConfirmCopySave: Boolean,
+    host: ViewerHost,
+    onNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ThemedDialog(
+        title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ThemedButton(
+                enabled = canConfirmCopySave,
+                onClick = onConfirm,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("appearance_confirm_save_copy"),
+            ) {
+                Text(stringResource(R.string.settings_outfits_appearance_save_as_copy))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                variant = ThemedButtonVariant.TEXT,
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    ) {
+        ThemedTextField(
+            value = copyNameDraft,
+            onValueChange = onNameChange,
+            label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
+            singleLine = true,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("appearance_copy_name_input"),
+        )
     }
 }
 

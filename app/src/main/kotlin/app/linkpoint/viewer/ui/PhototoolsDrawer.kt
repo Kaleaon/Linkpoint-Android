@@ -312,7 +312,6 @@ fun PhototoolsDrawer(
             rlvaEnabled && !host.session.rlva.canSetEnvironment()
         }
     val cs = MaterialTheme.colorScheme
-
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
     var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
@@ -335,7 +334,6 @@ fun PhototoolsDrawer(
             )
         host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
     }
-
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed: () -> Unit = {
@@ -370,7 +368,6 @@ fun PhototoolsDrawer(
         tabScrollState.scrollTo(0)
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
-
     ThemedToolPanel(
         title = stringResource(R.string.world_phototools_panel_title),
         subtitle = captureStatus ?: stringResource(R.string.world_phototools_panel_subtitle),

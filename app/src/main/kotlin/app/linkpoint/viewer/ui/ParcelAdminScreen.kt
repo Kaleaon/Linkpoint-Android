@@ -306,7 +306,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
         remember(p, groups, estateCovenant, host.session.selfId) {
             p != null && host.session.canManageParcel(p)
         }
-
     val draftSaver = remember(host) { parcelEditDraftSaver { host.session.parcel.value } }
     var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
     LaunchedEffect(p) { if (p != null) draft = draft?.reconcile(p) ?: ParcelEditDraft.fromParcel(p) }
@@ -331,7 +330,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
     var pendingReturnSelectedIds by remember { mutableStateOf<List<UUID>?>(null) }
     var pendingBanTarget by remember { mutableStateOf<PendingParcelBanTarget?>(null) }
-
     var landToolMode by remember { mutableStateOf(ParcelLandToolMode.PARCEL_BOUNDS) }
     var terraformAction by remember { mutableStateOf(TerraformAction.FLATTEN) }
     var brushSize by remember { mutableIntStateOf(1) }
@@ -510,13 +508,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
             onRetry = { applyAutoReturnTimer() },
         )
     }
-
     DisposableEffect(host.worldInput) {
         onDispose {
             host.worldInput.textInputFocused = false
         }
     }
-
     LaunchedEffect(activeTab, p?.localId) {
         if (p != null && p.localId >= 0) {
             when (activeTab) {

@@ -461,7 +461,6 @@ private fun Main(
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
-
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val profileTarget by host.profileTarget.collectAsState()

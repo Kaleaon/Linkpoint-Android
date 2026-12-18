@@ -1144,7 +1144,6 @@ fun OfflineGridScreen(
         is LocalGridStatus.Failed -> "Failed (${st.message})"
         is LocalGridStatus.Stopped -> "Stopped"
     }
-
     var localAccounts by remember { mutableStateOf<List<LocalGridAccountInfo>>(emptyList()) }
     var firstNameInput by remember { mutableStateOf("") }
     var lastNameInput by remember { mutableStateOf("Resident") }

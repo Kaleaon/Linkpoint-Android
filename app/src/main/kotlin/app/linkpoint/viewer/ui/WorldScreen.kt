@@ -474,7 +474,6 @@ fun WorldScreen(
     SideEffect {
         isActiveFlow.value = isActive
     }
-
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
         var glesMajor = 3
         var glesMinor = 0
@@ -530,7 +529,6 @@ fun WorldScreen(
                 engineHolder[0] = engine
             }
         }
-
         val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             isActive = isActiveFlow,
@@ -627,7 +625,6 @@ fun WorldScreen(
             },
         )
     }
-
     DisposableEffect(Unit) {
         onDispose {
             val latest = engineHolder[0]
@@ -638,7 +635,6 @@ fun WorldScreen(
             composedRendererHolder[0] = null
         }
     }
-
     val selection = engineSelection
     if (selection == null) {
         Box(Modifier.fillMaxSize())
@@ -650,7 +646,6 @@ fun WorldScreen(
     LaunchedEffect(renderer, initialBackendStatus) {
         host.updateRenderBackendStatus(initialBackendStatus)
     }
-
     var surfaceViewRef by remember { mutableStateOf<WorldSurfaceView?>(null) }
     var composeHudFocused by remember { mutableStateOf(false) }
     var surfaceHasViewFocus by remember { mutableStateOf(true) }
@@ -858,14 +853,12 @@ fun WorldScreen(
     val activeBeacon by host.activeBeacon.collectAsState()
     val renderDebugFilter by host.renderDebugFilter.collectAsState()
     LaunchedEffect(renderer, activeBeacon) { renderer.activeBeacon = activeBeacon }
-
     val focusTarget by host.focusCameraTarget.collectAsState()
     LaunchedEffect(renderer, focusTarget) {
         val target = focusTarget ?: return@LaunchedEffect
         renderer.cameraRig.focusOn(target)
         host.focusCameraTarget.value = null
     }
-
     val isSeated by host.session.isSeated.collectAsState()
     val isGroundSitting by host.session.isGroundSitting.collectAsState()
     val scriptControls by host.session.scriptControls.collectAsState()
@@ -914,7 +907,6 @@ fun WorldScreen(
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
-
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
     var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
     var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
@@ -1299,7 +1291,6 @@ fun WorldScreen(
     fun setCameraControlsExpanded(expanded: Boolean) {
         applyOverlayState(currentOverlayState().setCameraControlsExpanded(expanded))
     }
-
     LaunchedEffect(isActive) {
         if (wasActiveForPlaces && !isActive && activeTool == ActiveWorldTool.PLACES) {
             activeTool = ActiveWorldTool.NONE
@@ -1307,7 +1298,6 @@ fun WorldScreen(
         }
         wasActiveForPlaces = isActive
     }
-
     LaunchedEffect(isActive, placesDrawerOpen) {
         if (isActive) {
             if (placesDrawerOpen && activeTool != ActiveWorldTool.PLACES) {
@@ -1317,7 +1307,6 @@ fun WorldScreen(
             }
         }
     }
-
     LaunchedEffect(mcpWorldToolReq) {
         val req = mcpWorldToolReq ?: return@LaunchedEffect
         when (req.second.uppercase()) {
@@ -1335,7 +1324,6 @@ fun WorldScreen(
         }
         host.consumeWorldToolNavigation(req.first)
     }
-
     LaunchedEffect(pendingBuildStudioEdit) {
         val req = pendingBuildStudioEdit ?: return@LaunchedEffect
         val liveObj = host.session.scene.get(req.localId)
@@ -1348,7 +1336,6 @@ fun WorldScreen(
         }
         host.consumeBuildStudioEdit(req.requestId)
     }
-
     LaunchedEffect(zenMode) {
         if (zenMode) {
             camControlsExpanded = false
@@ -1451,7 +1438,6 @@ fun WorldScreen(
             }
         }
     }
-
     LaunchedEffect(renderer, mouselookSelfVisibility, renderDebugFilter) {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
@@ -1479,11 +1465,9 @@ fun WorldScreen(
             diagnosticPickMode = false
         }
     }
-
     val inputModeManager = LocalInputModeManager.current
     var hudTouchRestoreNonce by remember { mutableIntStateOf(0) }
     var wasImeVisible by remember { mutableStateOf(false) }
-
     val anyOverlayOpen = selectedPick != null ||
         radialProfileTarget != null ||
         sharedMediaTarget != null ||
@@ -1501,7 +1485,6 @@ fun WorldScreen(
         parcelInspectorState != null ||
         activeTeleport != null ||
         activeError != null
-
     val currentAnyOverlayOpen by rememberUpdatedState(anyOverlayOpen)
     val viewportHoldsFocus = !composeHudFocused && surfaceHasViewFocus
 
@@ -1521,7 +1504,6 @@ fun WorldScreen(
             }
         }
     }
-
     LaunchedEffect(isActive, anyOverlayOpen) {
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
@@ -1576,7 +1558,6 @@ fun WorldScreen(
             composeHudFocused = false
         }
     }
-
     AccessibleAutoDismissEffect(
         key = quickTouchBanner,
         baseTimeoutMs = 3_200L,
@@ -1584,7 +1565,6 @@ fun WorldScreen(
         containsControls = true,
         onDismiss = { quickTouchBanner = null },
     )
-
     LaunchedEffect(renderer) {
         renderer.onWorldSecondaryPick = { hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
@@ -2049,7 +2029,6 @@ fun WorldScreen(
             onOpenMoreDestination("DIAGNOSTICS")
         }
     }
-
     val latestIsActive by rememberUpdatedState(isActive)
     DisposableEffect(renderer, host) {
         host.registerActiveRenderEngine(renderer)
@@ -2092,7 +2071,6 @@ fun WorldScreen(
             host.activeWorldCaptureHook = null
         }
     }
-
     val worldBackPreviewState = rememberPredictiveBackPreviewState()
     val worldReducedMotion = rememberReducedMotionEnabled()
     // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
@@ -2146,7 +2124,6 @@ fun WorldScreen(
             throw e
         }
     }
-
     var stepFwd by remember { mutableIntStateOf(0) }
     var stepStrafe by remember { mutableIntStateOf(0) }
     var stepTurn by remember { mutableIntStateOf(0) }
@@ -2174,7 +2151,6 @@ fun WorldScreen(
         host.worldInput.clearHeld()
         host.session.haltMovement()
     }
-
     val owner = LocalLifecycleOwner.current
     val windowInfo = LocalWindowInfo.current
     val latestIsInPip by rememberUpdatedState(isInPip)
@@ -2338,7 +2314,6 @@ fun WorldScreen(
             }
         }
     }
-
     var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
     LaunchedEffect(wornHuds) {
         detachedSessionHuds = reconcileDetachedSessionHuds(detachedSessionHuds, wornHuds)
@@ -2363,7 +2338,6 @@ fun WorldScreen(
     val zoomOutInteraction = remember { MutableInteractionSource() }
     val pitchUpInteraction = remember { MutableInteractionSource() }
     val pitchDownInteraction = remember { MutableInteractionSource() }
-
     val fwdPressed by fwdInteraction.collectIsPressedAsState()
     val backPressed by backInteraction.collectIsPressedAsState()
     val leftPressed by leftInteraction.collectIsPressedAsState()
@@ -2374,12 +2348,10 @@ fun WorldScreen(
     val zoomOutPressed by zoomOutInteraction.collectIsPressedAsState()
     val pitchUpPressed by pitchUpInteraction.collectIsPressedAsState()
     val pitchDownPressed by pitchDownInteraction.collectIsPressedAsState()
-
     LaunchedEffect(zoomInPressed) { if (zoomInPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomOutPressed) { if (zoomOutPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(pitchUpPressed) { if (pitchUpPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
-
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
     LaunchedEffect(isSeated, isFlying, scriptControls.hasVerticalCapture) {
         if (!shouldShowVerticalButtons(isSeated, scriptControls) || (!isFlying && !scriptControls.hasVerticalCapture)) {
@@ -2610,7 +2582,6 @@ fun WorldScreen(
             val dt = stepMs / 1000f
             val curAxes = host.worldInput.axes.value
             val cfg = host.worldInput.config.value
-
             val uiTurn = when {
                 leftPressed && !rightPressed -> 1
                 rightPressed && !leftPressed -> -1
@@ -2675,7 +2646,6 @@ fun WorldScreen(
             if (abs(activeZoomRate) > 0.01f) {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
             }
-
             val touchFwd = when {
                 stick.active && stick.forwardDir != 0 -> stick.forwardDir
                 fwdPressed && !backPressed -> 1
@@ -2690,7 +2660,6 @@ fun WorldScreen(
                 downPressed && !upPressed -> -1
                 else -> stepUp
             }
-
             val currentMode = activeCamMode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
             val remappedHw = remapHardwareMoveAxesForCameraMode(
@@ -2698,7 +2667,6 @@ fun WorldScreen(
                 moveStrafe = curAxes.moveStrafe,
                 turnYaw = curAxes.turnYaw,
             )
-
             val hwFwd = if (curAxes.moveForward > 0.01f) {
                 1
             } else if (curAxes.moveForward < -0.01f) {
@@ -2721,7 +2689,6 @@ fun WorldScreen(
                 0
             }
             val hwTurn = analogTurnDirection(remappedHw.turnAxis)
-
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
             val vertical = if (hwUp != 0) hwUp else touchUp
@@ -2746,7 +2713,6 @@ fun WorldScreen(
                 fastMove != lastFast ||
                 isMouselook != lastMouselook ||
                 primaryFireActive != lastPrimaryFire
-
             moveRefreshAccumMs += stepMs
             val step = CameraRig.resolveMovementStep(
                 mode = currentMode,

@@ -1329,7 +1329,6 @@ private fun Messages(
             openConferenceId = null
         }
     }
-
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
     val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
         buildImThreadSummaries(
@@ -1363,7 +1362,6 @@ private fun Messages(
             openName = ""
         }
     }
-
     if (showComposeSheet) {
         ImComposeResidentSheet(
             host = host,
@@ -2917,7 +2915,6 @@ private fun GroupsChat(
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
     val groupSilenceState by host.groupChatSilence.collectAsState()
     var silenceClockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
     LaunchedEffect(groupSilenceState) {
         while (true) {
             val now = System.currentTimeMillis()

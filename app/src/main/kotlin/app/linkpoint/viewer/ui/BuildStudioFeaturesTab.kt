@@ -249,7 +249,6 @@ internal fun BuildStudioFeaturesTab(
         BuildStudioFeaturesLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
     }
     val canEdit = isConnected && canModify
-
     val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
     val invalidNumberMsg = stringResource(R.string.world_build_studio_features_invalid_number)
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
@@ -261,7 +260,6 @@ internal fun BuildStudioFeaturesTab(
     val flexibleUpdatedMsg = stringResource(R.string.world_build_studio_features_flexible_updated)
     val flexibleDisabledMsg = stringResource(R.string.world_build_studio_features_flexible_disabled)
     val physicsUpdatedMsg = stringResource(R.string.world_build_studio_features_physics_updated)
-
     var localFeedback by remember(selectedObject.localId) {
         mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
     }
@@ -270,7 +268,6 @@ internal fun BuildStudioFeaturesTab(
         localFeedback = if (isError) AsyncActionFeedback.Error(message) else AsyncActionFeedback.Success(message)
         onStatus(message, isError)
     }
-
     // ---- Point Light state ----
     val initialLight = selectedObject.light
     var committedLight by remember(selectedObject.localId, initialLight) {
@@ -294,7 +291,6 @@ internal fun BuildStudioFeaturesTab(
         flexible = committedFlexible,
         physicsData = fetchedPhysics ?: ObjectPhysicsData(),
     )
-
     val selectedObjectId = selectedObject.localId
     val resolvedLight = initialLight ?: BuildStudioFeaturesLogic.DEFAULT_BUILD_LIGHT
     var lightEnabled by remember(selectedObjectId, initialLight != null) { mutableStateOf(initialLight != null) }

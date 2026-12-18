@@ -117,16 +117,13 @@ fun ProfileExtrasDialog(
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
     var tab by rememberSaveable(id) { mutableStateOf(ProfileTab.ABOUT) }
-
     val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
     val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
     val classifiedsLoadFailedMsg = stringResource(R.string.profile_classifieds_load_failed)
     val notesLoadFailedMsg = stringResource(R.string.profile_notes_load_failed)
-
     var profile by remember(id) { mutableStateOf<AvatarProfile?>(null) }
     var profileState by remember(id) { mutableStateOf<AsyncLoadState<AvatarProfile>>(AsyncLoadState.Loading()) }
     var profileLoadAttempt by remember(id) { mutableIntStateOf(0) }
-
     var editingBio by rememberSaveable(id) { mutableStateOf(false) }
     var editAbout by rememberSaveable(id) { mutableStateOf("") }
     var editFlAbout by rememberSaveable(id) { mutableStateOf("") }
@@ -141,7 +138,6 @@ fun ProfileExtrasDialog(
     var inspectedGroup by remember(id) { mutableStateOf<AvatarGroupEntry?>(null) }
     var showGroupInviteDialog by remember(id) { mutableStateOf(false) }
     var showFriendControlsDialog by remember(id) { mutableStateOf(false) }
-
     var picks by remember(id) { mutableStateOf<List<AvatarPickSummary>>(emptyList()) }
     var picksState by remember(id) { mutableStateOf<AsyncLoadState<List<AvatarPickSummary>>>(AsyncLoadState.Idle) }
     var picksLoadAttempt by remember(id) { mutableIntStateOf(0) }
@@ -155,7 +151,6 @@ fun ProfileExtrasDialog(
     var pickBaselineTitle by rememberSaveable(id) { mutableStateOf("") }
     var pickBaselineDesc by rememberSaveable(id) { mutableStateOf("") }
     var pickBaselineUseCurrentLoc by rememberSaveable(id) { mutableStateOf(true) }
-
     var classifieds by remember(id) { mutableStateOf<List<AvatarClassifiedSummary>>(emptyList()) }
     var classifiedsState by remember(id) {
         mutableStateOf<AsyncLoadState<List<AvatarClassifiedSummary>>>(AsyncLoadState.Idle)
@@ -182,17 +177,14 @@ fun ProfileExtrasDialog(
     var adBaselineAutoRenew by rememberSaveable(id) { mutableStateOf(false) }
     var adBaselineMature by rememberSaveable(id) { mutableStateOf(false) }
     var adBaselineUseCurrentLoc by rememberSaveable(id) { mutableStateOf(true) }
-
     var notes by rememberSaveable(id) { mutableStateOf("") }
     var savedNotes by rememberSaveable(id) { mutableStateOf("") }
     var notesLoadedOnce by rememberSaveable(id) { mutableStateOf(false) }
     var notesState by remember(id) { mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle) }
     var notesLoadAttempt by remember(id) { mutableIntStateOf(0) }
     var showDiscardConfirm by remember(id) { mutableStateOf(false) }
-
     var statusText by remember(id) { mutableStateOf<String?>(null) }
     var statusIsError by remember(id) { mutableStateOf(false) }
-
     val knownNames by host.session.knownNames.collectAsState()
     val avatarNames by host.session.avatarNames.collectAsState()
     val avatarGroupsMap by host.session.avatarGroups.collectAsState()
@@ -207,7 +199,6 @@ fun ProfileExtrasDialog(
     val isBlocked = remember(mutedIds, id) { id in mutedIds }
     val avatarNameEntry = avatarNames[id]
     val publicGroups = avatarGroupsMap[id].orEmpty()
-
     LaunchedEffect(friendRecord) {
         if (friendRecord == null) {
             showFriendControlsDialog = false
@@ -218,7 +209,6 @@ fun ProfileExtrasDialog(
         statusIsError = isError
         statusText = message
     }
-
     LaunchedEffect(shareFeedbackEvent, id) {
         val fb = shareFeedbackEvent
         if (fb != null && fb.recipientId == id && fb.seq > lastShareFeedbackSeq) {
@@ -226,7 +216,6 @@ fun ProfileExtrasDialog(
             setStatus(fb.message, isError = fb.isError)
         }
     }
-
     LaunchedEffect(id, profileLoadAttempt) {
         profileState = AsyncLoadState.Loading(loadingLabel)
         try {
