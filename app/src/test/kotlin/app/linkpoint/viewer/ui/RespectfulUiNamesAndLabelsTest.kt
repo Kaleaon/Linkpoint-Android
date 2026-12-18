@@ -141,7 +141,7 @@ class RespectfulUiNamesAndLabelsTest {
         val pillSection = uploadSrc.substringAfter("upload_grid_capability_pill").substringBefore("if (initialFolderId != null)")
         assertTrue(
             "MeshUploadDialog must show plain unavailable message",
-            pillSection.contains("Grid asset upload unavailable in this region"),
+            pillSection.contains("R.string.upload_grid_no_cap"),
         )
         assertFalse(
             "MeshUploadDialog pill must not display raw NewFileAgentInventory token",

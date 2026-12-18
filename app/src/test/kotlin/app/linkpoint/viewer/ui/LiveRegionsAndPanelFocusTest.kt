@@ -162,7 +162,7 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("McpHudKillSwitchChip must announce kill switch assertively", mcpHud.contains("testTag(\"mcp_kill_switch_live_alert\")"))
         assertTrue("McpHudKillSwitchChip must announce pending count politely", mcpHud.contains("testTag(\"mcp_pending_count_live_status\")"))
 
-        assertTrue("WorldMinimapOverlay must set paneTitle", minimap.contains("paneTitle = \"Mini-Map\""))
+        assertTrue("WorldMinimapOverlay must set paneTitle", minimap.contains("paneTitle = miniMapLabel"))
         assertTrue("WorldMinimapOverlay must use NonModalPanelFocusEffect", minimap.contains("NonModalPanelFocusEffect("))
         assertTrue("WaypointAutopilotStrip must use AutoPilotAnnouncementTracker", minimap.contains("AutoPilotAnnouncementTracker()"))
 
