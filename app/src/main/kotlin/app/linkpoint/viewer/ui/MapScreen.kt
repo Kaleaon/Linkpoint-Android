@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -291,9 +292,9 @@ internal object MapScreenAccessibility {
     }
 
     /** Format resident count label for search results (e.g. "1 resident", "18 residents"). */
-    fun formatResidentCount(agents: Int): String {
+    fun formatResidentCount(agents: Int): UiText {
         val safe = agents.coerceAtLeast(0)
-        return if (safe == 1) "1 resident" else "$safe residents"
+        return UiText.PluralResource(R.plurals.world_map_resident_count, safe, safe)
     }
 
     const val MIN_OVERRIDE_XY = 0f
@@ -2293,7 +2294,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents)}",
+                                    text = "${MapTiles.ratingName(block.access)} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -3483,6 +3484,7 @@ internal fun WorldMapTile(
                 }
             }
             .semantics { contentDescription = tileDescription }
+            .themedEnabledState(isOnline)
             .audioClickable(
                 enabled = isOnline,
                 role = Role.Button,

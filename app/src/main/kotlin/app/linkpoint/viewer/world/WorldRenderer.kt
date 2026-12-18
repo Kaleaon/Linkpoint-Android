@@ -2350,6 +2350,8 @@ class WorldRenderer(
 
     override fun toggleHudVisibility(id: Long) = hudControls.toggleHudVisibility(id)
 
+    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
+
     override fun showAllHuds() = hudControls.showAllHuds()
 
     override fun hideAllHuds() = hudControls.hideAllHuds()
@@ -4712,11 +4714,19 @@ class WorldRenderer(
         syncLights(dt, shouldSyncNow)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
-            val terrainStep = TerrainLodPolicy.selectStep(
+            val terrainUpdate = terrain.update(
+                h = session.heightmap,
+                info = region.terrain,
+                gridX = region.gridX,
+                gridY = region.gridY,
+                nowNanos = now,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
                 effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
                 budgetTier = currentBudget.tier,
             )
-            if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now, step = terrainStep)) {
+            if (terrainUpdate.shadowDirty) {
                 projectorShadowSceneMotionDirty = true
             }
             terrain.updateDetail(
