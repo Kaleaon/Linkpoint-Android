@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -561,6 +562,7 @@ fun SnapshotPreviewSheet(
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .themedEnabledState(!isUploadingOrQuoting)
                                         .clip(segShape)
                                         .background(
                                             if (selected) cs.primaryContainer else Color.Transparent,

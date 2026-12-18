@@ -1429,7 +1429,7 @@ fun InventoryUnpackStatusBanner(
                 is UnpackProgressState.Working -> LinkpointLoadingState(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 20.dp,
-                    label = "Unpacking box…",
+                    label = stringResource(R.string.unpack_banner_working_label),
                 )
 
                 is UnpackProgressState.Done -> Icon(
@@ -1454,17 +1454,17 @@ fun InventoryUnpackStatusBanner(
             }
             Column(modifier = Modifier.weight(1f)) {
                 val title = when (val s = state) {
-                    is UnpackProgressState.Working -> "Unpacking ${s.itemName}"
-                    is UnpackProgressState.Done -> "Unpacked ${s.itemName}"
-                    is UnpackProgressState.Unconfirmed -> "Copy unconfirmed — box kept in-world"
-                    is UnpackProgressState.Error -> "Could not unpack ${s.itemName}"
+                    is UnpackProgressState.Working -> stringResource(R.string.unpack_banner_working_title, s.itemName)
+                    is UnpackProgressState.Done -> stringResource(R.string.unpack_banner_done_title, s.itemName)
+                    is UnpackProgressState.Unconfirmed -> stringResource(R.string.unpack_banner_unconfirmed_title)
+                    is UnpackProgressState.Error -> stringResource(R.string.unpack_banner_error_title, s.itemName)
                     UnpackProgressState.Idle -> ""
                 }
                 val detail = when (val s = state) {
-                    is UnpackProgressState.Working -> s.stepLabel
-                    is UnpackProgressState.Done -> s.summary
-                    is UnpackProgressState.Unconfirmed -> s.reason
-                    is UnpackProgressState.Error -> s.reason
+                    is UnpackProgressState.Working -> s.stepLabel.asString()
+                    is UnpackProgressState.Done -> s.summary.asString()
+                    is UnpackProgressState.Unconfirmed -> s.reason.asString()
+                    is UnpackProgressState.Error -> s.reason.asString()
                     UnpackProgressState.Idle -> ""
                 }
                 Text(

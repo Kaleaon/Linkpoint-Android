@@ -565,21 +565,39 @@ object InventoryActionLogic {
     }
 
     /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
-    fun formatSaveOutfitResult(result: SaveOutfitResult): String = when (result) {
-        is SaveOutfitResult.Success -> {
-            val count = result.linkedItemCount
-            val itemWord = if (count == 1) "item" else "items"
-            "Saved outfit \"${result.outfitName}\" ($count $itemWord)"
-        }
+    fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = when (result) {
+        is SaveOutfitResult.Success -> UiText.PluralResource(
+            R.plurals.social_inventory_saved_outfit,
+            result.linkedItemCount,
+            result.outfitName,
+            result.linkedItemCount,
+        )
 
         is SaveOutfitResult.PartialFailure -> {
-            val detail = result.reason?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-            "Warning: saved \"${result.outfitName}\" with ${result.linkedItemCount} linked and ${result.failedItemCount} failed; active outfit unchanged$detail"
+            val detail = result.reason?.takeIf { it.isNotBlank() }
+            if (detail != null) {
+                UiText.StringResource(
+                    R.string.social_inventory_saved_outfit_partial_detail,
+                    result.outfitName,
+                    result.linkedItemCount,
+                    result.failedItemCount,
+                    detail,
+                )
+            } else {
+                UiText.StringResource(
+                    R.string.social_inventory_saved_outfit_partial,
+                    result.outfitName,
+                    result.linkedItemCount,
+                    result.failedItemCount,
+                )
+            }
         }
 
-        is SaveOutfitResult.Failed -> result.reason.ifBlank { "Could not save outfit." }
+        is SaveOutfitResult.Failed -> result.reason.takeIf { it.isNotBlank() }
+            ?.let { UiText.DynamicString(it) }
+            ?: UiText.StringResource(R.string.social_inventory_save_outfit_failed)
 
-        SaveOutfitResult.NotConnected -> "Not connected to Second Life. Connect first to save an outfit."
+        SaveOutfitResult.NotConnected -> UiText.StringResource(R.string.social_inventory_save_outfit_not_connected)
     }
 
     /**
@@ -2049,14 +2067,29 @@ object InventoryActionLogic {
         actionPastTense: String,
         succeeded: Int,
         failed: Int,
-    ): String {
-        val noun = if (succeeded == 1) "item" else "items"
-        return when {
-            failed == 0 && succeeded > 0 -> "$actionPastTense $succeeded $noun."
-            succeeded > 0 && failed > 0 -> "$actionPastTense $succeeded $noun ($failed failed)."
-            failed > 0 -> "Failed for $failed ${if (failed == 1) "item" else "items"}."
-            else -> "No items were changed."
-        }
+    ): UiText = when {
+        failed == 0 && succeeded > 0 -> UiText.PluralResource(
+            R.plurals.social_inventory_bulk_succeeded,
+            succeeded,
+            actionPastTense,
+            succeeded,
+        )
+
+        succeeded > 0 && failed > 0 -> UiText.PluralResource(
+            R.plurals.social_inventory_bulk_partial,
+            succeeded,
+            actionPastTense,
+            succeeded,
+            failed,
+        )
+
+        failed > 0 -> UiText.PluralResource(
+            R.plurals.social_inventory_bulk_failed,
+            failed,
+            failed,
+        )
+
+        else -> UiText.StringResource(R.string.social_inventory_bulk_none_changed)
     }
 
     /**
@@ -2201,6 +2234,7 @@ object InventoryActionLogic {
             supportsLayering -> SavedOutfitItemPrimaryAction.ADD
             else -> SavedOutfitItemPrimaryAction.WEAR
         }
+        val canEditWearable = isWearableItem && wornWearable != null
         return SavedOutfitItemActionState(
             resolvedName = resolvedName,
             typeLabel = typeLabel,
@@ -2215,6 +2249,8 @@ object InventoryActionLogic {
             canWearReplace = canWearReplace,
             canTakeOffOrDetach = canTakeOffOrDetach,
             canRemoveFromOutfit = item.assetType == ASSET_LINK,
+            canEditWearable = canEditWearable,
+            wornWearable = wornWearable,
         )
     }
 }
@@ -2241,7 +2277,9 @@ data class SavedOutfitItemActionState(
     val canTakeOffOrDetach: Boolean,
     val canRemoveFromOutfit: Boolean,
     val isTargetInTrash: Boolean = false,
+    val canEditWearable: Boolean = false,
+    val wornWearable: WornWearable? = null,
 ) {
     val hasOverflowActions: Boolean
-        get() = canAdd || canWearReplace || isWorn || canRemoveFromOutfit
+        get() = canAdd || canWearReplace || isWorn || canEditWearable || canRemoveFromOutfit
 }

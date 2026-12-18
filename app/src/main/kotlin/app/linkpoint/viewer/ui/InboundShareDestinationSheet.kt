@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -413,9 +412,9 @@ private fun ShareDestinationRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(look.badgeShape)
                 .background(badgeBackground)
-                .border(1.dp, badgeBorder, CircleShape),
+                .border(1.dp, badgeBorder, look.badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             badgeContent()

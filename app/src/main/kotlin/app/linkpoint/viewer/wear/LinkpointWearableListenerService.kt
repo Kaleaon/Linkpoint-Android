@@ -11,6 +11,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
+import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 
@@ -42,6 +43,7 @@ internal object WearCommandCoordinator {
             val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
         },
     ): WearCommandResult {
+        WearPresencePublisher.markWatchConnected()
         val current = SessionPresenceStore.readEffective(context, isServiceRunning)
 
         if (command is WearCommand.RequestSync) {
@@ -115,6 +117,19 @@ internal object WearCommandCoordinator {
             }
         }
     }
+
+    fun onCompanionCapabilityChanged(
+        context: Context,
+        capabilityName: String,
+        hasConnectedWatch: Boolean,
+    ) {
+        if (capabilityName != WearPresencePublisher.WEAR_COMPANION_CAPABILITY) return
+        if (hasConnectedWatch) {
+            WearPresencePublisher.markWatchConnected(context = context, forceSync = true)
+        } else {
+            WearPresencePublisher.markWatchDisconnected()
+        }
+    }
 }
 
 /**
@@ -122,8 +137,18 @@ internal object WearCommandCoordinator {
  * watch and forwarding them to the active [ViewerService] / [ViewerHost].
  */
 class LinkpointWearableListenerService : WearableListenerService() {
+    override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
+        super.onCapabilityChanged(capabilityInfo)
+        WearCommandCoordinator.onCompanionCapabilityChanged(
+            context = this,
+            capabilityName = capabilityInfo.name,
+            hasConnectedWatch = capabilityInfo.nodes.isNotEmpty(),
+        )
+    }
+
     override fun onMessageReceived(messageEvent: MessageEvent) {
         super.onMessageReceived(messageEvent)
+        WearPresencePublisher.markWatchConnected()
         val command = WearCommand.fromPathAndPayload(messageEvent.path, messageEvent.data) ?: return
         val host = resolveViewerHost()
         val liveConnected = host?.session?.state?.value == ConnectionState.CONNECTED

@@ -39,6 +39,11 @@
     <string name="wear_action_sync">Синхр. телефон</string>
     <string name="wear_action_teleport_home">Телепорт домой</string>
     <string name="wear_action_unmute">Вкл. микрофон</string>
+    <string name="wear_command_error_failed">Ошибка команды</string>
+    <string name="wear_command_error_no_phone">Телефон не подключён</string>
+    <string name="wear_command_sending">Отправка…</string>
+    <string name="wear_command_sent">Отправлено на телефон</string>
+    <string name="wear_command_tap_to_retry">Нажмите, чтобы повторить</string>
     <string name="wear_complication_friends_title">Друзья</string>
     <string name="wear_complication_im_short">%1$d ЛС</string>
     <string name="wear_complication_im_title">ЛС</string>
