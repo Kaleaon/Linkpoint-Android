@@ -14074,10 +14074,10 @@ class ViewerSession(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
     ) {
+        _capabilities.value = profile.capabilities
         _gridCapabilityProfile.value = profile
         refreshAccountMaturityCapability(profile.capabilities)
         refreshExperienceCapabilities(profile.capabilities)
-        _capabilities.value = profile.capabilities
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
@@ -21759,6 +21759,7 @@ class ViewerSession(
         if (prompt.ownerId != null && prompt.ownerName.isBlank()) {
             requestNames(listOf(prompt.ownerId))
         }
+        recordExperiencePermissionNotification(prompt)
         _experiencePermissions.update { queue ->
             val existing = queue.firstOrNull { it.experienceId == prompt.experienceId }
             val merged = if (existing?.summary != null && prompt.summary == null) {
@@ -21768,7 +21769,6 @@ class ViewerSession(
             }
             (queue.filterNot { it.experienceId == prompt.experienceId } + merged).takeLast(16)
         }
-        recordExperiencePermissionNotification(prompt)
         if (prompt.summary == null) {
             enrichExperiencePermissionPrompt(prompt)
         }
