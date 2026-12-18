@@ -888,6 +888,7 @@
     <string name="settings_outfits_appearance_attachment">관련 기사</string>
     <string name="settings_outfits_appearance_body_shape">외형</string>
     <string name="settings_outfits_appearance_body_shape_studio">바디 모양 스튜디오</string>
+    <string name="settings_outfits_appearance_classic_morph_no_preview">체형에 저장됨(로컬 3D 미리보기 없음)</string>
     <string name="settings_outfits_appearance_clear_texture">지우기</string>
     <string name="settings_outfits_appearance_close_sheet">가까운 몸 모양 스튜디오</string>
     <string name="settings_outfits_appearance_collapse_sheet">Collapse 모양 장</string>
