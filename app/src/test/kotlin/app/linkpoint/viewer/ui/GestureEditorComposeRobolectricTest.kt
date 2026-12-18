@@ -614,7 +614,18 @@ class GestureEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_editor_add_sound")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        // The error banner renders immediately, but the picker still shows its
+        // loading state until the first off-main-thread filter lands, and that
+        // completion resumes through the paused main looper. A plain
+        // waitForIdle() here can spin on the loading animation without ever
+        // letting the resume land, so pump both clocks like the animation
+        // picker above until loading clears and the banner is the surface.
+        waitForPickerCondition("sound picker error banner after first filter") {
+            composeRule.onAllNodesWithTag("gesture_step_picker_error")
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("gesture_step_picker_loading")
+                    .fetchSemanticsNodes().isEmpty()
+        }
         val _ = composeRule.onNodeWithTag("gesture_step_picker_error")
             .assertIsDisplayed()
             .assert(hasAnyDescendant(hasText("Sounds folder fetch failed", substring = true)))
