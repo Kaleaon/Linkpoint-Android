@@ -58,6 +58,7 @@ import java.time.Instant
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Automatic crash, native-exit/ANR, coroutine, renderer, and user bug-reporting engine.
@@ -131,6 +132,8 @@ class AutoBugReporter(
     private var previousRunContextLoaded = false
 
     private val sessionContextLock = Any()
+    private val pendingSessionContext = AtomicReference<PersistedSessionContext?>(null)
+    private val sessionContextWriteScheduled = AtomicBoolean(false)
 
     /**
      * Loads the previous run's persisted session context exactly once. Called on
@@ -194,7 +197,7 @@ class AutoBugReporter(
     @Volatile var contextProvider: (() -> SessionContextSnapshot)? = null
         set(value) {
             field = value
-            if (value != null) persistSessionContext()
+            if (value != null) scheduleSessionContextPersist()
         }
 
     @Volatile var networkOnlineProvider: () -> Boolean = { true }
@@ -256,18 +259,17 @@ class AutoBugReporter(
                 title = "Mobile .filamat compile failed: $name",
             )
         }
-        recordBreadcrumbInternal(
+        recordBreadcrumb(
             "lifecycle",
             "AutoBugReporter initialized (v${appVersion.versionName})",
-            persist = false,
         )
         scope.launch {
-            // Constructor disk work (previous-context load, session-context
-            // persist incl. mkdirs, report load) runs here on ioDispatcher,
-            // never synchronously on the constructing thread.
-            loadPreviousRunContextIfNeeded()
-            persistSessionContext()
+            // Constructor disk work (report load, previous-context load, exit
+            // inspection) runs here on ioDispatcher before any queued diskQueue
+            // writes so the current run's first breadcrumb cannot overwrite
+            // .session_context before exit ingestion reads it.
             ensureLoadedFromDisk()
+            loadPreviousRunContextIfNeeded()
             inspectPreviousProcessExitReasons()
             // Launch flush first so any crash queue persisted by a previous run uploads in the background.
             if (shouldAutoUpload()) {
@@ -358,14 +360,6 @@ class AutoBugReporter(
         category: String,
         message: String,
     ) {
-        recordBreadcrumbInternal(category, message, persist = true)
-    }
-
-    private fun recordBreadcrumbInternal(
-        category: String,
-        message: String,
-        persist: Boolean,
-    ) {
         val sanitized = BugReportSanitizer.sanitize(message).take(240)
         synchronized(breadcrumbLock) {
             // Suppress consecutive duplicates: a repeating state emission (e.g.
@@ -377,9 +371,7 @@ class AutoBugReporter(
             breadcrumbs.addLast(BugBreadcrumb(System.currentTimeMillis(), category, sanitized))
             _breadcrumbRevision.value += 1L
         }
-        if (persist) {
-            persistSessionContext()
-        }
+        scheduleSessionContextPersist()
     }
 
     /** Record the visible screen/tab; persisted so exit-info reports name where the user was. */
@@ -395,37 +387,73 @@ class AutoBugReporter(
         BugReportFormatter.persistedContextFromJson(sessionContextFile.readText())
     }.getOrNull()
 
+    private fun captureSessionContextSnapshot(): PersistedSessionContext {
+        val snap = runCatching { contextProvider?.invoke() }.getOrNull()
+        return PersistedSessionContext(
+            savedAtMs = System.currentTimeMillis(),
+            currentScreen = snap?.currentScreen?.takeIf { it.isNotBlank() && it != "—" } ?: currentScreen,
+            gridName = snap?.gridName ?: "—",
+            avatarName = snap?.avatarName ?: "—",
+            regionName = snap?.regionName ?: "—",
+            connectionState = snap?.connectionState ?: "—",
+            layoutPack = snap?.layoutPack ?: "—",
+            palette = snap?.palette ?: "—",
+            breadcrumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() },
+            telemetryLines = snap?.telemetryLines?.takeLast(20) ?: emptyList(),
+        )
+    }
+
     /**
-     * Persist breadcrumbs + last session snapshot atomically (tmp + fsync + rename),
-     * redacted before write. Synchronous and bounded (<=60 crumbs): breadcrumb call
-     * sites are sparse, and a queued async write is exactly what a native crash loses.
+     * Captures an immutable session context snapshot on the caller thread, stores it with
+     * latest-wins coalescing in [pendingSessionContext], and schedules a single serialized
+     * writer task on [diskQueue] so UI navigation never blocks on disk I/O or races on
+     * `.session_context.tmp`.
      */
-    private fun persistSessionContext() {
-        // Load-before-overwrite, serialized with the deferred init load.
-        loadPreviousRunContextIfNeeded()
-        val _ = runCatching {
-            val snap = runCatching { contextProvider?.invoke() }.getOrNull()
-            val context = PersistedSessionContext(
-                savedAtMs = System.currentTimeMillis(),
-                currentScreen = snap?.currentScreen?.takeIf { it.isNotBlank() && it != "—" } ?: currentScreen,
-                gridName = snap?.gridName ?: "—",
-                avatarName = snap?.avatarName ?: "—",
-                regionName = snap?.regionName ?: "—",
-                connectionState = snap?.connectionState ?: "—",
-                layoutPack = snap?.layoutPack ?: "—",
-                palette = snap?.palette ?: "—",
-                breadcrumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() },
-                telemetryLines = snap?.telemetryLines?.takeLast(20) ?: emptyList(),
-            )
-            reportsDir.mkdirs()
-            val tmp = File(reportsDir, "$SESSION_CONTEXT_NAME.tmp")
-            FileOutputStream(tmp).use { out ->
-                out.write(BugReportFormatter.persistedContextToJson(context).toByteArray(Charsets.UTF_8))
-                out.fd.sync()
+    private fun scheduleSessionContextPersist() {
+        pendingSessionContext.set(captureSessionContextSnapshot())
+        if (sessionContextWriteScheduled.compareAndSet(false, true)) {
+            enqueueDiskWork {
+                drainPendingSessionContext(forceSync = false)
             }
-            if (!tmp.renameTo(sessionContextFile)) {
-                tmp.copyTo(sessionContextFile, overwrite = true)
-                tmp.delete()
+        }
+    }
+
+    private fun drainPendingSessionContext(forceSync: Boolean) {
+        sessionContextWriteScheduled.set(false)
+        val snapshot = pendingSessionContext.getAndSet(null) ?: return
+        writeSessionContextFile(snapshot, forceSync = forceSync)
+    }
+
+    /**
+     * Synchronously flushes the latest session context with `fd.sync()` for fatal/crash
+     * paths where the process may terminate immediately after returning.
+     */
+    private fun persistSessionContextSync() {
+        val _ = pendingSessionContext.getAndSet(null)
+        writeSessionContextFile(captureSessionContextSnapshot(), forceSync = true)
+    }
+
+    /**
+     * Persists [context] atomically (tmp + rename), redacted before write. Routine navigation
+     * writes skip `fd.sync()` to avoid stalling eMMC/UFS storage on every tab switch, while
+     * crash/fatal flush paths pass `forceSync = true`.
+     */
+    private fun writeSessionContextFile(
+        context: PersistedSessionContext,
+        forceSync: Boolean,
+    ) {
+        synchronized(sessionContextLock) {
+            // Load-before-overwrite, serialized with the startup init load.
+            loadPreviousRunContextIfNeeded()
+            val _ = runCatching {
+                val _ = reportsDir.mkdirs()
+                val bytes = BugReportFormatter.persistedContextToJson(context).toByteArray(Charsets.UTF_8)
+                val tmp = File(reportsDir, "$SESSION_CONTEXT_NAME.tmp")
+                writeBytesDurably(tmp, bytes, forceSync = forceSync)
+                if (!tmp.renameTo(sessionContextFile)) {
+                    writeBytesDurably(sessionContextFile, bytes, forceSync = forceSync)
+                    val _ = tmp.delete()
+                }
             }
         }
     }
@@ -1023,6 +1051,7 @@ class AutoBugReporter(
         try {
             if (!preUiCrashMarker.exists()) return
             ensureLoadedFromDisk()
+            loadPreviousRunContextIfNeeded()
             inspectPreviousProcessExitReasons()
             if (!shouldAutoUpload()) {
                 clearPreUiCrashMarker()
@@ -2082,7 +2111,9 @@ class AutoBugReporter(
             }
         }
 
-        if (!syncToDisk) {
+        if (syncToDisk) {
+            persistSessionContextSync()
+        } else {
             enqueueDiskWork {
                 evicted.forEach { deleteReportFilesLocked(it) }
                 writeReportFile(saved, forceSync = false)
