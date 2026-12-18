@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +55,10 @@ internal sealed class ResourceLoadState<out T> {
     data class Error(val message: String) : ResourceLoadState<Nothing>()
 }
 
-internal fun <T> CapabilityResourceResult<T>.toResourceLoadState(): ResourceLoadState<T> = when (this) {
+internal fun <T> CapabilityResourceResult<T>.toResourceLoadState(context: Context): ResourceLoadState<T> = when (this) {
     is CapabilityResourceResult.Available -> ResourceLoadState.Loaded(data)
     CapabilityResourceResult.CapabilityUnavailable -> ResourceLoadState.Unavailable
-    is CapabilityResourceResult.Error -> ResourceLoadState.Error(message)
+    is CapabilityResourceResult.Error -> ResourceLoadState.Error(toUserFacingError(context))
 }
 
 internal class ObjectCostUiController(
@@ -84,6 +86,7 @@ internal fun rememberObjectCostUiController(
     isConnected: Boolean,
     hasObjectCostCap: Boolean,
 ): ObjectCostUiController {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val showDetailsState = remember(selectionKey) { mutableStateOf(false) }
     val costState = remember(selectionKey, targetFullId) {
@@ -108,11 +111,11 @@ internal fun rememberObjectCostUiController(
         }
         costState.value = ResourceLoadState.Loading
         costState.value = try {
-            session.requestObjectCostResult(targetFullId).toResourceLoadState()
+            session.requestObjectCostResult(targetFullId).toResourceLoadState(context)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ResourceLoadState.Error(e.message ?: "Request failed")
+            ResourceLoadState.Error(e.toUserFacingError(context))
         }
     }
 
@@ -124,11 +127,11 @@ internal fun rememberObjectCostUiController(
             costState.value = ResourceLoadState.Loading
             scope.launch {
                 costState.value = try {
-                    session.requestObjectCostResult(targetFullId).toResourceLoadState()
+                    session.requestObjectCostResult(targetFullId).toResourceLoadState(context)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ResourceLoadState.Error(e.message ?: "Request failed")
+                    ResourceLoadState.Error(e.toUserFacingError(context))
                 }
             }
         }
@@ -166,6 +169,7 @@ internal fun rememberParcelLandResourcesUiController(
     isConnected: Boolean,
     hasLandResourcesCap: Boolean,
 ): ParcelLandResourcesUiController {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val showScriptInfoState = remember(parcelKey) { mutableStateOf(false) }
     val resourcesState = remember(parcelKey) {
@@ -185,11 +189,11 @@ internal fun rememberParcelLandResourcesUiController(
             resourcesState.value = ResourceLoadState.Loading
             scope.launch {
                 resourcesState.value = try {
-                    session.requestCurrentParcelLandResources().toResourceLoadState()
+                    session.requestCurrentParcelLandResources().toResourceLoadState(context)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ResourceLoadState.Error(e.message ?: "Request failed")
+                    ResourceLoadState.Error(e.toUserFacingError(context))
                 }
             }
         }

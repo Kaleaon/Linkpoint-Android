@@ -98,6 +98,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
 import app.linkpoint.core.voice.VoiceEvent
@@ -179,6 +180,9 @@ fun VoiceCockpitPill(
 ) {
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
     val voiceState by voice.state.collectAsState()
     val participants by voice.participants.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
@@ -193,6 +197,7 @@ fun VoiceCockpitPill(
     val isAudioFocusSuspended = voiceState == VoiceSessionState.CONNECTED && audioFocusSuspended
 
     fun joinVoice(listenOnlyJoin: Boolean) {
+        if (!host.session.isConnected()) return
         if (listenOnlyJoin) {
             voice.setMicrophoneMuted(true)
         } else if (!pttEnabled) {
@@ -200,11 +205,13 @@ fun VoiceCockpitPill(
         }
         scope.launch {
             try {
-                host.session.switchToSpatialVoice()
+                val _ = host.session.switchToSpatialVoice()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Failure state is reflected in voice.state/failure flows.
+            } catch (e: Exception) {
+                if (voice.failure.value.isNullOrBlank()) {
+                    voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback)
+                }
             }
         }
     }
@@ -215,12 +222,16 @@ fun VoiceCockpitPill(
     )
 
     fun rejoinWithMicrophone() {
+        if (!host.session.isConnected()) return
         scope.launch {
             try {
-                voice.rejoinActiveWithMicrophone()
+                val _ = voice.rejoinActiveWithMicrophone()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (voice.failure.value.isNullOrBlank()) {
+                    voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback)
+                }
             }
         }
     }
@@ -374,6 +385,7 @@ fun VoiceCockpitPill(
             ThemedHudChip(
                 label = label,
                 icon = icon,
+                enabled = isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING,
                 checked = voiceState == VoiceSessionState.CONNECTED && !audioFocusSuspended,
                 contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
                 stateDescription = when (voiceState) {
@@ -697,6 +709,86 @@ internal fun VoiceAudioFocusSuspendedBanner(
     }
 }
 
+private suspend inline fun runVoiceUiAction(
+    voice: app.linkpoint.core.voice.VoiceController,
+    fallbackMessage: String,
+    action: () -> Unit,
+) {
+    try {
+        action()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (voice.failure.value.isNullOrBlank()) {
+            voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: fallbackMessage)
+        }
+    }
+}
+
+@Composable
+private fun VoiceChannelSwitcherSection(
+    state: VoiceSessionState,
+    isConnected: Boolean,
+    isSpatialChannel: Boolean,
+    activeCallLabel: String?,
+    activeMultiagentCall: app.linkpoint.core.voice.ActiveVoiceCall?,
+    onSwitchToSpatial: () -> Unit,
+    onSwitchToActiveCall: () -> Unit,
+    onLeaveVoice: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING || activeMultiagentCall != null) {
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.social_voice_channel_nearby_spatial),
+                icon = Icons.Filled.RecordVoiceOver,
+                selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
+                enabled = isConnected,
+                role = Role.Tab,
+                onClick = onSwitchToSpatial,
+                modifier = Modifier.testTag("voice_channel_spatial_chip"),
+            )
+            if (activeMultiagentCall != null) {
+                ThemedHudChip(
+                    label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
+                    icon = Icons.Filled.Call,
+                    selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
+                    enabled = isConnected,
+                    role = Role.Tab,
+                    onClick = onSwitchToActiveCall,
+                    modifier = Modifier.testTag("voice_channel_call_chip"),
+                )
+            }
+            if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
+                ThemedHudChip(
+                    label = stringResource(R.string.social_voice_action_leave),
+                    icon = Icons.Filled.CallEnd,
+                    accent = cs.error,
+                    onClick = onLeaveVoice,
+                    modifier = Modifier.testTag("voice_leave_button"),
+                )
+            }
+        }
+    } else {
+        ThemedHudChip(
+            label = stringResource(R.string.social_voice_action_join_spatial),
+            icon = Icons.Filled.RecordVoiceOver,
+            active = true,
+            enabled = isConnected,
+            onClick = onSwitchToSpatial,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("voice_join_button"),
+        )
+    }
+}
+
 /**
  * Full WebRTC Voice Controls & Participant Mixer sheet styled with [ThemedToolPanel].
  * Can be shown as an overlay in `WorldScreen` or embedded inside `SoundScreen`.
@@ -711,6 +803,9 @@ fun VoiceControlsSheet(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
     val state by voice.state.collectAsState()
     val availability by voice.availability.collectAsState()
     val failure by voice.failure.collectAsState()
@@ -845,6 +940,10 @@ fun VoiceControlsSheet(
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "voice_reconnecting_banner")
+        }
+
         val pendingIncoming = incomingCall
         if (pendingIncoming != null) {
             IncomingVoiceCallBanner(
@@ -865,96 +964,40 @@ fun VoiceControlsSheet(
         }
 
         // Channel Switcher Row (Nearby Spatial / Active Multiagent Call / Leave)
-        if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING || activeMultiagentCall != null) {
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp,
-            ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                    icon = Icons.Filled.RecordVoiceOver,
-                    selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
-                    role = Role.Tab,
-                    onClick = {
-                        runWithMicPermission {
-                            scope.launch {
-                                try {
-                                    host.session.switchToSpatialVoice()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("voice_channel_spatial_chip"),
-                )
-                val call = activeMultiagentCall
-                if (call != null) {
-                    ThemedHudChip(
-                        label = activeCallLabel?.takeIf { !isSpatialChannel } ?: call.label,
-                        icon = Icons.Filled.Call,
-                        selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
-                        role = Role.Tab,
-                        onClick = {
-                            runWithMicPermission {
-                                scope.launch {
-                                    try {
-                                        host.session.switchToActiveCall()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("voice_channel_call_chip"),
-                    )
-                }
-                if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.social_voice_action_leave),
-                        icon = Icons.Filled.CallEnd,
-                        accent = cs.error,
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    host.session.leaveVoice()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("voice_leave_button"),
-                    )
-                }
-            }
-        } else {
-            ThemedHudChip(
-                label = stringResource(R.string.social_voice_action_join_spatial),
-                icon = Icons.Filled.RecordVoiceOver,
-                active = true,
-                onClick = {
-                    runWithMicPermission {
-                        scope.launch {
-                            try {
-                                host.session.switchToSpatialVoice()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                            }
+        VoiceChannelSwitcherSection(
+            state = state,
+            isConnected = isConnected,
+            isSpatialChannel = isSpatialChannel,
+            activeCallLabel = activeCallLabel,
+            activeMultiagentCall = activeMultiagentCall,
+            onSwitchToSpatial = {
+                if (!host.session.isConnected()) return@VoiceChannelSwitcherSection
+                runWithMicPermission {
+                    scope.launch {
+                        runVoiceUiAction(voice, voiceFailedFallback) {
+                            val _ = host.session.switchToSpatialVoice()
                         }
                     }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("voice_join_button"),
-            )
-        }
+                }
+            },
+            onSwitchToActiveCall = {
+                if (!host.session.isConnected()) return@VoiceChannelSwitcherSection
+                runWithMicPermission {
+                    scope.launch {
+                        runVoiceUiAction(voice, voiceFailedFallback) {
+                            val _ = host.session.switchToActiveCall()
+                        }
+                    }
+                }
+            },
+            onLeaveVoice = {
+                scope.launch {
+                    runVoiceUiAction(voice, voiceFailedFallback) {
+                        host.session.leaveVoice()
+                    }
+                }
+            },
+        )
 
         // Suspended Audio Focus Banner & One-Tap Resume Control
         if (state == VoiceSessionState.CONNECTED && audioFocusSuspended) {
@@ -1051,10 +1094,15 @@ fun VoiceControlsSheet(
                                     onGranted = {
                                         scope.launch {
                                             try {
-                                                voice.rejoinActiveWithMicrophone()
+                                                val _ = voice.rejoinActiveWithMicrophone()
                                             } catch (e: CancellationException) {
                                                 throw e
-                                            } catch (_: Exception) {
+                                            } catch (e: Exception) {
+                                                if (voice.failure.value.isNullOrBlank()) {
+                                                    voice.reportFailure(
+                                                        e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
+                                                    )
+                                                }
                                             }
                                         }
                                     },
@@ -1204,7 +1252,9 @@ fun VoiceControlsSheet(
                 text = failure.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
-                modifier = Modifier.linkpointPoliteStatus(),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("voice_failure_message"),
             )
         }
 
@@ -1303,14 +1353,19 @@ fun VoiceControlsSheet(
                                 { shouldMute ->
                                     scope.launch {
                                         try {
-                                            if (shouldMute) {
+                                            val _ = if (shouldMute) {
                                                 voice.moderateMute(p.agentId)
                                             } else {
                                                 voice.moderateUnmute(p.agentId)
                                             }
                                         } catch (e: CancellationException) {
                                             throw e
-                                        } catch (_: Exception) {
+                                        } catch (e: Exception) {
+                                            if (voice.failure.value.isNullOrBlank()) {
+                                                voice.reportFailure(
+                                                    e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1729,8 +1784,12 @@ fun ChatVoiceBar(
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
 
     fun joinSpatialIfIdle(listenOnlyJoin: Boolean) {
+        if (!host.session.isConnected()) return
         if (listenOnlyJoin) {
             voice.setMicrophoneMuted(true)
         } else if (!pttEnabled) {
@@ -1738,11 +1797,13 @@ fun ChatVoiceBar(
         }
         scope.launch {
             try {
-                host.session.switchToSpatialVoice()
+                val _ = host.session.switchToSpatialVoice()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Failure state is reflected in voice.state/failure flows.
+            } catch (e: Exception) {
+                if (voice.failure.value.isNullOrBlank()) {
+                    voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback)
+                }
             }
         }
     }
@@ -1756,16 +1817,22 @@ fun ChatVoiceBar(
         val isActiveChannel = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING
         when {
             listenOnly -> {
+                if (!host.session.isConnected()) return
                 micPermRequester.request(
                     onGranted = {
                         val currentState = voice.state.value
                         if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
                             scope.launch {
                                 try {
-                                    voice.rejoinActiveWithMicrophone()
+                                    val _ = voice.rejoinActiveWithMicrophone()
                                 } catch (e: CancellationException) {
                                     throw e
-                                } catch (_: Exception) {
+                                } catch (e: Exception) {
+                                    if (voice.failure.value.isNullOrBlank()) {
+                                        voice.reportFailure(
+                                            e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -1791,16 +1858,22 @@ fun ChatVoiceBar(
             }
 
             else -> {
+                if (!host.session.isConnected()) return
                 micPermRequester.request(
                     onGranted = {
                         val currentState = voice.state.value
                         if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
                             scope.launch {
                                 try {
-                                    voice.rejoinActiveWithMicrophone()
+                                    val _ = voice.rejoinActiveWithMicrophone()
                                 } catch (e: CancellationException) {
                                     throw e
-                                } catch (_: Exception) {
+                                } catch (e: Exception) {
+                                    if (voice.failure.value.isNullOrBlank()) {
+                                        voice.reportFailure(
+                                            e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -1937,7 +2010,7 @@ fun ChatVoiceBar(
                     )
                     .clip(look.chipShape)
                     .clickable(
-                        enabled = !moderatorMuted,
+                        enabled = !moderatorMuted && (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
                         role = Role.Button,
                         onClick = {
                             when {

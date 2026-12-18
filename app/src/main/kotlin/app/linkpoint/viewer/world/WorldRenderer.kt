@@ -5193,8 +5193,17 @@ class WorldRenderer(
         val camVec = cullingParams.camPos
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
+        val drawDist = effectiveDrawDistanceMeters()
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = deviceTier,
+                budgetTier = budget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+                drawDistanceMeters = drawDist,
+                baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+                baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            )
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -5210,7 +5219,7 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
-                maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
@@ -5219,7 +5228,6 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val drawDist = effectiveDrawDistanceMeters()
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
@@ -5229,7 +5237,7 @@ class WorldRenderer(
         val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
             deviceTier = deviceTier,
             thermalTier = appliedThermalTier,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
         )
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
@@ -6208,6 +6216,14 @@ class WorldRenderer(
         val avatars = session.scene.avatars()
         val animesh = session.scene.animeshObjects()
         if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
+        val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+            baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+        )
         if (!posesAlreadyUpdated) {
             avatarRenderer.updatePoses(
                 scene = session.scene,
@@ -6224,13 +6240,13 @@ class WorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
-                maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                maxSkinDistanceMeters = skinDistances.activeDistanceMeters(gpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
             )
         }
         ownerTransformCache.beginFrame()
-        val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
-        val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
+        val maxSkinD2 = skinDistances.cpuDistanceSq
+        val maxGpuSkinD2 = skinDistances.gpuDistanceSq
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
             if (d.isAnimesh && d.riggedSkin != null) {
