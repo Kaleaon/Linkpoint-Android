@@ -274,12 +274,20 @@ class AvatarSystemTest {
 
         for ((bomUuid, rawIdx) in expectedBomChannels) {
             assertEquals("BOM_UUID_TO_SLOT mismatch for face $rawIdx", rawIdx, AvatarTextureSlots.BOM_UUID_TO_SLOT[bomUuid])
+            assertTrue("Expected isBomSentinel=true for face $rawIdx", AvatarTextureSlots.isBomSentinel(bomUuid))
             val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, state, null)
             assertTrue("Expected isBom=true for face $rawIdx", resolved.isBom)
             assertFalse("Expected isInvisible=false for face $rawIdx", resolved.isInvisible)
             assertEquals("Expected bomSlot=$rawIdx", rawIdx, resolved.bomSlot)
             assertEquals("Expected resolved texture for raw ETextureIndex $rawIdx", bakedTexturesByRawIndex[rawIdx], resolved.textureId)
         }
+        assertFalse(AvatarTextureSlots.isBomSentinel(null))
+        assertFalse(AvatarTextureSlots.isBomSentinel(FaceAppearance.NULL_ID))
+        assertFalse(AvatarTextureSlots.isBomSentinel(FaceAppearance.BLANK_ID))
+        assertFalse(AvatarTextureSlots.isBomSentinel(AvatarTextureSlots.IMG_INVISIBLE))
+        assertFalse(AvatarTextureSlots.isBomSentinel(AvatarTextureSlots.IMG_TRANSPARENT))
+        assertFalse(AvatarTextureSlots.isBomSentinel(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertFalse(AvatarTextureSlots.isBomSentinel(UUID.randomUUID()))
 
         // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
         val classicFallbacks = listOf(
