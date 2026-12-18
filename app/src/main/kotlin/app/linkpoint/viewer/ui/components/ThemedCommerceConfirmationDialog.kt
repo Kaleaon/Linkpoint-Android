@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
 
@@ -161,10 +161,11 @@ fun ThemedCommerceConfirmationDialog(
         topAccentBarHeight = CommerceConfirmationDialogDefaults.TOP_WARNING_BORDER_HEIGHT,
         topAccentBarTestTag = CommerceConfirmationDialogDefaults.WARNING_BORDER_TEST_TAG,
         leadingHeaderContent = {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.5f)),
+            val badgeLook = LocalLinkpointLook.current
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = cs.surfaceContainerHigh,
+                border = BorderStroke(badgeLook.controlBorderWidth.coerceAtLeast(1.dp), lp.warn.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .size(30.dp)
                     .testTag(CommerceConfirmationDialogDefaults.WARNING_ICON_TEST_TAG),
@@ -208,10 +209,9 @@ fun CommerceLedgerBreakdownCard(
     warningCallout: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
