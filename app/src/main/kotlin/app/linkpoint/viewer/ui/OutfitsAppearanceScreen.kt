@@ -1784,7 +1784,7 @@ private fun OutfitsAndWornTab(
             }
         }
         items(filteredWornWearables, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
-            val label = worn.name.ifBlank { worn.wearableType.label }
+            val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
             CurrentlyWornWearableRow(
                 worn = worn,
                 label = label,
@@ -2556,11 +2556,12 @@ private fun CurrentlyWornWearableRow(
     val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
     val isRequiredBodyPart = worn.isMandatoryBodyPart
     val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
+    val slotLabel = stringResource(worn.wearableType.labelRes())
     val slotSubtitle =
         when {
-            isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
-            slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
-            else -> worn.wearableType.label
+            isRequiredBodyPart -> "$slotLabel · Required body part"
+            slotLayers.size > 1 && layerIndex >= 0 -> "$slotLabel · Layer ${layerIndex + 1}"
+            else -> slotLabel
         }
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -3172,7 +3173,8 @@ internal fun AppearanceEditorTab(
         statusMessage = ctx.getString(R.string.social_outfits_status_discarded)
         errorMessage = null
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
+        val slotLabel = ctx.getString(slot.labelRes())
+        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slotLabel)
         val undoLabel = ctx.getString(R.string.shell_undo_action)
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
@@ -3183,7 +3185,7 @@ internal fun AppearanceEditorTab(
                     wasSlotDirty = wasSlotDirty,
                     itemId = itemId,
                 )
-                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slot.label)
+                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slotLabel)
                 errorMessage = null
                 applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
             }
@@ -3219,16 +3221,14 @@ internal fun AppearanceEditorTab(
     val inventoryTextures = textureProjection.textures
     val textureNameByAssetId = textureProjection.nameByAssetId
 
+    val selectedSlotLabel = stringResource(selectedSlot.labelRes())
     val wearableDisplayName =
         activeWearable?.name?.takeIf { it.isNotBlank() }
             ?: wornEntry?.name?.takeIf { it.isNotBlank() }
-            ?: selectedSlot.label
-    val cardTitle =
-        if (canModify) {
-            stringResource(R.string.settings_outfits_appearance_editable_title, wearableDisplayName)
-        } else {
-            stringResource(R.string.settings_outfits_appearance_readonly_title, wearableDisplayName)
-        }
+            ?: selectedSlotLabel
+    val cardTitleRes =
+        if (canModify) R.string.settings_outfits_appearance_editable_title else R.string.settings_outfits_appearance_readonly_title
+    val cardTitle = stringResource(cardTitleRes, wearableDisplayName)
     val subtitleText =
         when {
             savingWearable || isSyncActive -> {
@@ -3279,12 +3279,9 @@ internal fun AppearanceEditorTab(
                         val isSelected = slot == selectedSlot
                         val chipHasDirty = editorState.hasDirtyLayerInSlot(slot)
                         val layerCount = wornWearables[slot].orEmpty().size
-                        val slotTitle =
-                            if (slot.allowsMultipleLayers && layerCount > 1) {
-                                "${slot.label} ($layerCount)"
-                            } else {
-                                slot.label
-                            }
+                        val slotTitle = stringResource(slot.labelRes()).let { lbl ->
+                            if (slot.allowsMultipleLayers && layerCount > 1) "$lbl ($layerCount)" else lbl
+                        }
                         ThemedClickableSurface(
                             onClick = { selectedSlot = slot },
                             enabled = !savingWearable && !isSyncActive,
@@ -3349,7 +3346,7 @@ internal fun AppearanceEditorTab(
                             itemsIndexed(slotLayers, key = { _, layer -> layer.itemId }) { index, layer ->
                                 val isLayerSelected = layer.itemId == wornItemId
                                 val isLayerDirty = editorState.isSlotDirty(selectedSlot, layer.itemId)
-                                val layerName = layer.name.ifBlank { selectedSlot.label }
+                                val layerName = layer.name.ifBlank { selectedSlotLabel }
                                 val chipLabel = "${index + 1}. $layerName"
                                 ThemedChip(
                                     selected = isLayerSelected,
@@ -4047,7 +4044,7 @@ internal fun AppearanceEditorTab(
             if (textureSlots.isNotEmpty()) {
                 item(key = "appearance_tex_title_${selectedSlot.code}") {
                     ThemedSectionTitle(
-                        stringResource(R.string.settings_outfits_appearance_textures_section, selectedSlot.label),
+                        stringResource(R.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
                     )
                 }
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
@@ -4155,7 +4152,7 @@ internal fun AppearanceEditorTab(
 
     if (showSaveCopyDialog) {
         ThemedDialog(
-            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
+            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlotLabel),
             onDismissRequest = { showSaveCopyDialog = false },
             confirmButton = {
                 ThemedButton(
@@ -4249,12 +4246,12 @@ internal fun AppearanceEditorTab(
             host = host,
             activeTextureSlot = activeTextureSlot,
             canEditTextures = canEditTextures,
-            inventoryTextures = inventoryTextures,
             manualTextureUuid = manualTextureUuid,
             onManualTextureUuidChange = { manualTextureUuid = it },
-            onApplyTexture = { chosenUuid ->
+            inventoryTextures = inventoryTextures,
+            onApplyTexture = { textureUuid ->
                 val wearable = activeWearable ?: return@AppearanceTexturePickerDialog
-                applyPreview(wearable.withTexture(activeTextureSlot.teIndex, chosenUuid), params)
+                applyPreview(wearable.withTexture(activeTextureSlot.teIndex, textureUuid), params)
                 pickingTextureSlot = null
             },
             onDismiss = { pickingTextureSlot = null },
@@ -4267,9 +4264,9 @@ private fun AppearanceTexturePickerDialog(
     host: ViewerHost,
     activeTextureSlot: WearableTextureSlotSpec,
     canEditTextures: Boolean,
-    inventoryTextures: List<InventoryItem>,
     manualTextureUuid: String,
     onManualTextureUuidChange: (String) -> Unit,
+    inventoryTextures: List<InventoryItem>,
     onApplyTexture: (UUID) -> Unit,
     onDismiss: () -> Unit,
 ) {

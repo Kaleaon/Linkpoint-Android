@@ -12,6 +12,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -49,6 +50,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * flushing [OutboundChatTarget.LocalChat] and [OutboundChatTarget.PrivateIm] immediately on
  * [ConnectionState.CONNECTED], and that blank-seed / OpenSim reconnects still settle and flush
  * via UDP fallback without stalling.
+ *
+ * Every host gets a test-owned `BasicNetworkMonitor(initialOnline = false)` via
+ * `networkMonitorOverride`, so no Android connectivity observer is created and online
+ * state changes only where a test drives them (Robolectric has no validated network;
+ * the platform observer could otherwise flip the monitor offline mid-test and strand
+ * the online-gated caps/EventQueue loops). Signal-source audit for [TestSignal]
+ * predicates: sim IM/local-chat lists and the HTTP chat-session request list are
+ * mutated immediately before `activitySignal.signal()` at their single mutation
+ * sites, the EventQueue poll-entry flag likewise, and both fakes also signal on
+ * any other packet/response so a predicate can never wait on an unsignalled path.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -131,6 +142,9 @@ class GroupChatQueueSettlementTest {
                         )
                     }
                 }
+                // Any packet is activity: re-evaluate TestSignal predicates even if
+                // this packet type mutated no recorded list.
+                activitySignal.signal()
             }
         }.apply {
             isDaemon = true
@@ -202,6 +216,7 @@ class GroupChatQueueSettlementTest {
                 if (eventQueueUrl != null) {
                     caps["EventQueueGet"] = eventQueueUrl
                 }
+                activitySignal.signal()
                 return HttpResponse(200, Llsd.toXml(caps).toByteArray())
             }
             if (chatSessionUrl != null && url == chatSessionUrl) {
@@ -214,7 +229,9 @@ class GroupChatQueueSettlementTest {
                     ?: HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
             }
             if (eventQueueUrl != null && url == eventQueueUrl) {
-                return eventQueueResponder?.invoke() ?: HttpResponse(502, ByteArray(0))
+                val response = eventQueueResponder?.invoke() ?: HttpResponse(502, ByteArray(0))
+                activitySignal.signal()
+                return response
             }
             return HttpResponse(404, ByteArray(0))
         }
@@ -260,6 +277,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -353,6 +371,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -412,6 +431,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -500,6 +520,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -578,6 +599,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -671,6 +693,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -690,9 +713,10 @@ class GroupChatQueueSettlementTest {
 
             host.configureAutoReconnectContextForTesting(Grid.AGNI, "Test Resident", "test-secret")
             // Ensure ViewerHost's session.state collector has observed CONNECTED (setting
-            // wasConnected = true and starting connectivityObserver) before logout() fires;
-            // otherwise StateFlow conflation can skip CONNECTED, leaving willAutoReconnect = false
-            // and draining the queue, or Robolectric can flip networkMonitor offline.
+            // wasConnected = true) before logout() fires; otherwise StateFlow conflation
+            // can skip CONNECTED, leaving willAutoReconnect = false and draining the queue.
+            // Online state is test-owned (networkMonitorOverride), so nothing else can
+            // flip it offline underneath the reconnect flush.
             connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "first capabilities settled") { it }
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "first ChatSessionRequest in flight") {
@@ -710,8 +734,20 @@ class GroupChatQueueSettlementTest {
                 timeoutMs = 5_000L,
                 what = "ViewerHost disconnect handler entered auto-reconnect",
             ) { it.isActive }
+            // Pause auto-reconnect deterministically while offline (test-owned monitor):
+            // its backoff cannot fire an attempt underneath the assertions below, and
+            // connectOnline() below flips back online only after CONNECTED.
+            host.networkMonitor.setOnlineStatus(false)
             // Late completion of the stale first-circuit request must NOT mark the group ready or flush.
+            // Barrier on the completion actually being processed (stale-epoch discard
+            // included) before the negative assertions, so they cannot pass trivially
+            // merely because the completion coroutine has not run yet.
+            val settledBeforeStaleCompletion = host.session.groupSessionStartSettledCount.value
             val _ = firstAttemptGate.complete(HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray()))
+            val _ = host.session.groupSessionStartSettledCount.awaitState(
+                timeoutMs = 5_000L,
+                what = "stale first-circuit ChatSessionRequest completion processed",
+            ) { it > settledBeforeStaleCompletion }
             assertFalse(queueDiagnostics("stale first-circuit request must not mark group ready"), host.session.isGroupSessionReady(groupId))
             assertEquals(
                 queueDiagnostics("queued group chat must stay pending after disconnect"),
@@ -729,19 +765,16 @@ class GroupChatQueueSettlementTest {
             )
 
             // Reconnect on a new circuit: group must require fresh startup before flushing.
+            // Online state is test-owned and connectOnline() sets it after CONNECTED, so
+            // no observer can flip it back offline and strand the caps/flush loops; the
+            // budget returns to the 5s harness guard used by every other await here.
+            // Diagnostics in the timeout label name the stranded input if this times out.
             connectOnline(host, loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl))
             val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "second capabilities settled") { it }
-            // Re-assert online after caps settle, mirroring the EventQueue
-            // sibling test: the Android connectivity observer can flip the
-            // monitor back offline (Robolectric has no validated network), and
-            // the reconnect flush is connectivity-triggered. Diagnostics in the
-            // timeout label name the stranded input if this ever times out again.
-            val onlineBeforeSecondAwait = host.networkMonitor.isOnline.value
-            host.networkMonitor.setOnlineStatus(true)
             activitySignal.awaitCondition(
-                timeoutMs = 10_000L,
+                timeoutMs = 5_000L,
                 what = "second ChatSessionRequest in flight " +
-                    "(onlineBeforeSecondAwait=$onlineBeforeSecondAwait, " +
+                    "(" +
                     "online=${host.networkMonitor.isOnline.value}, " +
                     "state=${host.session.state.value}, " +
                     "settled=${host.session.capabilitiesSettled.value}, " +
@@ -845,6 +878,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
@@ -865,22 +899,16 @@ class GroupChatQueueSettlementTest {
             assertEquals(1, host.outboundChatQueue.pendingMessages.value.size)
 
             // Synchronize on the EventQueue poll actually being in flight before
-            // releasing the reply, mirroring the ChatSessionRequest await above.
+            // releasing the reply, mirroring the ChatSessionRequest await above:
             // capabilitiesSettled flips before the caps coroutine enters the
-            // EventQueue loop, and that loop gates its first poll on
-            // networkMonitor.isOnline -- which the Android connectivity observer
-            // can flip back to offline (Robolectric has no validated network)
-            // after the setOnlineStatus(true) above. Completing eqGate before a
-            // poll is parked in the responder therefore left delivery at the
-            // mercy of caps-coroutine scheduling / the online gate inside the
-            // 5s drain window (Publish #613 timeout, queue still PENDING).
-            // Re-assert online, then await poll entry: once parked in
-            // eqGate.await(), a later offline flip cannot strand the reply.
-            val onlineBeforeEqAwait = host.networkMonitor.isOnline.value
-            host.networkMonitor.setOnlineStatus(true)
+            // EventQueue loop, so completing eqGate before a poll is parked in the
+            // responder would leave delivery at the mercy of caps-coroutine
+            // scheduling inside the 5s drain window (Publish #613 timeout, queue
+            // still PENDING). Online state is test-owned (networkMonitorOverride,
+            // set by connectOnline), so the loop's online gate cannot flip shut.
             activitySignal.awaitCondition(
                 timeoutMs = 5_000L,
-                what = "EventQueue poll in flight (onlineBeforeEqAwait=$onlineBeforeEqAwait)",
+                what = "EventQueue poll in flight (online=${host.networkMonitor.isOnline.value})",
             ) {
                 eqPollEntered.get()
             }
@@ -928,6 +956,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(
             activitySignal = activitySignal,
@@ -1017,6 +1046,7 @@ class GroupChatQueueSettlementTest {
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = false),
         )
         val sim = LocalUdpSim(
             activitySignal = activitySignal,
@@ -1085,6 +1115,8 @@ class GroupChatQueueSettlementTest {
             timeoutMs = 5_000L,
             what = "ViewerHost state collector observed CONNECTED",
         ) { it }
+        // Test-owned monitor (networkMonitorOverride): this transition is the only
+        // online flip, and it lands after CONNECTED is observed.
         host.networkMonitor.setOnlineStatus(true)
     }
 }

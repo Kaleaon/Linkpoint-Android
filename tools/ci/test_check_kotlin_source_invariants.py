@@ -15,6 +15,7 @@ from check_kotlin_source_invariants import (
     find_inverted_fill_max_before_width_in,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
+    find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
 )
 
@@ -228,7 +229,37 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
-    # --- Invariant 6: Fixed-dp RoundedCornerShape literals in UI screen files ---
+    # --- Invariant 6: Direct localized enum .label/.shortLabel and routine Copy suffix ---
+
+    def test_raw_enum_label_and_routine_copy_rejects_unlocalized_usage_and_allows_string_res(self) -> None:
+        bad_source = (
+            "fun Sample(routine: QuickRoutine) {\n"
+            "    Text(CameraMode.ORBIT.label)\n"
+            "    Text(VideoResolution.HD_720P.shortLabel)\n"
+            '    val copyName = "${routine.name} Copy"\n'
+            "}\n"
+        )
+        violations = find_raw_enum_label_or_routine_copy_violations(bad_source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 3)
+        self.assertIn("SampleScreen.kt:2:", violations[0])
+        self.assertIn("SampleScreen.kt:3:", violations[1])
+        self.assertIn("SampleScreen.kt:4:", violations[2])
+
+        good_source = (
+            "// CameraMode.ORBIT.label\n"
+            '/* "${routine.name} Copy" */\n'
+            "fun Safe(routine: QuickRoutine) {\n"
+            "    Text(stringResource(CameraMode.ORBIT.labelRes()))\n"
+            "    Text(stringResource(VideoResolution.HD_720P.labelRes))\n"
+            "    val copyName = context.getString(R.string.automation_routine_copy_name, routine.name)\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_enum_label_or_routine_copy_violations(good_source, "SafeScreen.kt"),
+            [],
+        )
+
+    # --- Invariant 7: Fixed-dp RoundedCornerShape literals in UI screen files ---
 
     def test_fixed_dp_rounded_corner_shape_rejects_literals_in_screens(self) -> None:
         bad_source = (
