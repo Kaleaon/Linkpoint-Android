@@ -48,6 +48,10 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     val lureRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val landmarkRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
 
+    /** Optional hook invoked on inbound `Msg.TransferRequest` with `(sim, transferId, assetId, assetType)`. */
+    @Volatile
+    var onTransferRequest: ((FakeSim, UUID, UUID, Int) -> Unit)? = null
+
     /** Event-driven streams publishing inbound packets, chat, teleport requests, and circuit events. */
     private val _inboundPackets =
         MutableSharedFlow<Pair<Int, ByteArray>>(
@@ -372,15 +376,26 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     val r = WireReader(p.body)
                     val transferId = r.uuid()
                     val channelType = r.s32()
-                    send(
-                        Messages.transferInfo(
-                            transferId = transferId,
-                            channelType = channelType,
-                            status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
-                            size = 0,
-                        ),
-                        zero = true,
-                    )
+                    r.s32() // sourceType
+                    r.f32() // priority
+                    val params = r.bin2()
+                    val handler = onTransferRequest
+                    if (handler != null && params.size >= 20) {
+                        val pr = WireReader(params)
+                        val assetId = pr.uuid()
+                        val assetType = pr.s32()
+                        handler.invoke(this, transferId, assetId, assetType)
+                    } else {
+                        send(
+                            Messages.transferInfo(
+                                transferId = transferId,
+                                channelType = channelType,
+                                status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                                size = 0,
+                            ),
+                            zero = true,
+                        )
+                    }
                 }
 
                 Msg.RequestImage -> {
