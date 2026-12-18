@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -56,14 +55,18 @@ class RegionRestartSessionTest {
         return w.toByteArray()
     }
 
-    private fun regionHandshakeBody(regionName: String, regionId: UUID): ByteArray {
+    private fun regionHandshakeBody(
+        regionName: String,
+        regionId: UUID,
+        waterHeight: Float = 20f,
+    ): ByteArray {
         val w = WireWriter()
             .u32(0L) // RegionFlags
             .u8(13) // SimAccess (PG)
             .str1(regionName)
             .uuid(UUID(0, 0)) // SimOwner
             .bool(false) // IsEstateManager
-            .f32(20f) // WaterHeight
+            .f32(waterHeight) // WaterHeight
             .f32(1f) // BillableFactor
             .uuid(UUID(0, 0)) // CacheID
             .uuid(UUID(0, 0)) // TerrainBase0
@@ -79,14 +82,6 @@ class RegionRestartSessionTest {
             // RegionInfo2
             .uuid(regionId)
         return w.toByteArray()
-    }
-
-    private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            delay(20)
-        }
-        assertTrue("Condition did not become true within ${timeoutMs}ms", predicate())
     }
 
     @Test
@@ -162,7 +157,9 @@ class RegionRestartSessionTest {
         try {
             session.connect(login(sim))
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", UUID.randomUUID()), true))
-            waitUntil { session.region.value?.name == "Caledon Oxbridge" }
+            val _ = session.region.awaitState(timeoutMs = 3_000L, what = "Caledon Oxbridge handshake") {
+                it?.name == "Caledon Oxbridge"
+            }
 
             // 1. UDP AlertMessage with AlertInfo SECONDS and NAME
             sim.inject(
@@ -175,9 +172,7 @@ class RegionRestartSessionTest {
                     true,
                 ),
             )
-            waitUntil { session.regionRestartState.value != null }
-
-            val firstState = session.regionRestartState.value!!
+            val firstState = session.regionRestartState.awaitStateValue(timeoutMs = 3_000L, what = "initial restart state") { it }
             assertEquals("Caledon Oxbridge", firstState.regionName)
             assertEquals(1_000_000L + 300_000L, firstState.restartAtMs)
             assertEquals(300L, firstState.remainingSeconds(1_000_000L))
@@ -200,9 +195,9 @@ class RegionRestartSessionTest {
                     ),
                 ),
             )
-            waitUntil { session.regionRestartState.value?.updatedAtMs == 1_060_000L }
-
-            val updatedState = session.regionRestartState.value!!
+            val updatedState = session.regionRestartState.awaitStateValue(timeoutMs = 3_000L, what = "updated restart state") {
+                it?.takeIf { state -> state.updatedAtMs == 1_060_000L }
+            }
             assertEquals(firstNotificationId, updatedState.notificationId)
             assertEquals(1_060_000L + 240_000L, updatedState.restartAtMs)
             assertEquals("Region will restart in 4 minutes.", updatedState.rawMessage)
@@ -220,7 +215,7 @@ class RegionRestartSessionTest {
                     true,
                 ),
             )
-            waitUntil { session.regionRestartState.value == null }
+            val _ = session.regionRestartState.awaitState(timeoutMs = 3_000L, what = "restart cancellation") { it == null }
 
             val resolvedAlert = session.notifications.value.first { it.id == firstNotificationId }
             assertEquals(NotificationStatus.RESOLVED, resolvedAlert.status)
@@ -252,7 +247,9 @@ class RegionRestartSessionTest {
             val regionAId = UUID.randomUUID()
             val regionBId = UUID.randomUUID()
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", regionAId), true))
-            waitUntil { session.region.value?.name == "Caledon Oxbridge" }
+            val _ = session.region.awaitState(timeoutMs = 3_000L, what = "Caledon Oxbridge handshake") {
+                it?.name == "Caledon Oxbridge"
+            }
 
             // Plain-text fallback without AlertInfo params
             session.onEvent(
@@ -263,20 +260,26 @@ class RegionRestartSessionTest {
                     ),
                 ),
             )
-            waitUntil { session.regionRestartState.value != null }
-            val state = session.regionRestartState.value!!
+            val state = session.regionRestartState.awaitStateValue(timeoutMs = 3_000L, what = "plain-text restart state") { it }
             assertEquals("Caledon Oxbridge", state.regionName)
             assertEquals(2_000_000L + 120_000L, state.restartAtMs)
             val notifId = state.notificationId
 
             // Same-region handshake must NOT clear active restart
-            sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", regionAId), true))
-            delay(80)
+            sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Caledon Oxbridge", regionAId, waterHeight = 21f), true))
+            val _ = session.region.awaitState(timeoutMs = 3_000L, what = "same-region handshake processed") {
+                it?.waterHeight == 21f
+            }
             assertNotNull(session.regionRestartState.value)
 
             // Different-region handshake clears restart state and resolves notification
             sim.inject(Outgoing(Msg.RegionHandshake, regionHandshakeBody("Bay City Harbor", regionBId), true))
-            waitUntil { session.region.value?.name == "Bay City Harbor" && session.regionRestartState.value == null }
+            val _ = session.region.awaitState(timeoutMs = 3_000L, what = "Bay City Harbor handshake") {
+                it?.name == "Bay City Harbor"
+            }
+            val _ = session.regionRestartState.awaitState(timeoutMs = 3_000L, what = "restart cleared on region change") {
+                it == null
+            }
 
             assertNull(session.regionRestartState.value)
             val resolved = session.notifications.value.first { it.id == notifId }
@@ -308,8 +311,8 @@ class RegionRestartSessionTest {
                     true,
                 ),
             )
-            waitUntil { session.regionRestartState.value != null }
-            val notifId = session.regionRestartState.value!!.notificationId
+            val restartState = session.regionRestartState.awaitStateValue(timeoutMs = 3_000L, what = "disconnect test restart state") { it }
+            val notifId = restartState.notificationId
 
             session.logout()
             assertNull(session.regionRestartState.value)

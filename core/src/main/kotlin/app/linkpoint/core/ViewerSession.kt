@@ -21480,8 +21480,8 @@ class ViewerSession(
                         }
                     }
                     system("[$title] $noticeBody")
-                    clearRegionRestartState(resolutionSummary = "Restart canceled")
                     val _ = _notices.tryEmit(ViewerNotice.Info(noticeBody))
+                    clearRegionRestartState(resolutionSummary = "Restart canceled")
                     return
                 }
 
@@ -21524,7 +21524,6 @@ class ViewerSession(
                             rawMessage = displayBody,
                             updatedAtMs = now,
                         )
-                        _regionRestartState.value = updatedState
                         mutateNotifications { list ->
                             var updatedExisting = false
                             val mapped = list.map { item ->
@@ -21560,6 +21559,7 @@ class ViewerSession(
                                 listOf(replacement) + mapped
                             }
                         }
+                        _regionRestartState.value = updatedState
                         return
                     }
 
@@ -21582,6 +21582,7 @@ class ViewerSession(
                         senderIsObject = false,
                         sessionBound = true,
                     )
+                    addNotification(record)
                     _regionRestartState.value = RegionRestartState(
                         regionName = effectiveRegionName,
                         restartAtMs = computedRestartAtMs,
@@ -21589,7 +21590,6 @@ class ViewerSession(
                         notificationId = record.id,
                         updatedAtMs = now,
                     )
-                    addNotification(record)
                     val _ = _liveNotifications.tryEmit(record)
                     return
                 }
@@ -21640,7 +21640,7 @@ class ViewerSession(
     }
 
     private fun clearRegionRestartState(resolutionSummary: String) {
-        val activeRestart = _regionRestartState.getAndUpdate { null } ?: return
+        val activeRestart = _regionRestartState.value ?: return
         mutateNotifications { list ->
             list.map { item ->
                 if (item.id == activeRestart.notificationId && item.isActive) {
@@ -21652,6 +21652,9 @@ class ViewerSession(
                     item
                 }
             }
+        }
+        _regionRestartState.update { current ->
+            if (current?.notificationId == activeRestart.notificationId) null else current
         }
     }
 
