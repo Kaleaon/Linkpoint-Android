@@ -3928,17 +3928,16 @@ private fun resolveOutgoingChatPayload(
     outgoingText: String,
     draftText: String,
     outgoingPreview: OutgoingTranslationPreviewState,
-): String =
-    if (
-        replyTranslateEnabled &&
-        (outgoingText == draftText || outgoingPreview.sourceText == outgoingText.trim()) &&
-        !outgoingPreview.isExcluded &&
-        !outgoingPreview.translatedText.isNullOrBlank()
-    ) {
-        outgoingPreview.translatedText
-    } else {
-        outgoingText
-    }
+): String = if (
+    replyTranslateEnabled &&
+    (outgoingText == draftText || outgoingPreview.sourceText == outgoingText.trim()) &&
+    !outgoingPreview.isExcluded &&
+    !outgoingPreview.translatedText.isNullOrBlank()
+) {
+    outgoingPreview.translatedText
+} else {
+    outgoingText
+}
 
 @Composable
 private fun LiveGroupRosterPanel(

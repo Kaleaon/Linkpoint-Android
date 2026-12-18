@@ -1645,9 +1645,9 @@ fun WorldActionSheet(
 
 @Composable
 private fun WorldActionDerenderConfirmDialog(
-    pendingDerenderPermTarget: Pair<UUID, app.linkpoint.viewer.data.BlacklistEntryType>?,
+    pendingDerenderPermTarget: Pair<UUID, AssetBlacklistType>?,
     displayName: String,
-    onConfirm: (UUID, app.linkpoint.viewer.data.BlacklistEntryType) -> Unit,
+    onConfirm: (UUID, AssetBlacklistType) -> Unit,
     onDismiss: () -> Unit,
 ) {
     pendingDerenderPermTarget?.let { (derenderId, blacklistType) ->
