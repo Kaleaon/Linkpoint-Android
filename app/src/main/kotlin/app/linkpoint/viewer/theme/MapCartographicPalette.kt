@@ -78,8 +78,7 @@ fun LinkpointColors.mapCartographicPalette(): MapCartographicPalette {
 }
 
 /** [scrim] at label alpha composited over an opaque [tile] colour. */
-private fun scrimComposite(scrim: Color, tile: Color): Color =
-    ColorContrast.blend(tile, scrim, MAP_LABEL_SCRIM_ALPHA)
+private fun scrimComposite(scrim: Color, tile: Color): Color = ColorContrast.blend(tile, scrim, MAP_LABEL_SCRIM_ALPHA)
 
 /**
  * Returns [rawScrim] opaque, deepened toward black (lightened toward white
@@ -95,9 +94,8 @@ private fun labelScrim(rawScrim: Color): Color {
     val darkScrim = ColorContrast.relativeLuminance(scrim) <= 0.35
     val extremeInk = if (darkScrim) Color.White else Color.Black
     val worstTile = if (darkScrim) Color.White else Color.Black
-    fun passes(candidate: Color): Boolean =
-        ColorContrast.contrastRatio(extremeInk, scrimComposite(candidate, worstTile)) >=
-            ColorContrast.WCAG_AA_TEXT
+    fun passes(candidate: Color): Boolean = ColorContrast.contrastRatio(extremeInk, scrimComposite(candidate, worstTile)) >=
+        ColorContrast.WCAG_AA_TEXT
     if (passes(scrim)) return scrim
     val target = if (darkScrim) Color.Black else Color.White
     var lo = 0f

@@ -337,7 +337,7 @@ internal object OfflineCompanionHubLogic {
         val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(grid.key)
         if (requiresTos && !tosAccepted) return false
         if (loginUi is LoginUi.NeedsMfa) return false
-        if (biometricDecision is GateDecision.RequirePrompt && !isAccountAlreadyUnlocked) return false
+        if (biometricDecision.blocksCredentialRelease && !isAccountAlreadyUnlocked) return false
         val passwordOptional = LoginMfaUiLogic.isPasswordOptional(grid.key)
         return hasUsablePassword || passwordOptional
     }
