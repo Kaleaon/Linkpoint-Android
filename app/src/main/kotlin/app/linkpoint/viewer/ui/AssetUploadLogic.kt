@@ -33,7 +33,7 @@ import kotlin.math.abs
 /** Categories supported by the Local Asset Upload Studio. */
 enum class UploadAssetKind(
     val shortLabel: String,
-    val title: String,
+    private val rawTitle: String,
     val extensionsLabel: String,
     val hint: String,
     val defaultFolderType: Int,
@@ -42,7 +42,7 @@ enum class UploadAssetKind(
 ) {
     MESH(
         shortLabel = "3D Mesh",
-        title = "3D Mesh (.dae → glTF 2.0 / LLMesh)",
+        rawTitle = "3D Mesh (.dae %s glTF 2.0 / LLMesh)",
         extensionsLabel = ".dae, .glb, .gltf",
         hint = "Collada (.dae) models are converted to glTF 2.0 (.glb) and packaged with High/Medium/Low/Lowest LODs and a convex physics hull before requesting a server fee quote.",
         defaultFolderType = 6,
@@ -51,7 +51,7 @@ enum class UploadAssetKind(
     ),
     IMAGE(
         shortLabel = "Image",
-        title = "Texture / Image (.j2c)",
+        rawTitle = "Texture / Image (.j2c)",
         extensionsLabel = ".png, .jpg, .webp, .j2c, .j2k",
         hint = "Select via zero-permission Android Photo Picker or Document Picker. Images are resized to power-of-two dimensions (≤ 1024 px) and encoded to JPEG2000 (.j2c) with lossless alpha.",
         defaultFolderType = 0,
@@ -59,7 +59,7 @@ enum class UploadAssetKind(
     ),
     ANIMATION(
         shortLabel = "Animation",
-        title = "Avatar Animation (.anim / .bvh)",
+        rawTitle = "Avatar Animation (.anim / .bvh)",
         extensionsLabel = ".anim, .bvh",
         hint = "Biovision Hierarchy (.bvh) clips are serialized on-device to Second Life binary .anim v1.0 with configurable priority and looping (60s max).",
         defaultFolderType = 20,
@@ -67,7 +67,7 @@ enum class UploadAssetKind(
     ),
     SOUND(
         shortLabel = "Sound",
-        title = "Audio Clip (.wav → Vorbis)",
+        rawTitle = "Audio Clip (.wav %s Vorbis)",
         extensionsLabel = ".wav, .ogg",
         hint = "PCM .wav clips are normalized to 44.1 kHz mono and transcoded to Ogg Vorbis on-device (30s max on Second Life / OpenSim).",
         defaultFolderType = 1,
@@ -75,7 +75,7 @@ enum class UploadAssetKind(
     ),
     MATERIAL(
         shortLabel = "Material",
-        title = "PBR Material (glTF)",
+        rawTitle = "PBR Material (glTF)",
         extensionsLabel = ".gltf, .json",
         hint = "glTF 2.0 PBR Metallic-Roughness material JSON asset (AT_MATERIAL = 57) for prims and meshes.",
         defaultFolderType = 57,
@@ -83,12 +83,16 @@ enum class UploadAssetKind(
     ),
     TEXT(
         shortLabel = "Notecard / Script",
-        title = "Notecard or Script (LSL / SLua)",
+        rawTitle = "Notecard or Script (LSL / SLua)",
         extensionsLabel = ".txt, .lsl, .luau, .slua",
         hint = "Plain UTF-8 text uploaded as a Notecard (.txt), LSL script (.lsl), or SLua/Luau script (.luau, .slua).",
         defaultFolderType = 7,
         defaultFolderLabel = "Notecards / Scripts",
     ),
+    ;
+
+    val title: String
+        get() = if ("%s" in rawTitle) rawTitle.replace("%s", LocaleFormatters.directionalArrow()) else rawTitle
 }
 
 /** Explicit stages of the Collada (.dae) -> glTF 2.0 -> Multi-LOD LLMesh pipeline. */
@@ -801,7 +805,7 @@ object AssetUploadLogic {
                 else -> null to null
             }
             return AssetInspection.Sound(
-                formatLabel = if (transcoded != null) "RIFF WAVE → Ogg Vorbis" else "RIFF WAVE (.wav)",
+                formatLabel = if (transcoded != null) "RIFF WAVE ${LocaleFormatters.directionalArrow()} Ogg Vorbis" else "RIFF WAVE (.wav)",
                 channels = channels,
                 sampleRateHz = sampleRate,
                 bitsPerSample = bitsPerSample,
@@ -847,7 +851,7 @@ object AssetUploadLogic {
             if (encoded.isSuccess) {
                 val anim = encoded.getOrThrow()
                 return AssetInspection.Animation(
-                    formatLabel = "BVH → SL Binary (.anim v1.0)",
+                    formatLabel = "BVH ${LocaleFormatters.directionalArrow()} SL Binary (.anim v1.0)",
                     jointCount = anim.jointCount,
                     frameCount = anim.frameCount,
                     durationSec = anim.durationSec,

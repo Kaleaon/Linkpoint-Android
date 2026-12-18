@@ -183,6 +183,7 @@ private enum class ParcelSaveAction {
     AUTO_RETURN,
     PASS,
     ACCESS_GROUP,
+    ACCESS_GATES,
 }
 
 internal data class ParcelAccessValidation(
@@ -270,6 +271,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val scope = rememberCoroutineScope()
     val capabilities by host.session.capabilities.collectAsState()
     val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
+    val hasParcelPropertiesUpdateCap = !capabilities["ParcelPropertiesUpdate"].isNullOrBlank()
     val parcel by host.session.parcel.collectAsState()
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -429,6 +431,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 userLocation = overrideLandingLocation,
                 userLookAt = overrideLandingLookAt,
                 landingType = overrideLandingType,
+                obscureMusic = currentDraft.obscureMusic,
+                obscureMedia = currentDraft.obscureMedia,
             )
         if (!sent) {
             retryAction = null
@@ -1077,6 +1081,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("parcel_media_url_input"),
                         )
+                        ParcelAudioPrivacyCard(
+                            draft = activeDraft,
+                            canManage = canManage,
+                            hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+                            onDraftChange = { draft = it },
+                        )
                         ThemedButton(
                             onClick = {
                                 val safeUrl = validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
@@ -1112,7 +1122,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             onClick = {
                                 saveParcelProperties(
                                     action = ParcelSaveAction.MEDIA,
-                                    updateFlags = ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL,
+                                    updateFlags =
+                                    ParcelUpdateFlags.MUSIC_URL or
+                                        ParcelUpdateFlags.MEDIA_URL or
+                                        ParcelUpdateFlags.PARCEL_FLAGS,
                                     confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
                                 )
                             },
@@ -1523,74 +1536,37 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             }
                         }
 
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("parcel_access_group_card"),
-                        ) {
-                            Column(
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.settings_parcel_admin_allow_group_access),
-                                    summary =
-                                    stringResource(
-                                        if (hasAssignedGroup) {
-                                            R.string.settings_parcel_admin_allow_group_access_summary
-                                        } else {
-                                            R.string.settings_parcel_admin_allow_group_access_no_group
-                                        },
-                                    ),
-                                    checked = groupAccessEnabled,
-                                    onCheckedChange = { on ->
-                                        if (canManage && (hasAssignedGroup || !on)) {
-                                            val nextFlags =
-                                                if (on) {
-                                                    activeDraft.flags or ParcelFlags.USE_ACCESS_GROUP
-                                                } else {
-                                                    activeDraft.flags and ParcelFlags.USE_ACCESS_GROUP.inv()
-                                                }
-                                            draft = activeDraft.withFlags(nextFlags)
-                                        }
-                                    },
-                                    enabled = canManage && (hasAssignedGroup || groupAccessEnabled),
-                                    modifier = Modifier.testTag("parcel_access_group_switch"),
+                        ParcelGroupAccessCard(
+                            draft = activeDraft,
+                            hasAssignedGroup = hasAssignedGroup,
+                            groupAccessEnabled = groupAccessEnabled,
+                            canManage = canManage,
+                            saving = saving,
+                            savingGroupAccess = savingAction == ParcelSaveAction.ACCESS_GROUP,
+                            onDraftChange = { draft = it },
+                            onApply = {
+                                saveParcelProperties(
+                                    action = ParcelSaveAction.ACCESS_GROUP,
+                                    updateFlags = ParcelUpdateFlags.ACCESS,
+                                    confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
                                 )
-                                ThemedButton(
-                                    onClick = {
-                                        saveParcelProperties(
-                                            action = ParcelSaveAction.ACCESS_GROUP,
-                                            updateFlags = ParcelUpdateFlags.ACCESS,
-                                            confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
-                                        )
-                                    },
-                                    enabled = canManage && !saving && (hasAssignedGroup || groupAccessEnabled),
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("parcel_access_group_apply"),
-                                ) {
-                                    if (savingAction == ParcelSaveAction.ACCESS_GROUP) {
-                                        CrystalLoader(
-                                            modifier = Modifier.size(16.dp).testTag("parcel_access_group_apply_progress"),
-                                            variant = CrystalLoaderVariant.Inline,
-                                            bounded = true,
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-                                    Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
-                                }
-                            }
-                        }
+                            },
+                        )
+
+                        ParcelAccountVerificationGatesCard(
+                            draft = activeDraft,
+                            canManage = canManage,
+                            saving = saving,
+                            savingGates = savingAction == ParcelSaveAction.ACCESS_GATES,
+                            onDraftChange = { draft = it },
+                            onApply = {
+                                saveParcelProperties(
+                                    action = ParcelSaveAction.ACCESS_GATES,
+                                    updateFlags = ParcelUpdateFlags.ACCESS,
+                                    confirmedMessageRes = R.string.settings_parcel_admin_access_pass_confirmed,
+                                )
+                            },
+                        )
 
                         ThemedSectionTitle(stringResource(R.string.world_parcel_section_allowed_banned))
                         ThemedTextField(
@@ -3461,6 +3437,271 @@ private fun ParcelBoundsAvatarMarkerOverlay(
         if (avX in -12f..(canvasW + 12f) && avY in -12f..(canvasH + 12f)) {
             drawCircle(color = avatarHalo, radius = 7.dp.toPx(), center = Offset(avX, avY))
             drawCircle(color = avatarColor, radius = 4.5.dp.toPx(), center = Offset(avX, avY))
+        }
+    }
+}
+
+@Composable
+private fun ParcelAudioPrivacyCard(
+    draft: ParcelEditDraft,
+    canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val soundLocalEnabled = (draft.flags and ParcelFlags.SOUND_LOCAL) != 0L
+    val parcelVoiceEnabled = (draft.flags and ParcelFlags.ALLOW_VOICE_CHAT) != 0L
+    val voiceRestrictedToParcel =
+        parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_audio_privacy_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_audio_privacy_title))
+            if (!hasParcelPropertiesUpdateCap) {
+                Text(
+                    text = stringResource(R.string.settings_parcel_admin_obscure_cap_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_obscure_cap_unsupported_note"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_obscure_music_title),
+                summary = stringResource(R.string.settings_parcel_admin_obscure_music_summary),
+                checked = draft.obscureMusic,
+                onCheckedChange = { on ->
+                    if (canManage && hasParcelPropertiesUpdateCap) {
+                        onDraftChange(draft.withObscureMusic(on))
+                    }
+                },
+                enabled = canManage && hasParcelPropertiesUpdateCap,
+                modifier = Modifier.testTag("parcel_obscure_music_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_obscure_media_title),
+                summary = stringResource(R.string.settings_parcel_admin_obscure_media_summary),
+                checked = draft.obscureMedia,
+                onCheckedChange = { on ->
+                    if (canManage && hasParcelPropertiesUpdateCap) {
+                        onDraftChange(draft.withObscureMedia(on))
+                    }
+                },
+                enabled = canManage && hasParcelPropertiesUpdateCap,
+                modifier = Modifier.testTag("parcel_obscure_media_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_sound_local_title),
+                summary = stringResource(R.string.settings_parcel_admin_sound_local_summary),
+                checked = soundLocalEnabled,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.SOUND_LOCAL
+                            } else {
+                                draft.flags and ParcelFlags.SOUND_LOCAL.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_sound_local_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_voice_restrict_title),
+                summary = stringResource(R.string.settings_parcel_admin_voice_restrict_summary),
+                checked = voiceRestrictedToParcel,
+                onCheckedChange = { on ->
+                    if (canManage && parcelVoiceEnabled) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN.inv()
+                            } else {
+                                draft.flags or ParcelFlags.USE_ESTATE_VOICE_CHAN
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage && parcelVoiceEnabled,
+                modifier = Modifier.testTag("parcel_voice_restrict_switch"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParcelGroupAccessCard(
+    draft: ParcelEditDraft,
+    hasAssignedGroup: Boolean,
+    groupAccessEnabled: Boolean,
+    canManage: Boolean,
+    saving: Boolean,
+    savingGroupAccess: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+    onApply: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_access_group_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_allow_group_access),
+                summary =
+                stringResource(
+                    if (hasAssignedGroup) {
+                        R.string.settings_parcel_admin_allow_group_access_summary
+                    } else {
+                        R.string.settings_parcel_admin_allow_group_access_no_group
+                    },
+                ),
+                checked = groupAccessEnabled,
+                onCheckedChange = { on ->
+                    if (canManage && (hasAssignedGroup || !on)) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.USE_ACCESS_GROUP
+                            } else {
+                                draft.flags and ParcelFlags.USE_ACCESS_GROUP.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage && (hasAssignedGroup || groupAccessEnabled),
+                modifier = Modifier.testTag("parcel_access_group_switch"),
+            )
+            ThemedButton(
+                onClick = onApply,
+                enabled = canManage && !saving && (hasAssignedGroup || groupAccessEnabled),
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_access_group_apply"),
+            ) {
+                if (savingGroupAccess) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_access_group_apply_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParcelAccountVerificationGatesCard(
+    draft: ParcelEditDraft,
+    canManage: Boolean,
+    saving: Boolean,
+    savingGates: Boolean,
+    onDraftChange: (ParcelEditDraft) -> Unit,
+    onApply: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val denyAnonymous = (draft.flags and ParcelFlags.DENY_ANONYMOUS) != 0L
+    val denyAgeUnverified = (draft.flags and ParcelFlags.DENY_AGEUNVERIFIED) != 0L
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_access_gates_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_gates_title))
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_deny_anonymous_title),
+                summary = stringResource(R.string.settings_parcel_admin_deny_anonymous_summary),
+                checked = denyAnonymous,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.DENY_ANONYMOUS
+                            } else {
+                                draft.flags and ParcelFlags.DENY_ANONYMOUS.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_access_deny_anonymous_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_deny_age_title),
+                summary = stringResource(R.string.settings_parcel_admin_deny_age_summary),
+                checked = denyAgeUnverified,
+                onCheckedChange = { on ->
+                    if (canManage) {
+                        val nextFlags =
+                            if (on) {
+                                draft.flags or ParcelFlags.DENY_AGEUNVERIFIED
+                            } else {
+                                draft.flags and ParcelFlags.DENY_AGEUNVERIFIED.inv()
+                            }
+                        onDraftChange(draft.withFlags(nextFlags))
+                    }
+                },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_access_deny_age_switch"),
+            )
+            ThemedButton(
+                onClick = onApply,
+                enabled = canManage && !saving,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_access_gates_apply"),
+            ) {
+                if (savingGates) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_access_gates_apply_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
+            }
         }
     }
 }

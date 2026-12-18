@@ -3,7 +3,7 @@ package app.linkpoint.viewer.ui.poser
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,11 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -487,17 +488,15 @@ fun PoserPublishDialog(
                 }
 
                 PublishDialogStep.Quoting -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    LinkpointLoadingState(
+                        layout = LinkpointLoadingLayout.Inline,
+                        size = 18.dp,
+                        label = stringResource(R.string.world_poser_publish_quoting),
+                        labelStyle = MaterialTheme.typography.bodyMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.testTag("poser_publish_quoting_indicator"),
-                    ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
-                        Text(
-                            text = stringResource(R.string.world_poser_publish_quoting),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                    )
                 }
 
                 is PublishDialogStep.ConfirmFee -> {
@@ -538,25 +537,24 @@ fun PoserPublishDialog(
                 }
 
                 is PublishDialogStep.Uploading -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    LinkpointLoadingState(
+                        layout = LinkpointLoadingLayout.Inline,
+                        size = 18.dp,
+                        label = stringResource(R.string.world_poser_publish_uploading),
+                        labelStyle = MaterialTheme.typography.bodyMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.testTag("poser_publish_uploading_indicator"),
-                    ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
-                        Text(
-                            text = stringResource(R.string.world_poser_publish_uploading),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                    )
                 }
             }
 
             errorMessageState.value?.let { err ->
-                Text(
+                ThemedInlineStatusText(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("poser_publish_error_text"),
                 )
             }

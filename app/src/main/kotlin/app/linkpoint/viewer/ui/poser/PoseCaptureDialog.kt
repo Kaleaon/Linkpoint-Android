@@ -15,6 +15,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -44,6 +45,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -58,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.safeLaunch
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
@@ -102,6 +108,24 @@ internal class ThrottledDetectionErrorReporter(
 enum class PoseCaptureMode {
     BODY,
     FACE,
+}
+
+/**
+ * Coarse detection state used to throttle live camera TalkBack announcements in
+ * [PoseCaptureDialog] so consecutive frames with unchanged detection presence do not
+ * chatter on every camera frame (WCAG 2.2 SC 4.1.3).
+ */
+internal enum class PoseCaptureLandmarkDetectionState {
+    NONE,
+    DETECTED,
+}
+
+internal fun resolvePoseCaptureLandmarkDetectionState(
+    landmarkCount: Int,
+): PoseCaptureLandmarkDetectionState = if (landmarkCount > 0) {
+    PoseCaptureLandmarkDetectionState.DETECTED
+} else {
+    PoseCaptureLandmarkDetectionState.NONE
 }
 
 /**
@@ -379,29 +403,29 @@ fun PoseCaptureDialog(
             }
 
             if (isProcessing) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, size = 18.dp)
-                    Text(
-                        text = stringResource(
-                            if (captureMode == PoseCaptureMode.FACE) {
-                                R.string.world_poser_capture_face_processing
-                            } else {
-                                R.string.world_poser_capture_processing
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 18.dp,
+                    label = stringResource(
+                        if (captureMode == PoseCaptureMode.FACE) {
+                            R.string.world_poser_capture_face_processing
+                        } else {
+                            R.string.world_poser_capture_processing
+                        },
+                    ),
+                    labelStyle = MaterialTheme.typography.bodySmall,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.testTag("poser_capture_processing_indicator"),
+                )
             }
 
             currentStatus?.let { msg ->
-                Text(
+                ThemedInlineStatusText(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("poser_capture_status_message"),
                 )
             }
@@ -529,6 +553,15 @@ private fun LiveCaptureHintText(
     liveLandmarksCount: Int,
     liveFace: FaceCaptureFrame?,
 ) {
+    val activeFaceCount = liveFace?.blendshapes?.count { (k, v) -> k != "_neutral" && v >= 0.05f } ?: 0
+    val detectedCount = when (captureMode) {
+        PoseCaptureMode.BODY -> liveLandmarksCount
+        PoseCaptureMode.FACE -> activeFaceCount
+    }
+    val detectionState = resolvePoseCaptureLandmarkDetectionState(detectedCount)
+    val latchedCount = remember(captureMode, detectionState) { detectedCount }
+    val bodyHintText = stringResource(R.string.world_poser_capture_camera_hint)
+    val faceHintText = stringResource(R.string.world_poser_capture_face_hint)
     val text = when (captureMode) {
         PoseCaptureMode.BODY -> {
             if (liveLandmarksCount > 0) {
@@ -536,31 +569,59 @@ private fun LiveCaptureHintText(
                     R.plurals.world_poser_capture_landmarks_detected,
                     liveLandmarksCount,
                     liveLandmarksCount,
-                    stringResource(R.string.world_poser_capture_camera_hint),
+                    bodyHintText,
                 )
             } else {
-                stringResource(R.string.world_poser_capture_camera_hint)
+                bodyHintText
             }
         }
 
         PoseCaptureMode.FACE -> {
-            val activeCount = liveFace?.blendshapes?.count { (k, v) -> k != "_neutral" && v >= 0.05f } ?: 0
-            if (activeCount > 0) {
+            if (activeFaceCount > 0) {
                 pluralStringResource(
                     R.plurals.world_poser_capture_blendshapes_detected,
-                    activeCount,
-                    activeCount,
-                    stringResource(R.string.world_poser_capture_face_hint),
+                    activeFaceCount,
+                    activeFaceCount,
+                    faceHintText,
                 )
             } else {
-                stringResource(R.string.world_poser_capture_face_hint)
+                faceHintText
             }
+        }
+    }
+    val announcement = when (captureMode) {
+        PoseCaptureMode.BODY -> when (detectionState) {
+            PoseCaptureLandmarkDetectionState.DETECTED -> pluralStringResource(
+                R.plurals.world_poser_capture_landmarks_detected,
+                latchedCount,
+                latchedCount,
+                bodyHintText,
+            )
+
+            PoseCaptureLandmarkDetectionState.NONE -> bodyHintText
+        }
+
+        PoseCaptureMode.FACE -> when (detectionState) {
+            PoseCaptureLandmarkDetectionState.DETECTED -> pluralStringResource(
+                R.plurals.world_poser_capture_blendshapes_detected,
+                latchedCount,
+                latchedCount,
+                faceHintText,
+            )
+
+            PoseCaptureLandmarkDetectionState.NONE -> faceHintText
         }
     }
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .testTag("poser_capture_landmark_status")
+            .clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = announcement
+            },
     )
 }
 

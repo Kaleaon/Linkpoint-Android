@@ -533,7 +533,7 @@ class Prefs(
 
     /** Privacy toggle controlling Android AppSearch indexing of landmarks, friends, and outfits. */
     var systemSearchIndexingEnabled: Boolean
-        get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, true)
+        get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
         set(v) = sp.edit { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
 
     var antiAliasingMode: AntiAliasingMode
@@ -1241,6 +1241,7 @@ class Prefs(
             putBoolean("predictive_texture_preloading", s.predictiveTexturePreloading)
             putBoolean("aurora_god_rays_enabled", s.auroraGodRaysEnabled)
             putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
+            putBoolean("pbr_materials_enabled", s.pbrMaterialsEnabled)
         }
     }
 
@@ -2115,9 +2116,9 @@ class Prefs(
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
-    /** Enable glTF 2.0 PBR materials and PBR terrain layers (default true; auto-disabled on Vulkan < 1.2). */
+    /** Enable glTF 2.0 PBR materials and PBR terrain layers (tier default: off on CONSTRAINED, on otherwise; auto-disabled on Filament Vulkan < 1.2). */
     var pbrMaterialsEnabled: Boolean
-        get() = sp.getBoolean("pbr_materials_enabled", true)
+        get() = sp.getBoolean("pbr_materials_enabled", deviceTierDefaults.pbrMaterialsEnabled)
         set(v) = sp.edit { putBoolean("pbr_materials_enabled", v) }
 
     /**

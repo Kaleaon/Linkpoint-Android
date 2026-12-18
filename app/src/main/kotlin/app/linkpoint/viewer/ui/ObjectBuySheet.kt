@@ -149,10 +149,16 @@ object ObjectBuySheetLogic {
         return null
     }
 
-    fun contentsSectionHeader(contentsCount: Int?, contentsError: String?): String = when {
-        contentsCount != null -> if (contentsCount == 1) "Contents (1 item)" else "Contents ($contentsCount items)"
-        contentsError != null -> "Contents (unavailable)"
-        else -> "Contents (loading…)"
+    fun contentsSectionHeader(contentsCount: Int?, contentsError: String?): UiText = when {
+        contentsCount != null -> UiText.PluralResource(
+            R.plurals.world_object_buy_contents_header,
+            contentsCount,
+            contentsCount,
+        )
+
+        contentsError != null -> UiText.StringResource(R.string.world_object_buy_contents_unavailable)
+
+        else -> UiText.StringResource(R.string.world_object_buy_contents_loading)
     }
 
     fun formatNextOwnerPerms(mask: Long): String {
@@ -237,7 +243,7 @@ fun ObjectBuySheet(
     LaunchedEffect(obj.localId, targetId, loadAttempt) {
         contentsError = null
         if (targetId == null) {
-            contentsError = "Could not load object contents. Missing object identifier."
+            contentsError = resources.getString(R.string.world_object_buy_error_missing_id)
             return@LaunchedEffect
         }
         try {
@@ -246,14 +252,14 @@ fun ObjectBuySheet(
             throw e
         } catch (e: Exception) {
             contentsError = e.message?.takeIf { it.isNotBlank() }
-                ?: "Could not request object contents from simulator."
+                ?: resources.getString(R.string.world_object_buy_error_contents_timeout)
             return@LaunchedEffect
         }
         val loaded = withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS) {
             session.taskInventories.first { it.containsKey(targetId) }
         }
         if (loaded == null) {
-            contentsError = "Could not load object contents. The simulator did not respond within 10 seconds."
+            contentsError = resources.getString(R.string.world_object_buy_error_contents_timeout)
         }
     }
 
@@ -266,7 +272,7 @@ fun ObjectBuySheet(
         } catch (e: Exception) {
             if (session.balance.value == null) {
                 balanceError = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Could not refresh L$ balance from simulator."
+                    ?: resources.getString(R.string.world_object_buy_error_balance_timeout)
             }
             return@LaunchedEffect
         }
@@ -274,7 +280,7 @@ fun ObjectBuySheet(
             session.balance.first { it != null }
         }
         if (loaded == null) {
-            balanceError = "Could not verify L$ balance. The simulator did not respond within 10 seconds."
+            balanceError = resources.getString(R.string.world_object_buy_error_balance_timeout)
         }
     }
 
