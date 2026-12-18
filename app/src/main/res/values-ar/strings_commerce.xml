@@ -292,6 +292,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">مسار تحويل Collada (.dae) ← glTF 2.0</string>
     <string name="commerce_upload_copied">تم النسخ</string>
     <string name="commerce_upload_copy_uuid">نسخ UUID</string>
+    <string name="commerce_upload_error_empty_payload">الحمولة المرمّزة فارغة؛ أعد اختيار ملف الأصل.</string>
+    <string name="commerce_upload_error_open_output_stream">تعذر فتح دفق الإخراج</string>
+    <string name="commerce_upload_error_save_glb">تعذر حفظ .glb: %1$s</string>
+    <string name="commerce_upload_error_write_failed">فشلت الكتابة</string>
     <string name="commerce_upload_gltf_mesh_pipeline">مسار شبكات glTF 2.0</string>
     <string name="commerce_upload_hide_gltf_json">إخفاء بيانات JSON المحوّلة (glTF 2.0)</string>
     <string name="commerce_upload_inspect_gltf_json">فحص بيانات JSON المحوّلة (glTF 2.0)</string>
@@ -299,6 +303,15 @@
     <string name="commerce_upload_lsl_preflight_title">فحص أولي لبرنامج LSL</string>
     <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
     <string name="commerce_upload_notecard_preflight_title">فحص أولي لبطاقة الملاحظة</string>
+    <string name="commerce_upload_notice_cancelled">تم إلغاء الرفع — لم يتم خصم أي L$.</string>
+    <string name="commerce_upload_notice_conversion_options_updated">تم تحديث خيارات التحويل — اضغط تحويل .dae ← glTF 2.0 قبل طلب التسعيرة.</string>
+    <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
+    <string name="commerce_upload_notice_encoded_bvh">تم ترميز BVH ← SL .anim v1.0 (%1$s، الأولوية %2$d).</string>
+    <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
+    <string name="commerce_upload_notice_packaged_mesh">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</string>
+    <string name="commerce_upload_notice_quoted">قدّر الخادم %1$s لـ \"%2$s\".</string>
+    <string name="commerce_upload_notice_saved_glb">تم حفظ ملف glTF 2.0 الثنائي المحوّل (%1$s).</string>
+    <string name="commerce_upload_notice_uploaded">تم رفع \"%1$s\" إلى %2$s (تم تحديث المخزون ورصيد L$).</string>
     <string name="commerce_upload_preflight_healthy">فحص 3D الأولي: المتجهات العمودية وترتيب الأوجه وإحداثيات UV سليمة.</string>
     <string name="commerce_upload_preflight_warning">تحذير فحص 3D الأولي: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">الرسوم المقدّرة: %1$s  ←  المتبقي: %2$s</string>
