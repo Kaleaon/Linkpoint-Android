@@ -39,12 +39,22 @@ sealed interface GateDecision {
 
     /**
      * Gate is active, but the device has no enrolled biometric or device credential available.
-     * Callers fall back cleanly instead of dead-ending the user on an unenrolled device.
+     * Payment callers fall back cleanly instead of dead-ending the user on an unenrolled
+     * device; saved-credential callers must fail closed (see [blocksCredentialRelease]) so
+     * removing every fingerprint/screen lock never silently downgrades the unlock gate.
      */
     data class FallbackUnavailable(val capability: BiometricCapability) : GateDecision
 
     val shouldProceedWithoutPrompt: Boolean
         get() = this !is RequirePrompt
+
+    /**
+     * True when a saved credential must not be released without a successful prompt:
+     * either a prompt is required, or the gate is enabled but authentication is
+     * unavailable. Only [AllowDirectly] (gate disabled / nothing stored) releases.
+     */
+    val blocksCredentialRelease: Boolean
+        get() = this !is AllowDirectly
 }
 
 /** Result delivered by [BiometricGate.authenticate]. */
