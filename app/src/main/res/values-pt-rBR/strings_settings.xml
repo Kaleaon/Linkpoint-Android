@@ -429,6 +429,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Vibração tátil desativada · Controles SL %1$s</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">Ativar HUD de diagnóstico 3D</string>
     <string name="settings_dev_activate_file_log_export">Ativar exportação de arquivo de log para Downloads</string>
     <string name="settings_dev_activate_perf_overlay">Ativar sobreposição do monitor de desempenho</string>
@@ -1077,6 +1079,8 @@
     <string name="settings_panel_expand_cd">Expandir %1$s</string>
     <string name="settings_panel_state_collapsed">Recolhido</string>
     <string name="settings_panel_state_expanded">Expandido</string>
+    <string name="settings_parcel_admin_access_gates_apply">Aplicar configurações de acesso</string>
+    <string name="settings_parcel_admin_access_gates_title">Controles de verificação de conta</string>
     <string name="settings_parcel_admin_access_pass_apply">Aplicar acesso e passes</string>
     <string name="settings_parcel_admin_access_pass_confirmed">Configurações de acesso e passes do terreno aplicadas (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_access_pass_title">Acesso de grupo e passes</string>
@@ -1089,6 +1093,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica uma escova de terreno Second Life ModifyLand centrada nas coordenadas atuais do seu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplique o Pincel %1$s aqui.</string>
     <string name="settings_parcel_admin_apply_permissions">Aplique Permissões</string>
+    <string name="settings_parcel_admin_audio_privacy_title">Privacidade de áudio e transmissão</string>
     <string name="settings_parcel_admin_auto_return_apply">Aplicar</string>
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de retorno automático atualizado (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Insira 0 ou um número positivo de minutos.</string>
@@ -1122,6 +1127,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Devolve todos os objetos neste terreno pertencentes aos residentes ou grupos selecionados (selecionados: %1$d) aos seus inventários. Isso não pode ser desfeito.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Devolver objetos dos proprietários selecionados?</string>
     <string name="settings_parcel_admin_conflict_notice">O simulador atualizou este terreno enquanto você tem edições não salvas.</string>
+    <string name="settings_parcel_admin_deny_age_summary">Impede a entrada de contas sem verificação de idade</string>
+    <string name="settings_parcel_admin_deny_age_title">Negar residentes sem verificação de idade</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">Exige informações de pagamento registradas para entrar nesta parcela</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">Negar residentes sem informações de pagamento</string>
     <string name="settings_parcel_admin_description">Descrição</string>
     <string name="settings_parcel_admin_details_section_title">Detalhes da parcela</string>
     <string name="settings_parcel_admin_discard_and_load_new">Descartar e carregar novo terreno</string>
@@ -1144,6 +1153,11 @@
     <string name="settings_parcel_admin_not_authorized">Você não tem permissão para editar este pacote.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos do terreno e retorno automático</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">Esta região não oferece suporte para ocultar URLs de transmissão de música ou mídia.</string>
+    <string name="settings_parcel_admin_obscure_media_summary">Oculta o endereço de mídia dos visitantes</string>
+    <string name="settings_parcel_admin_obscure_media_title">Ocultar URL de mídia</string>
+    <string name="settings_parcel_admin_obscure_music_summary">Oculta o endereço de transmissão dos visitantes</string>
+    <string name="settings_parcel_admin_obscure_music_title">Ocultar URL de transmissão de música</string>
     <string name="settings_parcel_admin_open_shared_media">Abrir mídia compartilhada</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Grupo · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
@@ -1177,9 +1191,13 @@
     <string name="settings_parcel_admin_saved_confirmed">Propriedades de encomendas salvas (confirmadas pelo simulador).</string>
     <string name="settings_parcel_admin_saving_changes">Esperando confirmação do simulador…</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">Mantém os sons de gestos e objetos dentro dos limites da parcela</string>
+    <string name="settings_parcel_admin_sound_local_title">Restringir som a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Região: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Admin. da parcela</string>
     <string name="settings_parcel_admin_unban">Desbanir</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">Usa um canal de voz privado da parcela em vez da voz da propriedade</string>
+    <string name="settings_parcel_admin_voice_restrict_title">Restringir voz a esta parcela</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando os dados da região…</string>
     <string name="settings_parcel_bounds_area">Área selecionada: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Área selecionada: —</string>

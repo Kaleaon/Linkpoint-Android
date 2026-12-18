@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Свёрнуто</string>
+    <string name="a11y_state_expanded">Развёрнуто</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_retry">Повторить</string>
     <string name="appearance_grid_hover_max">+2,00 м</string>
@@ -85,6 +87,7 @@
     <string name="core_notice_cannot_create_in_cof">Нельзя создавать элементы в папке текущего наряда.</string>
     <string name="core_notice_cannot_create_in_library_folder">Нельзя создавать папки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Нельзя создавать жесты в Библиотеке.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Нельзя сохранять ориентиры в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Нельзя создавать заметки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_script">Нельзя создавать скрипты в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_upload">Нельзя загружать предметы в Библиотеку.</string>
@@ -305,6 +308,10 @@
     <string name="error_recovery_reconnecting_attempt">Переподключение (попытка %1$d из %2$d)…</string>
     <string name="error_recovery_retrying">Повторная отправка неудачных запросов…</string>
     <string name="error_recovery_waiting_network">Ожидание сети для переподключения…</string>
+    <string name="form_discard_changes_body">У вас есть несохранённые изменения. Закрытие сейчас приведёт к их потере.</string>
+    <string name="form_discard_changes_confirm">Отменить изменения</string>
+    <string name="form_discard_changes_keep_editing">Продолжить редактирование</string>
+    <string name="form_discard_changes_title">Отменить несохранённые изменения?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -713,12 +720,12 @@
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_copied_many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_count">Объектов: %1$d</string>
     <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>
-    <string name="inventory_clipboard_copied_many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить».</string>
-    <string name="inventory_clipboard_pasted_many">Вставлено объектов: %1$d в %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Вставлено ссылок на объекты: %1$d в %2$s.</string>
-    <string name="inventory_clipboard_count">Объектов: %1$d</string>
+    <string name="inventory_clipboard_pasted_many">Вставлено объектов: %1$d в %2$s.</string>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
     <string name="inventory_empty_library">Эта сеть не предоставила библиотеку.</string>
@@ -915,7 +922,9 @@
     <string name="link_manager_error_unexpected_delete">Непредвиденная ошибка при удалении ссылок.</string>
     <string name="link_manager_error_unexpected_replace">Непредвиденная ошибка при замене ссылок.</string>
     <string name="link_manager_error_unknown_folder">неизвестная папка</string>
+    <string name="link_manager_hide_error_details">Скрыть подробности</string>
     <string name="link_manager_jump">Перейти</string>
+    <string name="link_manager_picker_cap_notice">Показаны первые %1$d из %2$d подходящих объектов. Уточните запрос, чтобы сузить результаты.</string>
     <string name="link_manager_picker_empty">Совпадающих элементов не найдено.</string>
     <string name="link_manager_picker_replacement_title">Выбрать заменяющий элемент</string>
     <string name="link_manager_picker_search_hint">Поиск элементов…</string>
@@ -937,9 +946,16 @@
     </plurals>
     <string name="link_manager_replace_source">Заменить источник</string>
     <string name="link_manager_replacement_item">Заменяющий элемент</string>
+    <string name="link_manager_retry_failed">Повторить неудачные</string>
     <string name="link_manager_scan_remaining_folders">Проверить оставшиеся папки</string>
     <string name="link_manager_scope_all_inventory">Весь инвентарь</string>
     <string name="link_manager_scope_my_outfits">Мои наряды</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Показать подробности (%1$d)</item>
+        <item quantity="few">Показать подробности (%1$d)</item>
+        <item quantity="many">Показать подробности (%1$d)</item>
+        <item quantity="other">Показать подробности (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Источник битой ссылки · найдена %1$d ссылка</item>
         <item quantity="few">Источник битой ссылки · найдено %1$d ссылки</item>
@@ -1112,6 +1128,17 @@
     <string name="outfits_action_unsupported_item">Этот тип предмета нельзя надеть, прикрепить или разместить в мире.</string>
     <string name="outfits_action_wear_count">Надеть (%1$d)</string>
     <string name="outfits_active_badge">Активен</string>
+    <string name="outfits_arc_above_limit">Выше лимита %1$s</string>
+    <string name="outfits_arc_ceiling_tris">Лимит %1$s · %2$s треуг.</string>
+    <string name="outfits_arc_item_badge">ARC %1$s</string>
+    <string name="outfits_arc_over_ceiling_tris">Превышение на %1$s · %2$s треуг.</string>
+    <string name="outfits_arc_score">ARC %1$s</string>
+    <string name="outfits_arc_sort">Сортировать по ARC</string>
+    <string name="outfits_arc_sort_cd">Сортировать надетые вложения по сложности аватара</string>
+    <string name="outfits_arc_tris_only">%1$s треуг.</string>
+    <string name="outfits_arc_unavailable">Сложность аватара недоступна, пока не загрузится сцена региона.</string>
+    <string name="outfits_arc_unlimited">Без ограничений</string>
+    <string name="outfits_arc_within_limit">В пределах лимита %1$s</string>
     <string name="outfits_collapse_contents_cd">Скрыть содержимое наряда</string>
     <string name="outfits_detach_all">Снять все аксессуары</string>
     <string name="outfits_detach_all_confirm_body">Снимает все надетые аксессуары тела за один шаг. HUD и аксессуары под блокировкой RLVa останутся надетыми.</string>

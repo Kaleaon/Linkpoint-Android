@@ -100,6 +100,12 @@ fun PoserDrawer(
     photoFaceDetectorOverride: (suspend (Uri) -> Result<FaceCaptureFrame?>)? = null,
     liveFaceFrameOverride: FaceCaptureFrame? = null,
     liveCameraPreviewOverride: (@Composable (app.linkpoint.viewer.ui.poser.PoseCaptureMode, Boolean) -> Unit)? = null,
+    onLiveCaptureCallbacksReadyOverride: (
+        (
+            onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+            onDetectionError: (Throwable) -> Unit,
+        ) -> Unit
+    )? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -189,7 +195,9 @@ fun PoserDrawer(
             PoserPublishAndCaptureSection(
                 host = host,
                 hasActiveBones = poseState.activeBoneCount > 0,
-                suggestedName = saveName.ifBlank { poseState.activePresetName ?: "Custom Pose" },
+                suggestedName = saveName.ifBlank {
+                    poseState.activePresetName ?: stringResource(R.string.world_poser_publish_default_name)
+                },
                 suggestedFileBaseName = saveName.ifBlank { poseState.activePresetName ?: "custom_pose" },
                 publishActionsOverride = publishActionsOverride,
                 hasCameraHardwareOverride = hasCameraHardwareOverride,
@@ -198,6 +206,7 @@ fun PoserDrawer(
                 photoFaceDetectorOverride = photoFaceDetectorOverride,
                 liveFaceFrameOverride = liveFaceFrameOverride,
                 liveCameraPreviewOverride = liveCameraPreviewOverride,
+                onLiveCaptureCallbacksReadyOverride = onLiveCaptureCallbacksReadyOverride,
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -422,13 +431,19 @@ private fun PoserPublishAndCaptureSection(
     photoFaceDetectorOverride: (suspend (Uri) -> Result<FaceCaptureFrame?>)?,
     liveFaceFrameOverride: FaceCaptureFrame?,
     liveCameraPreviewOverride: (@Composable (app.linkpoint.viewer.ui.poser.PoseCaptureMode, Boolean) -> Unit)?,
+    onLiveCaptureCallbacksReadyOverride: (
+        (
+            onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+            onDetectionError: (Throwable) -> Unit,
+        ) -> Unit
+    )?,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
 
-    val showPublishDialog = remember { mutableStateOf(false) }
-    val showCaptureDialog = remember { mutableStateOf(false) }
+    val showPublishDialog = rememberSaveable { mutableStateOf(false) }
+    val showCaptureDialog = rememberSaveable { mutableStateOf(false) }
     val pendingExportAnim = remember { mutableStateOf<CompiledPoseAnim?>(null) }
 
     val exportAnimLauncher = rememberLauncherForActivityResult(
@@ -609,6 +624,7 @@ private fun PoserPublishAndCaptureSection(
             photoFaceDetector = photoFaceDetectorOverride,
             liveFaceFrameOverride = liveFaceFrameOverride,
             liveCameraPreviewOverride = liveCameraPreviewOverride,
+            onLiveCaptureCallbacksReady = onLiveCaptureCallbacksReadyOverride,
         )
     }
 }

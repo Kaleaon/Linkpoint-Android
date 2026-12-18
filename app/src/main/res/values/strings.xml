@@ -1,4 +1,6 @@
 <resources>
+    <string name="a11y_state_collapsed">Collapsed</string>
+    <string name="a11y_state_expanded">Expanded</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_retry">Retry</string>
     <string name="app_name" translatable="false">Linkpoint</string>
@@ -86,6 +88,7 @@
     <string name="core_notice_cannot_create_in_cof">Cannot create items inside Current Outfit.</string>
     <string name="core_notice_cannot_create_in_library_folder">Cannot create folders in Library.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Cannot create gestures in Library.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Cannot save landmarks in Library.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Cannot create notecards in Library.</string>
     <string name="core_notice_cannot_create_in_library_script">Cannot create scripts in Library.</string>
     <string name="core_notice_cannot_create_in_library_upload">Cannot upload items into Library.</string>
@@ -299,6 +302,10 @@
     <string name="error_recovery_reconnecting_attempt">Reconnecting (attempt %1$d of %2$d)…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
     <string name="error_recovery_waiting_network">Waiting for network to reconnect…</string>
+    <string name="form_discard_changes_body">You have unsaved changes. Closing now will discard them.</string>
+    <string name="form_discard_changes_confirm">Discard Changes</string>
+    <string name="form_discard_changes_keep_editing">Keep Editing</string>
+    <string name="form_discard_changes_title">Discard unsaved changes?</string>
     <string name="frame_rate_cap_24">24 FPS</string>
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
@@ -681,12 +688,12 @@
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
+    <string name="inventory_clipboard_count">%1$d items</string>
     <string name="inventory_clipboard_pasted">Pasted \"%1$s\" into %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Pasted link to \"%1$s\" into %2$s.</string>
-    <string name="inventory_clipboard_copied_many">%1$d items copied — open a folder and choose Paste.</string>
-    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
     <string name="inventory_clipboard_pasted_link_many">Pasted links to %1$d items into %2$s.</string>
-    <string name="inventory_clipboard_count">%1$d items</string>
+    <string name="inventory_clipboard_pasted_many">Pasted %1$d items into %2$s.</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
     <string name="inventory_empty_library">This grid did not provide a Library.</string>
@@ -871,7 +878,9 @@
     <string name="link_manager_error_unexpected_delete">Unexpected error while deleting links.</string>
     <string name="link_manager_error_unexpected_replace">Unexpected error while replacing links.</string>
     <string name="link_manager_error_unknown_folder">unknown folder</string>
+    <string name="link_manager_hide_error_details">Hide details</string>
     <string name="link_manager_jump">Jump</string>
+    <string name="link_manager_picker_cap_notice">Showing the first %1$d of %2$d matching items. Refine your search to narrow results.</string>
     <string name="link_manager_picker_empty">No matching items found.</string>
     <string name="link_manager_picker_replacement_title">Select Replacement Item</string>
     <string name="link_manager_picker_search_hint">Search items…</string>
@@ -889,9 +898,14 @@
     </plurals>
     <string name="link_manager_replace_source">Replace Source</string>
     <string name="link_manager_replacement_item">Replacement item</string>
+    <string name="link_manager_retry_failed">Retry Failed</string>
     <string name="link_manager_scan_remaining_folders">Scan Remaining Folders</string>
     <string name="link_manager_scope_all_inventory">All Inventory</string>
     <string name="link_manager_scope_my_outfits">My Outfits</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Show details (%1$d)</item>
+        <item quantity="other">Show details (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Broken link source · %1$d link found</item>
         <item quantity="other">Broken link source · %1$d links found</item>

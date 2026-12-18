@@ -70,6 +70,7 @@ import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -80,24 +81,23 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.StateFlow
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
- * Formats a script debug entry timestamp into local `HH:mm:ss` for tabular monospace display.
+ * Formats a script debug entry timestamp using the active locale's medium time style.
  */
 internal fun formatScriptDebugTimestamp(
     timestampMs: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
-): String {
-    val formatter = DateTimeFormatter.ofPattern("HH:mm:ss", locale)
-    return Instant.ofEpochMilli(timestampMs).atZone(zoneId).format(formatter)
-}
+): String = LocaleFormatters.formatLocalizedTime(
+    timestampMs = timestampMs,
+    zoneId = zoneId,
+    locale = locale,
+)
 
 /**
  * Formats a region-space [Vec3] as rounded integer `(x, y, z)` coordinates for Script Debug tabs
@@ -455,7 +455,8 @@ fun ScriptDebugConsoleSheet(
                 }
             } else {
                 items(visibleEntries, key = { it.id }) { entry ->
-                    val ts = remember(entry.timestampMs) { formatScriptDebugTimestamp(entry.timestampMs) }
+                    val activeLocaleTags = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
+                    val ts = remember(entry.timestampMs, activeLocaleTags) { formatScriptDebugTimestamp(entry.timestampMs) }
                     val isRuntimeError = remember(entry.message) {
                         entry.message.contains("error", ignoreCase = true) ||
                             entry.message.contains("collision", ignoreCase = true) ||

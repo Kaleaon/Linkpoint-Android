@@ -401,6 +401,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_unit_multiplier">%1$s×</string>
+    <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_dev_activate_3d_hud">启用 3D 诊断 HUD</string>
     <string name="settings_dev_activate_file_log_export">启用日志文件导出到下载目录</string>
     <string name="settings_dev_activate_perf_overlay">启用性能监控悬浮层</string>
@@ -1017,6 +1019,8 @@
     <string name="settings_panel_expand_cd">展开%1$s</string>
     <string name="settings_panel_state_collapsed">已折叠</string>
     <string name="settings_panel_state_expanded">已展开</string>
+    <string name="settings_parcel_admin_access_gates_apply">应用访问设置</string>
+    <string name="settings_parcel_admin_access_gates_title">账户验证门禁</string>
     <string name="settings_parcel_admin_access_pass_apply">应用访问与通行证</string>
     <string name="settings_parcel_admin_access_pass_confirmed">已应用地块访问和通行证设置（模拟器已确认）。</string>
     <string name="settings_parcel_admin_access_pass_title">群组访问与通行证</string>
@@ -1029,6 +1033,7 @@
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">应用Second Life 修改地平线刷子 以您目前的地平线坐标为中心</string>
     <string name="settings_parcel_admin_apply_brush_here">在此应用 %1$s 刷子</string>
     <string name="settings_parcel_admin_apply_permissions">应用权限</string>
+    <string name="settings_parcel_admin_audio_privacy_title">音频与流媒体隐私</string>
     <string name="settings_parcel_admin_auto_return_apply">应用</string>
     <string name="settings_parcel_admin_auto_return_confirmed">已更新地块自动退回计时器（模拟器已确认）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">请输入 0 或正整数分钟。</string>
@@ -1062,6 +1067,10 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">将此地块上属于所选居民或群组（已选：%1$d）的所有物体退回其库存。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">退回所选所有者的物体？</string>
     <string name="settings_parcel_admin_conflict_notice">您有未保存的编辑时，模拟器更新了此地块。</string>
+    <string name="settings_parcel_admin_deny_age_summary">阻止未通过年龄验证的账户进入</string>
+    <string name="settings_parcel_admin_deny_age_title">拒绝未验证年龄的居民</string>
+    <string name="settings_parcel_admin_deny_anonymous_summary">需要已登记支付信息才能进入此地块</string>
+    <string name="settings_parcel_admin_deny_anonymous_title">拒绝无支付信息的居民</string>
     <string name="settings_parcel_admin_description">说明</string>
     <string name="settings_parcel_admin_details_section_title">地块详情</string>
     <string name="settings_parcel_admin_discard_and_load_new">放弃并加载新地块</string>
@@ -1084,6 +1093,11 @@
     <string name="settings_parcel_admin_not_authorized">您没有权限编辑此包裹 。</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
     <string name="settings_parcel_admin_objects_section_title">地块物体与自动退回</string>
+    <string name="settings_parcel_admin_obscure_cap_unsupported">此区域不支持隐藏音乐或媒体流 URL。</string>
+    <string name="settings_parcel_admin_obscure_media_summary">对访客隐藏媒体地址</string>
+    <string name="settings_parcel_admin_obscure_media_title">隐藏媒体 URL</string>
+    <string name="settings_parcel_admin_obscure_music_summary">对访客隐藏流媒体地址</string>
+    <string name="settings_parcel_admin_obscure_music_title">隐藏音乐流 URL</string>
     <string name="settings_parcel_admin_open_shared_media">打开共享媒体</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">群组 · 图元：%1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">图元：%1$d</string>
@@ -1117,9 +1131,13 @@
     <string name="settings_parcel_admin_saved_confirmed">已保存的包裹属性( 由模拟器确认) 。</string>
     <string name="settings_parcel_admin_saving_changes">正在等待模拟器确认…</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
+    <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
+    <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">地块管理</string>
     <string name="settings_parcel_admin_unban">解除封禁</string>
+    <string name="settings_parcel_admin_voice_restrict_summary">使用私密地块语音频道而非领地语音</string>
+    <string name="settings_parcel_admin_voice_restrict_title">将语音限制在此地块</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">正在等待来自该地区的包裹数据…</string>
     <string name="settings_parcel_bounds_area">已选面积：%1$s m²</string>
     <string name="settings_parcel_bounds_area_none">已选面积：—</string>

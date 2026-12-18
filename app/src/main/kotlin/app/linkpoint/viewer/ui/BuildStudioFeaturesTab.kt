@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -574,6 +575,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_light_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -651,6 +653,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_projector_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -783,6 +786,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_flexible_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -906,6 +910,7 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_physics_card"),
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
                 modifier = Modifier
