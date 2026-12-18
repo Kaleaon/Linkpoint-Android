@@ -127,6 +127,19 @@ object LocaleFormatters {
     ): String = isolateLtr(applyTemplate(formatInteger(amount, locale), template, locale), locale)
 
     /**
+     * Format the unknown/unavailable Linden Dollar fallback (`"L$ —"`), wrapped in LRI/PDI when
+     * [locale] is RTL so the currency prefix and em-dash stay visually atomic while leaving LTR
+     * outputs unchanged.
+     */
+    fun lindenFallback(locale: Locale = Locale.getDefault()): String = isolateLtr(LINDEN_FALLBACK, locale)
+
+    /**
+     * Return a locale-aware directional flow arrow: `"←"` in RTL locales (matching `values-ar`
+     * string catalogs) and `"→"` in LTR locales.
+     */
+    fun directionalArrow(locale: Locale = Locale.getDefault()): String = if (isRtlLocale(locale)) RTL_ARROW else LTR_ARROW
+
+    /**
      * Format a signed Linden Dollar amount as an atomic LTR currency token (isolated with LRI/PDI
      * when [locale] is RTL). Negative values render with a leading `-` before `L$` (e.g.,
      * `-L$ 250` or `-L$250`), while non-negative values render with `+L$` when
@@ -467,6 +480,9 @@ object LocaleFormatters {
 
     private const val ARABIC_DECIMAL_SEPARATOR: Char = '\u066B'
     private const val UNICODE_MINUS: Char = '\u2212'
+    private const val LINDEN_FALLBACK: String = "L$ —"
+    private const val LTR_ARROW: String = "\u2192"
+    private const val RTL_ARROW: String = "\u2190"
 
     private fun applyTemplate(
         formattedValue: String,

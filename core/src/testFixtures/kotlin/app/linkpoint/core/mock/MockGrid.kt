@@ -1,6 +1,5 @@
 package app.linkpoint.core.mock
 
-import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.*
@@ -40,67 +39,21 @@ class MockGrid(
     initialUdpBurstDropCount: Int = 0,
     /** Optional filter restricting burst drops to specific UDP message IDs (empty = drop any inbound packet). */
     @Volatile var burstDropMessageIds: Set<Int> = emptySet(),
-    /** Number of deterministic simulated regions (1 = legacy single-region mode; > 1 enables multi-region teleports). */
-    regionCount: Int = 1,
+    regionCount: Int = MockMultiRegionCatalog.DEFAULT_REGION_COUNT,
 ) : AutoCloseable {
-    data class MockRegionSpec(
-        val index: Int,
-        val name: String,
-        val gridX: Int,
-        val gridY: Int,
-        val checkerTextureId: UUID,
-        val plasmaTextureId: UUID,
-        val sculptTextureId: UUID,
-        val extraTextureIds: List<UUID>,
-        val terrainDetailTextureIds: List<UUID>,
-        val meshAssetIds: List<UUID>,
-    ) {
-        val regionHandle: Long
-            get() = ((gridX.toLong() * 256L) shl 32) or (gridY.toLong() * 256L)
-
-        val allTextureIds: List<UUID>
-            get() = buildList {
-                add(checkerTextureId)
-                add(plasmaTextureId)
-                add(sculptTextureId)
-                addAll(extraTextureIds)
-                addAll(terrainDetailTextureIds)
-            }
-    }
-
     val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
     val session: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode = 424242
-    val regionName = "Mock Isle"
-    val regions: List<MockRegionSpec> = buildRegionSpecs(regionCount.coerceAtLeast(1))
+    val regionCatalog: MockMultiRegionCatalog = MockMultiRegionCatalog(regionCount)
+    val regions: List<MockRegionSpec> get() = regionCatalog.regions
 
-    @Volatile
-    var currentRegionIndex: Int = 0
+    @Volatile var activeRegionIndex: Int = 0
         private set
 
-    val currentRegion: MockRegionSpec get() = regions[currentRegionIndex]
+    val activeRegion: MockRegionSpec get() = regionCatalog.regionAt(activeRegionIndex)
+    val regionName: String get() = activeRegion.name
+    val teleportHistory = java.util.concurrent.CopyOnWriteArrayList<String>()
     val teleportsCompleted = java.util.concurrent.atomic.AtomicInteger()
-    private val regionTextureLookup = HashMap<UUID, Pair<Int, Int>>()
-    private val regionSculptTextureIds = HashSet<UUID>()
-    private val regionMeshIds = HashSet<UUID>()
-    private val encodedRegionTextures = java.util.concurrent.ConcurrentHashMap<UUID, ByteArray>()
-
-    init {
-        for (region in regions) {
-            if (region.index > 0) {
-                regionTextureLookup[region.checkerTextureId] = region.index to 1
-                regionTextureLookup[region.plasmaTextureId] = region.index to 2
-                regionSculptTextureIds += region.sculptTextureId
-                region.terrainDetailTextureIds.forEachIndexed { idx, id ->
-                    regionTextureLookup[id] = region.index to (4 + idx)
-                }
-                region.extraTextureIds.forEachIndexed { idx, id ->
-                    regionTextureLookup[id] = region.index to (8 + idx)
-                }
-            }
-            regionMeshIds.addAll(region.meshAssetIds)
-        }
-    }
 
     private lateinit var http: HttpServer
     private lateinit var udp: DatagramSocket
@@ -178,10 +131,17 @@ class MockGrid(
     @Volatile var dropInitialStandUpPackets: Int = 0
     private val droppedStandUpPackets = java.util.concurrent.atomic.AtomicInteger()
 
+    /** Optional single UDP message ID filter for burst drop injection (`null` = not restricted). */
+    @Volatile var udpBurstDropMessageId: Int? = null
+
     private val remainingUdpBurstDrops = java.util.concurrent.atomic.AtomicInteger(initialUdpBurstDropCount.coerceAtLeast(0))
 
     /** Total inbound UDP packets dropped by the burst-loss injector. */
     val droppedUdpPacketsCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Alias for [droppedUdpPacketsCount] for callers tracking dropped packets via [dropNextUdpPackets]. */
+    val udpDroppedPackets: java.util.concurrent.atomic.AtomicInteger
+        get() = droppedUdpPacketsCount
 
     /** Remaining inbound UDP packets scheduled to be dropped by the burst-loss injector. */
     var udpBurstDropCount: Int
@@ -192,13 +152,27 @@ class MockGrid(
 
     /** Schedules a deterministic burst of [count] inbound UDP packet drops (optionally filtered to [messageIds]). */
     fun injectUdpBurstDrop(count: Int, messageIds: Set<Int> = emptySet()) {
+        udpBurstDropMessageId = null
         burstDropMessageIds = messageIds
         remainingUdpBurstDrops.set(count.coerceAtLeast(0))
     }
 
+    /** Schedule the next [count] inbound UDP packets (optionally filtered to [messageId]) to be dropped. */
+    fun dropNextUdpPackets(count: Int, messageId: Int? = null) {
+        udpBurstDropMessageId = messageId
+        burstDropMessageIds = emptySet()
+        remainingUdpBurstDrops.set(count.coerceAtLeast(0))
+    }
+
+    private val udpDelayLock = Any()
+
+    @Volatile private var udpDelayExecutor: java.util.concurrent.ScheduledExecutorService? = null
+
     private fun shouldDropInboundPacket(messageId: Int): Boolean {
-        val filter = burstDropMessageIds
-        if (filter.isNotEmpty() && messageId !in filter) return false
+        val singleFilter = udpBurstDropMessageId
+        if (singleFilter != null && messageId != singleFilter) return false
+        val setFilter = burstDropMessageIds
+        if (setFilter.isNotEmpty() && messageId !in setFilter) return false
         while (true) {
             val remaining = remainingUdpBurstDrops.get()
             if (remaining <= 0) return false
@@ -206,6 +180,15 @@ class MockGrid(
                 val _ = droppedUdpPacketsCount.incrementAndGet()
                 return true
             }
+        }
+    }
+
+    private fun getOrCreateUdpDelayExecutor(): java.util.concurrent.ScheduledExecutorService {
+        udpDelayExecutor?.let { return it }
+        return synchronized(udpDelayLock) {
+            udpDelayExecutor ?: java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "mockgrid-udp-delay").apply { isDaemon = true }
+            }.also { udpDelayExecutor = it }
         }
     }
 
@@ -280,75 +263,6 @@ class MockGrid(
             TERRAIN_DETAIL[2] to "mount.j2k",
             TERRAIN_DETAIL[3] to "rock.j2k",
         )
-
-        /** Deterministic texture UUID for simulated region [regionIndex] (>= 1) and [slot]. */
-        fun regionTextureId(regionIndex: Int, slot: Int): UUID {
-            require(regionIndex >= 1) { "regionIndex must be >= 1 for generated texture IDs" }
-            val msb = (0xc0c0c0c0L shl 32) or ((regionIndex.toLong() and 0xFFFFL) shl 16) or 0x4000L
-            val lsb = (0x8000L shl 48) or (slot.toLong() and 0xFFFFFFFFFFFFL)
-            return UUID(msb, lsb)
-        }
-
-        /** Deterministic mesh UUID for simulated region [regionIndex] (>= 1) and [slot]. */
-        fun regionMeshId(regionIndex: Int, slot: Int): UUID {
-            require(regionIndex >= 1) { "regionIndex must be >= 1 for generated mesh IDs" }
-            val msb = (0xd0d0d0d0L shl 32) or ((regionIndex.toLong() and 0xFFFFL) shl 16) or 0x4000L
-            val lsb = (0x8000L shl 48) or (slot.toLong() and 0xFFFFFFFFFFFFL)
-            return UUID(msb, lsb)
-        }
-
-        private fun buildRegionSpecs(regionCount: Int): List<MockRegionSpec> = List(regionCount) { idx ->
-            if (idx == 0) {
-                MockRegionSpec(
-                    index = 0,
-                    name = "Mock Isle",
-                    gridX = 1000,
-                    gridY = 1001,
-                    checkerTextureId = TEX_CHECKER,
-                    plasmaTextureId = TEX_PLASMA,
-                    sculptTextureId = TEX_SCULPT,
-                    extraTextureIds = emptyList(),
-                    terrainDetailTextureIds = TERRAIN_DETAIL,
-                    meshAssetIds = listOf(MESH_PYRAMID),
-                )
-            } else {
-                MockRegionSpec(
-                    index = idx,
-                    name = "Mock Region $idx",
-                    gridX = 1000 + idx,
-                    gridY = 1001,
-                    checkerTextureId = regionTextureId(idx, 1),
-                    plasmaTextureId = regionTextureId(idx, 2),
-                    sculptTextureId = regionTextureId(idx, 3),
-                    extraTextureIds = listOf(8, 9, 10, 11).map { regionTextureId(idx, it) },
-                    terrainDetailTextureIds = listOf(4, 5, 6, 7).map { regionTextureId(idx, it) },
-                    meshAssetIds = listOf(regionMeshId(idx, 1), regionMeshId(idx, 2)),
-                )
-            }
-        }
-
-        private fun encodeRegionTextureJ2k(regionIndex: Int, slot: Int, size: Int = 64): ByteArray {
-            val pixels = ByteArray(size * size * 4)
-            val seedR = ((regionIndex * 53 + slot * 37) and 0xFF)
-            val seedG = ((regionIndex * 97 + slot * 71) and 0xFF)
-            val seedB = ((regionIndex * 131 + slot * 19) and 0xFF)
-            var out = 0
-            for (y in 0 until size) {
-                for (x in 0 until size) {
-                    val checker = ((x / 8) xor (y / 8)) and 1
-                    pixels[out++] = ((seedR + x * 3 + checker * 48) and 0xFF).toByte()
-                    pixels[out++] = ((seedG + y * 3 + checker * 32) and 0xFF).toByte()
-                    pixels[out++] = ((seedB + (x + y) * 2) and 0xFF).toByte()
-                    pixels[out++] = 0xFF.toByte()
-                }
-            }
-            return J2kEncoder.encodeCodestream(
-                pixels = pixels,
-                width = size,
-                height = size,
-                components = 4,
-            )
-        }
     }
 
     fun start(): MockGrid {
@@ -356,9 +270,9 @@ class MockGrid(
         http.executor = java.util.concurrent.Executors.newCachedThreadPool()
         http.createContext("/login") { ex -> reply(ex, 200, "text/xml", loginResponse().toByteArray()) }
         http.createContext("/seed") { ex ->
+            val regionParam = ex.requestURI.query?.substringAfter("region=", "")?.substringBefore('&')?.toIntOrNull()
+            val eqSuffix = if (regionParam != null) "?region=$regionParam" else ""
             val base = "http://$advertisedHost:${http.address.port}"
-            val regionParam = ex.requestURI.query?.substringAfter("region=", "")?.substringBefore('&').orEmpty()
-            val eqSuffix = if (regionParam.isNotEmpty()) "?region=$regionParam" else ""
             val caps = mapOf(
                 "EventQueueGet" to "$base/eq$eqSuffix",
                 "GetTexture" to "$base/tex",
@@ -370,11 +284,12 @@ class MockGrid(
             )
             reply(ex, 200, "application/llsd+xml", Llsd.toXml(caps).toByteArray())
         }
-        val eqPollsByRegion = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+        val eqPollsByRegion = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.atomic.AtomicInteger>()
         http.createContext("/eq") { ex ->
             val _ = ex.requestBody.readBytes()
-            val regionKey = ex.requestURI.query?.substringAfter("region=", "")?.substringBefore('&').orEmpty()
-            val eqPolls = eqPollsByRegion.computeIfAbsent(regionKey) { java.util.concurrent.atomic.AtomicInteger() }
+            val eqRegion = ex.requestURI.query?.substringAfter("region=", "")?.substringBefore('&')?.toIntOrNull() ?: activeRegionIndex
+            val eqPolls = eqPollsByRegion.computeIfAbsent(eqRegion) { java.util.concurrent.atomic.AtomicInteger() }
+            val currentRegion = regionCatalog.regionAt(eqRegion)
             if (eqPolls.getAndIncrement() == 0) {
                 // The first poll carries the events a region sends on arrival: groups and the parcel.
                 val events = listOf(
@@ -392,9 +307,9 @@ class MockGrid(
                         "body" to mapOf(
                             "ParcelData" to listOf(
                                 mapOf(
-                                    "LocalID" to 3, "Name" to "Mock Parcel", "Desc" to "A parcel for testing", "Area" to 4096, "OwnerID" to agent,
+                                    "LocalID" to 3, "Name" to if (currentRegion.index == 0) "Mock Parcel" else "${currentRegion.name} Parcel", "Desc" to "A parcel for testing", "Area" to 4096, "OwnerID" to agent,
                                     "MaxPrims" to 468, "TotalPrims" to 15, "MusicURL" to "http://music.example/stream",
-                                    "MediaURL" to "http://media.example/demo.mp4", "MediaID" to TEX_CHECKER, "MediaAutoScale" to true,
+                                    "MediaURL" to "http://media.example/demo.mp4", "MediaID" to currentRegion.checkerTextureId, "MediaAutoScale" to true,
                                 ),
                             ),
                             "MediaData" to listOf(mapOf("MediaDesc" to "Mock demo reel", "MediaType" to "video/mp4", "MediaWidth" to 320, "MediaHeight" to 240, "MediaLoop" to true)),
@@ -535,21 +450,8 @@ class MockGrid(
             val id = ex.requestURI.query?.substringAfter("texture_id=")?.substringBefore('&').orEmpty()
             textureRequests += id
             val uuid = runCatching { UUID.fromString(id) }.getOrNull()
-            val payload = when {
-                uuid == null -> null
-
-                TEXTURE_FILES[uuid] != null -> resource(TEXTURE_FILES[uuid]!!)
-
-                uuid in regionSculptTextureIds -> resource("sculpt_sphere.j2k")
-
-                regionTextureLookup[uuid] != null -> {
-                    val (regionIdx, slot) = regionTextureLookup[uuid]!!
-                    encodedRegionTextures.computeIfAbsent(uuid) { encodeRegionTextureJ2k(regionIdx, slot) }
-                }
-
-                else -> null
-            }
-            if (payload == null) reply(ex, 404, "text/plain", ByteArray(0)) else reply(ex, 200, "image/x-j2c", payload)
+            val file = uuid?.let { regionCatalog.textureFixtureFor(it) ?: TEXTURE_FILES[it] }
+            if (file == null) reply(ex, 404, "text/plain", ByteArray(0)) else reply(ex, 200, "image/x-j2c", resource(file))
         }
         http.createContext("/asset") { ex ->
             val query = ex.requestURI.query.orEmpty()
@@ -573,11 +475,8 @@ class MockGrid(
             val id = ex.requestURI.query?.substringAfter("mesh_id=")?.substringBefore('&').orEmpty()
             meshRequests += id
             val uuid = runCatching { UUID.fromString(id) }.getOrNull()
-            if (id == MESH_PYRAMID.toString() || (uuid != null && uuid in regionMeshIds)) {
-                reply(ex, 200, "application/vnd.ll.mesh", Wire.pyramidMesh())
-            } else {
-                reply(ex, 404, "text/plain", ByteArray(0))
-            }
+            val isKnownMesh = id == MESH_PYRAMID.toString() || (uuid != null && regionCatalog.isMeshAsset(uuid))
+            if (isKnownMesh) reply(ex, 200, "application/vnd.ll.mesh", Wire.pyramidMesh()) else reply(ex, 404, "text/plain", ByteArray(0))
         }
         http.start()
 
@@ -685,6 +584,22 @@ class MockGrid(
     private fun send(m: Outgoing) {
         val c = client ?: return
         val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
+        val delayMs = udpDelayMs
+        if (delayMs > 0L) {
+            try {
+                val _ = getOrCreateUdpDelayExecutor().schedule(
+                    {
+                        if (!running) return@schedule
+                        try {
+                            udp.send(DatagramPacket(b, b.size, c))
+                        } catch (_: java.io.IOException) { }
+                    },
+                    delayMs,
+                    java.util.concurrent.TimeUnit.MILLISECONDS,
+                )
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+            return
+        }
         try {
             udp.send(DatagramPacket(b, b.size, c))
         } catch (_: java.io.IOException) { }
@@ -707,52 +622,84 @@ class MockGrid(
                     _activityVersion.update { it + 1L }
                     continue
                 }
-                val delayMs = udpDelayMs
-                if (delayMs > 0L) {
-                    sleep(delayMs)
-                }
                 packetsReceived += p.messageId
                 onUdpPacket?.invoke(p)
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
-                        val gen = scenarioGeneration.get()
-                        if (lastScenarioGeneration.getAndSet(gen) != gen) {
-                            val activeRegion = currentRegion
-                            scenario = Thread({ runScenario(activeRegion) }, "mockgrid-scenario-$gen").apply {
-                                isDaemon = true
-                                start()
-                            }
+                        val regionForScenario = activeRegion
+                        val gen = scenarioGeneration.incrementAndGet()
+                        scenarioDone = false
+                        scenario?.interrupt()
+                        scenario = Thread({ runScenario(regionForScenario, gen) }, "mockgrid-scenario-${regionForScenario.index}").apply {
+                            isDaemon = true
+                            start()
                         }
                     }
 
-                    Msg.MapNameRequest -> if (regions.size > 1) {
+                    Msg.MapNameRequest -> {
                         val r = WireReader(p.body)
                         r.uuid()
                         r.uuid() // AgentID, SessionID
-                        val flags = r.u32()
-                        r.u32() // EstateID
-                        r.bool() // Godlike
-                        val query = r.str1().trim()
-                        val matched = regions.filter {
-                            query.isEmpty() || it.name.contains(query, ignoreCase = true)
+                        r.u32()
+                        r.u32()
+                        r.bool() // Flags, EstateID, Godlike
+                        val query = r.str1()
+                        val matches = regionCatalog.findByName(query).take(255)
+                        val w = WireWriter().uuid(agent).u32(0L).u8(matches.size)
+                        for (region in matches) {
+                            w.u16(region.gridX)
+                                .u16(region.gridY)
+                                .str1(region.name)
+                                .u8(13) // Access
+                                .u32(0L) // RegionFlags
+                                .u8(WATER.toInt()) // WaterHeight
+                                .u8(1) // Agents
+                                .uuid(UUID(0, 0)) // MapImageID
                         }
-                        sendMapBlockReply(flags, matched)
+                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                     }
 
-                    Msg.TeleportLocationRequest -> if (regions.size > 1) {
+                    Msg.TeleportLocationRequest -> {
                         val r = WireReader(p.body)
                         r.uuid()
                         r.uuid() // AgentID, SessionID
                         val targetHandle = r.u64()
-                        val target = regions.firstOrNull { it.regionHandle == targetHandle }
-                        if (target != null) {
-                            currentRegionIndex = target.index
-                            scenarioDone = false
-                            scenarioGeneration.incrementAndGet()
-                            teleportsCompleted.incrementAndGet()
-                            sendTeleportTransition(target)
-                        }
+                        val target = regionCatalog.findByHandle(targetHandle) ?: activeRegion
+                        activeRegionIndex = target.index
+                        teleportHistory += target.name
+                        teleportsCompleted.incrementAndGet()
+                        scenarioDone = false
+                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true))
+                        send(
+                            Outgoing(
+                                Msg.TeleportProgress,
+                                WireWriter().uuid(agent).u32(0L).str1("Teleporting to ${target.name}").toByteArray(),
+                                true,
+                            ),
+                        )
+                        val ipBytes = java.net.InetAddress.getByName(advertisedHost).address
+                        val seedUrl = "http://$advertisedHost:${http.address.port}/seed?region=${target.index}"
+                        send(
+                            Outgoing(
+                                Msg.TeleportFinish,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .u32(0L)
+                                    .u8(ipBytes[0].toInt() and 0xFF)
+                                    .u8(ipBytes[1].toInt() and 0xFF)
+                                    .u8(ipBytes[2].toInt() and 0xFF)
+                                    .u8(ipBytes[3].toInt() and 0xFF)
+                                    .u8((udp.localPort ushr 8) and 0xFF)
+                                    .u8(udp.localPort and 0xFF)
+                                    .u64(target.regionHandle)
+                                    .str2(seedUrl)
+                                    .u8(13)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
                     }
 
                     Msg.AgentWearablesRequest -> if (!suppressAgentWearablesUpdate) {
@@ -1303,81 +1250,27 @@ class MockGrid(
     }
 
     @Volatile private var scenarioDone = false
-    private val scenarioGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    private val lastScenarioGeneration = java.util.concurrent.atomic.AtomicInteger(-1)
+    private val scenarioGeneration = java.util.concurrent.atomic.AtomicInteger()
     private val ORBITER = 20L
 
-    private fun sendMapBlockReply(flags: Long, matched: List<MockRegionSpec>) {
-        val w = WireWriter().uuid(agent).u32(flags)
-        if (matched.isEmpty()) {
-            w.u8(1)
-                .u16(0)
-                .u16(0)
-                .str1("")
-                .u8(255)
-                .u32(0)
-                .u8(0)
-                .u8(0)
-                .uuid(UUID(0, 0))
-        } else {
-            val capped = matched.take(255)
-            w.u8(capped.size)
-            for (region in capped) {
-                w.u16(region.gridX)
-                    .u16(region.gridY)
-                    .str1(region.name)
-                    .u8(13)
-                    .u32(0)
-                    .u8(WATER.toInt())
-                    .u8(1)
-                    .uuid(UUID(0, 0))
-            }
-        }
-        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), reliable = true))
-    }
-
-    private fun sendTeleportTransition(target: MockRegionSpec) {
-        val tpFlags = 16L // TELEPORT_FLAGS_VIA_LOCATION
-        send(Outgoing(Msg.TeleportStart, WireWriter().u32(tpFlags).toByteArray(), reliable = true))
-        send(
-            Outgoing(
-                Msg.TeleportProgress,
-                WireWriter().uuid(agent).u32(tpFlags).str1("Teleporting to ${target.name}").toByteArray(),
-                reliable = true,
-            ),
-        )
-        val ipBytes = java.net.InetAddress.getByName(advertisedHost).address
-        val seedUrl = "http://$advertisedHost:${http.address.port}/seed?region=${target.index}"
-        val finishBody = WireWriter()
-            .uuid(agent)
-            .u32(0)
-            .bytes(ipBytes)
-            .u8((udp.localPort ushr 8) and 0xFF)
-            .u8(udp.localPort and 0xFF)
-            .u64(target.regionHandle)
-            .str2(seedUrl)
-            .u8(13)
-            .u32(tpFlags)
-            .toByteArray()
-        send(Outgoing(Msg.TeleportFinish, finishBody, reliable = true))
-    }
-
-    private fun runScenario(region: MockRegionSpec = currentRegion) {
+    private fun runScenario(region: MockRegionSpec = activeRegion, generation: Int = scenarioGeneration.get()) {
         val gz = height(128f, 128f)
         send(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(session).vec3(122f, 122f, height(122f, 122f) + 1f).vec3(1f, 0f, 0f).u64(region.regionHandle).u32(0).u16(0).toByteArray())
-        val w = WireWriter().u32(0).u8(13).str1(region.name).uuid(UUID(2, 2 + region.index.toLong())).bool(false).f32(WATER).f32(1f).uuid(UUID(3, 3 + region.index.toLong()))
+        val w = WireWriter().u32(0).u8(13).str1(region.name).uuid(UUID(2, 2)).bool(false).f32(WATER).f32(1f).uuid(UUID(3, 3))
         repeat(4) { w.uuid(UUID(0, 0)) }
-        region.terrainDetailTextureIds.forEach { w.uuid(it) }
+        region.terrainDetailTextures.forEach { w.uuid(it) }
         listOf(16f, 16f, 18f, 18f).forEach { w.f32(it) }
         listOf(24f, 24f, 24f, 24f).forEach { w.f32(it) }
         send(Msg.RegionHandshake, w.toByteArray())
         send(Msg.OnlineNotification, WireWriter().u8(1).uuid(FRIEND).toByteArray())
         sleep(30)
+        if (generation != scenarioGeneration.get()) return
 
         // Terrain: every patch, three to a packet.
         val patches = ArrayList<Triple<Int, Int, FloatArray>>()
         for (py in 0 until 16) for (px in 0 until 16) patches += Triple(px, py, FloatArray(256) { i -> height((px * 16 + i % 16).toFloat(), (py * 16 + i / 16).toFloat()) })
         for (chunk in patches.chunked(3)) {
+            if (generation != scenarioGeneration.get()) return
             send(Msg.LayerData, WireWriter().u8(TerrainDecoder0.LAND).bin2(TerrainEncoder.layer(chunk)).toByteArray())
             sleep(2)
         }
@@ -1386,13 +1279,21 @@ class MockGrid(
         val white = FaceSpec()
         fun at(x: Float, y: Float, lift: Float) = Vec3(x, y, height(x, y) + lift)
         val faceColors = (0 until 6).associateWith { FaceSpec(color = listOf(floatArrayOf(0.9f, 0.2f, 0.2f, 1f), floatArrayOf(0.2f, 0.8f, 0.3f, 1f), floatArrayOf(0.2f, 0.4f, 0.9f, 1f), floatArrayOf(0.95f, 0.85f, 0.2f, 1f), floatArrayOf(0.8f, 0.3f, 0.8f, 1f), floatArrayOf(0.2f, 0.85f, 0.85f, 1f))[it]) }
-        val baseSpecs = mutableListOf(
+        val extraSpecs = region.extraTextureIds.mapIndexed { idx, texId ->
+            ObjectSpec(
+                localId = 60L + idx,
+                position = at(120f + idx * 4f, 138f, 1.5f),
+                scale = Vec3(2f, 2f, 2f),
+                textureEntry = Wire.textureEntry(FaceSpec(texId)),
+            )
+        }
+        val specs = listOf(
             ObjectSpec(1, position = at(134f, 126f, 1f), scale = Vec3(2f, 2f, 2f), textureEntry = Wire.textureEntry(white, faceColors)),
             ObjectSpec(2, position = at(134f, 132f, 1.5f), scale = Vec3(2f, 2f, 3f), params = PrimParams(profileCurve = 0), textureEntry = Wire.textureEntry(FaceSpec(region.checkerTextureId, repeatU = 2f, repeatV = 2f))),
             ObjectSpec(3, position = at(128f, 136f, 1.5f), scale = Vec3(3f, 3f, 3f), params = PrimParams(pathCurve = 0x20, profileCurve = 5), textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.3f, 0.8f, 0.4f, 1f)))),
             ObjectSpec(4, position = at(122f, 134f, 1.5f), scale = Vec3(3f, 3f, 1f), params = PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f), textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.3f, 0.45f, 0.95f, 1f)))),
             ObjectSpec(5, position = at(120f, 126f, 2f), scale = Vec3(2f, 2f, 4f), params = PrimParams(profileCurve = 1, profileHollow = 0.5f, twist = 0.5f), textureEntry = Wire.textureEntry(FaceSpec(region.plasmaTextureId))),
-            ObjectSpec(6, position = at(126f, 120f, 1.5f), scale = Vec3(3f, 3f, 3f), sculpt = region.meshAssetIds.first() to 5, textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.9f, 0.5f, 0.2f, 1f)))),
+            ObjectSpec(6, position = at(126f, 120f, 1.5f), scale = Vec3(3f, 3f, 3f), sculpt = region.meshAssetId to 5, textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.9f, 0.5f, 0.2f, 1f)))),
             ObjectSpec(7, position = at(134f, 120f, 1.5f), scale = Vec3(3f, 3f, 3f), sculpt = region.sculptTextureId to 1, textureEntry = Wire.textureEntry(FaceSpec(region.plasmaTextureId))),
             ObjectSpec(8, position = at(128f, 128f, 0.2f), scale = Vec3(0.3f, 0.3f, 0.3f), particles = Wire.particleBlock(), textureEntry = Wire.textureEntry(white)),
             ObjectSpec(9, position = at(114f, 130f, 1f), scale = Vec3(2f, 2f, 2f), textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.6f, 0.6f, 0.65f, 1f)))),
@@ -1403,25 +1304,9 @@ class MockGrid(
             ObjectSpec(30, position = at(128f, 140f, 3f), scale = Vec3(2f, 2f, 2f), text = if (region.index == 0) "Mock sign" else "${region.name} sign", textureEntry = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.95f, 0.95f, 0.95f, 1f)))),
             ObjectSpec(40, fullId = agent, pcode = PCode.AVATAR, position = at(122f, 122f, 1f), rotation = Quat.aroundZ(0.6f), scale = Vec3(0.45f, 0.6f, 1.9f)),
             ObjectSpec(41, fullId = OTHER_AVATAR, pcode = PCode.AVATAR, position = at(130f, 118f, 1f), scale = Vec3(0.45f, 0.6f, 1.9f)),
-        )
-        region.extraTextureIds.forEachIndexed { idx, texId ->
-            baseSpecs += ObjectSpec(
-                localId = 100L + idx,
-                position = at(120f + idx * 4f, 132f, 1.5f),
-                scale = Vec3(2f, 2f, 2f),
-                textureEntry = Wire.textureEntry(FaceSpec(texId)),
-            )
-        }
-        region.meshAssetIds.drop(1).forEachIndexed { idx, meshId ->
-            baseSpecs += ObjectSpec(
-                localId = 200L + idx,
-                position = at(124f + idx * 4f, 124f, 1.5f),
-                scale = Vec3(2.5f, 2.5f, 2.5f),
-                sculpt = meshId to 5,
-                textureEntry = Wire.textureEntry(FaceSpec(region.checkerTextureId)),
-            )
-        }
-        for ((i, s) in baseSpecs.withIndex()) {
+        ) + extraSpecs
+        for ((i, s) in specs.withIndex()) {
+            if (generation != scenarioGeneration.get()) return
             if (s.localId in setOf(8L, 9L, 10L)) send(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(s)) else send(Msg.ObjectUpdate, ObjectPackets.full(s))
             sleep(3)
             if (i == 5) {
@@ -1435,7 +1320,9 @@ class MockGrid(
         // A one-shot at the region centre: a chime from the speaker.
         send(Msg.SoundTrigger, WireWriter().uuid(SOUND_TONE).uuid(agent).uuid(UUID(9, 9)).uuid(UUID(0, 0)).u64(0).vec3(128f, 128f, gz + 1f).f32(1f).toByteArray())
         send(Msg.ChatFromSimulator, WireWriter().str1("Mock Bot").uuid(UUID(1, 1)).uuid(UUID(1, 1)).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("Welcome to ${region.name} (ground $gz m)").toByteArray())
-        scenarioDone = true
+        if (generation == scenarioGeneration.get()) {
+            scenarioDone = true
+        }
     }
 
     private fun mockObjectName(localId: Long): String = when (localId) {
@@ -1478,6 +1365,7 @@ class MockGrid(
 
     override fun close() {
         running = false
+        val _ = runCatching { udpDelayExecutor?.shutdownNow() }
         val _ = runCatching { udp.close() }
         val _ = runCatching { http.stop(0) }
     }
