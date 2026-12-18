@@ -75,8 +75,7 @@ data class PersistedSessionContext(
      * granularity). A context persisted by the current run after relaunch is excluded,
      * so stale context is never attached to an unrelated later report.
      */
-    fun forExit(exitTimestampMs: Long): PersistedSessionContext? =
-        takeIf { savedAtMs in (exitTimestampMs - 24 * 60 * 60 * 1000L)..(exitTimestampMs + 60_000L) }
+    fun forExit(exitTimestampMs: Long): PersistedSessionContext? = takeIf { savedAtMs in (exitTimestampMs - 24 * 60 * 60 * 1000L)..(exitTimestampMs + 60_000L) }
 }
 
 @Serializable
@@ -325,6 +324,7 @@ object BugReportSanitizer {
             append(exceptionClass ?: title.take(80)).append('|')
             when {
                 topFrames.isNotEmpty() -> append(topFrames)
+
                 else -> {
                     val nativeHead = nativeTraceHead(stackTrace)
                     if (nativeHead.isNotEmpty()) {
@@ -418,11 +418,9 @@ object BugReportFormatter {
 
     fun fromJson(raw: String): BugReport? = runCatching { BugReportSanitizer.sanitizeReport(json.decodeFromString<BugReport>(raw)) }.getOrNull()
 
-    fun persistedContextToJson(context: PersistedSessionContext): String =
-        json.encodeToString(context.sanitized())
+    fun persistedContextToJson(context: PersistedSessionContext): String = json.encodeToString(context.sanitized())
 
-    fun persistedContextFromJson(raw: String): PersistedSessionContext? =
-        runCatching { json.decodeFromString<PersistedSessionContext>(raw).sanitized() }.getOrNull()
+    fun persistedContextFromJson(raw: String): PersistedSessionContext? = runCatching { json.decodeFromString<PersistedSessionContext>(raw).sanitized() }.getOrNull()
 
     fun endpointKindFor(severity: BugReportSeverity): String = when (severity) {
         BugReportSeverity.FATAL_CRASH,
