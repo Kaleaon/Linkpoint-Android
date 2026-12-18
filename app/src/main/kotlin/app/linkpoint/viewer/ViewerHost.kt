@@ -1864,6 +1864,7 @@ class ViewerHost(
     private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
+    private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -3800,6 +3801,7 @@ class ViewerHost(
                     syncPowerWifiLock(state = st)
                 }
                 if (st == ConnectionState.CONNECTING) {
+                    groupChatHydratedForSession.set(false)
                     connectivityObserver.start()
                     syncForegroundService()
                 }
@@ -3861,13 +3863,14 @@ class ViewerHost(
                             accountKey = accountKey,
                             legacyAccount = legacyAccount,
                             selfId = selfId,
-                            includeGroupChat = true,
+                            includeGroupChat = !groupChatHydratedForSession.get(),
                         )
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
+                    groupChatHydratedForSession.set(false)
                     session.clearHistoricalChat()
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
@@ -10464,23 +10467,31 @@ class ViewerHost(
         chatHydrationJob = scope.launch(Dispatchers.IO) {
             chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
             val recent = chatLogStore.loadRecentByChannel(accountKey)
-            if (recent.isEmpty()) return@launch
             if (session.state.value != ConnectionState.CONNECTED ||
                 session.selfId != selfId ||
                 activeAccountKey() != accountKey
             ) {
                 return@launch
             }
-            val liveSnapshot = session.chat.value.filterNot { it.isHistorical }
+            if (recent.isEmpty()) {
+                if (includeGroupChat) {
+                    groupChatHydratedForSession.set(true)
+                }
+                return@launch
+            }
+            // Pass liveEntries = emptyList() here so session.hydrateChatHistory performs the single
+            // atomic one-for-one live deduplication pass inside _chat.update (avoiding double
+            // consumption of repeated historical IMs within the 120s window).
             val hydrated = ChatHistoryHydrator.hydrate(
                 recordsByChannel = recent,
                 selfId = selfId,
                 knownNames = session.knownNames.value,
                 friends = session.friends.value,
                 serverDmByPeer = emptyMap(),
-                liveEntries = liveSnapshot,
+                liveEntries = emptyList(),
             )
-            if (session.state.value != ConnectionState.CONNECTED ||
+            if (coroutineContext[Job]?.isActive != true ||
+                session.state.value != ConnectionState.CONNECTED ||
                 session.selfId != selfId ||
                 activeAccountKey() != accountKey
             ) {
@@ -10489,8 +10500,10 @@ class ViewerHost(
             if (hydrated.chatEntries.isNotEmpty()) {
                 session.hydrateChatHistory(hydrated.chatEntries)
             }
-            if (includeGroupChat && hydrated.groupEntries.isNotEmpty()) {
-                session.hydrateGroupChatHistory(hydrated.groupEntries)
+            if (includeGroupChat && groupChatHydratedForSession.compareAndSet(false, true)) {
+                if (hydrated.groupEntries.isNotEmpty()) {
+                    session.hydrateGroupChatHistory(hydrated.groupEntries)
+                }
             }
         }
     }
@@ -10506,7 +10519,7 @@ class ViewerHost(
                     accountKey = activeAccountKey(),
                     legacyAccount = legacyActiveAccountKey(),
                     selfId = selfId,
-                    includeGroupChat = false,
+                    includeGroupChat = !groupChatHydratedForSession.get(),
                 )
             }
         }
@@ -10684,6 +10697,7 @@ class ViewerHost(
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
         chatHydrationJob?.cancel()
         chatHydrationJob = null
+        groupChatHydratedForSession.set(false)
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
     }
