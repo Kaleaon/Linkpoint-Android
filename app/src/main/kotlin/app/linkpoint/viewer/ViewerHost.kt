@@ -1519,6 +1519,10 @@ class ViewerHost(
         headTrackingHub = headTrackingHub,
         voiceAudioRoutingState = voiceEngine.audioRoutingState,
         blacklistedSoundIds = { assetBlacklistStoreRef?.state?.value?.soundIds ?: emptySet() },
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = { appInForeground.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2654,6 +2658,7 @@ class ViewerHost(
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
+            soundController.cancelStereoPanTest()
             notificationTonePreview.stop()
             inventorySoundPreview.stop()
             scheduleBackgroundWorldTeardown()
@@ -3532,6 +3537,7 @@ class ViewerHost(
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             systemAudioPolicyGate.stopObserving()
+            soundController.release()
             uiSounds.release()
             notificationTonePreview.release()
             inventorySoundPreview.release()
@@ -4745,6 +4751,8 @@ class ViewerHost(
                     "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Speaker=${snap.voiceSpeakerOn} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
                 )
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
+                    soundController.cancelStereoPanTest()
+                    uiSounds.stop()
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
@@ -4833,6 +4841,8 @@ class ViewerHost(
                         IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                             VoiceCallNotifications.dismissIncomingCall(app)
                             if (incoming != null) {
+                                soundController.cancelStereoPanTest()
+                                uiSounds.stop()
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 incomingCallRingtone.start(incoming.callId)

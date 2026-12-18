@@ -505,6 +505,7 @@ internal fun BodyShapeStudioContent(
                             } else {
                                 null
                             },
+                            summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
                             enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
                                 hydrated = editorState.hydrated,
                                 isSyncInProgress = isSyncInProgress,
