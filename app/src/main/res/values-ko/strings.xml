@@ -1267,6 +1267,9 @@
     <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
+    <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
+    <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
+    <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>
     <string name="snapshot_preview_capturing">캡쳐링 뷰포트 …</string>
     <string name="snapshot_preview_close_cd">Snapshot 미리보기</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>
@@ -1289,6 +1292,10 @@
     <string name="snapshot_preview_include_location_summary">사진 메타데이터와 공유 문구에 지역, 토지 및 SLURL을 포함합니다</string>
     <string name="snapshot_preview_include_photographer_label">촬영자 이름 포함</string>
     <string name="snapshot_preview_include_photographer_summary">사진 메타데이터와 엽서 배지에 아바타 이름을 추가합니다</string>
+    <string name="snapshot_preview_loop_badge">루프</string>
+    <string name="snapshot_preview_motion_badge">모션</string>
+    <string name="snapshot_preview_motion_photo_label">모션 포토</string>
+    <string name="snapshot_preview_motion_photo_summary">Google 포토 및 갤러리용 최근 리플레이 클립 첨부</string>
     <string name="snapshot_preview_name_label">Snapshot 이름</string>
     <string name="snapshot_preview_postcard_label">엽서 배지</string>
     <string name="snapshot_preview_postcard_summary">사진 하단에 지역, 토지 및 SLURL 정보를 은은하게 표시합니다</string>

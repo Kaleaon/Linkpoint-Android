@@ -290,15 +290,22 @@ internal object JpegMpfAndXmpMerger {
     )
 
     /**
-     * Merge [xmpDescriptionInner] (or full [fullXmpXml] if no XMP packet exists) and optional
+     * Merge [xmpDescriptionBlock] (or full [fullXmpXml] if no XMP packet exists) and optional
      * [exifSegment] into [jpegBytes], preserving any existing `GContainer` / `Container` / `hdrgm`
      * XMP packet and recalculating CIPA DC-007 `MPF` secondary-image byte offsets.
+     *
+     * When [containerDirectoryItemXml] is supplied and an existing `<Container:Directory>` exists
+     * (e.g., Ultra HDR gainmap XMP), the item is appended inside the existing `<Container:Directory>`
+     * `<rdf:Seq>` and [xmpDescriptionBlockWithoutDirectory] is merged instead of [xmpDescriptionBlock]
+     * so no duplicate `Container:Directory` element is emitted.
      */
     fun inject(
         jpegBytes: ByteArray,
         exifSegment: ByteArray,
         fullXmpXml: String,
         xmpDescriptionBlock: String,
+        containerDirectoryItemXml: String? = null,
+        xmpDescriptionBlockWithoutDirectory: String? = null,
     ): ByteArray {
         if (jpegBytes.size < 2 || jpegBytes[0] != 0xFF.toByte() || jpegBytes[1] != 0xD8.toByte()) {
             return jpegBytes
@@ -375,7 +382,13 @@ internal object JpegMpfAndXmpMerger {
             } else {
                 ""
             }
-            val mergedXml = mergeXmpDescription(existingXml, xmpDescriptionBlock, fallbackFullXmp = fullXmpXml)
+            val mergedXml = mergeXmpDescription(
+                existingXml = existingXml,
+                descriptionBlock = xmpDescriptionBlock,
+                fallbackFullXmp = fullXmpXml,
+                containerDirectoryItemXml = containerDirectoryItemXml,
+                descriptionBlockWithoutDirectory = xmpDescriptionBlockWithoutDirectory,
+            )
             buildXmpApp1Segment(mergedXml).takeIf { it.isNotEmpty() }
                 ?: jpegBytes.copyOfRange(seg.start, seg.end)
         } else {
@@ -442,27 +455,59 @@ internal object JpegMpfAndXmpMerger {
     /**
      * Merge [descriptionBlock] (`<rdf:Description ...>...</rdf:Description>`) into [existingXml]
      * right before `</rdf:RDF>`, preserving all existing `GContainer`, `Container`, and `hdrgm`
-     * XML elements untouched.
+     * XML elements untouched. If [containerDirectoryItemXml] is provided and [existingXml] already
+     * contains a `<Container:Directory><rdf:Seq>...</rdf:Seq></Container:Directory>`, the item is
+     * appended inside that `<rdf:Seq>` and [descriptionBlockWithoutDirectory] is used.
      */
     internal fun mergeXmpDescription(
         existingXml: String,
         descriptionBlock: String,
         fallbackFullXmp: String,
+        containerDirectoryItemXml: String? = null,
+        descriptionBlockWithoutDirectory: String? = null,
     ): String {
-        val rdfCloseIdx = existingXml.lastIndexOf("</rdf:RDF>")
+        var workingXml = existingXml
+        var mergedDirectoryItem = false
+        if (!containerDirectoryItemXml.isNullOrBlank()) {
+            val dirStart = workingXml.indexOf("<Container:Directory")
+            if (dirStart >= 0) {
+                val seqClose = workingXml.indexOf("</rdf:Seq>", startIndex = dirStart)
+                val dirClose = workingXml.indexOf("</Container:Directory>", startIndex = dirStart)
+                if (seqClose in (dirStart + 1) until dirClose) {
+                    workingXml = buildString(workingXml.length + containerDirectoryItemXml.length + 4) {
+                        append(workingXml, 0, seqClose)
+                        if (seqClose > 0 && workingXml[seqClose - 1] != '\n') {
+                            append('\n')
+                        }
+                        append(containerDirectoryItemXml)
+                        if (!containerDirectoryItemXml.endsWith("\n")) {
+                            append('\n')
+                        }
+                        append(workingXml, seqClose, workingXml.length)
+                    }
+                    mergedDirectoryItem = true
+                }
+            }
+        }
+        val rdfCloseIdx = workingXml.lastIndexOf("</rdf:RDF>")
         if (rdfCloseIdx < 0) {
             return fallbackFullXmp
         }
-        return buildString(existingXml.length + descriptionBlock.length + 4) {
-            append(existingXml, 0, rdfCloseIdx)
-            if (rdfCloseIdx > 0 && existingXml[rdfCloseIdx - 1] != '\n') {
+        val blockToInsert = if (mergedDirectoryItem && descriptionBlockWithoutDirectory != null) {
+            descriptionBlockWithoutDirectory
+        } else {
+            descriptionBlock
+        }
+        return buildString(workingXml.length + blockToInsert.length + 4) {
+            append(workingXml, 0, rdfCloseIdx)
+            if (rdfCloseIdx > 0 && workingXml[rdfCloseIdx - 1] != '\n') {
                 append('\n')
             }
-            append(descriptionBlock)
-            if (!descriptionBlock.endsWith("\n")) {
+            append(blockToInsert)
+            if (!blockToInsert.endsWith("\n")) {
                 append('\n')
             }
-            append(existingXml, rdfCloseIdx, existingXml.length)
+            append(workingXml, rdfCloseIdx, workingXml.length)
         }
     }
 

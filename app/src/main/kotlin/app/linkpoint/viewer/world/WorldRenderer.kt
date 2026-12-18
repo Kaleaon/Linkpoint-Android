@@ -80,10 +80,12 @@ import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -1176,6 +1178,14 @@ class WorldRenderer(
             metadata = metadata,
             minFreeStorageBytes = decision.minFreeStorageBytes,
         )
+    }
+
+    override suspend fun extractTrailingReplayMp4(trailingDurationMs: Long): ReplayMicroVideoClip? {
+        if (destroyed) return null
+        val recorder = videoRecorder ?: return null
+        return withContext(Dispatchers.IO) {
+            recorder.extractTrailingReplayMp4(trailingDurationMs = trailingDurationMs)
+        }
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
