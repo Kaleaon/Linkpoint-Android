@@ -59,6 +59,8 @@
 #      refs/heads/main, and targets the ruleset-admin environment for live apply.
 #  18. Rejects secret/credential template placeholders under pr_review in
 #      .revyl/config.yaml via tools/ci/check_revyl_config.py.
+#  19. Enforces the @Composable function line-count ratchet allowlist (default 600 lines)
+#      via tools/ci/check_composable_size.py and tools/ci/composable_size_allowlist.txt.
 
 set -euo pipefail
 
@@ -80,6 +82,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
@@ -262,6 +265,7 @@ fi
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
+./tools/ci/check_composable_size.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check

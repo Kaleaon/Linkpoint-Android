@@ -945,6 +945,14 @@ kotlin {
     }
 }
 
+composeCompiler {
+    if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
+        val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")
+        reportsDestination.set(composeCompilerOut)
+        metricsDestination.set(composeCompilerOut)
+    }
+}
+
 internal object DesignTokenCodegen {
     private val baseColorOrder =
         listOf(

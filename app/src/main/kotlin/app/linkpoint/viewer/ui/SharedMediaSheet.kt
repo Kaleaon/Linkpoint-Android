@@ -1454,7 +1454,7 @@ fun SharedMediaSheet(
                     )
                 }
             }
-            val maxTouchDist = touchReach.maxDistanceMeters
+            val maxTouchDistMeters: Float = touchReach.maxDistanceMeters ?: 0f
             val touchBlockedByRlva = touchReach.blockedByRlva
             val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
 
@@ -1464,7 +1464,7 @@ fun SharedMediaSheet(
                     if (touchBlockedByRlva) {
                         activeStatus = SharedMediaRecovery.policyNotice(
                             R.string.world_shared_media_error_touch_rlva,
-                            maxTouchDist ?: 1.5f,
+                            maxTouchDistMeters,
                         )
                     } else if (runConnectedSessionAction(
                             session = session,
