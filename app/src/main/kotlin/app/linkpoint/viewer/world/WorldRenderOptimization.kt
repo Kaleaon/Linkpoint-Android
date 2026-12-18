@@ -110,6 +110,7 @@ enum class GraphicsPreset(
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
 ) {
     LOW(
         level = 0,
@@ -144,6 +145,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = false,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        pbrMaterialsEnabled = false,
     ),
     LOW_MID(
         level = 1,
@@ -356,6 +358,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = predictiveTexturePreloading,
         auroraGodRaysEnabled = auroraGodRaysEnabled,
         auroraSkyEnabled = auroraSkyEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled,
     )
 
     companion object {
@@ -396,6 +399,7 @@ data class GraphicsQualitySnapshot(
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceMeters),
@@ -429,7 +433,8 @@ data class GraphicsQualitySnapshot(
         keepWorldSceneInBackground == other.keepWorldSceneInBackground &&
         predictiveTexturePreloading == other.predictiveTexturePreloading &&
         auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
-        auroraSkyEnabled == other.auroraSkyEnabled
+        auroraSkyEnabled == other.auroraSkyEnabled &&
+        pbrMaterialsEnabled == other.pbrMaterialsEnabled
 }
 
 /**
@@ -475,6 +480,7 @@ object SavedGraphicsPresetCodec {
                 .put("preloadTex", s.predictiveTexturePreloading)
                 .put("auroraGodRays", s.auroraGodRaysEnabled)
                 .put("auroraSky", s.auroraSkyEnabled)
+                .put("pbrMaterials", s.pbrMaterialsEnabled)
             arr.put(obj)
         }
         return arr.toString()
@@ -511,6 +517,7 @@ object SavedGraphicsPresetCodec {
                     predictiveTexturePreloading = obj.optBoolean("preloadTex", true),
                     auroraGodRaysEnabled = obj.optBoolean("auroraGodRays", true),
                     auroraSkyEnabled = obj.optBoolean("auroraSky", true),
+                    pbrMaterialsEnabled = obj.optBoolean("pbrMaterials", true),
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
