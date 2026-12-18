@@ -266,6 +266,8 @@ internal class ViewerHostSettingsBackupController(
         host.mcpRelayUrl.value = prefs.mcpRelayUrl
         host.mcpPort.value = prefs.mcpPort
         host.mcpPolicy.reloadPersistedPermissions(prefs.loadMcpToolPermissions())
+        host.mcpAppFunctionsEnabled.value = prefs.mcpAppFunctionsEnabled
+        host.syncAppFunctions(forcePushAll = true)
 
         val targetLimitMb = prefs.cacheTotalLimitMb
         val targetAutoPurge = prefs.cacheAutoPurgeEnabled

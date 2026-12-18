@@ -58,13 +58,48 @@ internal object AppFunctionsMarshaler {
     private fun unwrapSingleElementArray(raw: Any, expectedType: String?): Any? {
         if (expectedType?.lowercase() == "array") return raw
         return when (raw) {
-            is Array<*> -> if (raw.size == 1) raw[0] else raw
-            is LongArray -> if (raw.size == 1) raw[0] else raw
-            is IntArray -> if (raw.size == 1) raw[0] else raw
-            is DoubleArray -> if (raw.size == 1) raw[0] else raw
-            is FloatArray -> if (raw.size == 1) raw[0] else raw
-            is BooleanArray -> if (raw.size == 1) raw[0] else raw
-            is List<*> -> if (raw.size == 1) raw[0] else raw
+            is Array<*> -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
+            is LongArray -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
+            is IntArray -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
+            is DoubleArray -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
+            is FloatArray -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
+            is BooleanArray -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
+            is List<*> -> when (raw.size) {
+                0 -> null
+                1 -> raw[0]
+                else -> raw
+            }
+
             else -> raw
         }
     }
