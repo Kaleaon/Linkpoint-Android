@@ -52,26 +52,38 @@ class LocaleBackupRulesTest {
 
         val androidNs = "http://schemas.android.com/apk/res/android"
         assertEquals("true", app.getAttributeNS(androidNs, "allowBackup"))
+        assertEquals(".data.LinkpointBackupAgent", app.getAttributeNS(androidNs, "backupAgent"))
         assertEquals("@xml/full_backup_content", app.getAttributeNS(androidNs, "fullBackupContent"))
         assertEquals("@xml/data_extraction_rules", app.getAttributeNS(androidNs, "dataExtractionRules"))
     }
 
     @Test
-    fun dataExtractionRulesAllowlistOnlyLocalePrefsAndNeverIncludeLinkpoint() {
+    fun dataExtractionRulesAllowlistOnlyLocalePrefsAndStagedSettingsAndNeverIncludeLinkpoint() {
         val doc = parseXml("src/main/res/xml/data_extraction_rules.xml")
         assertEquals("data-extraction-rules", doc.documentElement.tagName)
 
+        val expectedIncludes = setOf(
+            "sharedpref" to "locale_prefs.xml",
+            "file" to "auto_backup_settings.json",
+        )
         val blocks = listOf("cloud-backup", "device-transfer")
         for (blockName in blocks) {
             val matchingBlocks = directChildElements(doc.documentElement, blockName)
             assertEquals("Expected exactly one <$blockName> block", 1, matchingBlocks.size)
             val block = matchingBlocks.single()
 
+            if (blockName == "cloud-backup") {
+                assertEquals(
+                    "<cloud-backup> must require client-side encryption capabilities",
+                    "true",
+                    block.getAttribute("disableIfNoEncryptionCapabilities"),
+                )
+            }
+
             val includes = directChildElements(block, "include")
-            assertEquals("Expected exactly one <include> in <$blockName>", 1, includes.size)
-            val include = includes.single()
-            assertEquals("sharedpref", include.getAttribute("domain"))
-            assertEquals("locale_prefs.xml", include.getAttribute("path"))
+            assertEquals("Expected exactly two <include> entries in <$blockName>", 2, includes.size)
+            val actualIncludes = includes.map { it.getAttribute("domain") to it.getAttribute("path") }.toSet()
+            assertEquals(expectedIncludes, actualIncludes)
 
             val excludes = directChildElements(block, "exclude")
             val excludedDomainsWithoutPath = excludes
@@ -83,35 +95,45 @@ class LocaleBackupRulesTest {
                 "<$blockName> must not exclude the entire sharedpref domain when allowlisting locale_prefs.xml",
                 "sharedpref" in excludedDomainsWithoutPath,
             )
+            assertFalse(
+                "<$blockName> must not exclude the entire file domain when allowlisting auto_backup_settings.json",
+                "file" in excludedDomainsWithoutPath,
+            )
+            assertTrue("<$blockName> must exclude root", "root" in excludedDomainsWithoutPath)
+            assertTrue("<$blockName> must exclude database", "database" in excludedDomainsWithoutPath)
+            assertTrue("<$blockName> must exclude external", "external" in excludedDomainsWithoutPath)
 
             // Sensitive domains must never be included and linkpoint.xml must never be included.
             for (inc in includes) {
                 val domain = inc.getAttribute("domain")
                 val path = inc.getAttribute("path")
-                assertFalse("Sensitive domain '$domain' must never be included", domain in setOf("root", "file", "database", "external"))
+                assertFalse("Sensitive domain '$domain' must never be included", domain in setOf("root", "database", "external"))
                 assertFalse("linkpoint.xml must never be included", path.contains("linkpoint"))
             }
 
+            val sharedPrefIncludes = includes.filter { it.getAttribute("domain") == "sharedpref" }
             assertTrue(
-                "<$blockName> should explicitly exclude linkpoint.xml or restrict includes solely to locale_prefs.xml",
-                excludes.any { it.getAttribute("domain") == "sharedpref" && it.getAttribute("path") == "linkpoint.xml" } ||
-                    includes.all { it.getAttribute("domain") == "sharedpref" && it.getAttribute("path") == "locale_prefs.xml" },
+                "<$blockName> must restrict sharedpref includes solely to locale_prefs.xml (excluding linkpoint.xml)",
+                sharedPrefIncludes.isNotEmpty() && sharedPrefIncludes.all { it.getAttribute("path") == "locale_prefs.xml" },
             )
         }
     }
 
     @Test
-    fun fullBackupContentAllowlistsOnlyLocalePrefsAndNeverIncludesLinkpoint() {
+    fun fullBackupContentAllowlistsOnlyLocalePrefsAndStagedSettingsAndNeverIncludesLinkpoint() {
         val doc = parseXml("src/main/res/xml/full_backup_content.xml")
         val root = doc.documentElement
         assertNotNull(root)
         assertEquals("full-backup-content", root.tagName)
 
+        val expectedIncludes = setOf(
+            "sharedpref" to "locale_prefs.xml",
+            "file" to "auto_backup_settings.json",
+        )
         val includes = directChildElements(root, "include")
-        assertEquals("Expected exactly one <include> in full_backup_content.xml", 1, includes.size)
-        val include = includes.single()
-        assertEquals("sharedpref", include.getAttribute("domain"))
-        assertEquals("locale_prefs.xml", include.getAttribute("path"))
+        assertEquals("Expected exactly two <include> entries in full_backup_content.xml", 2, includes.size)
+        val actualIncludes = includes.map { it.getAttribute("domain") to it.getAttribute("path") }.toSet()
+        assertEquals(expectedIncludes, actualIncludes)
 
         val excludes = directChildElements(root, "exclude")
         val excludedWholeDomains = excludes
@@ -122,11 +144,15 @@ class LocaleBackupRulesTest {
             "full_backup_content.xml must not exclude the entire sharedpref domain when allowlisting locale_prefs.xml",
             "sharedpref" in excludedWholeDomains,
         )
+        assertFalse(
+            "full_backup_content.xml must not exclude the entire file domain when allowlisting auto_backup_settings.json",
+            "file" in excludedWholeDomains,
+        )
 
         for (inc in includes) {
             val domain = inc.getAttribute("domain")
             val path = inc.getAttribute("path")
-            assertFalse("Sensitive domain '$domain' must never be included", domain in setOf("root", "file", "database", "external"))
+            assertFalse("Sensitive domain '$domain' must never be included", domain in setOf("root", "database", "external"))
             assertFalse("linkpoint.xml must never be included", path.contains("linkpoint"))
         }
     }
