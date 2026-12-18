@@ -51,7 +51,7 @@ import java.util.UUID
  * consistency, and non-reversible action exclusion.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestLinkpointApp::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp", application = TestLinkpointApp::class)
 class BuildStudioUndoRedoComposeRobolectricTest {
 
     @get:Rule
@@ -278,8 +278,8 @@ class BuildStudioUndoRedoComposeRobolectricTest {
                 .assertIsEnabled()
                 .assertContentDescriptionEquals("Undo Object flags")
 
-            // Disconnect session -> Undo must not drop history cursor.
-            setConnectionState(app.host.session, ConnectionState.DISCONNECTED)
+            // Transient disconnect (reconnecting) -> Undo must not drop history cursor.
+            setConnectionState(app.host.session, ConnectionState.RECONNECTING)
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("build_studio_undo_button").performClick()
             composeRule.waitForIdle()

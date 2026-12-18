@@ -92,7 +92,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.runOnUiThread {
-                host.cacheOverview.value = testOverview
+                host.setCacheOverviewForTest(testOverview)
             }
             composeRule.waitForIdle()
 
