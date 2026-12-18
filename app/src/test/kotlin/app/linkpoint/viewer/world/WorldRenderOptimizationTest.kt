@@ -1819,6 +1819,16 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
         assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertTrue(
+            "resolveMainViewPostProcessingEnabled must stay true with all optional passes off so Filament encodes linear world output to sRGB",
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+            ),
+        )
         assertFalse(
             "WorldRenderer must not fall back to linearPassThroughColorGrading",
             rendererSrc.contains("linearPassThroughColorGrading"),

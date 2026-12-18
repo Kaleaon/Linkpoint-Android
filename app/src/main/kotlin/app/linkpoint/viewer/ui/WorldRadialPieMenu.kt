@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +84,12 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -388,6 +392,7 @@ fun WorldRadialPieMenu(
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
@@ -487,6 +492,7 @@ fun WorldRadialPieMenu(
         slices = slices,
         onSelectAction = { action ->
             performHaptic(HapticEffect.VIEWPORT_PICK)
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
             when (action) {
                 RadialPieAction.TOUCH -> {
                     if (!hit.isAvatar && !touchBlockedByRlva) {
@@ -613,6 +619,12 @@ internal fun WorldRadialPieMenuContent(
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val reducedMotion = rememberReducedMotionEnabled()
     val containerFocusRequester = remember { FocusRequester() }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val transitionAudio = rememberModalTransitionAudioController()
+    val handleDismiss: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismiss()
+    }
 
     val initialFocused = remember(slices) {
         slices.indexOfFirst { it.enabled }.coerceAtLeast(0)
@@ -656,7 +668,7 @@ internal fun WorldRadialPieMenuContent(
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
                     Key.Escape -> {
-                        onDismiss()
+                        handleDismiss()
                         true
                     }
 
@@ -724,7 +736,7 @@ internal fun WorldRadialPieMenuContent(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     role = Role.Button,
-                    onClick = onDismiss,
+                    onClick = handleDismiss,
                 )
                 .testTag("world_radial_scrim"),
         )
@@ -780,7 +792,7 @@ internal fun WorldRadialPieMenuContent(
                                         }
                                     }
 
-                                    RadialPieHitResult.CenterCancel, RadialPieHitResult.Outside -> onDismiss()
+                                    RadialPieHitResult.CenterCancel, RadialPieHitResult.Outside -> handleDismiss()
                                 }
                             },
                         )
@@ -906,7 +918,8 @@ internal fun WorldRadialPieMenuContent(
 
             // Center hub showing target icon, resolved target name, and CANCEL
             ThemedClickableSurface(
-                onClick = onDismiss,
+                onClick = handleDismiss,
+                playInteractionSound = false,
                 shape = LocalLinkpointLook.current.buttonShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,

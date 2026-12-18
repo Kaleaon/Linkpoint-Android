@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,7 +41,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -430,6 +433,174 @@ class AnimationExplorerComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals(1, openedExplorer)
+    }
+
+    @Test
+    fun emptyActiveAndRecentStatesRenderSharedStateBlock() {
+        var tab by mutableStateOf(AnimationExplorerTab.ACTIVE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AnimationExplorerPanelContent(
+                    rows = emptyList(),
+                    isConnected = true,
+                    selectedTab = tab,
+                    onSelectTab = { tab = it },
+                    hideOwned = false,
+                    onToggleHideOwned = {},
+                    expandedRowKey = null,
+                    onToggleExpandRow = {},
+                    statusMessage = null,
+                    nowMs = 10_000L,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    embeddedInSheet = true,
+                    onClose = {},
+                    onPreview = {},
+                    onStop = {},
+                    onStopAndRevoke = {},
+                    onBlacklist = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("No active animations").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent").performClick()
+        val _ = composeRule.onNodeWithTag("animation_explorer_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("No recent animations recorded").assertIsDisplayed()
+    }
+
+    @Test
+    fun tabsRemainVisibleOnLcarsSplitFrameLayoutPack() {
+        var tab by mutableStateOf(AnimationExplorerTab.ACTIVE)
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                AnimationExplorerPanelContent(
+                    rows = emptyList(),
+                    isConnected = true,
+                    selectedTab = tab,
+                    onSelectTab = { tab = it },
+                    hideOwned = false,
+                    onToggleHideOwned = {},
+                    expandedRowKey = null,
+                    onToggleExpandRow = {},
+                    statusMessage = null,
+                    nowMs = 10_000L,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    embeddedInSheet = true,
+                    onClose = {},
+                    onPreview = {},
+                    onStop = {},
+                    onStopAndRevoke = {},
+                    onBlacklist = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_active")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(AnimationExplorerTab.RECENT, tab)
+    }
+
+    @Test
+    fun compactWidthWrapsExpandedRowActionsAndPreserves48dpTargets() {
+        val animId = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+        val row = AnimationExplorerRow(
+            key = "compact_row",
+            animationId = animId,
+            sequenceId = 1,
+            sourceObjectId = objId,
+            sourceName = "Club Pulse Dance Ball",
+            hasKnownSource = true,
+            ownerName = "DJ Nova",
+            isOwnedBySelf = false,
+            isSourceAvatar = false,
+            priority = 4,
+            active = true,
+            startedAtMs = 1_000L,
+            isPreviewing = false,
+            isBlacklisted = false,
+            canRevokeOrBlacklist = true,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(220.dp)) {
+                        AnimationExplorerPanelContent(
+                            rows = listOf(row),
+                            isConnected = true,
+                            selectedTab = AnimationExplorerTab.ACTIVE,
+                            onSelectTab = {},
+                            hideOwned = false,
+                            onToggleHideOwned = {},
+                            expandedRowKey = "compact_row",
+                            onToggleExpandRow = {},
+                            statusMessage = null,
+                            nowMs = 5_000L,
+                            collapsed = false,
+                            onToggleCollapsed = {},
+                            embeddedInSheet = true,
+                            onClose = {},
+                            onPreview = {},
+                            onStop = {},
+                            onStopAndRevoke = {},
+                            onBlacklist = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_active")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("animation_explorer_tab_recent")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("animation_explorer_hide_owned_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val actionTags = listOf(
+            "animation_explorer_action_preview_$animId",
+            "animation_explorer_action_stop_$animId",
+            "animation_explorer_action_stop_revoke_$animId",
+            "animation_explorer_action_blacklist_$animId",
+        )
+        val bounds = actionTags.map { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            node.getBoundsInRoot()
+        }
+        val distinctRows = bounds.map { it.top.value.toInt() }.distinct()
+        assertTrue(
+            "Expected expanded action buttons to wrap onto multiple lines at compact width, got tops=$distinctRows",
+            distinctRows.size >= 2,
+        )
+        bounds.forEach { rect ->
+            assertTrue(
+                "Expected action button right edge (${rect.right}) to fit within 220dp panel",
+                rect.right <= 220.dp,
+            )
+        }
     }
 
     @Test

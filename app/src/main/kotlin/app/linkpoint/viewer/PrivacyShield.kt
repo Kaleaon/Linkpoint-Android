@@ -104,6 +104,39 @@ object PrivacyShieldPolicy {
         senderId = null,
     )
 
+    /**
+     * Returns a redacted spoken announcement when Privacy Shield is active so sender names,
+     * message bodies, object names, and dialog choices are never spoken aloud. Returns `null`
+     * for channels that should be suppressed entirely under Privacy Shield (private IMs and
+     * keyword alerts).
+     */
+    fun redactSpokenReadout(
+        channel: app.linkpoint.viewer.audio.SpokenReadoutChannel,
+        soundEffect: UiSoundEffect?,
+        privacyShieldActive: Boolean,
+        redactedLocalMessage: String = DEFAULT_REDACTED_SPOKEN_LOCAL_CHAT,
+        redactedGroupMessage: String = DEFAULT_REDACTED_SPOKEN_GROUP_CHAT,
+        redactedRadarMessage: String = DEFAULT_REDACTED_SPOKEN_RADAR_ALERT,
+        redactedDialogMessage: String = DEFAULT_REDACTED_SPOKEN_SCRIPT_DIALOG,
+    ): String? {
+        if (!privacyShieldActive) return null
+        if (soundEffect != null && shouldSuppressAlertSound(soundEffect, privacyShieldActive = true)) {
+            return null
+        }
+        return when (channel) {
+            app.linkpoint.viewer.audio.SpokenReadoutChannel.PRIVATE_IM -> null
+            app.linkpoint.viewer.audio.SpokenReadoutChannel.LOCAL_CHAT -> redactedLocalMessage
+            app.linkpoint.viewer.audio.SpokenReadoutChannel.GROUP_CHAT -> redactedGroupMessage
+            app.linkpoint.viewer.audio.SpokenReadoutChannel.RADAR_ALERTS -> redactedRadarMessage
+            app.linkpoint.viewer.audio.SpokenReadoutChannel.SCRIPT_DIALOGS -> redactedDialogMessage
+        }
+    }
+
+    const val DEFAULT_REDACTED_SPOKEN_LOCAL_CHAT = "New local message"
+    const val DEFAULT_REDACTED_SPOKEN_GROUP_CHAT = "New group message"
+    const val DEFAULT_REDACTED_SPOKEN_RADAR_ALERT = "Radar presence alert"
+    const val DEFAULT_REDACTED_SPOKEN_SCRIPT_DIALOG = "New script dialog"
+
     /** Outcome of tapping the top-bar active Privacy Shield pill. */
     enum class HeaderTapOutcome {
         NO_OP,
