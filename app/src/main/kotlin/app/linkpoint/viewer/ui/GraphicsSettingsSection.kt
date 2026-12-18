@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,11 +79,11 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlin.math.roundToInt
 
-private enum class GraphicsSettingsTab(val label: String) {
-    GENERAL("General"),
-    MESH_AVATARS("Mesh & Avatars"),
-    LIGHTING("Lighting & Shadows"),
-    HARDWARE("Hardware & XR"),
+private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
+    GENERAL("General", labelRes = R.string.enum_graphics_settings_tab_general),
+    MESH_AVATARS("Mesh & Avatars", labelRes = R.string.enum_graphics_settings_tab_mesh_avatars),
+    LIGHTING("Lighting & Shadows", labelRes = R.string.enum_graphics_settings_tab_lighting),
+    HARDWARE("Hardware & XR", labelRes = R.string.enum_graphics_settings_tab_hardware),
 }
 
 private const val FILAMENT_ONLY_BADGE = "Filament only"
@@ -421,8 +422,8 @@ internal fun GraphicsSettingsPanel(
     }
     val statusLabel = when {
         activeSavedPreset != null -> stringResource(R.string.settings_graphics_status_preset, activeSavedPreset.name)
-        exactPreset != null -> exactPreset.label
-        else -> stringResource(R.string.settings_graphics_status_custom, GraphicsPreset.byLevel(sliderLevel).label)
+        exactPreset != null -> stringResource(exactPreset.labelRes)
+        else -> stringResource(R.string.settings_graphics_status_custom, stringResource(GraphicsPreset.byLevel(sliderLevel).labelRes))
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, presetGroup, cs, lp)
@@ -460,7 +461,7 @@ internal fun GraphicsSettingsPanel(
                     imageVector = Icons.Filled.RestartAlt,
                     contentDescription = stringResource(
                         R.string.settings_graphics_settings_reset_graphics_to_recommended_cd,
-                        recommendedPreset.label,
+                        stringResource(recommendedPreset.labelRes),
                     ),
                 )
             }
@@ -487,7 +488,7 @@ internal fun GraphicsSettingsPanel(
             ) {
                 for (mode in VSyncMode.entries) {
                     ThemedHudChip(
-                        label = mode.shortLabel,
+                        label = stringResource(mode.shortLabelRes),
                         selected = vsyncMode == mode,
                         accent = panelAccent,
                         role = Role.RadioButton,
@@ -537,7 +538,7 @@ internal fun GraphicsSettingsPanel(
                 }
             }
             Text(
-                text = stringResource(R.string.settings_graphics_settings_live_target, vsyncMode.summary, previewVSyncDecision.statusBadge, powerLabel),
+                text = stringResource(R.string.settings_graphics_settings_live_target, stringResource(vsyncMode.summaryRes), previewVSyncDecision.statusBadge, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
@@ -577,30 +578,17 @@ internal fun GraphicsSettingsPanel(
             text = stringResource(
                 R.string.settings_graphics_settings_detected_tier,
                 detectedTierLabel,
-                recommendedPreset.label,
+                stringResource(recommendedPreset.labelRes),
             ),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("settings_graphics_detected_tier"),
         )
 
-        ThemedLabeledSlider(
-            label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
-            summary = exactPreset?.summary
-                ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
-            value = sliderLevel.toFloat(),
-            onValueChange = { raw ->
-                val target = GraphicsPreset.byLevel(raw.roundToInt())
-                host.applyGraphicsPreset(target)
-            },
-            valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
-            steps = GraphicsPreset.entries.size - 2,
-            unit = SliderValueUnit.INTEGER,
-            valueFormatter = { v ->
-                val p = GraphicsPreset.byLevel(v.roundToInt())
-                if (exactPreset == null) "Custom (${p.label})" else p.label
-            },
-            sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
+        GraphicsQualityMasterSlider(
+            exactPreset = exactPreset,
+            sliderLevel = sliderLevel,
+            onApplyPreset = host::applyGraphicsPreset,
         )
 
         ThemedFlowActionRow(
@@ -609,7 +597,7 @@ internal fun GraphicsSettingsPanel(
         ) {
             for (preset in GraphicsPreset.entries) {
                 ThemedHudChip(
-                    label = preset.shortLabel,
+                    label = stringResource(preset.shortLabelRes),
                     selected = exactPreset == preset,
                     accent = panelAccent,
                     role = Role.RadioButton,
@@ -707,7 +695,7 @@ internal fun GraphicsSettingsPanel(
         ) {
             for (tab in GraphicsSettingsTab.entries) {
                 ThemedHudChip(
-                    label = tab.label,
+                    label = stringResource(tab.labelRes),
                     selected = selectedTab == tab,
                     accent = panelAccent,
                     role = Role.Tab,
@@ -1113,7 +1101,7 @@ internal fun GraphicsSettingsPanel(
                         val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
                         for (mode in AntiAliasingMode.entries) {
                             ThemedHudChip(
-                                label = mode.shortLabel,
+                                label = stringResource(mode.shortLabelRes),
                                 selected = effectiveAaMode == mode,
                                 enabled = controlCap.isAntiAliasingModeEnabled(mode),
                                 accent = panelAccent,
@@ -1154,7 +1142,7 @@ internal fun GraphicsSettingsPanel(
                         val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
                         for (quality in SsaoQuality.entries) {
                             ThemedHudChip(
-                                label = quality.shortLabel,
+                                label = stringResource(quality.shortLabelRes),
                                 selected = effectiveSsao == quality,
                                 enabled = controlCap.ssaoEnabled,
                                 accent = panelAccent,
@@ -1375,7 +1363,7 @@ internal fun GraphicsSettingsPanel(
                 .testTag("settings_graphics_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, recommendedPreset.label))
+            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, stringResource(recommendedPreset.labelRes)))
         }
     }
 
@@ -1476,6 +1464,34 @@ private fun AvatarLoadingSilhouetteSection(
             )
         }
     }
+}
+
+@Composable
+private fun GraphicsQualityMasterSlider(
+    exactPreset: GraphicsPreset?,
+    sliderLevel: Int,
+    onApplyPreset: (GraphicsPreset) -> Unit,
+) {
+    val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
+    val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
+        summary = exactPreset?.let { stringResource(it.summaryRes) }
+            ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
+        value = sliderLevel.toFloat(),
+        onValueChange = { raw ->
+            onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))
+        },
+        valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
+        steps = GraphicsPreset.entries.size - 2,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v ->
+            val p = GraphicsPreset.byLevel(v.roundToInt())
+            val pLabel = presetLabels[p] ?: p.label
+            if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
+        },
+        sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
+    )
 }
 
 @androidx.annotation.StringRes

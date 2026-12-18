@@ -161,14 +161,14 @@ fun WorldAoDrawer(
 
             runtime.hudAoConflictDetected && runtime.playingName != null -> {
                 val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO"
-                "${runtime.detectedSlot.shortLabel} · ${runtime.playingName} · HUD conflict ($src)"
+                "${stringResource(runtime.detectedSlot.shortLabelRes())} · ${runtime.playingName} · HUD conflict ($src)"
             }
 
-            runtime.playingName != null -> "${runtime.detectedSlot.shortLabel} · ${runtime.playingName}"
+            runtime.playingName != null -> "${stringResource(runtime.detectedSlot.shortLabelRes())} · ${runtime.playingName}"
 
             runtime.detectedSlot == AoSlot.SIT && !activeSet.overrideSits -> "Paused on furniture sit"
 
-            else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
+            else -> "Active · ${stringResource(runtime.detectedSlot.shortLabelRes())} (no override assigned)"
         }
 
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -382,7 +382,7 @@ fun WorldAoDrawer(
                     ThemedChip(
                         selected = selectedSlot == slot,
                         onClick = { selectedSlot = slot },
-                        label = { Text("${slot.shortLabel}$suffix") },
+                        label = { Text("${stringResource(slot.shortLabelRes())}$suffix") },
                         modifier = Modifier.testTag("ao_slot_${slot.name.lowercase()}"),
                     )
                 }
@@ -395,7 +395,7 @@ fun WorldAoDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${selectedSlot.label} (${assigned.size})",
+                    text = "${stringResource(selectedSlot.labelRes())} (${assigned.size})",
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.onSurface,
                 )
@@ -426,7 +426,7 @@ fun WorldAoDrawer(
                         text =
                         stringResource(
                             R.string.world_world_ao_no_animation_assigned_yet_tap,
-                            selectedSlot.label.lowercase(),
+                            stringResource(selectedSlot.labelRes()).lowercase(),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
@@ -487,7 +487,7 @@ fun WorldAoDrawer(
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.world_ao_remove_from_slot_cd, entry.name, selectedSlot.label),
+                                        contentDescription = stringResource(R.string.world_ao_remove_from_slot_cd, entry.name, stringResource(selectedSlot.labelRes())),
                                     )
                                 }
                             }
@@ -557,7 +557,7 @@ fun WorldAoDrawer(
                 }
             }
         ThemedDialog(
-            title = stringResource(R.string.world_world_ao_add_animation, selectedSlot.label),
+            title = stringResource(R.string.world_world_ao_add_animation, stringResource(selectedSlot.labelRes())),
             onDismissRequest = { showAnimPicker = false },
             modifier = Modifier.testTag("ao_anim_picker_dialog"),
             scrollableBody = false,
@@ -864,7 +864,7 @@ fun AddAnimationToAoDialog(
                     onDismiss()
                 },
                 modifier = Modifier.testTag("add_to_ao_confirm"),
-            ) { Text(stringResource(R.string.world_world_ao_add_to, chosenSlot.shortLabel)) }
+            ) { Text(stringResource(R.string.world_world_ao_add_to, stringResource(chosenSlot.shortLabelRes()))) }
         },
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) {
@@ -890,7 +890,7 @@ fun AddAnimationToAoDialog(
                     ThemedChip(
                         selected = chosenSlot == slot,
                         onClick = { chosenSlot = slot },
-                        label = { Text(slot.shortLabel) },
+                        label = { Text(stringResource(slot.shortLabelRes())) },
                         modifier = Modifier.testTag("add_to_ao_slot_${slot.name.lowercase()}"),
                     )
                 }

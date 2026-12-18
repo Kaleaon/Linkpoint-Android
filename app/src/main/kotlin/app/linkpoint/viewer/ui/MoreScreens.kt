@@ -138,6 +138,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -681,12 +682,7 @@ fun MoreScreen(
                                         .background(dotColor),
                                 )
                                 Text(
-                                    text =
-                                    if (layout.uppercaseHeaders) {
-                                        presence.status.label.uppercase()
-                                    } else {
-                                        presence.status.label
-                                    },
+                                    text = presence.status.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )

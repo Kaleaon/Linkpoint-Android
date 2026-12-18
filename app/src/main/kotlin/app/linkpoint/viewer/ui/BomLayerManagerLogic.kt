@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -14,16 +15,17 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
 
-enum class LayerManagerCategory(val label: String) {
-    ALL("All"),
-    BOM("BoM Layers"),
-    CLOTHING("Clothing"),
-    BODY_PARTS("Body Parts"),
-    ATTACHMENTS("Attachments"),
+enum class LayerManagerCategory(val label: String, @param:StringRes val labelRes: Int) {
+    ALL("All", labelRes = R.string.enum_layer_manager_category_all),
+    BOM("BoM Layers", labelRes = R.string.enum_layer_manager_category_bom),
+    CLOTHING("Clothing", labelRes = R.string.enum_layer_manager_category_clothing),
+    BODY_PARTS("Body Parts", labelRes = R.string.enum_layer_manager_category_body_parts),
+    ATTACHMENTS("Attachments", labelRes = R.string.enum_layer_manager_category_attachments),
 }
 
 data class BomChannelDiagnostic(

@@ -1953,7 +1953,7 @@ private fun InventorySearchAndStatusSection(
                             clearActiveSelection()
                             recentWindow = window
                         },
-                        label = { Text(window.label, maxLines = 1) },
+                        label = { Text(stringResource(window.labelRes), maxLines = 1) },
                         shape = LocalLinkpointLook.current.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -4197,10 +4197,12 @@ internal fun ItemRow(
     onEnterMultiSelect: () -> Unit = {},
 ) {
     val isWorn = wornWearable != null || isAttached
-    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached) {
+    val wornLayerLabel = wornWearable?.let { stringResource(it.wearableType.labelRes()) }
+    val resolvedWearableLabel = inv.resolveWearableType(item)?.let { stringResource(it.labelRes()) }
+    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel) {
         if (wornWearable != null) {
             buildString {
-                append("Worn · ${wornWearable.wearableType.label} layer")
+                append("Worn · ${wornLayerLabel.orEmpty()} layer")
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
@@ -4230,9 +4232,9 @@ internal fun ItemRow(
         } else {
             buildString {
                 append(InventoryActionLogic.assetTypeLabel(inv, item))
-                inv.resolveWearableType(item)?.let { wt ->
+                resolvedWearableLabel?.let { wtLabel ->
                     append(" · ")
-                    append(wt.label)
+                    append(wtLabel)
                 }
                 if (!item.isLink) {
                     append(" · ")
@@ -4554,7 +4556,7 @@ internal fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.CLOTHES -> {
                         clothingTypes.forEach { wearableType ->
                             SafeListItem(
-                                headlineContent = { Text(wearableType.label) },
+                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
                                 leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -4567,7 +4569,7 @@ internal fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.BODY_PARTS -> {
                         bodyPartTypes.forEach { wearableType ->
                             SafeListItem(
-                                headlineContent = { Text(wearableType.label) },
+                                headlineContent = { Text(stringResource(wearableType.labelRes())) },
                                 leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -4893,7 +4895,7 @@ private fun InventoryWornWearableActions(
         supportingContent = if (isMandatory) {
             { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
         } else {
-            { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+            { Text(stringResource(R.string.social_info_remove_from_layer, stringResource(wornEntry.wearableType.labelRes()))) }
         },
         leadingContent = {
             Icon(
@@ -4910,6 +4912,52 @@ private fun InventoryWornWearableActions(
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(enabled = !isMandatory, role = Role.Button, onClick = onTakeOff)
             .testTag("inventory_sheet_takeoff_item"),
+    )
+}
+
+@Composable
+private fun InventoryLinkedFolderOutfitActions(
+    linkedFolder: InventoryFolder,
+    isOutfitSwapBusy: Boolean,
+    onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onRemoveFolderOutfit: (InventoryFolder) -> Unit,
+) {
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+        supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+            .testTag("inventory_sheet_wear_folder"),
+    )
+    SafeListItem(
+        headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+        supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+            .testTag("inventory_sheet_add_folder"),
+    )
+    val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+    SafeListItem(
+        headlineContent = { Text(removeLinkedFolderLabel) },
+        supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+        leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                    removeLinkedFolderLabel,
+                    linkedFolder.name,
+                )
+            }
+            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+            .testTag("inventory_sheet_remove_folder"),
     )
 }
 
@@ -5972,14 +6020,14 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = {
                                         Text(
                                             if (wt != null) {
-                                                stringResource(R.string.social_info_wear_replace_slot, wt.label)
+                                                stringResource(R.string.social_info_wear_replace_slot, stringResource(wt.labelRes()))
                                             } else {
                                                 stringResource(R.string.social_info_wear)
                                             },
                                         )
                                     },
                                     supportingContent = wt?.let { slot ->
-                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
+                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, stringResource(slot.labelRes()))) }
                                     },
                                     leadingContent = {
                                         Icon(
@@ -6010,7 +6058,7 @@ internal fun InventoryActionBottomSheet(
                                     SafeListItem(
                                         headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
                                         supportingContent = wt?.let { slot ->
-                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, slot.label)) }
+                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, stringResource(slot.labelRes()))) }
                                         },
                                         leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                         modifier = Modifier
@@ -6059,42 +6107,11 @@ internal fun InventoryActionBottomSheet(
                                 linkedFolder != null &&
                                 InventoryActionLogic.capabilitiesFor(inv, InventoryTarget.Folder(linkedFolder)).canCreateSubfolder
                             ) {
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
-                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                        .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
-                                        .testTag("inventory_sheet_wear_folder"),
-                                )
-                                SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                        .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
-                                        .testTag("inventory_sheet_add_folder"),
-                                )
-                                val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
-                                SafeListItem(
-                                    headlineContent = { Text(removeLinkedFolderLabel) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
-                                    leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                        .semantics(mergeDescendants = true) {
-                                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                                                removeLinkedFolderLabel,
-                                                linkedFolder.name,
-                                            )
-                                        }
-                                        .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
-                                        .testTag("inventory_sheet_remove_folder"),
+                                InventoryLinkedFolderOutfitActions(
+                                    linkedFolder = linkedFolder,
+                                    isOutfitSwapBusy = isOutfitSwapBusy,
+                                    onWearFolderOutfit = onWearFolderOutfit,
+                                    onRemoveFolderOutfit = onRemoveFolderOutfit,
                                 )
                             }
                         }
@@ -6510,7 +6527,7 @@ private fun InventoryActionSheetHeader(
                     val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
                     val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
                     if (wt != null) {
-                        "$typeLabel · ${wt.label} · $permLabel"
+                        "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
                     } else {
                         "$typeLabel · $permLabel"
                     }
@@ -6525,7 +6542,7 @@ private fun InventoryActionSheetHeader(
                 modifier = Modifier.testTag("inventory_sheet_header_meta"),
             )
             if (wornWearableType != null) {
-                InventoryActionSheetWornBadge(wornWearableType.label)
+                InventoryActionSheetWornBadge(stringResource(wornWearableType.labelRes()))
             }
         }
         ThemedIconButton(

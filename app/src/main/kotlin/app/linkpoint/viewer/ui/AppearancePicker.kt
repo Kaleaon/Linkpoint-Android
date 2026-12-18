@@ -917,7 +917,7 @@ internal fun AppearanceStudioLauncherCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SettingsAccentBadge(text = activeGroup.label, accent = cs.secondary)
+                    SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
                     SettingsAccentBadge(
                         text = crtLabel,
                         accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
@@ -1144,7 +1144,7 @@ private fun LiveDesignPreviewCard(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
+                                        SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = cs.secondary)
                                         if (LayoutPacks.isCanonical(activeLayout.key)) {
                                             SettingsAccentBadge(text = "Canonical", accent = cs.primary)
                                         }
@@ -1250,7 +1250,7 @@ private fun LiveDesignPreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.settings_appearance_corners_value, activeLayout.cornerProfile.label),
+                    text = stringResource(R.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1260,7 +1260,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = stringResource(R.string.settings_appearance_density_value, activeLayout.densityProfile.label),
+                    text = stringResource(R.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1270,7 +1270,7 @@ private fun LiveDesignPreviewCard(
                     color = cs.outlineVariant,
                 )
                 Text(
-                    text = stringResource(R.string.settings_appearance_motion_value, activeLayout.motionProfile.label),
+                    text = stringResource(R.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1601,7 +1601,7 @@ private fun AppearanceColourPackSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, activeGroup.label),
+                        text = stringResource(R.string.settings_appearance_picker_tap_any_preset_group_below, stringResource(activeGroup.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1616,7 +1616,7 @@ private fun AppearanceColourPackSection(
         ) {
             for (fam in PaletteFamily.entries) {
                 ThemedHudChip(
-                    label = fam.label,
+                    label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
                     accent = SettingsThemeStyle.presetGroupAccent(fam, cs, lp),
                     role = Role.RadioButton,
@@ -1668,7 +1668,11 @@ private fun AppearanceColourPackSection(
                                 .defaultMinSize(minHeight = 56.dp)
                                 .clickable(
                                     role = Role.Button,
-                                    onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
+                                    onClickLabel = if (isExpanded) {
+                                        "Minimize ${stringResource(group.labelRes)}"
+                                    } else {
+                                        "Expand ${stringResource(group.labelRes)}"
+                                    },
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     val nextExpanded = !isExpanded

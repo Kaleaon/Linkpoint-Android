@@ -925,21 +925,17 @@ internal fun SettingsScreen(
     } else {
         stringResource(R.string.settings_advanced_subtitle_rlva_disabled)
     }
-    val diagnosticsSubtitle = if (autoCapture) {
-        pluralStringResource(
-            R.plurals.settings_diagnostics_subtitle_auto_capture_on,
-            reportCount.size,
-            reportCount.size,
-        )
-    } else {
-        pluralStringResource(
-            R.plurals.settings_diagnostics_subtitle_auto_capture_off,
-            reportCount.size,
-            reportCount.size,
-        )
-    }
+    val diagnosticsSubtitle = pluralStringResource(
+        if (autoCapture) {
+            R.plurals.settings_diagnostics_subtitle_auto_capture_on
+        } else {
+            R.plurals.settings_diagnostics_subtitle_auto_capture_off
+        },
+        reportCount.size,
+        reportCount.size,
+    )
     val (panelSubtitles, panelCategories) = settingsPanelSearchText(
-        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
+        brandSubtitle = "${activeLayout.name} · ${activePalette.name} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
         lovenseSubtitle = lovenseSubtitle,
         advancedSubtitle = advancedSubtitle,
@@ -951,7 +947,8 @@ internal fun SettingsScreen(
             query = searchQuery,
             titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
             subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
-            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() }, categoryProvider = { descriptor -> panelCategories[descriptor.key].orEmpty() },
+            keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() },
+            categoryProvider = { descriptor -> panelCategories[descriptor.key].orEmpty() },
             locale = activeLocale,
         )
     }
@@ -1273,7 +1270,7 @@ internal fun SettingsScreen(
                             SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
                                 val inputCfg by host.worldInput.config.collectAsState()
                                 val connectedPads by host.worldInput.connectedGamepads.collectAsState()
-                                val presetName = remember(inputCfg) { inputCfg.matchingGamepadPreset()?.label ?: "Custom" }
+                                val presetName = stringResource(remember(inputCfg) { inputCfg.matchingGamepadPreset()?.labelRes } ?: R.string.settings_graphics_game_mode_custom)
                                 val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
                                 val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
 
@@ -2032,8 +2029,7 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_DIAGNOSTICS_PANEL_KEY -> item(key = "settings_diagnostics_panel") {
-                                ThemedToolPanel(
-                                    title = stringResource(R.string.settings_diagnostics_panel_title),
+                                SettingsDiagnosticsPanel(
                                     subtitle = diagnosticsSubtitle,
                                     accentColor =
                                     SettingsThemeStyle.sectionAccent(
@@ -2046,37 +2042,67 @@ internal fun SettingsScreen(
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
                                     collapseToggleTestTag = headerTag,
-                                    modifier = Modifier.testTag("settings_diagnostics_panel"),
-                                ) {
-                                    ThemedButton(
-                                        onClick = onOpenDeveloperSettings,
-                                        shape = buttonShape,
-                                        modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("settings_open_developer_settings"),
-                                        variant = ThemedButtonVariant.TONAL,
-                                    ) {
-                                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        val onLabel = stringResource(R.string.world_always_run_state_on)
-                                        val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
-                                        Text(
-                                            stringResource(
-                                                R.string.shell_more_developer_settings_3d_hud_log,
-                                                if (developerMode) onLabel else offLabel,
-                                                if (autoSaveDownloads) onLabel else offLabel,
-                                                if (performanceMonitor) onLabel else offLabel,
-                                            ),
-                                        )
-                                    }
-                                }
+                                    buttonShape = buttonShape,
+                                    developerMode = developerMode,
+                                    autoSaveDownloads = autoSaveDownloads,
+                                    performanceMonitor = performanceMonitor,
+                                    onOpenDeveloperSettings = onOpenDeveloperSettings,
+                                )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDiagnosticsPanel(
+    subtitle: String,
+    accentColor: Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: (() -> Unit)?,
+    collapseToggleTestTag: String?,
+    buttonShape: androidx.compose.ui.graphics.Shape,
+    developerMode: Boolean,
+    autoSaveDownloads: Boolean,
+    performanceMonitor: Boolean,
+    onOpenDeveloperSettings: () -> Unit,
+) {
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_diagnostics_panel_title),
+        subtitle = subtitle,
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag("settings_diagnostics_panel"),
+    ) {
+        ThemedButton(
+            onClick = onOpenDeveloperSettings,
+            shape = buttonShape,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_open_developer_settings"),
+            variant = ThemedButtonVariant.TONAL,
+        ) {
+            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            val onLabel = stringResource(R.string.world_always_run_state_on)
+            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
+            Text(
+                stringResource(
+                    R.string.shell_more_developer_settings_3d_hud_log,
+                    if (developerMode) onLabel else offLabel,
+                    if (autoSaveDownloads) onLabel else offLabel,
+                    if (performanceMonitor) onLabel else offLabel,
+                ),
+            )
         }
     }
 }
