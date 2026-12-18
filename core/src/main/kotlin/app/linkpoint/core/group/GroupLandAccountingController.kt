@@ -13,6 +13,7 @@ import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Outgoing
@@ -46,11 +47,16 @@ class GroupLandAccountingController(
     private val requestAgentDataUpdate: () -> Unit,
     private val requestGroupProfile: (UUID) -> Unit,
     private val onSystemMessage: (String) -> Unit,
-    private val onErrorNotice: (String) -> Unit,
+    private val onErrorNotice: (String) -> Unit = {},
+    private val onTypedErrorNotice: ((SessionNoticeReason, String) -> Unit)? = null,
     private val scope: CoroutineScope? = null,
     private val requestTimeoutMs: Long = DEFAULT_REQUEST_TIMEOUT_MS,
     maxCachedGroups: Int = DeviceTierDefaults.DEFAULT_GROUP_LAND_ACCOUNTING_CACHE_GROUPS_CAP,
 ) {
+    private fun emitErrorNotice(reason: SessionNoticeReason, message: String) {
+        onTypedErrorNotice?.invoke(reason, message)
+        onErrorNotice(message)
+    }
     private class ParcelBuffer(
         val groupId: UUID,
         val transactionId: UUID,
@@ -232,7 +238,10 @@ class GroupLandAccountingController(
         contribution: Int,
     ): GroupContributionResult {
         if (contribution < 0) {
-            onErrorNotice("Land tier contribution must be zero or greater")
+            emitErrorNotice(
+                SessionNoticeReason.GroupLandContributionNegative,
+                "Land tier contribution must be zero or greater",
+            )
             return GroupContributionResult.InvalidAmount
         }
         try {
@@ -248,7 +257,10 @@ class GroupLandAccountingController(
             requestAgentDataUpdate()
             requestGroupProfile(groupId)
         } catch (_: IllegalStateException) {
-            onErrorNotice("Not connected to Second Life")
+            emitErrorNotice(
+                SessionNoticeReason.NotConnected,
+                "Not connected to Second Life",
+            )
             return GroupContributionResult.NotConnected
         }
         onSystemMessage("Updated group land tier contribution to $contribution m²")

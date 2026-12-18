@@ -740,6 +740,7 @@ fun GestureEditorDialog(
     mode: GestureEditMode,
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
@@ -761,7 +762,7 @@ fun GestureEditorDialog(
         projectedAnimations = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_ANIMATION,
-            dispatcher = Dispatchers.Default,
+            dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
         hasLoadedAnimations = true
@@ -781,7 +782,7 @@ fun GestureEditorDialog(
         projectedSounds = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
             items = inv.items,
             assetType = InventoryActionLogic.ASSET_SOUND,
-            dispatcher = Dispatchers.Default,
+            dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
         hasLoadedSounds = true
@@ -861,6 +862,7 @@ fun GestureEditorDialog(
         onReloadAnimations = { animationReloadNonce++ },
         onReloadSounds = { soundReloadNonce++ },
         textFieldModifier = { Modifier.worldTextInputFocus(host.worldInput) },
+        filterDispatcher = filterDispatcher,
         onPreview = { draftAsset, displayName ->
             host.session.executeGestureSteps(
                 ActiveGesture(
@@ -934,11 +936,10 @@ internal fun GestureEditorDialogContent(
     onReloadAnimations: (() -> Unit)? = null,
     onReloadSounds: (() -> Unit)? = null,
     textFieldModifier: () -> Modifier = { Modifier },
-    // Seam for tests: the step-picker filter runs on this dispatcher. Production
-    // keeps the off-main-thread default; tests inject a test dispatcher so the
-    // first filter landing does not depend on the shared Dispatchers.Default
-    // pool being scheduled under CI load.
-    pickerFilterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    // Seam for tests: off-main-thread projection and step-picker filtering run on this
+    // dispatcher. Production keeps the Dispatchers.Default default; tests can inject a
+    // dedicated dispatcher so filtering does not starve on the shared pool under CI load.
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1438,7 +1439,7 @@ internal fun GestureEditorDialogContent(
             onReloadAnimations = onReloadAnimations,
             onReloadSounds = onReloadSounds,
             textFieldModifier = textFieldModifier,
-            pickerFilterDispatcher = pickerFilterDispatcher,
+            filterDispatcher = filterDispatcher,
             onConfirm = { newStep ->
                 steps = if (req.editIndex != null) {
                     GestureEditorLogic.updateStep(steps, req.editIndex, newStep)
@@ -1609,9 +1610,9 @@ private fun GestureStepEditorDialog(
     onReloadAnimations: (() -> Unit)?,
     onReloadSounds: (() -> Unit)?,
     textFieldModifier: () -> Modifier,
-    pickerFilterDispatcher: CoroutineDispatcher,
     onConfirm: (GestureStep) -> Unit,
     onDismiss: () -> Unit,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cs = MaterialTheme.colorScheme
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -1649,7 +1650,7 @@ private fun GestureStepEditorDialog(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_ANIMATION,
                     query = searchQuery,
-                    dispatcher = pickerFilterDispatcher,
+                    dispatcher = filterDispatcher,
                     locale = defaultLocale,
                 )
                 hasFilteredCandidates = true
@@ -1794,7 +1795,7 @@ private fun GestureStepEditorDialog(
                     items = sourceItems,
                     assetType = InventoryActionLogic.ASSET_SOUND,
                     query = searchQuery,
-                    dispatcher = pickerFilterDispatcher,
+                    dispatcher = filterDispatcher,
                     locale = defaultLocale,
                 )
                 hasFilteredCandidates = true

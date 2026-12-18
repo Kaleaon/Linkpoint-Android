@@ -16,6 +16,8 @@ class AppAudioFocusCoordinatorTest {
         var ringtoneAbandonCount: Int = 0
         var tonePreviewRequestCount: Int = 0
         var tonePreviewAbandonCount: Int = 0
+        var spokenReadoutRequestCount: Int = 0
+        var spokenReadoutAbandonCount: Int = 0
         var uiChimeRequestCount: Int = 0
         var uiChimeAbandonCount: Int = 0
         var mediaRequestCount: Int = 0
@@ -23,17 +25,20 @@ class AppAudioFocusCoordinatorTest {
         var nextVoiceResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextRingtoneResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextTonePreviewResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        var nextSpokenReadoutResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextUiChimeResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextMediaResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         val callLog: MutableList<String> = mutableListOf()
         val activeVoiceTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeRingtoneTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeTonePreviewTokens = LinkedHashMap<Long, (Int) -> Unit>()
+        val activeSpokenReadoutTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeUiChimeTokens = LinkedHashSet<Long>()
         val activeMediaTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val abandonedVoiceTokens = mutableListOf<Long>()
         val abandonedRingtoneTokens = mutableListOf<Long>()
         val abandonedTonePreviewTokens = mutableListOf<Long>()
+        val abandonedSpokenReadoutTokens = mutableListOf<Long>()
         val abandonedUiChimeTokens = mutableListOf<Long>()
         val abandonedMediaTokens = mutableListOf<Long>()
 
@@ -103,6 +108,26 @@ class AppAudioFocusCoordinatorTest {
             if (activeTonePreviewTokens.remove(token) != null) {
                 tonePreviewAbandonCount++
                 callLog += "abandonTonePreview"
+            }
+        }
+
+        override fun requestSpokenReadoutFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            spokenReadoutRequestCount++
+            callLog += "requestSpokenReadout"
+            if (nextSpokenReadoutResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeSpokenReadoutTokens.put(token, onFocusChange)
+            }
+            return nextSpokenReadoutResult
+        }
+
+        override fun abandonSpokenReadoutFocus(token: Long) {
+            abandonedSpokenReadoutTokens += token
+            if (activeSpokenReadoutTokens.remove(token) != null) {
+                spokenReadoutAbandonCount++
+                callLog += "abandonSpokenReadout"
             }
         }
 
@@ -1721,5 +1746,113 @@ class AppAudioFocusCoordinatorTest {
             )
             assertEquals(listOf("abandonTonePreview", "requestTonePreview"), bridge.callLog)
         }
+    }
+
+    @Test
+    fun spokenReadoutDucksParcelMediaPreemptsUiChimesAndRestoresMediaOnRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val readoutOwner = Any()
+
+        // While media is idle, a UI chime acquires an external transient token.
+        val chimeLease = coordinator.acquireUiChimeLease()
+        assertTrue(chimeLease != null)
+        assertTrue(bridge.activeUiChimeTokens.isNotEmpty())
+
+        // Spoken readout acquires focus -> preempts and abandons the UI chime token.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) {},
+        )
+        assertTrue(coordinator.isSpokenReadoutFocusActive)
+        assertTrue(bridge.activeUiChimeTokens.isEmpty())
+
+        // UI chimes are blocked while spoken readout is active.
+        assertTrue(coordinator.acquireUiChimeLease() == null)
+        coordinator.abandonSpokenReadoutFocus(readoutOwner)
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+
+        // Now start parcel media -> GAINED.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Spoken readout acquires focus -> ducks parcel media and blocks UI chimes.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) {},
+        )
+        assertTrue(coordinator.isSpokenReadoutFocusActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.acquireUiChimeLease() == null)
+
+        // Normal readout release restores parcel media to GAINED.
+        coordinator.abandonSpokenReadoutFocus(readoutOwner)
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun spokenReadoutIsPreemptedByVoiceTelecomRingtoneAndTonePreview() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val readoutOwner = Any()
+        val readoutLosses = mutableListOf<Int>()
+
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) { readoutLosses += it },
+        )
+        assertTrue(coordinator.isSpokenReadoutFocusActive)
+
+        // Voice preempts spoken readout and notifies loss.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), readoutLosses)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) {},
+        )
+        coordinator.abandonVoiceFocus(voiceOwner)
+
+        // Telecom voice also preempts spoken readout.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) { readoutLosses += it },
+        )
+        coordinator.setTelecomVoiceActive(active = true)
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        assertEquals(2, readoutLosses.size)
+        coordinator.setTelecomVoiceActive(active = false)
+
+        // Foreground ringtone preempts spoken readout.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) { readoutLosses += it },
+        )
+        val ringtoneOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestRingtoneFocus(ringtoneOwner) {},
+        )
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        coordinator.abandonRingtoneFocus(ringtoneOwner)
+
+        // Tone preview preempts spoken readout.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) { readoutLosses += it },
+        )
+        val previewOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(previewOwner) {},
+        )
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        coordinator.abandonTonePreviewFocus(previewOwner)
     }
 }

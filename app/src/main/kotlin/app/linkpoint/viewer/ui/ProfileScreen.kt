@@ -693,9 +693,9 @@ private fun ProfileGroupsCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     groups.forEach { group ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerHigh,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            containerColor = cs.surfaceContainerHigh,
                             border = BorderStroke(1.dp, cs.outlineVariant),
                         ) {
                             Text(

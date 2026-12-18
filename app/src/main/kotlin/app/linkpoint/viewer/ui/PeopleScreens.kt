@@ -11,8 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -163,6 +161,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1476,7 +1476,7 @@ fun FriendsScreen(host: ViewerHost) {
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.cardShape)
                                         .semantics { selected = isSelected }
-                                        .clickable(role = Role.Button) {
+                                        .audioClickable(role = Role.Button) {
                                             if (conferenceSelectMode) {
                                                 if (f.id != host.session.selfId) {
                                                     selectedConferenceIds = if (f.id in selectedConferenceIds) {
@@ -3792,7 +3792,7 @@ private fun ColumnScope.RadarObjectListSection(
                                             },
                                         )
                                     }
-                                    .combinedClickable(
+                                    .audioCombinedClickable(
                                         role = Role.Button,
                                         onClick = {
                                             if (selectedObjectLocalId == obj.localId) {
@@ -4332,7 +4332,7 @@ private fun RadarAvatarCard(
                                 )
                             }
                         }
-                        .combinedClickable(
+                        .audioCombinedClickable(
                             role = Role.Button,
                             onClick = {
                                 if (conferenceSelectMode) {

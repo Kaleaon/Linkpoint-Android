@@ -688,7 +688,7 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
-    fun `ADPF timing fields capture CPU work, GLES swap wait, GPU backpressure inflation, and skipped frames`() {
+    fun `ADPF timing fields exclude healthy GLES swap waits while preserving GPU backpressure inflation and skipped frames`() {
         val coordinator = createCoordinator()
         val _ = coordinator.syncDisplayTelemetry(
             telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
@@ -712,7 +712,7 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(0L, baseline.adpfGpuDurationNanos)
         assertEquals(5_000_000L, baseline.adpfTotalDurationNanos)
 
-        // 2. Healthy GLES frame with swapBuffers wait reports separate CPU and GPU wait durations.
+        // 2. Healthy GLES frame with swapBuffers V-Sync wait (swapInterval == 1) excludes idle wait from ADPF GPU time.
         nowNs += 16_666_667L
         val glesSwapWait = coordinator.recordRenderedFrame(
             frameTimeNanos = nowNs,
@@ -720,11 +720,30 @@ class SharedFramePacingCoordinatorTest {
             gpuWaitNanos = 3_000_000L,
             batterySaverEnabled = false,
             thermalPressure = ThermalPressure.NONE,
+            swapInterval = 1,
         )
         assertFalse(glesSwapWait.deadlineMissed)
+        assertEquals(7_500_000L, glesSwapWait.effectiveFrameDurationNanos)
         assertEquals(4_500_000L, glesSwapWait.adpfCpuDurationNanos)
-        assertEquals(3_000_000L, glesSwapWait.adpfGpuDurationNanos)
-        assertEquals(7_500_000L, glesSwapWait.adpfTotalDurationNanos)
+        assertEquals(0L, glesSwapWait.adpfGpuDurationNanos)
+        assertEquals(4_500_000L, glesSwapWait.adpfTotalDurationNanos)
+
+        // 2b. Healthy GLES frame with swapInterval > 1 (e.g. 30 FPS on 60 Hz panel) also excludes display wait from ADPF GPU time.
+        val glesSwapInterval2 = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs + 33_333_333L,
+            workNanos = 4_500_000L,
+            gpuWaitNanos = 16_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 2,
+        )
+        nowNs += 33_333_333L
+        assertFalse(glesSwapInterval2.deadlineMissed)
+        assertEquals(4_500_000L, glesSwapInterval2.adpfCpuDurationNanos)
+        assertEquals(0L, glesSwapInterval2.adpfGpuDurationNanos)
+        assertEquals(4_500_000L, glesSwapInterval2.adpfTotalDurationNanos)
 
         // 3. Filament explicitGpuFallenBehind inflates ADPF total duration past target interval
         // without fabricating a synthetic GPU duration when gpuWaitNanos is omitted.

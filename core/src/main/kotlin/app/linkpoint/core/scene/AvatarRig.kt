@@ -841,6 +841,7 @@ object AvatarRig {
         shapeMorph: AvatarShapeMorph? = null,
         jointPosOverrides: Map<String, Vec3> = emptyMap(),
         poserOverrides: Map<String, Quat> = emptyMap(),
+        poserPositionOverrides: Map<String, Vec3> = emptyMap(),
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
         proceduralRotations: Map<String, Quat>? = null,
@@ -1098,6 +1099,24 @@ object AvatarRig {
         }
 
         // Layer client-side Black Dragon–inspired Avatar Poser offsets on top of live animation.
+        if (poserPositionOverrides.isNotEmpty()) {
+            for ((jointName, posOff) in poserPositionOverrides) {
+                val idx = JOINT_INDEX[jointName] ?: continue
+                if (!posOff.x.isFinite() || !posOff.y.isFinite() || !posOff.z.isFinite()) continue
+                val i3 = idx * 3
+                val pIdx = parentIndex[idx]
+                if (pIdx < 0) {
+                    localOffsets[i3] += posOff.x
+                    localOffsets[i3 + 1] += posOff.y
+                    localOffsets[i3 + 2] += posOff.z
+                } else {
+                    val p3 = pIdx * 3
+                    localOffsets[i3] += posOff.x * worldScale[p3]
+                    localOffsets[i3 + 1] += posOff.y * worldScale[p3 + 1]
+                    localOffsets[i3 + 2] += posOff.z * worldScale[p3 + 2]
+                }
+            }
+        }
         if (poserOverrides.isNotEmpty()) {
             for ((jointName, delta) in poserOverrides) {
                 val idx = JOINT_INDEX[jointName] ?: continue
@@ -1175,6 +1194,7 @@ object AvatarRig {
         shapeMorph: AvatarShapeMorph? = null,
         jointPosOverrides: Map<String, Vec3> = emptyMap(),
         poserOverrides: Map<String, Quat> = emptyMap(),
+        poserPositionOverrides: Map<String, Vec3> = emptyMap(),
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
         pelvisOffsetZ: Float = 0f,
@@ -1188,6 +1208,7 @@ object AvatarRig {
         shapeMorph = shapeMorph,
         jointPosOverrides = jointPosOverrides,
         poserOverrides = poserOverrides,
+        poserPositionOverrides = poserPositionOverrides,
         collisionPlane = collisionPlane,
         avatarWorldPos = avatarWorldPos,
         pelvisOffsetZ = pelvisOffsetZ,

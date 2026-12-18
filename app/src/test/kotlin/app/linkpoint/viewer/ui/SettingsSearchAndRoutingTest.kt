@@ -38,7 +38,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(18, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(19, SETTINGS_PANEL_DESCRIPTORS.size)
 
         val expectedCollapsed = setOf(
             SETTINGS_LOVENSE_PANEL_KEY,
