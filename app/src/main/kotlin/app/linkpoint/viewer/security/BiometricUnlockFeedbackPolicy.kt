@@ -64,6 +64,31 @@ enum class BiometricUnlockResetEvent {
 }
 
 /**
+ * Generation + in-flight guard for one saved-password unlock attempt at a time.
+ * [begin] returns null while a prompt is already in flight (double-tap cannot
+ * launch a second prompt); [complete] accepts a callback only for the current
+ * generation and only while the form still shows the attempt's account, so a
+ * stale prompt can never write another account's password or feedback.
+ */
+class BiometricUnlockAttemptGuard {
+    private var generation = 0
+    private var inFlightKey: String? = null
+
+    fun begin(accountKey: String): Int? {
+        if (inFlightKey != null) return null
+        inFlightKey = accountKey
+        return ++generation
+    }
+
+    fun complete(attemptGeneration: Int, currentAccountKey: String): Boolean {
+        if (attemptGeneration != generation) return false
+        val accepted = inFlightKey == currentAccountKey
+        inFlightKey = null
+        return accepted
+    }
+}
+
+/**
  * Pure policy for saved-password biometric unlock feedback on the login
  * screen. Selecting a saved profile only populates the form; unlock is
  * always an explicit user action, never a side effect of selection.
