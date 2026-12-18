@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,8 +9,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
+import app.linkpoint.viewer.ui.previewCardContainerColor
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -981,6 +984,109 @@ class LookTokenAndControlContractTest {
         )
         assertEquals(Color.Transparent, transparentDisabled.containerColor)
         assertNull(transparentDisabled.border)
+    }
+
+    @Test
+    fun liveDesignPreviewCardUsesTransparentFillForAllShaderBackedChrome() {
+        val opaqueSurface = Color(0xFF223344)
+        val shaderBacked = setOf(
+            PreviewCardChrome.LIQUID_GLASS,
+            PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+        )
+        for (chrome in PreviewCardChrome.entries) {
+            val resolvedColor = previewCardContainerColor(chrome, opaqueSurface)
+            if (chrome in shaderBacked) {
+                assertEquals(
+                    "$chrome must resolve Color.Transparent so shader backdrop is visible",
+                    Color.Transparent,
+                    resolvedColor,
+                )
+            } else {
+                assertEquals(
+                    "$chrome must preserve cardSurface",
+                    opaqueSurface,
+                    resolvedColor,
+                )
+            }
+        }
+
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.MAC_AQUA)) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(
+                "${pack.key} LiveDesignPreviewCard must use Color.Transparent",
+                Color.Transparent,
+                previewCardContainerColor(look.previewCardChrome, look.cardSurface),
+            )
+        }
+    }
+
+    @Test
+    fun themedCardSurfacePolicyZerosShadowPreservesCallerBorderAndEnforcesFrostedRimContrast() {
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val callerBorder = BorderStroke(2.dp, scheme.primary)
+
+                val defaultPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    shadowElevation = 6.dp,
+                )
+                val explicitBorderPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    border = callerBorder,
+                    shadowElevation = 6.dp,
+                )
+
+                val expectsShader = look.cardSurface != Color.Transparent &&
+                    (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS)
+
+                assertEquals("$tag useShaderBackdrop", expectsShader, defaultPolicy.useShaderBackdrop)
+
+                if (expectsShader) {
+                    assertEquals("$tag shader card surfaceColor must be transparent", Color.Transparent, defaultPolicy.surfaceColor)
+                    assertEquals("$tag shader card must zero shadowElevation", 0.dp, defaultPolicy.shadowElevation)
+                    assertEquals("$tag shader card must zero tonalElevation", 0.dp, defaultPolicy.tonalElevation)
+                    assertNull("$tag shader card with no caller border must not double-draw default border", defaultPolicy.surfaceBorder)
+                    assertEquals("$tag shader card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                    assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
+                } else {
+                    assertEquals("$tag non-shader card preserves shadowElevation", 6.dp, defaultPolicy.shadowElevation)
+                    assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                }
+
+                // Frosted rim border color passed to liquidGlassSurface must meet WCAG 2.2 AA chrome contrast (>= 3.0:1)
+                val contrastRef = if (look.cardSurface == Color.Transparent) scheme.surface else look.cardSurface.copy(alpha = 1f)
+                assertMinContrast(
+                    "$tag ThemedCard frostedRimBorderColor vs cardSurface",
+                    defaultPolicy.frostedRimBorderColor,
+                    contrastRef,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // LocalGlassEffectsEnabled = false fallback must never leave a missing background
+                val fallbackPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    shadowElevation = 4.dp,
+                )
+                assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && look.cardSurface != Color.Transparent) {
+                    assertEquals("$tag frosted fallback must be opaque", 1f, fallbackPolicy.surfaceColor.alpha, 0.001f)
+                }
+            }
+        }
     }
 
     private fun assertMinContrast(
