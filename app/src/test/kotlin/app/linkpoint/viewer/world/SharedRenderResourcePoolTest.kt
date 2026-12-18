@@ -564,7 +564,7 @@ class SharedRenderResourcePoolTest {
             "GLES particle pass must upload textures before glDrawElements",
             Regex(
                 "// Pre-upload particle textures[\\s\\S]*?" +
-                    "particlePacker\\.dispatch\\(particleData, particleDrawSink\\)",
+                    "packer\\.dispatch\\(data, particleDrawSink\\)",
             ).containsMatchIn(glesEnv) &&
                 glesEnv.contains(
                     "GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)",
