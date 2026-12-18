@@ -77,6 +77,8 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -1213,7 +1215,7 @@ internal fun GestureEditorDialogContent(
                 if (isReadOnly) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = cs.secondaryContainer.copy(alpha = 0.7f),
+                        color = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}

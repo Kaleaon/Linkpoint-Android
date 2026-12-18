@@ -109,16 +109,21 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -2377,3 +2382,21 @@ fun ThemedClickableSurface(
         )
     }
 }
+
+/**
+ * Returns an opaque, WCAG 2.1 AA contrast-verified `(container, content)` pair for
+ * high-emphasis surfaces (active shell tabs, alert banners, status cards, and badges).
+ */
+@Composable
+fun themedOpaqueContainerColors(tone: ContainerTone): ContrastSafeContainerColors = MaterialTheme.colorScheme.opaqueContainerColors(tone)
+
+/**
+ * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
+ * and verified at >= 4.5:1 WCAG 2.1 AA contrast against `onSurface`, `onSurfaceVariant`, and
+ * `primary` when composited over `surface` and `surfaceContainerHigh`.
+ */
+@Composable
+fun themedSubtleContainerTint(
+    tone: ContainerTone,
+    alpha: Float = MAX_SUBTLE_CONTAINER_TINT_ALPHA,
+): Color = MaterialTheme.colorScheme.subtleContainerTint(tone, alpha)
