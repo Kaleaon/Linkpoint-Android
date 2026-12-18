@@ -283,7 +283,7 @@ fun ThemedDialog(
     widthFraction: Float = 0.92f,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
-    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
@@ -369,7 +369,7 @@ internal fun ThemedDialog(
     widthFraction: Float = 0.92f,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
-    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
@@ -432,7 +432,7 @@ internal fun ThemedDialog(
             }
             val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
             val baseModifier = modifier
-                .then(if (!properties.decorFitsSystemWindows) Modifier.safeAreaChromePadding() else Modifier)
+                .safeAreaChromePadding()
                 .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
                 .fillMaxWidth(widthFraction)
                 .then(
