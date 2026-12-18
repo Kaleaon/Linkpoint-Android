@@ -506,7 +506,7 @@ class Prefs(
 
     /** Privacy toggle controlling Android AppSearch indexing of landmarks, friends, and outfits. */
     var systemSearchIndexingEnabled: Boolean
-        get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, true)
+        get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
         set(v) = sp.edit { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
 
     var antiAliasingMode: AntiAliasingMode
