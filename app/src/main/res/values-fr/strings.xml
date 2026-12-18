@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">Déconnecté par le simulateur : %1$s</string>
     <string name="core_disconnect_kicked_generic">Vous avez été déconnecté par le simulateur</string>
     <string name="core_disconnect_simulator_unresponsive">Connexion au simulateur perdue (aucune réponse)</string>
+    <string name="core_error_capability_unavailable">Cette fonctionnalité est actuellement indisponible dans cette région.</string>
+    <string name="core_error_generic">Une erreur s’est produite. Veuillez réessayer.</string>
+    <string name="core_error_offline">Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez.</string>
+    <string name="core_error_server_request_failed">Le serveur n’a pas pu traiter cette requête. Veuillez réessayer.</string>
+    <string name="core_error_timeout">La requête a expiré. Veuillez réessayer.</string>
     <string name="core_login_account_disabled">Le compte est suspendu ou désactivé</string>
     <string name="core_login_already_logged_in">Le compte est encore en cours de déconnexion d\'une autre session. Patientez un instant et réessayez.</string>
     <string name="core_login_bad_credentials">Nom d\'utilisateur ou mot de passe incorrect</string>
@@ -1258,6 +1263,11 @@
     <string name="qs_tile_voice_mic_live">Micro actif</string>
     <string name="qs_tile_voice_mute_label">Voix Linkpoint</string>
     <string name="qs_tile_voice_off">Voix désactivée</string>
+    <string name="quick_reply_dismiss">Ignorer</string>
+    <string name="quick_reply_hint">Répondre…</string>
+    <string name="quick_reply_new_messages">%1$d nouveaux messages</string>
+    <string name="quick_reply_open">Ouvrir</string>
+    <string name="quick_reply_send">Envoyer</string>
     <string name="radar_alert_anonymous_resident">Quelqu\'un</string>
     <string name="radar_alert_background_desc">Désactivé par défaut pour limiter les alertes</string>
     <string name="radar_alert_background_title">Notifications en arrière-plan</string>

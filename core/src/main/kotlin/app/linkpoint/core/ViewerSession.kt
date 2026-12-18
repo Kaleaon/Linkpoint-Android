@@ -8,6 +8,7 @@ import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
+import app.linkpoint.core.chat.TypingPeerTracker
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -1767,6 +1768,38 @@ class ViewerSession(
 
     /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
+    private val typingPeerTracker = TypingPeerTracker()
+
+    /**
+     * Records an inbound 1-to-1 IM typing signal. A start (or a repeated
+     * start, which some clients send while typing continues) refreshes
+     * the peer's expiry deadline; a stop or a delivered message clears
+     * it. Peers whose stop never arrives — peer crash, lost packet,
+     * offline queue replay — expire instead of showing as typing for
+     * the rest of the session.
+     */
+    internal fun noteTypingPeer(from: UUID, typing: Boolean) {
+        if (from == Messages.NULL_UUID || from == agentIdBacking) return
+        if (!typing) {
+            typingPeerTracker.noteStop(from)
+            _typingPeers.update { it - from }
+            return
+        }
+        val deadline = typingPeerTracker.noteStart(from, clock())
+        _typingPeers.update { it + from }
+        scope.launch {
+            delay((deadline - clock()).coerceAtLeast(1L))
+            val expired = typingPeerTracker.expireDue(clock())
+            if (expired.isNotEmpty()) {
+                _typingPeers.update { it - expired }
+            }
+        }
+    }
+
+    internal fun clearTypingPeers() {
+        typingPeerTracker.clear()
+        _typingPeers.value = emptySet()
+    }
     private val outgoingTypingLock = Any()
     private var localChatTypingActive = false
     private var activeTypingAnimationId: UUID? = null
@@ -3272,6 +3305,17 @@ class ViewerSession(
     /** Returns `true` if [groupId] has completed session startup on the current circuit. */
     fun isGroupSessionReady(groupId: UUID): Boolean = groupId in _readyGroupSessions.value
 
+    private val _groupSessionStartSettledCount = MutableStateFlow(0L)
+
+    /**
+     * Monotonic count of group-session start attempts whose completion has been fully
+     * processed: `ChatSessionRequest` success, failure with UDP fallback, stale-epoch /
+     * disconnected discard, or synchronous UDP `SESSION_GROUP_START` fallback. Lets an
+     * observer barrier on "the in-flight start attempt finished being handled" before
+     * asserting on [readyGroupSessions], instead of racing the completion coroutine.
+     */
+    val groupSessionStartSettledCount: StateFlow<Long> = _groupSessionStartSettledCount
+
     init {
         scope.launch(Dispatchers.IO) {
             combine(
@@ -3470,14 +3514,20 @@ class ViewerSession(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join spatial voice")
+            }
             false
         }
     }
 
     /** Switch back to the active/recent multiagent call if one exists. */
     suspend fun switchToActiveCall(): Boolean {
-        val call = _activeMultiagentCall.value ?: return false
+        val call = _activeMultiagentCall.value ?: run {
+            voice.reportFailure("No active voice call to switch to")
+            return false
+        }
         return joinMultiagentCall(call)
     }
 
@@ -3497,8 +3547,11 @@ class ViewerSession(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             _activeVoiceChannelLabel.value = null
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join voice call")
+            }
             false
         }
     }
@@ -4115,7 +4168,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             }
-            _typingPeers.value = emptySet()
+            clearTypingPeers()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             val libraryRootFolderId = result.libraryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -28257,46 +28310,50 @@ class ViewerSession(
         if (!shouldStart) return
         if (capUrl != null) {
             scope.launch {
-                val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
-                if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
-                    return@launch
-                }
-                if (ok) {
-                    if (
-                        startedGroupSessions.replace(
-                            groupId,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
-                        )
-                    ) {
-                        markGroupSessionReady(groupId)
+                try {
+                    val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
+                    if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
+                        return@launch
                     }
-                } else {
-                    if (
-                        startedGroupSessions.replace(
-                            groupId,
-                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
-                            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
-                        )
-                    ) {
-                        if (!isUpgrade) {
-                            val activeLogin = login
-                            if (activeLogin != null) {
-                                circuit?.send(
-                                    Messages.instantMessage(
-                                        agentId = agentId,
-                                        sessionId = sessionId,
-                                        fromName = activeLogin.fullName,
-                                        toId = groupId,
-                                        text = "",
-                                        dialog = ImDialog.SESSION_GROUP_START,
-                                        sessionIdForIm = groupId,
-                                    ),
-                                )
-                            }
+                    if (ok) {
+                        if (
+                            startedGroupSessions.replace(
+                                groupId,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+                            )
+                        ) {
+                            markGroupSessionReady(groupId)
                         }
-                        markGroupSessionReady(groupId)
+                    } else {
+                        if (
+                            startedGroupSessions.replace(
+                                groupId,
+                                GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                                GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                            )
+                        ) {
+                            if (!isUpgrade) {
+                                val activeLogin = login
+                                if (activeLogin != null) {
+                                    circuit?.send(
+                                        Messages.instantMessage(
+                                            agentId = agentId,
+                                            sessionId = sessionId,
+                                            fromName = activeLogin.fullName,
+                                            toId = groupId,
+                                            text = "",
+                                            dialog = ImDialog.SESSION_GROUP_START,
+                                            sessionIdForIm = groupId,
+                                        ),
+                                    )
+                                }
+                            }
+                            markGroupSessionReady(groupId)
+                        }
                     }
+                } finally {
+                    _groupSessionStartSettledCount.update { it + 1L }
                 }
             }
         } else {
@@ -28314,6 +28371,7 @@ class ViewerSession(
             if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
                 markGroupSessionReady(groupId)
             }
+            _groupSessionStartSettledCount.update { it + 1L }
         }
     }
 
@@ -31075,7 +31133,7 @@ class ViewerSession(
             _nearby.value = emptyList()
             coarse = null
             radarPresenceTracker.reset()
-            _typingPeers.value = emptySet()
+            clearTypingPeers()
             resetOutgoingTypingState()
             expireSessionBoundNotifications()
             clearRegionRestartState(resolutionSummary = "Session disconnected")

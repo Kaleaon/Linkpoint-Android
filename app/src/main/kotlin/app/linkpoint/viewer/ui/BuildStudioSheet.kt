@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -169,15 +170,16 @@ import kotlin.math.roundToInt
 
 enum class BuildStudioTab(
     val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    CREATE("Create"),
-    OBJECT("Object"),
-    PERMISSIONS("Perms"),
-    SHAPE("Shape"),
-    TEXTURE("Texture"),
-    CONTENTS("Contents"),
-    FEATURES("Features"),
-    ALIGN("Align"),
+    CREATE("Create", labelRes = R.string.enum_build_studio_tab_create),
+    OBJECT("Object", labelRes = R.string.enum_build_studio_tab_object),
+    PERMISSIONS("Perms", labelRes = R.string.enum_build_studio_tab_permissions),
+    SHAPE("Shape", labelRes = R.string.enum_build_studio_tab_shape),
+    TEXTURE("Texture", labelRes = R.string.enum_build_studio_tab_texture),
+    CONTENTS("Contents", labelRes = R.string.enum_build_studio_tab_contents),
+    FEATURES("Features", labelRes = R.string.enum_build_studio_tab_features),
+    ALIGN("Align", labelRes = R.string.enum_build_studio_tab_align),
 }
 
 internal enum class BuildEditKind {
@@ -1686,7 +1688,7 @@ fun BuildStudioSheet(
                     app.linkpoint.viewer.SubViewEntry(
                         id = tab.name.lowercase(),
                         label = tabLabel,
-                        shortLabel = tab.label.take(3).uppercase(),
+                        shortLabel = tabLabel.take(3).uppercase(),
                         code = "0${idx + 1}",
                     )
                 }
@@ -1799,7 +1801,7 @@ fun BuildStudioSheet(
                                             setStatus(resources.getString(R.string.world_build_studio_status_changed_shape, preset.label))
                                         }
                                     },
-                                    label = { Text(preset.label) },
+                                    label = { Text(stringResource(preset.labelRes())) },
                                 )
                             }
                         }
@@ -2274,8 +2276,9 @@ private fun BuildStudioCreateTab(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         for (preset in PrimPreset.entries) {
+            val presetLabel = stringResource(preset.labelRes())
             ThemedHudChip(
-                label = preset.label,
+                label = presetLabel,
                 icon = Icons.Filled.AddBox,
                 enabled = isConnected,
                 onClick = {
@@ -2287,7 +2290,7 @@ private fun BuildStudioCreateTab(
                             session.rezPrim(preset)
                         }
                     ) {
-                        onStatus(resources.getString(R.string.world_build_studio_status_rezzed_preset, preset.label), false)
+                        onStatus(resources.getString(R.string.world_build_studio_status_rezzed_preset, presetLabel), false)
                     }
                 },
                 modifier =

@@ -11,18 +11,18 @@ import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
-import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.core.net.NetworkMonitor
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Bridges Android [ConnectivityManager] default-network callbacks into Linkpoint's
- * [BasicNetworkMonitor] so offline queueing, interface handoff detection (Wi-Fi <-> cellular),
+ * [NetworkMonitor] so offline queueing, interface handoff detection (Wi-Fi <-> cellular),
  * and automatic reconnect recovery/bug-report flushes react in real time. Requires only normal
  * install-time `ACCESS_NETWORK_STATE`.
  */
 class AndroidConnectivityObserver internal constructor(
     private val connectivityAccess: ConnectivityAccess?,
-    private val networkMonitor: BasicNetworkMonitor,
+    private val networkMonitor: NetworkMonitor,
     private val registrar: NetworkCallbackRegistrar?,
     private val capabilityReader: (NetworkCapabilities, Int) -> Boolean = { caps, cap -> caps.hasCapability(cap) },
     private val dozeStateAccess: DozeStateAccess? = null,
@@ -31,7 +31,7 @@ class AndroidConnectivityObserver internal constructor(
 ) {
     internal constructor(
         cm: ConnectivityManager?,
-        networkMonitor: BasicNetworkMonitor,
+        networkMonitor: NetworkMonitor,
         registrar: NetworkCallbackRegistrar?,
     ) : this(
         connectivityAccess = cm?.let(::SystemConnectivityAccess),
@@ -41,7 +41,7 @@ class AndroidConnectivityObserver internal constructor(
 
     constructor(
         context: Context?,
-        networkMonitor: BasicNetworkMonitor,
+        networkMonitor: NetworkMonitor,
     ) : this(
         connectivityAccess = runCatching {
             context?.getSystemService(ConnectivityManager::class.java)?.let(::SystemConnectivityAccess)
@@ -175,10 +175,10 @@ class AndroidConnectivityObserver internal constructor(
         onDozeExit?.invoke()
     }
 
-    /** Monotonic handover / connectivity-restoration counter backed by [BasicNetworkMonitor.networkGeneration]. */
+    /** Monotonic handover / connectivity-restoration counter backed by [NetworkMonitor.networkGeneration]. */
     val handoverCount: StateFlow<Long> get() = networkMonitor.networkGeneration
 
-    /** Reactive metered-network indicator backed by [BasicNetworkMonitor.isMetered]. */
+    /** Reactive metered-network indicator backed by [NetworkMonitor.isMetered]. */
     val isMetered: StateFlow<Boolean> get() = networkMonitor.isMetered
 
     /**

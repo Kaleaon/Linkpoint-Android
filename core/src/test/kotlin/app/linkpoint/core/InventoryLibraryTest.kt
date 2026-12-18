@@ -34,8 +34,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -256,12 +256,20 @@ class InventoryLibraryTest {
             assertTrue(login.librarySkeleton.size >= 3)
 
             session.connect(login)
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (
-                System.currentTimeMillis() < deadline &&
-                (session.state.value != ConnectionState.CONNECTED || "FetchLibDescendents2" !in session.capabilities.value)
-            ) {
-                delay(25)
+            // State-driven wait on the two StateFlows the poll read, same combined
+            // 5_000ms guard: wakes on the CONNECTED / capability emissions instead
+            // of delay(25) polling, and labels the last state/caps on timeout.
+            try {
+                val _ = combine(session.state, session.capabilities) { state, caps -> state to caps }
+                    .awaitFirst(timeoutMs = 5_000L, what = "CONNECTED with FetchLibDescendents2 cap") { (state, caps) ->
+                        state == ConnectionState.CONNECTED && "FetchLibDescendents2" in caps
+                    }
+            } catch (e: AssertionError) {
+                throw AssertionError(
+                    "session did not connect with FetchLibDescendents2 " +
+                        "(state=${session.state.value}, caps=${session.capabilities.value.keys})",
+                    e,
+                )
             }
             assertEquals(ConnectionState.CONNECTED, session.state.value)
             assertTrue("FetchLibDescendents2" in session.capabilities.value)
@@ -276,13 +284,13 @@ class InventoryLibraryTest {
 
             // 1. Background crawl must skip Library folders and exclude them from InventoryCrawlProgress.
             session.startInventoryCrawl()
-            val crawlDeadline = System.currentTimeMillis() + 4_000L
-            while (
-                System.currentTimeMillis() < crawlDeadline &&
-                (session.inventoryCrawlProgress.value.totalFolders == 0 || session.inventoryCrawlProgress.value.isCrawling)
-            ) {
-                delay(25)
-            }
+            // totalFolders>0 cannot hold before the crawl publishes progress, and
+            // isCrawling=false after that is terminal, so the Library-exclusion
+            // assertions below see the finished crawl. Same 4_000ms guard.
+            val _ = session.inventoryCrawlProgress.awaitState(
+                timeoutMs = 4_000L,
+                what = "library-excluding crawl to finish",
+            ) { it.totalFolders > 0 && !it.isCrawling }
             val crawlProgress = session.inventoryCrawlProgress.value
             assertEquals(session.inventory.value.personalFolderCount(), crawlProgress.totalFolders)
             assertFalse("Library root should not be auto-crawled", libRoot in session.inventory.value.loaded)
@@ -330,13 +338,12 @@ class InventoryLibraryTest {
 
             // 5. Copy Library item into personal folder (sends oldAgentId = libraryOwnerId).
             session.copyInventoryItemAsync(starterItem.id, personalObjects.id)
-            val copiedDeadline = System.currentTimeMillis() + 3_000L
-            while (
-                System.currentTimeMillis() < copiedDeadline &&
-                session.inventory.value.items[personalObjects.id].orEmpty().none { it.name == starterItem.name }
-            ) {
-                delay(25)
-            }
+            // Inventory StateFlow emission is the wakeup; same 3_000ms guard, with
+            // the last inventory value in the timeout diagnostic.
+            val _ = session.inventory.awaitState(
+                timeoutMs = 3_000L,
+                what = "copied Library item '${starterItem.name}' in personal Objects",
+            ) { it.items[personalObjects.id].orEmpty().any { item -> item.name == starterItem.name } }
             assertTrue(
                 "Copied Library item should appear in personal Objects folder",
                 session.inventory.value.items[personalObjects.id].orEmpty().any { it.name == starterItem.name },
