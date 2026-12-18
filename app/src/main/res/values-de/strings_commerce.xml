@@ -280,6 +280,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF-2.0-Pipeline</string>
     <string name="commerce_upload_copied">Kopiert</string>
     <string name="commerce_upload_copy_uuid">UUID kopieren</string>
+    <string name="commerce_upload_error_empty_payload">Kodierte Nutzdaten sind leer; Asset-Datei erneut auswählen.</string>
+    <string name="commerce_upload_error_open_output_stream">Ausgabestream konnte nicht geöffnet werden</string>
+    <string name="commerce_upload_error_save_glb">.glb konnte nicht gespeichert werden: %1$s</string>
+    <string name="commerce_upload_error_write_failed">Schreibvorgang fehlgeschlagen</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF-2.0-Mesh-Pipeline</string>
     <string name="commerce_upload_hide_gltf_json">Konvertiertes glTF-2.0-JSON ausblenden</string>
     <string name="commerce_upload_inspect_gltf_json">Konvertiertes glTF-2.0-JSON prüfen</string>
@@ -287,6 +291,15 @@
     <string name="commerce_upload_lsl_preflight_title">LSL-Skript-Vorprüfung</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSIKHÜLLE</string>
     <string name="commerce_upload_notecard_preflight_title">Notizkarten-Vorprüfung</string>
+    <string name="commerce_upload_notice_cancelled">Upload abgebrochen — keine L$ berechnet.</string>
+    <string name="commerce_upload_notice_conversion_options_updated">Konvertierungsoptionen aktualisiert — tippe auf .dae → glTF 2.0 konvertieren, bevor du ein Angebot anforderst.</string>
+    <string name="commerce_upload_notice_copied_uuid">UUID %1$s in die Zwischenablage kopiert.</string>
+    <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 kodiert (%1$s, Priorität %2$d).</string>
+    <string name="commerce_upload_notice_encoded_j2c">In JPEG2000 .j2c kodiert (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_packaged_mesh">Multi-LOD-LLMesh gepackt (%1$d High-Tris, %2$d Hüllen-Vertices).</string>
+    <string name="commerce_upload_notice_quoted">Server meldete %1$s für \"%2$s\".</string>
+    <string name="commerce_upload_notice_saved_glb">Konvertierte glTF-2.0-Binärdatei gespeichert (%1$s).</string>
+    <string name="commerce_upload_notice_uploaded">\"%1$s\" nach %2$s hochgeladen (Inventar &amp; L$-Guthaben aktualisiert).</string>
     <string name="commerce_upload_preflight_healthy">3D-Vorprüfung: Normalen, Drehsinn und UV-Koordinaten sind in Ordnung.</string>
     <string name="commerce_upload_preflight_warning">3D-Vorprüfungswarnung: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Zitierte Gebühr: %1$s → Verbleibend: %2$s</string>

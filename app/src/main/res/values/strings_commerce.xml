@@ -279,6 +279,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF 2.0 Pipeline</string>
     <string name="commerce_upload_copied">Copied</string>
     <string name="commerce_upload_copy_uuid">Copy UUID</string>
+    <string name="commerce_upload_error_empty_payload">Encoded payload is empty; re-select the asset file.</string>
+    <string name="commerce_upload_error_open_output_stream">Could not open output stream</string>
+    <string name="commerce_upload_error_save_glb">Could not save .glb: %1$s</string>
+    <string name="commerce_upload_error_write_failed">write failed</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 Mesh Pipeline</string>
     <string name="commerce_upload_hide_gltf_json">Hide Converted glTF 2.0 JSON</string>
     <string name="commerce_upload_inspect_gltf_json">Inspect Converted glTF 2.0 JSON</string>
@@ -286,6 +290,15 @@
     <string name="commerce_upload_lsl_preflight_title">LSL Script Pre-Flight</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Notecard Pre-Flight</string>
+    <string name="commerce_upload_notice_cancelled">Upload cancelled — no L$ was charged.</string>
+    <string name="commerce_upload_notice_conversion_options_updated">Conversion options updated — tap Convert .dae → glTF 2.0 before requesting a quote.</string>
+    <string name="commerce_upload_notice_copied_uuid">Copied UUID %1$s to clipboard.</string>
+    <string name="commerce_upload_notice_encoded_bvh">Encoded BVH → SL .anim v1.0 (%1$s, priority %2$d).</string>
+    <string name="commerce_upload_notice_encoded_j2c">Encoded to JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_packaged_mesh">Packaged Multi-LOD LLMesh (%1$d high tris, %2$d hull verts).</string>
+    <string name="commerce_upload_notice_quoted">Server quoted %1$s for \"%2$s\".</string>
+    <string name="commerce_upload_notice_saved_glb">Saved converted glTF 2.0 binary (%1$s).</string>
+    <string name="commerce_upload_notice_uploaded">Uploaded \"%1$s\" to %2$s (inventory &amp; L$ balance refreshed).</string>
     <string name="commerce_upload_preflight_healthy">3D Pre-Flight Check: Normals, winding, and UV coordinates look healthy.</string>
     <string name="commerce_upload_preflight_warning">3D Pre-Flight Warning: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>

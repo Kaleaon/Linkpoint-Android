@@ -39,7 +39,9 @@ data class UnderwaterCausticsConfig(
 }
 
 /**
- * Pure-JVM tier and power-guardrail policy for procedural underwater caustics.
+ * Pure-JVM tier and power-guardrail policy for procedural underwater caustics, mapping
+ * [DeviceTier] and the 7-step graphics preset level (`0` = Low, `1` = Low-Mid, `2` = Mid,
+ * `3` = Mid-High, `4` = High, `5` = High-Ultra, `6` = Ultra) to an [UnderwaterCausticsConfig].
  */
 object UnderwaterCausticsPolicy {
     fun resolve(
@@ -51,14 +53,14 @@ object UnderwaterCausticsPolicy {
     ): UnderwaterCausticsConfig {
         if (
             deviceTier == DeviceTier.CONSTRAINED ||
-            presetLevel <= 0 ||
+            presetLevel <= 1 ||
             batterySaverEnabled ||
             thermalThrottling ||
             conserveMode
         ) {
             return UnderwaterCausticsConfig.DISABLED
         }
-        return if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 2) {
+        return if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4) {
             UnderwaterCausticsConfig.HIGH
         } else {
             UnderwaterCausticsConfig.STANDARD

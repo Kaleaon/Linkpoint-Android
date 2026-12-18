@@ -542,6 +542,7 @@
     <string name="shell_bug_report_bug_collector_https_endpoint">バグコレクターHTTPSエンドポイント</string>
     <string name="shell_bug_report_capabilities">能力(%1$s): %2$s</string>
     <string name="shell_bug_report_captured_section">記録済みレポート (%1$d)</string>
+    <string name="shell_bug_report_captured_test">匿名化されたテスト用バグ報告を取得しました。</string>
     <string name="shell_bug_report_capturing_and_sending">記録して送信中…</string>
     <string name="shell_bug_report_circuit">回路: %1$s</string>
     <string name="shell_bug_report_clear">クリア</string>
@@ -555,9 +556,11 @@
     <string name="shell_bug_report_confirm_clear_shader_cache_action">明確なキャッシュ</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">コンパイルされたモバイル.filamatシェーダーキャッシュファイルをすべて削除します。次の3Dビューロードで再コンパイルされます。</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">明確なシェーダーのキャッシュ?</string>
+    <string name="shell_bug_report_copied_fingerprint">レポート %1$s をクリップボードにコピーしました。</string>
     <string name="shell_bug_report_copy_markdown">マークダウンのコピー</string>
     <string name="shell_bug_report_copy_report">コピーレポート</string>
     <string name="shell_bug_report_copy_report_cd">レポートをコピー</string>
+    <string name="shell_bug_report_could_not_load_image">選択した画像を読み込めませんでした。</string>
     <string name="shell_bug_report_crash_banner_title">クラッシュを検出 — バグレポートを送信</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">カスタム .mat シェーダーは、ネイティブのオンデバイスをモバイル OpenGL ES .filamat バイナリとキャッシュの永続化にコンパイルします。</string>
     <string name="shell_bug_report_delete_report_cd">レポートを削除</string>
@@ -566,6 +569,7 @@
 リージョン: %4$s · テーマ: %5$s/%6$s · マテリアル: %7$d</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">クラッシュレポートの通知を閉じる</string>
     <string name="shell_bug_report_downloads">ダウンロード: %1$s</string>
+    <string name="shell_bug_report_downloads_export_failed">ダウンロードへのエクスポートに失敗しました: %1$s</string>
     <string name="shell_bug_report_endpoint_must_be_a_valid">エンドポイントは有効な https:// URL（ローカルテスト時は http://localhost）である必要があります。</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">3DワールドタブでFilamentを初期化し、ライブマテリアルメトリックを出力します。</string>
     <plurals name="shell_bug_report_env_profile_matches">
@@ -626,10 +630,12 @@
     <string name="shell_bug_report_save_all_downloads_cd">記録済みの全バグレポートをダウンロードフォルダに保存</string>
     <string name="shell_bug_report_save_crash_downloads_cd">クラッシュレポートをダウンロードフォルダに保存</string>
     <string name="shell_bug_report_save_endpoint">エンドポイントの保存</string>
+    <string name="shell_bug_report_save_failed">保存に失敗しました: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">手動バグレポートをダウンロードフォルダに保存</string>
     <string name="shell_bug_report_save_report_downloads_cd">レポートをダウンロードに保存</string>
     <string name="shell_bug_report_save_snapshot">スナップショットを保存</string>
     <string name="shell_bug_report_save_to_downloads">ダウンロードに保存</string>
+    <string name="shell_bug_report_saved_to">%1$sに保存しました</string>
     <string name="shell_bug_report_scan_loaded_meshes">読み込み済み3Dメッシュをスキャン</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">3Dメッシュ、スカルプマップ、手続き型プライム、および逆にUV座標、負のスケーリングを反転させたノーマル/巻上げのためのリグのバインド形状のマトリクスをロードしたスキャン。</string>
     <string name="shell_bug_report_send_bug_report">バグ報告の送信</string>
@@ -643,6 +649,9 @@
     <string name="shell_bug_report_send_pending_now">保留中のレポートを今すぐ送信 (%1$d)</string>
     <string name="shell_bug_report_send_pending_now_cd">未送信のバグレポートを設定済みログエンドポイントへ今すぐ送信</string>
     <string name="shell_bug_report_send_to_endpoint">報告エンドポイントへ送信</string>
+    <plurals name="shell_bug_report_sending_pending">
+        <item quantity="other">保留中のレポート%1$d件を送信しています…</item>
+    </plurals>
     <string name="shell_bug_report_sending_reports">レポートを送信中…</string>
     <string name="shell_bug_report_sending_to_endpoint">エンドポイントへ送信中…</string>
     <string name="shell_bug_report_session_diag_profile_title">セッション診断 · %1$s</string>
@@ -652,6 +661,7 @@
     <string name="shell_bug_report_share_report_cd">レポートを共有</string>
     <string name="shell_bug_report_short_summary">ショート・サマリー</string>
     <string name="shell_bug_report_snapshot_attached_cd">%1$s に添付されたスナップショット</string>
+    <string name="shell_bug_report_snapshot_attached_dims">スナップショット（%1$dx%2$d）をバグ報告に添付しました。</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">下から画像を選択するか、3Dワールド / フォトツールで撮影してください。</string>
     <string name="shell_bug_report_status_error">エラー</string>
@@ -677,6 +687,21 @@
     <string name="shell_design_pack_link">リンクについて</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGCの特長</string>
+    <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
+    <string name="shell_dest_account_saved">ローカルアカウント %1$s を保存しました。</string>
+    <string name="shell_dest_invalid_input">無効な入力</string>
+    <string name="shell_dest_oar_export_failed">OARエクスポートに失敗しました: %1$s</string>
+    <plurals name="shell_dest_oar_exported">
+        <item quantity="other">%1$d個のプリムをエクスポートしました（%2$s）。</item>
+    </plurals>
+    <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
+    <plurals name="shell_dest_oar_imported">
+        <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
+    </plurals>
+    <string name="shell_dest_oar_open_failed">出力先OARファイルを開けませんでした</string>
+    <string name="shell_dest_password_reset_failed">パスワードのリセットに失敗しました: %1$s</string>
+    <string name="shell_dest_password_updated">%1$sのパスワードを更新しました。</string>
+    <string name="shell_dest_unknown_error">不明なエラー</string>
     <string name="shell_dev_3d_hud_active_subtitle">ワールド画面にフローティング3Dインスペクターを表示中</string>
     <string name="shell_dev_3d_hud_disabled_summary">無効 — ワールド画面から3Dオブジェクト検査、レイヤー分離フィルター、自己診断HUDを隠します。</string>
     <string name="shell_dev_3d_hud_enabled_summary">有効 — タップ検査、レイヤー分離、メッシュ整合性チェック、自己診断スキャン用のフローティング3Dボタンを表示します。</string>
@@ -712,6 +737,7 @@
     <string name="shell_grid_splash_endpoint_reset_password">パスワードの再設定</string>
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
+    <string name="shell_grid_splash_http_error">ページが HTTP %1$s を返しました</string>
     <string name="shell_grid_splash_live_status_unavailable">ライブステータスを取得できません</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">%1$s では、デスチネーションガイド URL が構成されていません。</string>
     <string name="shell_grid_splash_note">注意: %1$s</string>
@@ -722,6 +748,7 @@
     <string name="shell_grid_splash_refresh_info_cd">グリッド情報を更新</string>
     <string name="shell_grid_splash_refresh_live_grid_info">ライブグリッド情報を更新</string>
     <string name="shell_grid_splash_reload">リロード</string>
+    <string name="shell_grid_splash_renderer_closed">Webプレビューレンダラーが終了しました。再読み込みまたはブラウザーで開くをタップしてください。</string>
     <string name="shell_grid_splash_start_destination_selected">選択した目的地の開始</string>
     <string name="shell_grid_splash_status">ステータス: %1$s</string>
     <string name="shell_grid_splash_subtitle">グリッド最新情報とおすすめスポット</string>
@@ -834,6 +861,8 @@
     <string name="shell_login_password_not_saved_disclosure">パスワードはグリッドのログインサービスにのみ送信され、このデバイスには保存されません。</string>
     <string name="shell_login_password_optional">パスワード(任意)</string>
     <string name="shell_login_password_saved_disclosure">保存されたパスワードとMFAハッシュはAndroid Keystoreで暗号化され、選択したグリッドにのみ送信されます。</string>
+    <string name="shell_login_qr_destination_set">目的地を設定しました: %1$s</string>
+    <string name="shell_login_qr_mcp_hint">MCP QRコードは外部AIクライアントでスキャンします。</string>
     <string name="shell_login_read_the_terms_of_service">%1$s サービスの利用規約を読む</string>
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
     <string name="shell_login_remember_name">このデバイスに名前を記憶する</string>
@@ -865,6 +894,10 @@
     <string name="shell_login_world_offline_planet_desc">シード %1$d から生成されたあなた専用のオフライン惑星です。両極を越えて一周できます。アカウント不要です。</string>
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM クロスメディア・グリッドアクセス</string>
+    <string name="shell_logs_cleared">保存済みログを消去しました。</string>
+    <string name="shell_logs_open_dest_failed">出力先ファイルを開けませんでした。</string>
+    <string name="shell_logs_share_failed">共有に失敗しました: %1$s</string>
+    <string name="shell_logs_share_unavailable">この端末では共有を利用できません。</string>
     <string name="shell_mcp_agent_safety_kill_switch">エージェント安全制御と緊急停止</string>
     <string name="shell_mcp_allowlisted_host_active">許可ホスト有効: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">緊急停止スイッチ作動中</string>

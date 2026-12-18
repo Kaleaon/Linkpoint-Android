@@ -277,6 +277,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF 2.0 パイプライン</string>
     <string name="commerce_upload_copied">コピー済み</string>
     <string name="commerce_upload_copy_uuid">UUIDをコピー</string>
+    <string name="commerce_upload_error_empty_payload">エンコード済みデータが空です。アセットファイルを再選択してください。</string>
+    <string name="commerce_upload_error_open_output_stream">出力ストリームを開けませんでした</string>
+    <string name="commerce_upload_error_save_glb">.glbを保存できませんでした: %1$s</string>
+    <string name="commerce_upload_error_write_failed">書き込みに失敗しました</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 メッシュパイプライン</string>
     <string name="commerce_upload_hide_gltf_json">変換済みglTF 2.0のJSONを隠す</string>
     <string name="commerce_upload_inspect_gltf_json">変換済みglTF 2.0のJSONを確認</string>
@@ -284,6 +288,15 @@
     <string name="commerce_upload_lsl_preflight_title">LSLスクリプト事前チェック</string>
     <string name="commerce_upload_multi_lod_physics_hull">マルチLODと物理ハル</string>
     <string name="commerce_upload_notecard_preflight_title">ノートカード事前チェック</string>
+    <string name="commerce_upload_notice_cancelled">アップロードをキャンセルしました（L$は課金されていません）。</string>
+    <string name="commerce_upload_notice_conversion_options_updated">変換オプションを更新しました。見積もり前に「.dae → glTF 2.0変換」をタップしてください。</string>
+    <string name="commerce_upload_notice_copied_uuid">UUID %1$s をクリップボードにコピーしました。</string>
+    <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 へエンコードしました（%1$s、優先度 %2$d）。</string>
+    <string name="commerce_upload_notice_encoded_j2c">JPEG2000 .j2c へエンコードしました（%1$d×%2$d、%3$s）。</string>
+    <string name="commerce_upload_notice_packaged_mesh">マルチLOD LLMeshをパッケージ化しました（高LOD %1$d三角、物理ハル %2$d頂点）。</string>
+    <string name="commerce_upload_notice_quoted">サーバーが「%2$s」に対して %1$s と見積もりました。</string>
+    <string name="commerce_upload_notice_saved_glb">変換済みglTF 2.0バイナリを保存しました（%1$s）。</string>
+    <string name="commerce_upload_notice_uploaded">「%1$s」を%2$sへアップロードしました（インベントリとL$残高を更新済み）。</string>
     <string name="commerce_upload_preflight_healthy">3D事前チェック: 法線、面の向き、UV座標は正常です。</string>
     <string name="commerce_upload_preflight_warning">3D事前チェック警告: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">見積り手数料: %1$s → 残り: %2$s</string>

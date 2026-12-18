@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -59,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -66,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -674,20 +679,7 @@ fun WorldAoDrawer(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("ao_notecard_picker_search"),
                 )
-                if (importingNotecard) {
-                    Text(
-                        text = stringResource(R.string.world_world_ao_importing_notecard),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
-                    )
-                }
-                importError?.let { err ->
-                    Text(
-                        text = stringResource(R.string.world_world_ao_import_failed, err),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                    )
-                }
+                AoNotecardImportStatus(importingNotecard = importingNotecard, importError = importError)
                 val notecardFolder = inv.personalSystemFolder(InventoryActionLogic.ASSET_NOTECARD)
                 val notecardPickerState = resolveInventoryPickerLoadState(notecardFolderState, filteredNotecards)
                 LinkpointAsyncStateContainer(
@@ -731,8 +723,8 @@ fun WorldAoDrawer(
                                 folderName?.let { folder ->
                                     { Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 },
-                                modifier =
-                                Modifier
+                                modifier = Modifier
+                                    .themedEnabledState(!importingNotecard)
                                     .clickable(enabled = !importingNotecard, role = Role.Button) {
                                         scope.launch {
                                             importingNotecard = true
@@ -903,5 +895,33 @@ fun AddAnimationToAoDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun AoNotecardImportStatus(
+    importingNotecard: Boolean,
+    importError: String?,
+) {
+    val cs = MaterialTheme.colorScheme
+    if (importingNotecard) {
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            size = 16.dp,
+            label = stringResource(R.string.world_world_ao_importing_notecard),
+            labelStyle = MaterialTheme.typography.bodySmall,
+            labelColor = cs.primary,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.testTag("ao_notecard_importing"),
+        )
+    }
+    importError?.let { err ->
+        ThemedInlineStatusText(
+            text = stringResource(R.string.world_world_ao_import_failed, err),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.error,
+            liveRegionMode = LiveRegionMode.Assertive,
+            modifier = Modifier.testTag("ao_notecard_import_error"),
+        )
     }
 }

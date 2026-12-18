@@ -283,6 +283,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Canalización Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Copiado</string>
     <string name="commerce_upload_copy_uuid">Copiar UUID</string>
+    <string name="commerce_upload_error_empty_payload">La carga codificada está vacía; vuelve a seleccionar el archivo del recurso.</string>
+    <string name="commerce_upload_error_open_output_stream">No se pudo abrir el flujo de salida</string>
+    <string name="commerce_upload_error_save_glb">No se pudo guardar .glb: %1$s</string>
+    <string name="commerce_upload_error_write_failed">error de escritura</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Canalización de malla glTF 2.0</string>
     <string name="commerce_upload_hide_gltf_json">Ocultar JSON glTF 2.0 convertido</string>
     <string name="commerce_upload_inspect_gltf_json">Inspeccionar JSON glTF 2.0 convertido</string>
@@ -290,6 +294,15 @@
     <string name="commerce_upload_lsl_preflight_title">Verificación previa de script LSL</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD Y CASCO DE FÍSICA</string>
     <string name="commerce_upload_notecard_preflight_title">Verificación previa de nota</string>
+    <string name="commerce_upload_notice_cancelled">Subida cancelada — no se cobraron L$.</string>
+    <string name="commerce_upload_notice_conversion_options_updated">Opciones de conversión actualizadas — pulsa Convertir .dae → glTF 2.0 antes de solicitar una cotización.</string>
+    <string name="commerce_upload_notice_copied_uuid">UUID %1$s copiado al portapapeles.</string>
+    <string name="commerce_upload_notice_encoded_bvh">BVH codificado → SL .anim v1.0 (%1$s, prioridad %2$d).</string>
+    <string name="commerce_upload_notice_encoded_j2c">Codificado a JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_packaged_mesh">LLMesh Multi-LOD empaquetado (%1$d triángulos altos, %2$d vértices de casco).</string>
+    <string name="commerce_upload_notice_quoted">El servidor cotizó %1$s para \"%2$s\".</string>
+    <string name="commerce_upload_notice_saved_glb">Binario glTF 2.0 convertido guardado (%1$s).</string>
+    <string name="commerce_upload_notice_uploaded">\"%1$s\" subido a %2$s (inventario y saldo de L$ actualizados).</string>
     <string name="commerce_upload_preflight_healthy">Verificación 3D previa: las normales, el bobinado y las coordenadas UV están en buen estado.</string>
     <string name="commerce_upload_preflight_warning">Advertencia 3D previa: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Tarifas clasificadas: %1$s → Permanecer: %2$s</string>

@@ -277,6 +277,10 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF 2.0 管线</string>
     <string name="commerce_upload_copied">已复制</string>
     <string name="commerce_upload_copy_uuid">复制 UUID</string>
+    <string name="commerce_upload_error_empty_payload">编码数据为空，请重新选择资产文件。</string>
+    <string name="commerce_upload_error_open_output_stream">无法打开输出流</string>
+    <string name="commerce_upload_error_save_glb">无法保存 .glb：%1$s</string>
+    <string name="commerce_upload_error_write_failed">写入失败</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 网格管线</string>
     <string name="commerce_upload_hide_gltf_json">隐藏已转换的 glTF 2.0 数据</string>
     <string name="commerce_upload_inspect_gltf_json">查看已转换的 glTF 2.0 数据</string>
@@ -284,6 +288,15 @@
     <string name="commerce_upload_lsl_preflight_title">LSL 脚本预检</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD 和 PHYSICS HULLLL</string>
     <string name="commerce_upload_notecard_preflight_title">记事卡预检</string>
+    <string name="commerce_upload_notice_cancelled">上传已取消，未扣除任何 L$。</string>
+    <string name="commerce_upload_notice_conversion_options_updated">转换选项已更新 — 请求报价前请点击“转换 .dae → glTF 2.0”。</string>
+    <string name="commerce_upload_notice_copied_uuid">已将 UUID %1$s 复制到剪贴板。</string>
+    <string name="commerce_upload_notice_encoded_bvh">已将 BVH 编码为 SL .anim v1.0（%1$s，优先级 %2$d）。</string>
+    <string name="commerce_upload_notice_encoded_j2c">已编码为 JPEG2000 .j2c（%1$d×%2$d，%3$s）。</string>
+    <string name="commerce_upload_notice_packaged_mesh">已打包多级 LOD LLMesh（高模 %1$d 三角面，物理外壳 %2$d 顶点）。</string>
+    <string name="commerce_upload_notice_quoted">服务器为“%2$s”报价 %1$s。</string>
+    <string name="commerce_upload_notice_saved_glb">已保存转换后的 glTF 2.0 二进制文件（%1$s）。</string>
+    <string name="commerce_upload_notice_uploaded">已将“%1$s”上传到 %2$s（库存和 L$ 余额已刷新）。</string>
     <string name="commerce_upload_preflight_healthy">3D 预检通过：法线、绕序和 UV 坐标均正常。</string>
     <string name="commerce_upload_preflight_warning">3D 预检警告：%1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s</string>
