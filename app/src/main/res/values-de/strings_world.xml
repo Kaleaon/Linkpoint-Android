@@ -541,6 +541,14 @@
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
+    <string name="world_avatar_health_complexity_detach">Ablegen</string>
+    <string name="world_avatar_health_complexity_empty">Keine getragenen Körperanhänge erkannt.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s Dreiecke</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s Dreiecke</string>
+    <string name="world_avatar_health_complexity_show_all">Alle anzeigen (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Top 5 anzeigen</string>
+    <string name="world_avatar_health_complexity_title">Avatar-Komplexität</string>
+    <string name="world_avatar_health_complexity_unavailable">Die Avatar-Komplexität ist erst verfügbar, wenn die Regionsszene geladen ist.</string>
     <string name="world_avatar_health_experiences_subtitle">Erlaubte Erlebnisse prüfen oder widerrufen, die deinen Avatar animieren oder teleportieren</string>
     <string name="world_avatar_health_experiences_title">Erlebnisse verwalten</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes-on-Mesh-Ebenen und klassische Kleidung neu backen</string>

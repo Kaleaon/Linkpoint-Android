@@ -16,8 +16,8 @@ material {
         worldNrm
     ],
     parameters : [
-        { type : float4, name : uSilhouetteColor, default : [0.32, 0.78, 1.0, 0.90] },
-        { type : float4, name : uFillColor, default : [0.10, 0.24, 0.38, 0.22] },
+        { type : float4, name : uSilhouetteColor, default : [0.083535, 0.570482, 1.0, 0.90] }, // Linear-space RGB + linear alpha
+        { type : float4, name : uFillColor, default : [0.010023, 0.046964, 0.119280, 0.22] }, // Linear-space RGB + linear alpha
         { type : float,  name : uFresnelPower, default : 2.6 },
         { type : float,  name : uRimIntensity, default : 1.45 },
         { type : float,  name : uRevealHeight, default : -1000000.0 },

@@ -665,6 +665,14 @@
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
+    <string name="world_avatar_health_complexity_detach">فصل</string>
+    <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s مثلث</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s مثلث</string>
+    <string name="world_avatar_health_complexity_show_all">عرض الكل (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">عرض أعلى 5</string>
+    <string name="world_avatar_health_complexity_title">تعقيد الأفاتار</string>
+    <string name="world_avatar_health_complexity_unavailable">تعقيد الأفاتار غير متاح حتى يكتمل تحميل مشهد المنطقة.</string>
     <string name="world_avatar_health_experiences_subtitle">مراجعة أو إلغاء التجارب المسموح بها التي تحرك صورتك الرمزية أو تنقلها</string>
     <string name="world_avatar_health_experiences_title">إدارة التجارب</string>
     <string name="world_avatar_health_force_appearance_subtitle">إعادة معالجة طبقات Bakes on Mesh والملابس الكلاسيكية</string>

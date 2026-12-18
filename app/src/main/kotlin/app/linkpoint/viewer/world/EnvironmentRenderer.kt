@@ -29,6 +29,7 @@ import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /** Float3 helper for the atmosphere uniforms below. */
@@ -112,6 +113,7 @@ class EnvironmentRenderer(
     private var waterInScene = false
     private var skyLayerVisible = true
     private var waterLayerVisible = true
+    private var waterReceiveShadows = false
     private var cloudsAndStarsVisible = true
     private var lastAppliedGodRaysStrength = 0f
 
@@ -407,12 +409,19 @@ class EnvironmentRenderer(
     private fun buildWater() {
         val lo = 128f - 1536f
         val hi = 128f + 1536f
-        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(4)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
+        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(4)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.SHORT4, 0, 8)
+            .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+            .build(engine)
         val vd = ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder())
         for ((x, y) in listOf(lo to lo, hi to lo, hi to hi, lo to hi)) vd.putFloat(x).putFloat(y).putFloat(0f)
         vd.flip()
         vb.setBufferAt(engine, 0, vd)
+        val td = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder())
+        repeat(4) { td.putShort(0).putShort(0).putShort(0).putShort(Short.MAX_VALUE) }
+        td.flip()
+        vb.setBufferAt(engine, 1, td)
         val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         val id = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
         for (i in shortArrayOf(0, 1, 2, 0, 2, 3)) id.putShort(i)
@@ -426,6 +435,9 @@ class EnvironmentRenderer(
             // region water never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, e)
+        if (waterReceiveShadows) {
+            waterDriver.setReceiveShadows(e, true)
+        }
         if (waterLayerVisible) {
             scene.addEntity(e)
             waterInScene = true
@@ -573,8 +585,8 @@ class EnvironmentRenderer(
      * Lightweight per-frame animation tick for clouds, stars, region water
      * waves/reflections, and immediate underwater surface/fog transitions.
      * Safely no-ops and returns `false` before the first [EnvSample] arrives.
-     * Returns `true` only when the underwater state (or water level) changed
-     * and [Materials.refog] should be invoked.
+     * Returns `true` only when the effective fog density, underwater state,
+     * or water level changed and [Materials.refog] should be invoked.
      */
     fun updateFrame(
         waterHeight: Float,
@@ -690,6 +702,7 @@ class EnvironmentRenderer(
             waterFogMod = w.fogMod,
             waterHeight = waterHeight,
             eyeUnderwater = eyeBelow,
+            effectiveFogDensity = transition.effectiveFogDensity,
             timeSeconds = timeSeconds,
             onUpdateCloudScroll = { x, y, z ->
                 cloudMi.setParameter("uCloudPosDensity1", x, y, z)
@@ -767,7 +780,7 @@ class EnvironmentRenderer(
         // Filament's `getWorldCameraPosition()`, so camera movement needs no
         // per-frame fog uniform broadcasts.
         lighting.fogColor = f3(w.fogColor)
-        lighting.fogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow).toFloat()
+        lighting.fogDensity = transition.effectiveFogDensity
         lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
         lighting.waterHeight = waterHeight
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.
@@ -793,6 +806,15 @@ class EnvironmentRenderer(
     /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */
     fun rebindWaterSamplers() {
         waterDriver.rebindNormalMapSamplers()
+    }
+
+    /** Enable or disable directional CSM shadow reception on the region water plane. */
+    fun setWaterReceiveShadows(enabled: Boolean) {
+        if (waterReceiveShadows == enabled) return
+        waterReceiveShadows = enabled
+        if (waterEntity != 0) {
+            waterDriver.setReceiveShadows(waterEntity, enabled)
+        }
     }
 
     private fun bindCloudNoise(s: EnvSample) {
@@ -1362,6 +1384,8 @@ internal class EnvironmentFrameAnimationState {
         private set
     var lastEyeUnderwater: Boolean = false
         private set
+    var lastEffectiveFogDensity: Float = 0f
+        private set
 
     private var lastCloudTimeSeconds: Float = Float.NaN
     private var hasCloudScrollRate: Boolean = false
@@ -1382,6 +1406,7 @@ internal class EnvironmentFrameAnimationState {
         eyeUnderwater: Boolean,
         timeSeconds: Float,
         onUpdateCloudScroll: (x: Float, y: Float, z: Float) -> Unit,
+        effectiveFogDensity: Float = WaterFog.modifiedWaterFogDensity(waterFogDensity, waterFogMod, eyeUnderwater).toFloat(),
     ) {
         hasSample = true
         if (cloudScrollRate.size >= 2) {
@@ -1398,6 +1423,7 @@ internal class EnvironmentFrameAnimationState {
         this.waterFogMod = waterFogMod
         this.lastWaterHeight = waterHeight
         this.lastEyeUnderwater = eyeUnderwater
+        this.lastEffectiveFogDensity = effectiveFogDensity
 
         advanceCloudScrollInPlace(timeSeconds)
         onUpdateCloudScroll(
@@ -1438,23 +1464,25 @@ internal class EnvironmentFrameAnimationState {
             fogModifier = waterFogMod,
         )
         val eyeBelow = transition.isUnderwater
+        val nextEffectiveFogDensity = transition.effectiveFogDensity
         onMeniscusChanged(transition.meniscusIntensity)
         onUpdateWater(waterHeight, eyeBelow)
 
         val waterHeightChanged = waterHeight != lastWaterHeight
         val underwaterChanged = eyeBelow != lastEyeUnderwater
+        val fogDensityChanged = abs(nextEffectiveFogDensity - lastEffectiveFogDensity) >= FOG_DENSITY_EPSILON
         lastWaterHeight = waterHeight
-        if (underwaterChanged || waterHeightChanged) {
+        if (underwaterChanged || waterHeightChanged || fogDensityChanged) {
             lastEyeUnderwater = eyeBelow
-            val modifiedDensity = WaterFog.modifiedWaterFogDensity(
-                waterFogDensity,
-                waterFogMod,
-                underwater = eyeBelow,
-            ).toFloat()
-            onFogChanged(modifiedDensity, waterHeight)
+            lastEffectiveFogDensity = nextEffectiveFogDensity
+            onFogChanged(nextEffectiveFogDensity, waterHeight)
             return true
         }
         return false
+    }
+
+    companion object {
+        const val FOG_DENSITY_EPSILON = 1e-4f
     }
 
     /**
