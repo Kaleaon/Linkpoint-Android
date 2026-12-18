@@ -29,7 +29,9 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -1454,12 +1456,39 @@ class LocalUiSoundsTest {
             synthesizer = LocalUiSounds::synthesize,
         )
 
+        // Each effect gets its own cooldown bucket. Several effects share a default
+        // bucket, and with the fixed clock a worker delayed until a bucket-mate has
+        // synthesized, loaded, and played is cooldown-rejected by play() before it
+        // ever stages its own synthesis, so its sample never loads. That coupling is
+        // not what this test measures (cache pruning versus temp-file writes), and
+        // cooldown behaviour is covered by its own tests.
+        val isolatedBuckets = mapOf(
+            UiSoundEffect.IM_RECEIVED to UiSoundCooldownBucket.PRIVATE_IM,
+            UiSoundEffect.CHAT_MESSAGE to UiSoundCooldownBucket.LOCAL_CHAT,
+            UiSoundEffect.GROUP_NOTICE to UiSoundCooldownBucket.IM_AND_GROUPS,
+            UiSoundEffect.OFFER_RECEIVED to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
+            UiSoundEffect.PAYMENT to UiSoundCooldownBucket.DEBIT_ALERT,
+            UiSoundEffect.INVENTORY_UNPACKED to UiSoundCooldownBucket.EVENT_REMINDER,
+            UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
+            UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
+            UiSoundEffect.FRIEND_ONLINE to UiSoundCooldownBucket.MCP_APPROVAL,
+            UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
+            UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
+        )
+        assertEquals(UiSoundEffect.entries.toSet(), isolatedBuckets.keys)
+        assertEquals(effectCount, isolatedBuckets.values.toSet().size)
+
         try {
             val startGate = CountDownLatch(1)
+            val playResults = ConcurrentHashMap<UiSoundEffect, Boolean>()
             val workers = UiSoundEffect.entries.map { effect ->
                 Thread {
                     val _ = startGate.await(5, TimeUnit.SECONDS)
-                    val _ = sounds.play(effect, userInitiated = true)
+                    playResults[effect] = sounds.play(
+                        effect,
+                        userInitiated = true,
+                        cooldownBucket = isolatedBuckets.getValue(effect),
+                    )
                 }.apply { start() }
             }
             startGate.countDown()
@@ -1467,9 +1496,22 @@ class LocalUiSoundsTest {
                 worker.join(15_000L)
             }
 
+            val allLoaded = loadedLatch.await(30, TimeUnit.SECONDS)
+            val loadedNames = pool.loadedPaths.map { File(it).name }
+            val missingEffects = UiSoundEffect.entries.filter { effect ->
+                loadedNames.none { name -> name.startsWith("${effect.name.lowercase(Locale.US)}_v") }
+            }
+            val dirListing = dir.listFiles()?.map { it.name }?.sorted().orEmpty()
             assertTrue(
-                "All $effectCount concurrent effects must synthesize, rename, and load without losing .tmp files",
-                loadedLatch.await(30, TimeUnit.SECONDS),
+                "All $effectCount concurrent effects must synthesize, rename, and load without losing .tmp files; " +
+                    "missing=$missingEffects playResults=$playResults loaded=$loadedNames " +
+                    "latchRemaining=${loadedLatch.count} dir=$dirListing",
+                allLoaded,
+            )
+            assertEquals(
+                "Every concurrent play() must be accepted for staging; playResults=$playResults",
+                UiSoundEffect.entries.associateWith { true },
+                playResults.toMap(),
             )
             assertEquals(effectCount, pool.loadedPaths.size)
             for (path in pool.loadedPaths) {
