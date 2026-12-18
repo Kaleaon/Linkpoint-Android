@@ -1263,6 +1263,11 @@
     <string name="qs_tile_voice_mic_live">Micro actif</string>
     <string name="qs_tile_voice_mute_label">Voix Linkpoint</string>
     <string name="qs_tile_voice_off">Voix désactivée</string>
+    <string name="quick_reply_dismiss">Ignorer</string>
+    <string name="quick_reply_hint">Répondre…</string>
+    <string name="quick_reply_new_messages">%1$d nouveaux messages</string>
+    <string name="quick_reply_open">Ouvrir</string>
+    <string name="quick_reply_send">Envoyer</string>
     <string name="radar_alert_anonymous_resident">Quelqu\'un</string>
     <string name="radar_alert_background_desc">Désactivé par défaut pour limiter les alertes</string>
     <string name="radar_alert_background_title">Notifications en arrière-plan</string>

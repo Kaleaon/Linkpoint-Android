@@ -16,15 +16,9 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/InteractiveMapSearchTeleportTest.kt 
 app/src/test/kotlin/app/linkpoint/viewer/world/GlesDynamicPoseCacheTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/HudSyncGateTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/BackgroundPowerProfileTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/CacheAndCredentialsTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/CacheOverviewOffLockTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/GridCapabilityIsolationTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/GroupAdminControllerTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/HttpResponseCapTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/InventoryCrawlPerformanceTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/InventoryLiveMergeTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesFamilyCoalescingTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/ScriptDialogTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDeadlineTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ViewerParityTest.kt 1

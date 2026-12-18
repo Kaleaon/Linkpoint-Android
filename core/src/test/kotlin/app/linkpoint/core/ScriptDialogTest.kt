@@ -289,10 +289,11 @@ class ScriptDialogTest {
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
-            val received = mutableListOf<ScriptTeleportRequestEvent>()
-            val collector = launch(Dispatchers.Unconfined) {
-                s.scriptTeleportRequests.collect { received += it }
-            }
+            // recordIn subscribes eagerly (UNDISPATCHED) and accumulates into a
+            // StateFlow, so the await below wakes on the emitted event instead
+            // of polling a collector-fed list. The collector lives in sc, which
+            // the test cancels at the end.
+            val received = s.scriptTeleportRequests.recordIn(sc)
 
             // Mute an object by name and inject a request from it: must be ignored.
             s.muteEntity(UUID(0, 0), "Spam Kiosk", isObject = true)
@@ -316,11 +317,14 @@ class ScriptDialogTest {
                 ),
             )
 
-            val event = withTimeout(5_000L) {
-                while (received.isEmpty()) delay(20)
-                received.first()
-            }
-            assertEquals(1, received.size)
+            // Same 5_000ms guard the poll had, now labelled. A muted-kiosk event
+            // arriving first would be returned here and fail the assertions
+            // below rather than being skipped.
+            val event = received.awaitStateValue(
+                timeoutMs = 5_000L,
+                what = "unmuted script teleport request",
+            ) { it.firstOrNull() }
+            assertEquals(1, received.value.size)
             assertEquals("Venue Kiosk", event.objectName)
             assertEquals("Da Boom", event.simName)
             assertEquals(128, event.x)
@@ -328,7 +332,6 @@ class ScriptDialogTest {
             assertEquals(25, event.z)
             assertEquals("Da Boom", event.toSlurlDestination().region)
 
-            collector.cancel()
             s.logout()
             sc.cancel()
         }

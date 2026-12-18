@@ -29,7 +29,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -569,10 +568,13 @@ class GroupAdminControllerTest {
                     raw = emptyMap(),
                 ),
             )
-            repeat(40) {
-                if (session.state.value == ConnectionState.CONNECTED) return@repeat
-                delay(50)
-            }
+            // session.state is a StateFlow: wake on the CONNECTED emission instead
+            // of polling it. Same 2_000ms ceiling the 40x50ms loop had; the
+            // harness diagnostic carries the last state on timeout.
+            val _ = session.state.awaitState(
+                timeoutMs = 2_000L,
+                what = "viewer session CONNECTED for create-group delegation",
+            ) { it == ConnectionState.CONNECTED }
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
             val result = session.createGroup(

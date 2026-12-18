@@ -67,6 +67,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -728,44 +729,18 @@ fun McpControlCenterScreen(
                     var showMcpQrSheet by remember { mutableStateOf(false) }
                     var includeMcpQrSecrets by remember { mutableStateOf(false) }
 
-                    fun buildClientConfigSnippet(): String = if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                        """
-                            {
-                              "mcpServers": {
-                                "linkpoint": {
-                                  "type": "websocket-relay",
-                                  "relayUrl": "$primaryDisplayUrl",
-                                  "headers": {
-                                    "Authorization": "Bearer $relayToken"
-                                  },
-                                  "envelope": {
-                                    "bearerToken": "$token"
-                                  }
-                                }
-                              }
-                            }
-                        """.trimIndent()
-                    } else {
-                        val tlsLine =
-                            running
-                                ?.tlsCertFingerprintSha256
-                                ?.let { fp ->
-                                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
-                                }.orEmpty()
-                        """
-                            {
-                              "mcpServers": {
-                                "linkpoint": {
-                                  "type": "streamable-http",
-                                  "url": "$primaryDisplayUrl"$tlsLine,
-                                  "headers": {
-                                    "Authorization": "Bearer $token"
-                                  }
-                                }
-                              }
-                            }
-                        """.trimIndent()
-                    }
+                    fun buildClientConfigSnippet(): String =
+                        buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
+
+                    McpCopyConnectionBlockButton(
+                        accessScope = accessScope,
+                        primaryDisplayUrl = primaryDisplayUrl,
+                        token = token,
+                        relayToken = relayToken,
+                        tlsFingerprint = tlsFingerprint,
+                        serverRunning = running != null,
+                        onCopy = { label, text, sensitive -> copyText(label, text, isSensitive = sensitive) },
+                    )
 
                     ThemedFlowActionRow {
                         ThemedButton(
@@ -1322,5 +1297,105 @@ private fun AppFunctionsControlCard(
                 )
             }
         }
+    }
+}
+
+private fun buildMcpClientConfigSnippet(
+    accessScope: McpAccessScope,
+    primaryDisplayUrl: String,
+    token: String,
+    relayToken: String,
+    tlsFingerprint: String?,
+): String {
+    return if (accessScope == McpAccessScope.INTERNET_RELAY) {
+        """
+            {
+              "mcpServers": {
+                "linkpoint": {
+                  "type": "websocket-relay",
+                  "relayUrl": "$primaryDisplayUrl",
+                  "headers": {
+                    "Authorization": "Bearer $relayToken"
+                  },
+                  "envelope": {
+                    "bearerToken": "$token"
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+    } else {
+        val tlsLine =
+            tlsFingerprint
+                ?.let { fp ->
+                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
+                }.orEmpty()
+        """
+            {
+              "mcpServers": {
+                "linkpoint": {
+                  "type": "streamable-http",
+                  "url": "$primaryDisplayUrl"$tlsLine,
+                  "headers": {
+                    "Authorization": "Bearer $token"
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+    }
+}
+
+@Composable
+private fun McpCopyConnectionBlockButton(
+    accessScope: McpAccessScope,
+    primaryDisplayUrl: String,
+    token: String,
+    relayToken: String,
+    tlsFingerprint: String?,
+    serverRunning: Boolean,
+    onCopy: (String, String, Boolean) -> Unit,
+) {
+    ThemedButton(
+        onClick = {
+            onCopy(
+                "MCP connection block",
+                McpConnectionBlock.build(
+                    transport = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        McpConnectionBlock.TRANSPORT_RELAY
+                    } else {
+                        McpConnectionBlock.TRANSPORT_HTTP
+                    },
+                    endpointUrl = primaryDisplayUrl,
+                    bearerToken = token,
+                    relayToken = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        relayToken
+                    } else {
+                        null
+                    },
+                    tlsFingerprintSha256 = tlsFingerprint,
+                    serverRunning = serverRunning,
+                ),
+                true,
+            )
+        },
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("mcp_copy_connection_block_button"),
+        variant = ThemedButtonVariant.TONAL,
+    ) {
+        Icon(
+            Icons.Filled.ContentCopy,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(
+                R.string.settings_mcp_control_center_copy_connection_block,
+            ),
+        )
     }
 }
