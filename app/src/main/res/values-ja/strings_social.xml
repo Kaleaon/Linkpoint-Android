@@ -965,6 +965,10 @@
     <string name="social_rlva_audit_panel_title">RLVa状態と監査</string>
     <string name="social_rlva_disable">RLVa を無効化</string>
     <string name="social_rlva_emergency_clear_all">緊急: すべての制限を解除</string>
+    <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">カメラ ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">着席 ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
     <string name="social_script_perm_deny_cd">%2$s の %1$s を拒否 (所有者: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s に %1$s を許可 (所有者: %3$s)</string>

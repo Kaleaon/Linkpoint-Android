@@ -2233,7 +2233,7 @@ private fun MeshAssetReportRow(
                 HorizontalDivider(color = cs.outlineVariant)
                 val extraMeshDetail = (
                     report.bindShapeDeterminant?.let {
-                        " · Bind-Shape Det: ${String.format(java.util.Locale.ROOT, "%.3f", it)}"
+                        " · Bind-Shape Det: ${LocaleFormatters.formatDecimal(it, decimals = 3)}"
                     } ?: ""
                     ) +
                     (
@@ -2255,9 +2255,9 @@ private fun MeshAssetReportRow(
                     text = stringResource(
                         R.string.shell_bug_report_mesh_asset_detail,
                         report.assetId,
-                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.x),
-                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y),
-                        String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z),
+                        LocaleFormatters.formatDecimal(report.objectScale.x, decimals = 3),
+                        LocaleFormatters.formatDecimal(report.objectScale.y, decimals = 3),
+                        LocaleFormatters.formatDecimal(report.objectScale.z, decimals = 3),
                         extraMeshDetail,
                     ) + invertedRepeatSuffix,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -2277,15 +2277,15 @@ private fun MeshAssetReportRow(
                             f.vertexCount,
                             f.triangleCount,
                             f.degenerateTriangleCount,
-                            String.format(java.util.Locale.ROOT, "%.1f%%", f.reversedNormalRatio * 100f),
+                            LocaleFormatters.formatDecimal(f.reversedNormalRatio * 100f, decimals = 1, template = "%s%%"),
                             f.windingMismatchTriangleCount,
                             f.inwardCentroidTriangleCount,
-                            String.format(java.util.Locale.ROOT, "%.1f%%", f.invertedUvRatio * 100f),
+                            LocaleFormatters.formatDecimal(f.invertedUvRatio * 100f, decimals = 1, template = "%s%%"),
                             f.invertedUvTriangleCount,
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[0]),
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[1]),
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0]),
-                            String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1]),
+                            LocaleFormatters.formatDecimal(f.uvMin[0], decimals = 2),
+                            LocaleFormatters.formatDecimal(f.uvMin[1], decimals = 2),
+                            LocaleFormatters.formatDecimal(f.uvMax[0], decimals = 2),
+                            LocaleFormatters.formatDecimal(f.uvMax[1], decimals = 2),
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,

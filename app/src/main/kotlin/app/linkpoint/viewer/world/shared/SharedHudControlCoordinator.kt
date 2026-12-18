@@ -44,6 +44,9 @@ class SharedHudControlCoordinator(
     private val sceneObjectProvider: (Long) -> SimObject? = { null },
     private val linksetRootProvider: (SimObject) -> SimObject? = { null },
     private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
+    private val mediaEnabledProvider: () -> Boolean = { true },
+    private val focusObjectMedia: (UUID, Int) -> Unit = { _, _ -> },
+    private val clearObjectMediaFocus: () -> Unit = {},
     private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     private val canShowHudProvider: () -> Boolean = { true },
@@ -64,6 +67,7 @@ class SharedHudControlCoordinator(
         activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
+        mediaEnabledProvider: () -> Boolean = { true },
         onHudStateMutated: (immediate: Boolean) -> Unit = {},
     ) : this(
         multiHudState = multiHudState,
@@ -101,6 +105,9 @@ class SharedHudControlCoordinator(
         sceneObjectProvider = { localId -> session.scene.get(localId) },
         linksetRootProvider = session.scene::linksetRoot,
         mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
+        mediaEnabledProvider = mediaEnabledProvider,
+        focusObjectMedia = session::focusObjectMedia,
+        clearObjectMediaFocus = session::clearObjectMediaFocus,
         onHudMediaPickProvider = onHudMediaPickProvider,
         onHudClickActionProvider = onHudClickActionProvider,
         canShowHudProvider = session.rlva::canShowHud,
@@ -497,31 +504,48 @@ class SharedHudControlCoordinator(
                     val onMediaPick = onHudMediaPickProvider()
                     if (onMediaPick != null) {
                         val mediaImpl = liveObj.fullId?.let { mediaImplProvider(it, hit.pick.faceIndex) }
-                        val resolved = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
-                            obj = liveObj,
-                            pickedFaceIndex = hit.pick.faceIndex,
-                            mediaImpl = mediaImpl,
-                            settingAllows = true,
-                        )
-                        if (resolved != null) {
-                            val _ = bringHudToFront(hit.hudRootId)
-                            cancelActiveHudGrab()
-                            performHaptic(view, HapticEffect.HUD_TAP)
-                            onMediaPick(
-                                buildHudMediaPickHit(
-                                    obj = liveObj,
-                                    faceIndex = resolved.faceIndex,
-                                    position = hit.position,
-                                    localPos = hit.pick.position,
-                                    uv = hit.pick.uv,
-                                    st = hit.pick.st,
-                                    normal = hit.pick.normal,
-                                    binormal = hit.pick.binormal,
-                                ),
+                        when (
+                            val decision = SharedMediaLogic.evaluateMediaTap(
+                                obj = liveObj,
+                                pickedFaceIndex = hit.pick.faceIndex,
+                                mediaImpl = mediaImpl,
+                                mediaEnabled = mediaEnabledProvider(),
                             )
-                            return true
+                        ) {
+                            is SharedMediaLogic.SharedMediaTapDecision.OpenSheet -> {
+                                val _ = bringHudToFront(hit.hudRootId)
+                                cancelActiveHudGrab()
+                                performHaptic(view, HapticEffect.HUD_TAP)
+                                onMediaPick(
+                                    buildHudMediaPickHit(
+                                        obj = liveObj,
+                                        faceIndex = decision.face.faceIndex,
+                                        position = hit.position,
+                                        localPos = hit.pick.position,
+                                        uv = hit.pick.uv,
+                                        st = hit.pick.st,
+                                        normal = hit.pick.normal,
+                                        binormal = hit.pick.binormal,
+                                    ),
+                                )
+                                return true
+                            }
+
+                            is SharedMediaLogic.SharedMediaTapDecision.FocusFace -> {
+                                val fullId = liveObj.fullId
+                                if (fullId != null) {
+                                    val _ = bringHudToFront(hit.hudRootId)
+                                    cancelActiveHudGrab()
+                                    focusObjectMedia(fullId, decision.faceIndex)
+                                    performHaptic(view, HapticEffect.HUD_TAP)
+                                    return true
+                                }
+                            }
+
+                            SharedMediaLogic.SharedMediaTapDecision.Fallthrough -> Unit
                         }
                     }
+                    clearObjectMediaFocus()
                     val fallbackRoot = if (hit.hudRootId != liveObj.localId) {
                         sceneObjectProvider(hit.hudRootId)
                     } else {
