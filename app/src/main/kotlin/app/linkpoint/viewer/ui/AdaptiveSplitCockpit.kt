@@ -73,6 +73,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal val SPLIT_COCKPIT_MIN_WIDTH_DP: Dp = 840.dp
@@ -289,6 +291,11 @@ fun AdaptiveSplitCockpitPane(
                         .semantics(mergeDescendants = true) {
                             contentDescription = toolsCd
                         }
+                        .linkpointExpandableState(
+                            expanded = toolsMenuExpanded,
+                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                        )
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
                     Row(
@@ -332,6 +339,7 @@ fun AdaptiveSplitCockpitPane(
                             shadowElevation = 8.dp,
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
+                                .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {
                             Column(

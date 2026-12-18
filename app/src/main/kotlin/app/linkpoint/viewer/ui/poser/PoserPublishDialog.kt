@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.poser
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -46,7 +49,7 @@ import java.util.UUID
 /** Hand pose presets supported by Second Life `.anim` v1.0 headers (`handPose`). */
 data class HandPoseOption(
     val id: Int,
-    val label: String,
+    @param:StringRes val labelRes: Int,
 )
 
 // Canonical Second Life LLHandMotion::eHandPose enum IDs for .anim v1.0 headers.
@@ -58,12 +61,12 @@ private const val HAND_POSE_PEACE_R = 12
 private const val HAND_POSE_PALM_R = 13
 
 val POSER_HAND_POSE_OPTIONS: List<HandPoseOption> = listOf(
-    HandPoseOption(HAND_POSE_RELAXED, "Relaxed"),
-    HandPoseOption(HAND_POSE_SPREAD, "Spread"),
-    HandPoseOption(HAND_POSE_FIST, "Fist"),
-    HandPoseOption(HAND_POSE_POINT_BOTH, "Point"),
-    HandPoseOption(HAND_POSE_PEACE_R, "Peace"),
-    HandPoseOption(HAND_POSE_PALM_R, "Open Palm"),
+    HandPoseOption(HAND_POSE_RELAXED, R.string.world_poser_publish_hand_pose_relaxed),
+    HandPoseOption(HAND_POSE_SPREAD, R.string.world_poser_publish_hand_pose_spread),
+    HandPoseOption(HAND_POSE_FIST, R.string.world_poser_publish_hand_pose_fist),
+    HandPoseOption(HAND_POSE_POINT_BOTH, R.string.world_poser_publish_hand_pose_point),
+    HandPoseOption(HAND_POSE_PEACE_R, R.string.world_poser_publish_hand_pose_peace),
+    HandPoseOption(HAND_POSE_PALM_R, R.string.world_poser_publish_hand_pose_open_palm),
 )
 
 /** Optional classic Second Life `.anim` v1.0 facial emote fallback (`emoteName`). */
@@ -118,9 +121,12 @@ private sealed interface PublishDialogStep {
         val quote: AssetUploadQuote,
         val cleanName: String,
         val description: String,
+        val options: PoseAnimExportOptions,
     ) : PublishDialogStep
     data class Uploading(val quote: AssetUploadQuote) : PublishDialogStep
 }
+
+private const val SAVED_CONFIRM_FEE_FIELD_COUNT = 23
 
 /**
  * Two-step Poser Studio animation publish dialog:
@@ -137,16 +143,104 @@ fun PoserPublishDialog(
 ) {
     val scope = rememberCoroutineScope()
 
-    val animNameState = remember(initialName) { mutableStateOf(initialName.ifBlank { "Custom Pose" }.take(63)) }
-    val priorityState = remember { mutableIntStateOf(4) }
-    val loopState = remember { mutableStateOf(true) }
-    val easeInState = remember { mutableFloatStateOf(0.3f) }
-    val easeOutState = remember { mutableFloatStateOf(0.3f) }
-    val handPoseState = remember { mutableIntStateOf(HAND_POSE_RELAXED) }
-    val emoteNameState = remember { mutableStateOf("") }
-    val playAfterUploadState = remember { mutableStateOf(true) }
-    val stepState = remember { mutableStateOf<PublishDialogStep>(PublishDialogStep.Configure) }
-    val errorMessageState = remember { mutableStateOf<String?>(null) }
+    val defaultPoseName = stringResource(R.string.world_poser_publish_default_name)
+    val compileErrorFallback = stringResource(R.string.world_poser_publish_error_compile)
+    val quoteErrorFallback = stringResource(R.string.world_poser_publish_error_quote)
+    val uploadErrorFallback = stringResource(R.string.world_poser_publish_error_upload)
+
+    val animNameState = rememberSaveable(initialName) {
+        mutableStateOf(initialName.ifBlank { defaultPoseName }.take(63))
+    }
+    val priorityState = rememberSaveable { mutableIntStateOf(4) }
+    val loopState = rememberSaveable { mutableStateOf(true) }
+    val easeInState = rememberSaveable { mutableFloatStateOf(0.3f) }
+    val easeOutState = rememberSaveable { mutableFloatStateOf(0.3f) }
+    val handPoseState = rememberSaveable { mutableIntStateOf(HAND_POSE_RELAXED) }
+    val emoteNameState = rememberSaveable { mutableStateOf("") }
+    val playAfterUploadState = rememberSaveable { mutableStateOf(true) }
+    val stepSaver = remember(actions) {
+        listSaver<PublishDialogStep, Any?>(
+            save = { step ->
+                when (step) {
+                    is PublishDialogStep.ConfirmFee -> listOf(
+                        step.cleanName,
+                        step.description,
+                        step.quote.assetType,
+                        step.quote.inventoryType,
+                        step.quote.assetTypeCode,
+                        step.quote.invTypeCode,
+                        step.quote.folderId.toString(),
+                        step.quote.name,
+                        step.quote.description,
+                        step.quote.nextOwnerMask,
+                        step.quote.uploaderUrl,
+                        step.quote.uploadPrice,
+                        step.quote.state,
+                        step.quote.resourceCost,
+                        step.quote.downloadCost,
+                        step.quote.physicsCost,
+                        step.quote.serverCost,
+                        step.options.priority,
+                        step.options.loop,
+                        step.options.easeInSec,
+                        step.options.easeOutSec,
+                        step.options.handPose,
+                        step.options.emoteName,
+                    )
+
+                    PublishDialogStep.Configure,
+                    PublishDialogStep.Quoting,
+                    is PublishDialogStep.Uploading,
+                    -> emptyList()
+                }
+            },
+            restore = { saved ->
+                if (saved.size < SAVED_CONFIRM_FEE_FIELD_COUNT) {
+                    PublishDialogStep.Configure
+                } else {
+                    runCatching {
+                        val options = PoseAnimExportOptions(
+                            priority = saved[17] as Int,
+                            loop = saved[18] as Boolean,
+                            easeInSec = saved[19] as Float,
+                            easeOutSec = saved[20] as Float,
+                            handPose = saved[21] as Int,
+                            emoteName = saved[22] as String,
+                        )
+                        val quote = AssetUploadQuote(
+                            assetType = saved[2] as String,
+                            inventoryType = saved[3] as String,
+                            assetTypeCode = saved[4] as Int,
+                            invTypeCode = saved[5] as Int,
+                            folderId = UUID.fromString(saved[6] as String),
+                            name = saved[7] as String,
+                            description = saved[8] as String,
+                            nextOwnerMask = saved[9] as Int,
+                            uploaderUrl = saved[10] as String,
+                            uploadPrice = saved[11] as Int,
+                            state = saved[12] as String,
+                            resourceCost = saved[13] as Double?,
+                            downloadCost = saved[14] as Double?,
+                            physicsCost = saved[15] as Double?,
+                            serverCost = saved[16] as Double?,
+                        )
+                        val compiled = actions.compilePose(options)
+                        PublishDialogStep.ConfirmFee(
+                            compiled = compiled,
+                            quote = quote,
+                            cleanName = saved[0] as String,
+                            description = saved[1] as String,
+                            options = options,
+                        )
+                    }.getOrElse { PublishDialogStep.Configure }
+                }
+            },
+        )
+    }
+    val stepState = rememberSaveable(stateSaver = stepSaver) {
+        mutableStateOf<PublishDialogStep>(PublishDialogStep.Configure)
+    }
+    val errorMessageState = rememberSaveable { mutableStateOf<String?>(null) }
 
     val currentStep = stepState.value
     val title = when (currentStep) {
@@ -165,7 +259,7 @@ fun PoserPublishDialog(
                 PublishDialogStep.Configure -> {
                     ThemedButton(
                         onClick = {
-                            val cleanName = animNameState.value.trim().ifBlank { "Custom Pose" }.take(63)
+                            val cleanName = animNameState.value.trim().ifBlank { defaultPoseName }.take(63)
                             val desc = "Created in Linkpoint Poser Studio"
                             val options = PoseAnimExportOptions(
                                 priority = priorityState.intValue,
@@ -177,7 +271,7 @@ fun PoserPublishDialog(
                             )
                             errorMessageState.value = null
                             val compiled = runCatching { actions.compilePose(options) }.getOrElse { err ->
-                                errorMessageState.value = err.message ?: "Failed to compile .anim payload."
+                                errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: compileErrorFallback
                                 return@ThemedButton
                             }
                             stepState.value = PublishDialogStep.Quoting
@@ -189,12 +283,13 @@ fun PoserPublishDialog(
                                         quote = quote,
                                         cleanName = cleanName,
                                         description = desc,
+                                        options = options,
                                     )
                                 } catch (ce: CancellationException) {
                                     throw ce
                                 } catch (err: Exception) {
                                     stepState.value = PublishDialogStep.Configure
-                                    errorMessageState.value = err.message ?: "Could not obtain upload fee quote from grid."
+                                    errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: quoteErrorFallback
                                 }
                             }
                         },
@@ -228,7 +323,7 @@ fun PoserPublishDialog(
                                     throw ce
                                 } catch (err: Exception) {
                                     stepState.value = PublishDialogStep.Configure
-                                    errorMessageState.value = err.message ?: "Animation upload failed."
+                                    errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: uploadErrorFallback
                                 }
                             }
                         },
@@ -344,7 +439,7 @@ fun PoserPublishDialog(
                             ThemedChip(
                                 selected = handPoseState.intValue == opt.id,
                                 onClick = { handPoseState.intValue = opt.id },
-                                label = { Text(opt.label) },
+                                label = { Text(stringResource(opt.labelRes)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("poser_publish_hand_pose_${opt.id}"),

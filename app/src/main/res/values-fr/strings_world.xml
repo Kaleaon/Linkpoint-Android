@@ -572,6 +572,14 @@
         <item quantity="other">Contrôles capturés</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Fermer Santé de l\'avatar</string>
+    <string name="world_avatar_health_complexity_detach">Détacher</string>
+    <string name="world_avatar_health_complexity_empty">Aucun objet attaché au corps détecté.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s triangles</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s triangles</string>
+    <string name="world_avatar_health_complexity_show_all">Afficher tout (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Afficher le top 5</string>
+    <string name="world_avatar_health_complexity_title">Complexité d\'avatar</string>
+    <string name="world_avatar_health_complexity_unavailable">La complexité d\'avatar est indisponible tant que la scène de la région n\'est pas chargée.</string>
     <string name="world_avatar_health_experiences_subtitle">Examiner ou révoquer les Expériences autorisées animant ou téléportant votre avatar</string>
     <string name="world_avatar_health_experiences_title">Gérer les Expériences</string>
     <string name="world_avatar_health_force_appearance_subtitle">Recuit les couches Bakes on Mesh et les vêtements classiques</string>
@@ -1782,6 +1790,7 @@
     <string name="world_poser_capture_camera_hint">Cadrez le corps entier ou le buste, puis appuyez sur Capturer l\'image.</string>
     <string name="world_poser_capture_camera_live">Caméra en direct</string>
     <string name="world_poser_capture_camera_unavailable">Le matériel caméra est indisponible sur cet appareil. Choisissez plutôt une photo.</string>
+    <string name="world_poser_capture_detection_failed">Échec de la détection de pose. Essayez un meilleur éclairage ou repositionnez la caméra.</string>
     <string name="world_poser_capture_dialog_subtitle">Toute la détection de pose s\'exécute strictement sur l\'appareil. Les images et repères ne sont jamais envoyés sur le réseau.</string>
     <string name="world_poser_capture_dialog_title">Capturer une pose</string>
     <string name="world_poser_capture_face_hint">Centrez votre visage sous un bon éclairage, maintenez votre expression et touchez Capturer.</string>
@@ -1842,12 +1851,22 @@
     <string name="world_poser_publish_confirm_action">Confirmer et téléverser (%1$s)</string>
     <string name="world_poser_publish_confirm_body">Téléverser \"%1$s\" dans votre dossier d\'inventaire Animations pour %2$s ?</string>
     <string name="world_poser_publish_confirm_title">Confirmer les frais de téléversement</string>
+    <string name="world_poser_publish_default_name">Pose personnalisée</string>
     <string name="world_poser_publish_dialog_title">Publier l\'animation de pose</string>
     <string name="world_poser_publish_ease_in_label">Fondu d\'entrée (s)</string>
     <string name="world_poser_publish_ease_out_label">Fondu de sortie (s)</string>
     <string name="world_poser_publish_emote_label">Émote classique de secours (Optionnel)</string>
     <string name="world_poser_publish_emote_none">Aucun</string>
+    <string name="world_poser_publish_error_compile">Échec de la compilation des données .anim.</string>
+    <string name="world_poser_publish_error_quote">Impossible d\'obtenir le tarif d\'envoi depuis la grille.</string>
+    <string name="world_poser_publish_error_upload">Échec de l\'envoi de l\'animation.</string>
+    <string name="world_poser_publish_hand_pose_fist">Poing</string>
     <string name="world_poser_publish_hand_pose_label">Pose des mains</string>
+    <string name="world_poser_publish_hand_pose_open_palm">Paume ouverte</string>
+    <string name="world_poser_publish_hand_pose_peace">Paix</string>
+    <string name="world_poser_publish_hand_pose_point">Pointer</string>
+    <string name="world_poser_publish_hand_pose_relaxed">Détendue</string>
+    <string name="world_poser_publish_hand_pose_spread">Écartée</string>
     <string name="world_poser_publish_loop_summary">Maintient la pose statique active en continu dans le monde.</string>
     <string name="world_poser_publish_loop_title">Boucler la pose statique</string>
     <string name="world_poser_publish_looping">En boucle</string>

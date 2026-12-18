@@ -7062,6 +7062,7 @@ private fun WorldToolGridChip(
         contentColor = contentColor,
         border = border,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
@@ -7135,6 +7136,7 @@ private fun WorldToolMoreLinkPill(
     ThemedCard(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -7973,7 +7975,7 @@ internal fun WorldFrozenBanner(
                 maxLines = 1,
             )
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
-            Surface(
+            ThemedClickableSurface(
                 onClick = onResume,
                 shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
@@ -9225,6 +9227,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_tools_teleport_history_row_$index"),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Row(
                             modifier = Modifier

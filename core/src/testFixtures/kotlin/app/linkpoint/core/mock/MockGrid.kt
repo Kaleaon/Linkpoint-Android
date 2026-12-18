@@ -45,6 +45,7 @@ class MockGrid(
     val session: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode = 424242
     val regionCatalog: MockMultiRegionCatalog = MockMultiRegionCatalog(regionCount)
+    val regions: List<MockRegionSpec> get() = regionCatalog.regions
 
     @Volatile var activeRegionIndex: Int = 0
         private set
@@ -52,6 +53,7 @@ class MockGrid(
     val activeRegion: MockRegionSpec get() = regionCatalog.regionAt(activeRegionIndex)
     val regionName: String get() = activeRegion.name
     val teleportHistory = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val teleportsCompleted = java.util.concurrent.atomic.AtomicInteger()
 
     private lateinit var http: HttpServer
     private lateinit var udp: DatagramSocket
@@ -666,6 +668,7 @@ class MockGrid(
                         val target = regionCatalog.findByHandle(targetHandle) ?: activeRegion
                         activeRegionIndex = target.index
                         teleportHistory += target.name
+                        teleportsCompleted.incrementAndGet()
                         scenarioDone = false
                         send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true))
                         send(

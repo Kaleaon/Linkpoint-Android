@@ -510,6 +510,14 @@
         <item quantity="other">已接管控制</item>
     </plurals>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
+    <string name="world_avatar_health_complexity_detach">卸下</string>
+    <string name="world_avatar_health_complexity_empty">未检测到已穿戴的身体附件。</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s 三角面</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s 三角面</string>
+    <string name="world_avatar_health_complexity_show_all">显示全部 (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">显示前 5 项</string>
+    <string name="world_avatar_health_complexity_title">化身复杂度</string>
+    <string name="world_avatar_health_complexity_unavailable">区域场景加载完成前，化身复杂度不可用。</string>
     <string name="world_avatar_health_experiences_subtitle">查看或撤销正在驱动或传送您化身的已允许体验</string>
     <string name="world_avatar_health_experiences_title">管理体验</string>
     <string name="world_avatar_health_force_appearance_subtitle">重新烘焙 Bakes on Mesh 图层和经典穿戴物</string>
@@ -1648,6 +1656,7 @@
     <string name="world_poser_capture_camera_hint">将全身或上半身置于取景框内，然后点击捕获画面。</string>
     <string name="world_poser_capture_camera_live">实时相机</string>
     <string name="world_poser_capture_camera_unavailable">此设备无法使用相机硬件。请改为选择照片。</string>
+    <string name="world_poser_capture_detection_failed">姿势检测失败。请改善光线或调整相机位置。</string>
     <string name="world_poser_capture_dialog_subtitle">所有姿势检测均严格在设备本地运行。相机画面和关键点绝不会通过网络发送。</string>
     <string name="world_poser_capture_dialog_title">捕获姿势</string>
     <string name="world_poser_capture_face_hint">请在光线充足处将面部居中，保持表情，然后轻点捕获画面。</string>
@@ -1698,12 +1707,22 @@
     <string name="world_poser_publish_confirm_action">确认并上传（%1$s）</string>
     <string name="world_poser_publish_confirm_body">是否支付 %2$s 将“%1$s”上传至您的动画物品栏文件夹？</string>
     <string name="world_poser_publish_confirm_title">确认动画上传费用</string>
+    <string name="world_poser_publish_default_name">自定义姿势</string>
     <string name="world_poser_publish_dialog_title">发布姿势动画</string>
     <string name="world_poser_publish_ease_in_label">缓入（秒）</string>
     <string name="world_poser_publish_ease_out_label">缓出（秒）</string>
     <string name="world_poser_publish_emote_label">经典表情回退（可选）</string>
     <string name="world_poser_publish_emote_none">无</string>
+    <string name="world_poser_publish_error_compile">编译 .anim 数据失败。</string>
+    <string name="world_poser_publish_error_quote">无法从网格获取上传费用报价。</string>
+    <string name="world_poser_publish_error_upload">动画上传失败。</string>
+    <string name="world_poser_publish_hand_pose_fist">握拳</string>
     <string name="world_poser_publish_hand_pose_label">手部姿势</string>
+    <string name="world_poser_publish_hand_pose_open_palm">张开手掌</string>
+    <string name="world_poser_publish_hand_pose_peace">比耶</string>
+    <string name="world_poser_publish_hand_pose_point">指向</string>
+    <string name="world_poser_publish_hand_pose_relaxed">放松</string>
+    <string name="world_poser_publish_hand_pose_spread">张开</string>
     <string name="world_poser_publish_loop_summary">在虚拟世界中持续保持该静态姿势。</string>
     <string name="world_poser_publish_loop_title">循环静态姿势</string>
     <string name="world_poser_publish_looping">循环</string>

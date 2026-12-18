@@ -136,7 +136,11 @@ material {
         { type : float4, name : uRippleBounds },
         { type : float,  name : uUseRippleMap, default : 0.0 },
         // Smooth waterline meniscus transition factor [0..1] peaking as camera crosses uWaterHeight.
-        { type : float,  name : uMeniscusFactor, default : 0.0 }
+        { type : float,  name : uMeniscusFactor, default : 0.0 },
+        // Depth-based shoreline feathering and procedural shallow-water foam (0 extra samplers).
+        { type : float,  name : uShoreFadeDepth, default : 0.35 },
+        { type : float,  name : uShoreFoamDepth, default : 0.65 },
+        { type : float,  name : uShoreFoamStrength, default : 0.55 }
     ]
 }
 
@@ -394,6 +398,9 @@ fragment {
         // samples the scene from its own eye.
         float cameraExposure = getExposure();
         bool refractionActive = false;
+        float shoreFade = 1.0;
+        float shoreFoam = 0.0;
+        vec3 shoreSceneColor = vec3(0.0);
         if (materialParams.uUseRefraction > 0.5) {
             refractionActive = true;
             highp vec3 viewportCoord = getNormalizedViewportCoord();
@@ -411,10 +418,19 @@ fragment {
             float refractOff = materialParams.uRefractionOffset;
             float refractDisp = materialParams.uRefractionDispersion;
             vec2 baseRtUv = uvToRenderTargetUV(clamp(refractUv, vec2(0.002), vec2(0.998)));
+            float columnDepth = max(materialParams.uRefractionDepth, 0.01);
+            if (materialParams.uUseRefractionDepth > 0.5) {
+                // Pre-sample un-offset depth to dampen refraction UV offset near the shore so
+                // ultra-shallow water does not pull distant dry terrain pixels into the water edge.
+                highp float baseDepth = texture(materialParams_uRefractionDepthMap, baseRtUv).r;
+                highp float baseWaterViewZ = linearizeRefractionDepth(waterDepth);
+                highp float baseSceneViewZ = linearizeRefractionDepth(baseDepth);
+                float baseColumnDepth = clamp(baseWaterViewZ - baseSceneViewZ, 0.0, 100.0);
+                refractOff *= smoothstep(0.0, max(materialParams.uShoreFadeDepth, 0.05), baseColumnDepth);
+            }
             vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
             vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));
             vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
-            float columnDepth = max(materialParams.uRefractionDepth, 0.01);
             if (materialParams.uUseRefractionDepth > 0.5) {
                 // Reversed-Z: near = 1.0, far = 0.0, so a foreground object in front of
                 // the water surface has sampled depth > waterDepth. Reject foreground
@@ -431,12 +447,26 @@ fragment {
                 highp float waterViewZ = linearizeRefractionDepth(waterDepth);
                 highp float sceneViewZ = linearizeRefractionDepth(depthG);
                 columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);
+                shoreFade = smoothstep(0.0, max(materialParams.uShoreFadeDepth, 0.05), columnDepth);
+                float foamDepthBand = 1.0 - smoothstep(0.02, max(materialParams.uShoreFoamDepth, 0.05), columnDepth);
+                if (foamDepthBand > 0.001 && materialParams.uShoreFoamStrength > 0.001) {
+                    float foamTime = materialParams.uTime * 0.5;
+                    vec2 fUv1 = vWorld.xy * 1.15 + materialParams.uWaveDir1 * foamTime * 0.35 + normal.xy * 1.4;
+                    vec2 fUv2 = vWorld.xy * 2.45 - materialParams.uWaveDir2 * foamTime * 0.48 - normal.xy * 0.9;
+                    float ripple1 = sin(fUv1.x * 3.1 + sin(fUv1.y * 2.7)) * 0.5 + 0.5;
+                    float ripple2 = sin(fUv2.y * 4.3 + cos(fUv2.x * 3.7)) * 0.5 + 0.5;
+                    float crestMask = smoothstep(0.32, 0.82, ripple1 * 0.6 + ripple2 * 0.4);
+                    float slopeBoost = clamp(length(normal.xy) * 2.5 + length(wakeSlope) * 6.0, 0.0, 1.0);
+                    float lapBand = smoothstep(0.0, 0.14, columnDepth);
+                    shoreFoam = foamDepthBand * lapBand * clamp(crestMask * 0.75 + slopeBoost * 0.45, 0.0, 1.0) * materialParams.uShoreFoamStrength;
+                }
             }
             vec3 sampled;
             sampled.r = texture(materialParams_uRefractionMap, uvR).r;
             sampled.g = texture(materialParams_uRefractionMap, uvG).g;
             sampled.b = texture(materialParams_uRefractionMap, uvB).b;
             sampled /= max(cameraExposure, 1e-4);
+            shoreSceneColor = sampled;
             float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * columnDepth);
             refracted = mix(sampled, refracted, refractFog);
         }
@@ -487,7 +517,11 @@ fragment {
         float distr = roughSq / (3.14159265 * fDen * fDen);
         vec3 specTerm = fresnel * (attL * attV) * distr / (4.0 * nDotL * nDotV);
         vec3 punctual = clamp(nDotL * specTerm, vec3(0.0), vec3(10.0)) * materialParams.uLightColor;
-        vec3 color = mix(refracted, skyReflection * radianceScale, reflectance) + punctual;
+        punctual *= shoreFade;
+        vec3 foamTint = clamp(materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.85, vec3(0.0), vec3(1.5));
+        vec3 waterSurface = mix(refracted, skyReflection * radianceScale, reflectance * shoreFade);
+        waterSurface = mix(waterSurface, foamTint, clamp(shoreFoam, 0.0, 0.85));
+        vec3 color = (refractionActive ? mix(shoreSceneColor, waterSurface, shoreFade) : waterSurface) + punctual;
         color *= cameraExposure;
         // opacity from the fog density along the view path; reflections stay opaque.
         // When screen-space refraction is active, refracted already holds the behind-water

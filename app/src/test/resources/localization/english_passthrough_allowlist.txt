@@ -35,6 +35,8 @@ string:group_meta_summary
 string:inventory_bulk_progress
 string:mcp_bridge_mode_lan
 string:notif_direct_reply_queued_message
+string:outfits_arc_item_badge
+string:outfits_arc_score
 string:planet_readout_position
 string:presence_widget_quick_link_cd
 string:presence_widget_quick_link_with_badge
