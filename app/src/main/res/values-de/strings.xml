@@ -1229,6 +1229,11 @@
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>
+    <string name="quick_reply_dismiss">Verwerfen</string>
+    <string name="quick_reply_hint">Antworten…</string>
+    <string name="quick_reply_new_messages">%1$d neue Nachrichten</string>
+    <string name="quick_reply_open">Öffnen</string>
+    <string name="quick_reply_send">Senden</string>
     <string name="radar_alert_anonymous_resident">Jemand</string>
     <string name="radar_alert_background_desc">Standardmäßig aus, um Störungen zu reduzieren</string>
     <string name="radar_alert_background_title">Hintergrundbenachrichtigungen</string>

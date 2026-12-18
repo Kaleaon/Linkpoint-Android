@@ -7,14 +7,17 @@ Invoked by Git via .gitattributes (`merge=gradle-verification-metadata`) with:
 Parses `gradle/verification-metadata.xml` losslessly and merges:
   - `<component>` entries under `<components>` by `(group, name, version)` in
     canonical sorted order.
-  - `<ignored-key>` and `<trusted-key>` entries under `<configuration>` by key
-    `id` in canonical sorted order.
+  - `<ignored-key>` and `<trusted-key>` entries under `<configuration>` by
+    `(id, group, name, version)` in canonical sorted order. The same key id
+    may legitimately appear once per trusted scope (e.g. one signing key
+    trusted for two versions of a component), so `id` alone is not unique.
 
 Fails closed (emits standard Git conflict markers and returns exit code 1) when:
   - Both sides modify the same `(group, name, version)` component differently
     (differing `<artifact>`, `<sha256>`, or `<pgp>` values, or edit vs. delete).
-  - Both sides modify the same `<ignored-key>` or `<trusted-key>` ID differently
-    (e.g., conflicting key scopes or edit vs. delete).
+  - Both sides modify the same `<ignored-key>` or `<trusted-key>`
+    `(id, group, name, version)` entry differently (e.g., conflicting key
+    scopes or edit vs. delete).
   - Either side differs on `<verify-metadata>`, `<verify-signatures>`, or
     `<key-servers>` so security flags can never be silently weakened.
 
@@ -92,11 +95,11 @@ class ParsedMetadata:
     ignored_keys_present: bool
     ignored_keys_open: str | None
     ignored_keys_close: str | None
-    ignored_keys: dict[str, str]
+    ignored_keys: dict[tuple[str, str, str, str], str]
     trusted_keys_present: bool
     trusted_keys_open: str | None
     trusted_keys_close: str | None
-    trusted_keys: dict[str, str]
+    trusted_keys: dict[tuple[str, str, str, str], str]
     components_open: str
     components_close: str
     components: dict[tuple[str, str, str], str]
@@ -171,7 +174,7 @@ def _parse_key_section(
     file_path: Path,
     *,
     allowed_grandchild_tag: str | None = None,
-) -> tuple[bool, str | None, str | None, dict[str, str]]:
+) -> tuple[bool, str | None, str | None, dict[tuple[str, str, str, str], str]]:
     if raw_block is None or elem is None:
         return False, None, None, {}
 
@@ -208,14 +211,25 @@ def _parse_key_section(
     open_tag, body, close_tag = _split_container_wrapper(stripped, section_name, file_path)
     raw_items = _extract_raw_blocks(body, pattern, len(children), section_name, file_path)
 
-    entry_map: dict[str, str] = {}
+    entry_map: dict[tuple[str, str, str, str], str] = {}
     for child_elem, item_block in zip(children, raw_items):
         key_id = child_elem.attrib.get("id", "").strip()
         if not key_id:
             raise ValueError(f"{file_path}: <{item_tag}> missing non-empty id attribute")
-        if key_id in entry_map:
-            raise ValueError(f"{file_path}: duplicate <{item_tag}> id {key_id!r}")
-        entry_map[key_id] = item_block
+        # Gradle emits one <trusted-key> per (key, scope): the same id
+        # recurs for each trusted group/name/version, so identity is the
+        # full scope tuple, not the id alone.
+        coord = (
+            key_id,
+            child_elem.attrib.get("group", ""),
+            child_elem.attrib.get("name", ""),
+            child_elem.attrib.get("version", ""),
+        )
+        if coord in entry_map:
+            raise ValueError(
+                f"{file_path}: duplicate <{item_tag}> id/scope {coord!r}"
+            )
+        entry_map[coord] = item_block
 
     return True, open_tag, close_tag, entry_map
 
@@ -286,7 +300,7 @@ def _parse_verification_metadata(
 
     Returns `None` only when `allow_empty=True` and `raw_text` is empty.
     Raises `ValueError` on malformed XML, unsupported tags, missing required
-    attributes, or duplicate coordinates/key IDs within one file.
+    attributes, or duplicate component/key id-and-scope coordinates in one file.
     """
     normalized = _normalize_newlines(raw_text)
     if allow_empty and normalized == "":
