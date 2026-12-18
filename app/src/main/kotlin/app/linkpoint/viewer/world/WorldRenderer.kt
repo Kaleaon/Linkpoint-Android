@@ -1744,6 +1744,7 @@ class WorldRenderer(
         val ownsMaterialInstance: Boolean,
         val isGpuSkinned: Boolean,
         val boneCount: Int,
+        val appliedHiddenMask: BooleanArray,
     )
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
@@ -10056,7 +10057,6 @@ class WorldRenderer(
     private fun refreshAvatarTextures(d: Drawn, o: SimObject, inst: Int, distMeters: Float = 0f) {
         val jelly = avatarRenderer.isJellyDolled(o.localId)
         if (jelly) {
-            destroyAvatarSilhouetteResources(o.localId)
             val _ = avatarRevealCoordinator.updateAvatar(
                 avatarLocalId = o.localId,
                 nowMs = System.currentTimeMillis(),
@@ -10069,30 +10069,38 @@ class WorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
             )
-            if (!d.appliedJellyDoll) {
-                val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
-                val jellyApp = FaceAppearance(FaceAppearance.NULL_ID, rgba, 1f, 1f, 0f)
-                val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
-                for (i in d.faces.indices) {
-                    rm.setMaterialInstanceAt(inst, i, mi)
-                    d.invalidateTexAnimUv(i)
-                    touchIfUnbound(d.applied[i], null)
-                    d.applied[i] = null
-                    d.desiredBase[i] = null
-                    d.desiredNormal[i] = null
-                    d.desiredMr[i] = null
-                    d.desiredOcclusion[i] = null
-                    d.desiredEmissive[i] = null
-                    d.appliedHidden[i] = false
-                    d.appliedPreview[i] = false
-                    d.pbrFp[i] = -2
-                    d.appliedShaderPath[i] = "prim_lit_jelly"
-                    d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
-                    d.appliedInvisibleTex[i] = false
-                    d.appliedFaceAlpha[i] = 1f
-                }
-                d.appliedJellyDoll = true
-            }
+            val _ = AvatarSilhouetteLifecycle.transitionToJellyDoll(
+                appliedJellyDoll = d.appliedJellyDoll,
+                hasLoadingSilhouetteMaterial = o.localId in loadingAvatarSilhouetteMaterials,
+                pbrFp = d.pbrFp,
+                bindAllJellyDollFaces = {
+                    val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
+                    val jellyApp = FaceAppearance(FaceAppearance.NULL_ID, rgba, 1f, 1f, 0f)
+                    val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                    for (i in d.faces.indices) {
+                        rm.setMaterialInstanceAt(inst, i, mi)
+                        d.invalidateTexAnimUv(i)
+                        touchIfUnbound(d.applied[i], null)
+                        d.applied[i] = null
+                        d.desiredBase[i] = null
+                        d.desiredNormal[i] = null
+                        d.desiredMr[i] = null
+                        d.desiredOcclusion[i] = null
+                        d.desiredEmissive[i] = null
+                        d.appliedHidden[i] = false
+                        d.appliedPreview[i] = false
+                        d.pbrFp[i] = -2
+                        d.appliedShaderPath[i] = "prim_lit_jelly"
+                        d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
+                        d.appliedInvisibleTex[i] = false
+                        d.appliedFaceAlpha[i] = 1f
+                    }
+                    d.appliedJellyDoll = true
+                },
+                destroySilhouetteResources = {
+                    destroyAvatarSilhouetteResources(o.localId)
+                },
+            )
             return
         }
         if (d.appliedJellyDoll) {
@@ -10216,66 +10224,68 @@ class WorldRenderer(
             return
         }
 
-        // Leaving LOADING: release loading-phase silhouette material and force dressed materials to rebind.
-        destroyLoadingAvatarSilhouetteMaterial(o.localId)
-        for (i in d.faces.indices) {
-            if (d.pbrFp[i] == -3) {
-                d.pbrFp[i] = Int.MIN_VALUE
-            }
-        }
+        // Leaving LOADING: rebind every silhouette-bound face before destroying the loading
+        // silhouette MaterialInstance so no live renderable primitive references a freed material.
+        AvatarSilhouetteLifecycle.rebindFacesBeforeDestroyingLoadingSilhouette(
+            faceCount = d.faces.size,
+            pbrFp = d.pbrFp,
+            hasLoadingSilhouetteMaterial = o.localId in loadingAvatarSilhouetteMaterials,
+            rebindFace = { i ->
+                val f = d.faces[i]
+                val effectiveId = resolvedIds[i]
+                val tex = resolvedTextures[i]
+                val hidden = resolvedHidden[i]
 
-        for (i in d.faces.indices) {
-            val f = d.faces[i]
-            val effectiveId = resolvedIds[i]
-            val tex = resolvedTextures[i]
-            val hidden = resolvedHidden[i]
-
-            if (!hidden && effectiveId != null && tex == null) {
-                d.desiredBase[i] = effectiveId
-                if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE) {
-                    val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
-                    rm.setMaterialInstanceAt(inst, i, fallbackMi)
-                    d.invalidateTexAnimUv(i)
-                    touchIfUnbound(d.applied[i], null)
-                    d.applied[i] = null
-                    d.appliedHidden[i] = false
-                    d.appliedPreview[i] = false
-                    d.pbrFp[i] = 0
-                    d.appliedShaderPath[i] = "prim_lit_fallback"
-                    d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
-                    d.appliedInvisibleTex[i] = false
-                    d.appliedFaceAlpha[i] = 1f
+                if (!hidden && effectiveId != null && tex == null) {
+                    d.desiredBase[i] = effectiveId
+                    if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE) {
+                        val fallbackMi = materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
+                        rm.setMaterialInstanceAt(inst, i, fallbackMi)
+                        d.invalidateTexAnimUv(i)
+                        touchIfUnbound(d.applied[i], null)
+                        d.applied[i] = null
+                        d.appliedHidden[i] = false
+                        d.appliedPreview[i] = false
+                        d.pbrFp[i] = 0
+                        d.appliedShaderPath[i] = "prim_lit_fallback"
+                        d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
+                        d.appliedInvisibleTex[i] = false
+                        d.appliedFaceAlpha[i] = 1f
+                    }
+                    return@rebindFacesBeforeDestroyingLoadingSilhouette
                 }
-                continue
-            }
 
-            val appliedId = if (hidden) null else effectiveId
-            val baseIsPreview = !hidden && (tex?.isPreviewMip == true)
-            if (d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
-                d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1
-            ) {
+                val appliedId = if (hidden) null else effectiveId
+                val baseIsPreview = !hidden && (tex?.isPreviewMip == true)
+                if (d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
+                    d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1
+                ) {
+                    d.desiredBase[i] = null
+                    return@rebindFacesBeforeDestroyingLoadingSilhouette
+                }
+
+                val (mi, shaderLabel) = if (hidden) {
+                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f) to "hidden"
+                } else {
+                    instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
+                }
+                rm.setMaterialInstanceAt(inst, i, mi)
+                d.invalidateTexAnimUv(i)
+                touchIfUnbound(d.applied[i], appliedId)
+                d.applied[i] = appliedId
                 d.desiredBase[i] = null
-                continue
-            }
-
-            val (mi, shaderLabel) = if (hidden) {
-                materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f) to "hidden"
-            } else {
-                instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
-            }
-            rm.setMaterialInstanceAt(inst, i, mi)
-            d.invalidateTexAnimUv(i)
-            touchIfUnbound(d.applied[i], appliedId)
-            d.applied[i] = appliedId
-            d.desiredBase[i] = null
-            d.appliedHidden[i] = hidden
-            d.appliedPreview[i] = baseIsPreview
-            d.pbrFp[i] = 1
-            d.appliedShaderPath[i] = shaderLabel
-            d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
-            d.appliedInvisibleTex[i] = resolvedInvisible[i]
-            d.appliedFaceAlpha[i] = if (hidden) 0f else 1f
-        }
+                d.appliedHidden[i] = hidden
+                d.appliedPreview[i] = baseIsPreview
+                d.pbrFp[i] = 1
+                d.appliedShaderPath[i] = shaderLabel
+                d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
+                d.appliedInvisibleTex[i] = resolvedInvisible[i]
+                d.appliedFaceAlpha[i] = if (hidden) 0f else 1f
+            },
+            destroyLoadingSilhouetteMaterial = {
+                destroyLoadingAvatarSilhouetteMaterial(o.localId)
+            },
+        )
 
         if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
             syncAvatarSilhouetteOverlay(o.localId, d, revealSnap)
@@ -10329,50 +10339,63 @@ class WorldRenderer(
         snap: AvatarRevealSnapshot,
     ) {
         val existing = avatarSilhouetteOverlays[avatarLocalId]
-        if (existing != null) {
-            if (existing.ownsMaterialInstance) {
-                materials.updateAvatarSilhouetteInstance(
-                    mi = existing.materialInstance,
+        val _ = AvatarSilhouetteLifecycle.syncRevealOverlay(
+            faceCount = d.faces.size,
+            appliedHidden = d.appliedHidden,
+            hasExistingOverlay = existing != null,
+            existingHiddenMask = existing?.appliedHiddenMask,
+            destroyExistingOverlay = {
+                destroyAvatarSilhouetteOverlay(avatarLocalId)
+            },
+            updateExistingOverlay = {
+                val overlay = existing ?: return@syncRevealOverlay
+                if (overlay.ownsMaterialInstance) {
+                    materials.updateAvatarSilhouetteInstance(
+                        mi = overlay.materialInstance,
+                        revealHeight = snap.revealWorldZ,
+                        lightweightMode = snap.useLightweightFallback,
+                        normalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
+                        pulsePhase = snap.pulsePhase,
+                    )
+                }
+                syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
+            },
+            buildOverlay = { visibleFaceIndices, hiddenMaskSnapshot ->
+                val customMi = materials.createAvatarSilhouetteInstance(
                     revealHeight = snap.revealWorldZ,
                     lightweightMode = snap.useLightweightFallback,
                     normalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
                     pulsePhase = snap.pulsePhase,
+                ) ?: return@syncRevealOverlay
+                val entity = EntityManager.get().create()
+                tm.create(entity)
+                val b = RenderableManager.Builder(visibleFaceIndices.size)
+                if (d.isGpuSkinned && d.boneCount > 0) {
+                    b.skinning(d.boneCount)
+                }
+                for ((primIndex, faceIndex) in visibleFaceIndices.withIndex()) {
+                    val f = d.faces[faceIndex]
+                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    b.material(primIndex, customMi)
+                }
+                b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))
+                    .priority(5)
+                    .culling(true)
+                    .castShadows(false)
+                    .receiveShadows(false)
+                b.build(engine, entity)
+                scene.addEntity(entity)
+                avatarSilhouetteOverlays[avatarLocalId] = AvatarSilhouetteOverlay(
+                    entity = entity,
+                    materialInstance = customMi,
+                    ownsMaterialInstance = true,
+                    isGpuSkinned = d.isGpuSkinned,
+                    boneCount = d.boneCount,
+                    appliedHiddenMask = hiddenMaskSnapshot,
                 )
-            }
-            syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
-            return
-        }
-        val customMi = materials.createAvatarSilhouetteInstance(
-            revealHeight = snap.revealWorldZ,
-            lightweightMode = snap.useLightweightFallback,
-            normalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
-            pulsePhase = snap.pulsePhase,
-        ) ?: return
-        val entity = EntityManager.get().create()
-        tm.create(entity)
-        val b = RenderableManager.Builder(d.faces.size)
-        if (d.isGpuSkinned && d.boneCount > 0) {
-            b.skinning(d.boneCount)
-        }
-        for ((i, f) in d.faces.withIndex()) {
-            b.geometry(i, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
-            b.material(i, customMi)
-        }
-        b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))
-            .priority(5)
-            .culling(true)
-            .castShadows(false)
-            .receiveShadows(false)
-        b.build(engine, entity)
-        scene.addEntity(entity)
-        avatarSilhouetteOverlays[avatarLocalId] = AvatarSilhouetteOverlay(
-            entity = entity,
-            materialInstance = customMi,
-            ownsMaterialInstance = true,
-            isGpuSkinned = d.isGpuSkinned,
-            boneCount = d.boneCount,
+                syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
+            },
         )
-        syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
     }
 
     private fun syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId: Long, d: Drawn) {
