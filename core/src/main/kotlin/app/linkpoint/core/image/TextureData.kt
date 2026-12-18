@@ -550,7 +550,7 @@ class TextureFetcher(
     private fun reconcileCachesForCapChange(oldCap: Int, newCap: Int) {
         if (newCap == oldCap) return
         if (newCap < oldCap) {
-            for ((key, deferred) in fullCache.entries.toList()) {
+            for ((key, deferred) in ArrayList(fullCache.entries)) {
                 val data = deferred.completedValueOrNull() ?: continue
                 if (maxOf(data.width, data.height) > newCap || data.targetMaxDimension > newCap) {
                     if (fullCache.remove(key, deferred)) {
@@ -559,7 +559,7 @@ class TextureFetcher(
                     }
                 }
             }
-            for ((key, deferred) in mipCache.entries.toList()) {
+            for ((key, deferred) in ArrayList(mipCache.entries)) {
                 val data = deferred.completedValueOrNull() ?: continue
                 if (maxOf(data.width, data.height) > newCap || data.targetMaxDimension > newCap) {
                     if (mipCache.remove(key, deferred)) {
@@ -567,13 +567,13 @@ class TextureFetcher(
                     }
                 }
             }
-            for ((key, target) in requestedTargets.entries.toList()) {
+            for ((key, target) in ArrayList(requestedTargets.entries)) {
                 if (target > newCap) {
                     val _ = requestedTargets.remove(key, target)
                 }
             }
         } else {
-            for ((key, target) in requestedTargets.entries.toList()) {
+            for ((key, target) in ArrayList(requestedTargets.entries)) {
                 if (target < newCap) {
                     val _ = requestedTargets.remove(key, target)
                 }
@@ -610,7 +610,7 @@ class TextureFetcher(
         compressionProfile = profile
         activeBlockCompressor = compressor
         val effectiveProfile = if (compressor != null) profile else TextureCompressionProfile.UNCOMPRESSED
-        for ((key, deferred) in fullCache.entries.toList()) {
+        for ((key, deferred) in ArrayList(fullCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
             if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
                 if (fullCache.remove(key, deferred)) {
@@ -619,7 +619,7 @@ class TextureFetcher(
                 }
             }
         }
-        for ((key, deferred) in mipCache.entries.toList()) {
+        for ((key, deferred) in ArrayList(mipCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
             if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
                 if (mipCache.remove(key, deferred)) {
@@ -1350,9 +1350,9 @@ class TextureFetcher(
             mipDecodedBytes = 0L
         }
         synchronized(rawMemLock) { rawMemLru.clear() }
-        val fullSnapshot = fullCache.values.toList()
-        val mipSnapshot = mipCache.values.toList()
-        val rawSnapshot = inFlightRaw.values.toList()
+        val fullSnapshot = ArrayList(fullCache.values)
+        val mipSnapshot = ArrayList(mipCache.values)
+        val rawSnapshot = ArrayList(inFlightRaw.values)
         fullCache.clear()
         mipCache.clear()
         requestedTargets.clear()

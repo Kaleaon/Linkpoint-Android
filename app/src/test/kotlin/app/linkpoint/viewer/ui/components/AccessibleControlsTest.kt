@@ -784,7 +784,7 @@ class AccessibleControlsTest {
         // Group notice rows expand/collapse in place and fetch the body on expand.
         assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(noticeId)"))
         assertTrue(infoSource.contains("onExpandedNoticeIdChange(n.noticeId)"))
-        assertTrue(infoSource.contains(".clickable(role = Role.Button) { onSelectGroup(g) }"))
+        assertTrue(infoSource.contains(".audioClickable(role = Role.Button) { onSelectGroup(g) }"))
     }
 
     @Test

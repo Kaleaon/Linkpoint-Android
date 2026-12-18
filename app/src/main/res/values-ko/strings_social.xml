@@ -3,6 +3,23 @@
     <string name="chat_action_back_cd">기타 제품</string>
     <string name="chat_action_block">팟캐스트</string>
     <string name="chat_action_unblock">차단을 해제</string>
+    <string name="chat_ai_digest_collapse_cd">요약 접기</string>
+    <string name="chat_ai_digest_dismiss_cd">요약 닫기</string>
+    <string name="chat_ai_digest_expand_cd">요약 펼치기</string>
+    <plurals name="chat_ai_digest_header">
+        <item quantity="other">요약 (메시지 %1$d개)</item>
+    </plurals>
+    <string name="chat_ai_digest_loading">기기에서 요약 중…</string>
+    <plurals name="chat_ai_digest_mentions_badge">
+        <item quantity="other">멘션 %1$d개</item>
+    </plurals>
+    <plurals name="chat_ai_digest_slurls_badge">
+        <item quantity="other">SLURL %1$d개</item>
+    </plurals>
+    <string name="chat_ai_thread_opt_out">이 채팅에서 AI 지원 일시중지</string>
+    <string name="chat_ai_thread_resume">이 채팅에서 AI 지원 재개</string>
+    <string name="chat_ai_tier_aicore">기기 내 AI 요약</string>
+    <string name="chat_ai_tier_extractive">기기 내 하이라이트</string>
     <string name="chat_conference_decline">거절</string>
     <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
     <string name="chat_conference_invite_from">%1$s님의 초대</string>
@@ -127,6 +144,7 @@
     <string name="mic_permission_recovery_voice_body">마이크 권한이 꺼져 있습니다. 음성 채팅과 통화에서 말하려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_voice_title">음성용 마이크 접근</string>
     <string name="notif_action_reply">이름 *</string>
+    <string name="notif_catch_up_sender_label">요약 보기</string>
     <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>
     <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint가 백그라운드에 있을 때 수신되는 인벤토리 항목, 오브젝트 및 랜드마크 제안</string>

@@ -6,12 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,6 +129,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1665,7 +1665,7 @@ private fun WorldMapCanvasPanel(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .minimumInteractiveComponentSize()
-                            .clickable(role = Role.Button) {
+                            .audioClickable(role = Role.Button) {
                                 onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
                                 onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
                                 showJumpGridDialog = true
@@ -2273,7 +2273,7 @@ private fun MapInspectorSearchAndSelectionSection(
                                 .background(
                                     if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
                                 )
-                                .selectable(
+                                .audioSelectable(
                                     selected = isSelected,
                                     role = Role.RadioButton,
                                     onClick = { selectSearchResult(block, null) },
@@ -3483,7 +3483,7 @@ internal fun WorldMapTile(
                 }
             }
             .semantics { contentDescription = tileDescription }
-            .clickable(
+            .audioClickable(
                 enabled = isOnline,
                 role = Role.Button,
                 onClickLabel = "Select region center for teleport",

@@ -1059,12 +1059,12 @@
     <string name="world_build_studio_shininess_medium">Средний</string>
     <string name="world_build_studio_shininess_none">Нет</string>
     <string name="world_build_studio_size_copied">Размер скопирован</string>
-    <string name="world_build_studio_size_lock_ratio_cd">Заблокировать пропорции размера</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Зафиксировать пропорции размера</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Разблокировано</string>
-    <string name="world_build_studio_size_lock_ratio_state_on">Заблокировано</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Зафиксировано</string>
     <string name="world_build_studio_size_pasted">Размер вставлен</string>
-    <string name="world_build_studio_size_ratio_locked_hint">Пропорциональное масштабирование заблокировано</string>
-    <string name="world_build_studio_size_ratio_locked_status">Пропорции размера заблокированы</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Пропорциональное масштабирование зафиксировано</string>
+    <string name="world_build_studio_size_ratio_locked_status">Пропорции размера зафиксированы</string>
     <string name="world_build_studio_size_ratio_unlocked_status">Пропорции размера разблокированы</string>
     <string name="world_build_studio_size_section">Размер (м)</string>
     <string name="world_build_studio_size_unlock_ratio_cd">Разблокировать пропорции размера</string>
@@ -1796,12 +1796,22 @@
         <item quantity="many">Локально настроено костей: %1$d</item>
         <item quantity="other">Локально настроено костей: %1$d</item>
     </plurals>
+    <plurals name="world_poser_capture_blendshapes_detected">
+        <item quantity="one">Активен %1$d параметр мимики. %2$s</item>
+        <item quantity="few">Активно %1$d параметра мимики. %2$s</item>
+        <item quantity="many">Активно %1$d параметров мимики. %2$s</item>
+        <item quantity="other">Активно %1$d параметров мимики. %2$s</item>
+    </plurals>
+    <string name="world_poser_capture_camera_back">Основная камера</string>
     <string name="world_poser_capture_camera_denied">Доступ к камере отклонён. Вы всё ещё можете захватить позу с фотографии.</string>
+    <string name="world_poser_capture_camera_front">Фронтальная камера</string>
     <string name="world_poser_capture_camera_hint">Поместите в кадр всю фигуру или верхнюю часть тела, затем нажмите Захватить кадр.</string>
     <string name="world_poser_capture_camera_live">Живая камера</string>
     <string name="world_poser_capture_camera_unavailable">Камера недоступна на этом устройстве. Вместо этого выберите фотографию.</string>
     <string name="world_poser_capture_dialog_subtitle">Распознавание поз выполняется строго на устройстве. Кадры камеры и ключевые точки никогда не передаются по сети.</string>
     <string name="world_poser_capture_dialog_title">Захват позы</string>
+    <string name="world_poser_capture_face_hint">Поместите лицо в центр при хорошем освещении, удерживайте мимику и нажмите Захватить кадр.</string>
+    <string name="world_poser_capture_face_processing">Распознавание мимики лица…</string>
     <string name="world_poser_capture_frame_action">Захватить кадр</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="one">Обнаружена %1$d ключевая точка · %2$s</item>
@@ -1809,6 +1819,9 @@
         <item quantity="many">Обнаружено %1$d ключевых точек · %2$s</item>
         <item quantity="other">Обнаружено %1$d ключевых точек · %2$s</item>
     </plurals>
+    <string name="world_poser_capture_mode_body">Тело</string>
+    <string name="world_poser_capture_mode_face">Лицо</string>
+    <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
@@ -1863,6 +1876,8 @@
     <string name="world_poser_publish_dialog_title">Опубликовать анимацию позы</string>
     <string name="world_poser_publish_ease_in_label">Плавный вход (с)</string>
     <string name="world_poser_publish_ease_out_label">Плавный выход (с)</string>
+    <string name="world_poser_publish_emote_label">Классическая эмоция (необязательно)</string>
+    <string name="world_poser_publish_emote_none">Нет</string>
     <string name="world_poser_publish_hand_pose_label">Поза кистей</string>
     <string name="world_poser_publish_loop_summary">Постоянно удерживает статичную позу активной в мире.</string>
     <string name="world_poser_publish_loop_title">Зациклить статичную позу</string>

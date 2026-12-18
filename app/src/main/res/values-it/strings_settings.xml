@@ -172,6 +172,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Il file non è un documento LLSD autoreplace.xml di Firestorm valido.</string>
     <string name="settings_auto_replace_import_list">Importa elenco</string>
     <string name="settings_auto_replace_import_malformed">Impossibile analizzare LLSD XML: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Il file di sostituzione automatica non è un XML valido.</string>
     <string name="settings_auto_replace_import_no_lists">Nessun elenco di sostituzione valido trovato nel file selezionato.</string>
     <string name="settings_auto_replace_import_read_error">Impossibile leggere il file: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -312,6 +313,27 @@
     <string name="settings_cellular_data_saver_title">Risparmio dati mobili</string>
     <string name="settings_cellular_data_saver_usage_label">Uso a consumo nella sessione: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Azzera</string>
+    <string name="settings_chat_ai_capability_aicore">IA sul dispositivo (AICore) pronta</string>
+    <string name="settings_chat_ai_capability_downloadable">Modello IA disponibile (punti salienti attivi)</string>
+    <string name="settings_chat_ai_capability_downloading">Preparazione modello IA sul dispositivo</string>
+    <string name="settings_chat_ai_capability_extractive">Punti salienti universali sul dispositivo attivi</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">Riattiva IA in %1$d chat in pausa</item>
+        <item quantity="many">Riattiva IA in %1$d chat in pausa</item>
+        <item quantity="other">Riattiva IA in %1$d chat in pausa</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Riepiloga messaggi IM non letti, chat di gruppo e log post-disconnessione</string>
+    <string name="settings_chat_ai_digest_title">Riepiloghi rapidi</string>
+    <string name="settings_chat_ai_privacy_note">Riepiloghi e risposte rapide vengono eseguiti solo su questo dispositivo. Le chat non vengono mai inviate a server esterni.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Se disattivato inserisce prima il suggerimento nella bozza</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Tocca suggerimento per inviare subito</string>
+    <string name="settings_chat_ai_smart_reply_summary">Mostra fino a 3 suggerimenti rapidi nel compositore e nelle notifiche</string>
+    <string name="settings_chat_ai_smart_reply_title">Risposte rapide contestuali</string>
+    <string name="settings_chat_ai_threshold_label">Mostra riepilogo al raggiungimento di messaggi non letti</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">IA chat sul dispositivo</string>
+    <string name="settings_chat_ai_wifi_only_summary">Attendi una rete Wi-Fi senza consumo prima di scaricare modelli IA opzionali</string>
+    <string name="settings_chat_ai_wifi_only_title">Solo Wi-Fi per modelli IA</string>
     <string name="settings_chat_auto_replace_summary_off">Disattivato — abbreviazioni e correzioni della chat vengono inviate come digitate</string>
     <string name="settings_chat_auto_replace_summary_on">Attivo — espandi automaticamente le parole chiave in chat locale, IM e gruppi</string>
     <string name="settings_chat_auto_replace_title">Sostituzione automatica parole chiave chat</string>
@@ -1236,6 +1258,7 @@
     <string name="settings_search_keywords_appearance">aspetto tema disposizione tavolozza colore scuro chiaro stile</string>
     <string name="settings_search_keywords_backup_restore_reset">backup ripristino reimposta esporta importa predefiniti</string>
     <string name="settings_search_keywords_brand_header">panoramica versione canale tavolozza disposizione applicazione informazioni</string>
+    <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
     <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete</string>
     <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione riduci movimento testo grande dettatura</string>

@@ -160,6 +160,7 @@
     <string name="settings_auto_replace_import_invalid_schema">올바른 Firestorm autoreplace.xml LLSD 문서가 아닙니다.</string>
     <string name="settings_auto_replace_import_list">목록 가져오기</string>
     <string name="settings_auto_replace_import_malformed">LLSD XML을 구문 분석할 수 없습니다: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">자동 바꾸기 파일이 올바른 XML 형식이 아닙니다.</string>
     <string name="settings_auto_replace_import_no_lists">선택한 파일에서 올바른 치환 목록을 찾을 수 없습니다.</string>
     <string name="settings_auto_replace_import_read_error">파일을 읽을 수 없습니다: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -288,6 +289,25 @@
     <string name="settings_cellular_data_saver_title">모바일 데이터 절약</string>
     <string name="settings_cellular_data_saver_usage_label">세션 종량제 사용량: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">초기화</string>
+    <string name="settings_chat_ai_capability_aicore">기기 내 AI (AICore) 준비됨</string>
+    <string name="settings_chat_ai_capability_downloadable">기기 내 AI 모델 사용 가능 (하이라이트 사용 중)</string>
+    <string name="settings_chat_ai_capability_downloading">기기 내 AI 모델 준비 중</string>
+    <string name="settings_chat_ai_capability_extractive">범용 기기 내 하이라이트 활성</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="other">일시중지된 채팅 %1$d개에서 AI 다시 활성화</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">읽지 않은 IM, 그룹 채팅 및 연결 해제 후 보관된 로그 요약</string>
+    <string name="settings_chat_ai_digest_title">캐치업 요약</string>
+    <string name="settings_chat_ai_privacy_note">요약과 스마트 답장은 이 기기에서만 실행됩니다. 채팅 기록은 외부 서버로 전송되지 않습니다.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">끄면 먼저 입력창 초안에 삽입합니다</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">칩을 탭하여 즉시 전송</string>
+    <string name="settings_chat_ai_smart_reply_summary">입력창과 알림에 최대 3개의 빠른 답장 칩 표시</string>
+    <string name="settings_chat_ai_smart_reply_title">문맥 스마트 답장</string>
+    <string name="settings_chat_ai_threshold_label">요약을 표시할 읽지 않은 메시지 수</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">기기 내 채팅 AI</string>
+    <string name="settings_chat_ai_wifi_only_summary">선택적 기기 내 AI 모델 다운로드 시 무제한 Wi-Fi 대기</string>
+    <string name="settings_chat_ai_wifi_only_title">AI 모델은 Wi-Fi 전용</string>
     <string name="settings_chat_auto_replace_summary_off">꺼짐 — 채팅 약어 및 맞춤법 교정이 입력한 그대로 전송됩니다</string>
     <string name="settings_chat_auto_replace_summary_on">켜짐 — 로컬 채팅, IM, 그룹에서 설정한 키워드를 자동으로 확장합니다</string>
     <string name="settings_chat_auto_replace_title">채팅 키워드 자동 치환</string>
@@ -1176,6 +1196,7 @@
     <string name="settings_search_keywords_appearance">외관 테마 레이아웃 팔레트 색상 다크 라이트 스타일</string>
     <string name="settings_search_keywords_backup_restore_reset">백업 복원 초기화 재설정 내보내기 가져오기 기본값</string>
     <string name="settings_search_keywords_brand_header">개요 버전 채널 팔레트 레이아웃 앱 정보</string>
+    <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
     <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
     <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기</string>

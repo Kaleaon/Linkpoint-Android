@@ -94,7 +94,9 @@ class SoundScreenIncomingCallToneUiTest {
         // Clicking OS Channel Settings targets the rotated active channel revision (v3).
         val _ = osSettingsNode.performScrollTo()
         val _ = osSettingsNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val channelSettingsIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Expected OS channel settings intent", channelSettingsIntent)
         assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, channelSettingsIntent.action)
@@ -149,7 +151,9 @@ class SoundScreenIncomingCallToneUiTest {
         // Clicking OS Channel Settings targets the rotated active channel revision (v2).
         val _ = osSettingsNode.performScrollTo()
         val _ = osSettingsNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val channelSettingsIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Expected OS channel settings intent", channelSettingsIntent)
         assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, channelSettingsIntent.action)
@@ -204,7 +208,9 @@ class SoundScreenIncomingCallToneUiTest {
         // Clicking OS Channel Settings targets the rotated active channel revision (v2).
         val _ = osSettingsNode.performScrollTo()
         val _ = osSettingsNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(app).peekNextStartedActivity() != null
+        }
         val channelSettingsIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull("Expected OS channel settings intent", channelSettingsIntent)
         assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, channelSettingsIntent.action)

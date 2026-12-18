@@ -166,6 +166,7 @@
     <string name="settings_auto_replace_import_invalid_schema">Die Datei ist kein gültiges Firestorm-autoreplace.xml-LLSD-Dokument.</string>
     <string name="settings_auto_replace_import_list">Liste importieren</string>
     <string name="settings_auto_replace_import_malformed">LLSD-XML konnte nicht gelesen werden: %1$s</string>
+    <string name="settings_auto_replace_import_malformed_generic">Die Auto-Ersetzen-Datei enthält kein gültiges XML.</string>
     <string name="settings_auto_replace_import_no_lists">In der ausgewählten Datei wurden keine gültigen Ersetzungslisten gefunden.</string>
     <string name="settings_auto_replace_import_read_error">Datei konnte nicht gelesen werden: %1$s</string>
     <plurals name="settings_auto_replace_import_success">
@@ -300,6 +301,26 @@
     <string name="settings_cellular_data_saver_title">Mobiler Datensparmodus</string>
     <string name="settings_cellular_data_saver_usage_label">Getakteter Sitzungsverbrauch: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Zurücksetzen</string>
+    <string name="settings_chat_ai_capability_aicore">Geräte-KI (AICore) bereit</string>
+    <string name="settings_chat_ai_capability_downloadable">Geräte-KI-Modell verfügbar (Highlights aktiv)</string>
+    <string name="settings_chat_ai_capability_downloading">Geräte-KI-Modell wird vorbereitet</string>
+    <string name="settings_chat_ai_capability_extractive">Universelle Geräte-Highlights aktiv</string>
+    <plurals name="settings_chat_ai_clear_optouts_action">
+        <item quantity="one">KI in %1$d pausiertem Chat wieder aktivieren</item>
+        <item quantity="other">KI in %1$d pausierten Chats wieder aktivieren</item>
+    </plurals>
+    <string name="settings_chat_ai_digest_summary">Ungelesene IMs, Gruppenchats und Protokolle nach Verbindungsabbruch zusammenfassen</string>
+    <string name="settings_chat_ai_digest_title">Kurz-Zusammenfassungen</string>
+    <string name="settings_chat_ai_privacy_note">Zusammenfassungen und Smart Replies laufen vollständig lokal auf diesem Gerät. Chatprotokolle werden niemals an externe Server gesendet.</string>
+    <string name="settings_chat_ai_smart_reply_autosend_summary">Aus fügt den Vorschlag zuerst in den Entwurf ein</string>
+    <string name="settings_chat_ai_smart_reply_autosend_title">Antwort-Chip sofort senden</string>
+    <string name="settings_chat_ai_smart_reply_summary">Bis zu 3 Schnellantworten im Eingabefeld und in Benachrichtigungen anzeigen</string>
+    <string name="settings_chat_ai_smart_reply_title">Kontextbezogene Smart Replies</string>
+    <string name="settings_chat_ai_threshold_label">Zusammenfassung anzeigen ab ungelesenen Nachrichten</string>
+    <string name="settings_chat_ai_threshold_option">%1$d+</string>
+    <string name="settings_chat_ai_title">Chat-KI auf dem Gerät</string>
+    <string name="settings_chat_ai_wifi_only_summary">Vor dem Herunterladen optionaler Geräte-KI-Modelle auf ungetaktetes WLAN warten</string>
+    <string name="settings_chat_ai_wifi_only_title">Nur WLAN für KI-Modelle</string>
     <string name="settings_chat_auto_replace_summary_off">Aus — Chat-Abkürzungen und Rechtschreibkorrekturen werden wie getippt gesendet</string>
     <string name="settings_chat_auto_replace_summary_on">Aktiv — konfigurierte Chat-Schlüsselwörter im lokalen Chat, in IMs und Gruppen automatisch erweitern</string>
     <string name="settings_chat_auto_replace_title">Chat-Schlüsselwörter automatisch ersetzen</string>
@@ -1206,6 +1227,7 @@
     <string name="settings_search_keywords_appearance">darstellung design thema layout palette farbe dunkel hell stil</string>
     <string name="settings_search_keywords_backup_restore_reset">sicherung wiederherstellen zurücksetzen exportieren importieren standardwerte</string>
     <string name="settings_search_keywords_brand_header">übersicht version kanal farbpalette layout anwendung info</string>
+    <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
     <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk</string>
     <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration bewegung reduzieren große schrift diktat</string>

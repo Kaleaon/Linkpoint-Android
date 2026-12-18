@@ -910,7 +910,7 @@
     <string name="world_build_studio_size_lock_ratio_state_off">未锁定</string>
     <string name="world_build_studio_size_lock_ratio_state_on">已锁定</string>
     <string name="world_build_studio_size_pasted">已粘贴尺寸</string>
-    <string name="world_build_studio_size_ratio_locked_hint">已锁定等比例缩放</string>
+    <string name="world_build_studio_size_ratio_locked_hint">已锁定等比缩放</string>
     <string name="world_build_studio_size_ratio_locked_status">已锁定尺寸纵横比</string>
     <string name="world_build_studio_size_ratio_unlocked_status">已解锁尺寸纵横比</string>
     <string name="world_build_studio_size_section">大小(米)</string>
@@ -1598,16 +1598,26 @@
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">本地已摆姿 %1$d 根骨骼</item>
     </plurals>
+    <plurals name="world_poser_capture_blendshapes_detected">
+        <item quantity="other">已激活 %1$d 个混合变形。%2$s</item>
+    </plurals>
+    <string name="world_poser_capture_camera_back">后置摄像头</string>
     <string name="world_poser_capture_camera_denied">相机权限已被拒绝。您仍可从照片中捕获姿势。</string>
+    <string name="world_poser_capture_camera_front">前置摄像头</string>
     <string name="world_poser_capture_camera_hint">将全身或上半身置于取景框内，然后点击捕获画面。</string>
     <string name="world_poser_capture_camera_live">实时相机</string>
     <string name="world_poser_capture_camera_unavailable">此设备无法使用相机硬件。请改为选择照片。</string>
     <string name="world_poser_capture_dialog_subtitle">所有姿势检测均严格在设备本地运行。相机画面和关键点绝不会通过网络发送。</string>
     <string name="world_poser_capture_dialog_title">捕获姿势</string>
+    <string name="world_poser_capture_face_hint">请在光线充足处将面部居中，保持表情，然后轻点捕获画面。</string>
+    <string name="world_poser_capture_face_processing">正在检测面部混合变形…</string>
     <string name="world_poser_capture_frame_action">捕获画面</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="other">已检测到 %1$d 个关键点 · %2$s</item>
     </plurals>
+    <string name="world_poser_capture_mode_body">身体</string>
+    <string name="world_poser_capture_mode_face">面部</string>
+    <string name="world_poser_capture_no_face">未检测到面部表情。请改善光线并正对摄像头。</string>
     <string name="world_poser_capture_no_pose">未检测到清晰的人体姿势。请尝试更好的光线或更完整的拍摄视角。</string>
     <string name="world_poser_capture_pick_photo">选择照片</string>
     <string name="world_poser_capture_pose_action">捕获姿势</string>
@@ -1650,6 +1660,8 @@
     <string name="world_poser_publish_dialog_title">发布姿势动画</string>
     <string name="world_poser_publish_ease_in_label">缓入（秒）</string>
     <string name="world_poser_publish_ease_out_label">缓出（秒）</string>
+    <string name="world_poser_publish_emote_label">经典表情回退（可选）</string>
+    <string name="world_poser_publish_emote_none">无</string>
     <string name="world_poser_publish_hand_pose_label">手部姿势</string>
     <string name="world_poser_publish_loop_summary">在虚拟世界中持续保持该静态姿势。</string>
     <string name="world_poser_publish_loop_title">循环静态姿势</string>

@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SpatialAudio
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,15 +47,15 @@ class BinauralHrtfMixerBenchmarkTest {
 
         // Benchmark 1 full second of audio (~172 blocks of 256 frames @ 44.1 kHz, 5.805 ms/block).
         val benchmarkBlocks = 172
-        var maxBlockNs = 0L
+        val blockDurationsNs = LongArray(benchmarkBlocks)
         var peakSample = 0
         val startNs = System.nanoTime()
-        repeat(benchmarkBlocks) {
+        for (blockIdx in 0 until benchmarkBlocks) {
             val t0 = System.nanoTime()
             val mixed = mixer.renderBlock(outBuf)
             val dt = System.nanoTime() - t0
+            blockDurationsNs[blockIdx] = dt
             assertEquals(16, mixed)
-            if (dt > maxBlockNs) maxBlockNs = dt
             for (s in outBuf) {
                 val a = abs(s.toInt())
                 if (a > peakSample) peakSample = a
@@ -63,15 +64,21 @@ class BinauralHrtfMixerBenchmarkTest {
         val totalMs = (System.nanoTime() - startNs) / 1_000_000.0
         val simulatedAudioMs = benchmarkBlocks * (BinauralHrtfMixer.BLOCK_FRAMES * 1000.0 / BinauralHrtfMixer.SAMPLE_RATE_HZ)
         val avgBlockMs = totalMs / benchmarkBlocks
-        val maxBlockMs = maxBlockNs / 1_000_000.0
         val cpuPercent = (totalMs / simulatedAudioMs) * 100.0
 
         // Target buffer latency: 4 blocks of 256 frames = 1024 frames = 23.22 ms (< 50 ms budget).
         val targetBufferLatencyMs = (4 * BinauralHrtfMixer.BLOCK_FRAMES * 1000.0) / BinauralHrtfMixer.SAMPLE_RATE_HZ
-        println(
-            "BinauralHrtfMixer 16-source benchmark: total=${"%.2f".format(totalMs)} ms for ${"%.1f".format(simulatedAudioMs)} ms audio " +
-                "(CPU=${"%.2f".format(cpuPercent)}%, avgBlock=${"%.3f".format(avgBlockMs)} ms, maxBlock=${"%.3f".format(maxBlockMs)} ms, " +
-                "bufferLatency=${"%.2f".format(targetBufferLatencyMs)} ms)",
+        BenchmarkReporter.recordNanos(
+            suite = "BinauralHrtfMixerBenchmarkTest",
+            metric = "render_block_latency",
+            samplesNanos = blockDurationsNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordValue(
+            suite = "BinauralHrtfMixerBenchmarkTest",
+            metric = "cpu_overhead_percent",
+            unit = "percent",
+            value = cpuPercent,
         )
 
         assertTrue("Expected non-silent mixed output", peakSample > 1_000)
