@@ -1162,8 +1162,15 @@
     <string name="world_build_studio_shininess_medium">متوسط</string>
     <string name="world_build_studio_shininess_none">بلا</string>
     <string name="world_build_studio_size_copied">تم نسخ الحجم</string>
+    <string name="world_build_studio_size_lock_ratio_cd">قفل نسبة أبعاد الحجم</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">غير مقفل</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">مقفل</string>
     <string name="world_build_studio_size_pasted">تم لصق الحجم</string>
+    <string name="world_build_studio_size_ratio_locked_hint">التحجيم المتناسب مقفل</string>
+    <string name="world_build_studio_size_ratio_locked_status">تم قفل نسبة أبعاد الحجم</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">تم إلغاء قفل نسبة أبعاد الحجم</string>
     <string name="world_build_studio_size_section">الحجم (م)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">إلغاء قفل نسبة أبعاد الحجم</string>
     <string name="world_build_studio_size_x">الحجم X</string>
     <string name="world_build_studio_size_y">الحجم Y</string>
     <string name="world_build_studio_size_z">الحجم Z</string>

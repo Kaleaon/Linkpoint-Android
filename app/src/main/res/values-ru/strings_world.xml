@@ -1086,8 +1086,15 @@
     <string name="world_build_studio_shininess_medium">Средний</string>
     <string name="world_build_studio_shininess_none">Нет</string>
     <string name="world_build_studio_size_copied">Размер скопирован</string>
+    <string name="world_build_studio_size_lock_ratio_cd">Заблокировать пропорции размера</string>
+    <string name="world_build_studio_size_lock_ratio_state_off">Разблокировано</string>
+    <string name="world_build_studio_size_lock_ratio_state_on">Заблокировано</string>
     <string name="world_build_studio_size_pasted">Размер вставлен</string>
+    <string name="world_build_studio_size_ratio_locked_hint">Пропорциональное масштабирование заблокировано</string>
+    <string name="world_build_studio_size_ratio_locked_status">Пропорции размера заблокированы</string>
+    <string name="world_build_studio_size_ratio_unlocked_status">Пропорции размера разблокированы</string>
     <string name="world_build_studio_size_section">Размер (м)</string>
+    <string name="world_build_studio_size_unlock_ratio_cd">Разблокировать пропорции размера</string>
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
