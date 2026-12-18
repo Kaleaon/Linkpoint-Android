@@ -1186,7 +1186,14 @@ class AppearanceBakeCoordinatorTest {
             val copyShirtAssetId = UUID.fromString("22222222-0000-4000-8000-000000000204")
 
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                    url.startsWith("http://sim.test/viewer-asset") -> HttpResponse(
+                        200,
+                        app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SHAPE, "Baseline Shape").serializeBytes(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
 
                 override suspend fun post(
                     url: String,
@@ -1212,6 +1219,7 @@ class AppearanceBakeCoordinatorTest {
                             mapOf(
                                 "FetchInventoryDescendents2" to "http://sim.test/inv",
                                 "InventoryAPIv3" to "http://sim.test/ais",
+                                "ViewerAsset" to "http://sim.test/viewer-asset",
                                 "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),

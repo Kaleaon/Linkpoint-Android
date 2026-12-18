@@ -86,12 +86,11 @@ object SharedMediaRecovery {
      * unknown, non-finite, or negative limit must never render as a
      * fabricated "0 m" — it uses the distance-free notice instead.
      */
-    fun touchBlockedNotice(maxDistanceMeters: Float?): SharedMediaStatus =
-        if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-            policyNotice(R.string.world_shared_media_error_touch_rlva, maxDistanceMeters)
-        } else {
-            policyNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance)
-        }
+    fun touchBlockedNotice(maxDistanceMeters: Float?): SharedMediaStatus = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+        policyNotice(R.string.world_shared_media_error_touch_rlva, maxDistanceMeters)
+    } else {
+        policyNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance)
+    }
 
     fun politeInfo(
         @StringRes resId: Int,

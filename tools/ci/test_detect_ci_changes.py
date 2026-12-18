@@ -45,6 +45,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": False,
                 "jvm_tests": False,
                 "app": False,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -66,6 +67,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": False,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -87,6 +89,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": False,
                 "jvm_tests": False,
                 "app": False,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -181,6 +184,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": False,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -202,6 +206,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -223,6 +228,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": False,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -238,6 +244,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["opensim"])
         self.assertFalse(flags["mockgrid"])
         self.assertFalse(flags["app"])
+        self.assertFalse(flags["wear"])
         self.assertFalse(flags["filament_matc"])
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
@@ -255,6 +262,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
+                "wear": True,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -306,6 +314,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
+        self.assertTrue(flags["wear"])
         self.assertTrue(flags["opensim"])
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
@@ -324,6 +333,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": False,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -345,6 +355,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -366,6 +377,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": False,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -387,6 +399,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": False,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
@@ -408,6 +421,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": True,
@@ -429,6 +443,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -450,6 +465,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": False,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -471,6 +487,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": False,
                 "jvm_tests": False,
                 "app": True,
+                "wear": False,
                 "filament_matc": True,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -542,6 +559,19 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
+    def test_macrobenchmark_paths_trigger_app_instrumentation(self) -> None:
+        for path in (
+            "macrobenchmark/build.gradle.kts",
+            "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
+            "app/src/benchmark/res/xml/network_security_config.xml",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
+                self.assertFalse(flags["import_build"], flags)
+
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
             with self.subTest(path=path):
@@ -549,6 +579,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"], flags)
                 self.assertTrue(flags["mockgrid"], flags)
                 self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["wear"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertTrue(flags["import_build"], flags)
@@ -578,6 +609,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
@@ -605,6 +637,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["mockgrid"])
                 self.assertTrue(flags["spotless"])
                 self.assertTrue(flags["app"])
+                self.assertTrue(flags["wear"])
                 self.assertTrue(flags["app_build"])
                 self.assertTrue(flags["app_instrumentation"])
                 self.assertTrue(flags["import_build"])
@@ -621,6 +654,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
     def test_setup_actions_trigger_expected_jobs(self) -> None:
         sdk_flags = detector.classify_changed_files([".github/actions/setup-android-sdk/action.yml"])
         self.assertTrue(sdk_flags["app"])
+        self.assertTrue(sdk_flags["wear"])
         self.assertTrue(sdk_flags["app_build"])
         self.assertTrue(sdk_flags["app_instrumentation"])
         self.assertTrue(sdk_flags["import_build"])
@@ -629,6 +663,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         matc_flags = detector.classify_changed_files([".github/actions/setup-filament-matc/action.yml"])
         self.assertTrue(matc_flags["app"])
+        self.assertFalse(matc_flags["wear"])
         self.assertTrue(matc_flags["filament_matc"])
         self.assertTrue(matc_flags["app_build"])
         self.assertFalse(matc_flags["app_instrumentation"])
@@ -638,10 +673,77 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         gmd_flags = detector.classify_changed_files([".github/actions/setup-android-gmd/action.yml"])
         self.assertTrue(gmd_flags["app_instrumentation"])
         self.assertFalse(gmd_flags["app"])
+        self.assertFalse(gmd_flags["wear"])
         self.assertFalse(gmd_flags["app_build"])
         self.assertFalse(gmd_flags["import_build"])
         self.assertFalse(gmd_flags["filament_matc"])
         self.assertFalse(gmd_flags["jvm_gradle"])
+
+    def test_wear_paths_trigger_wear_without_app_or_matc(self) -> None:
+        for path in (
+            "wear/src/main/AndroidManifest.xml",
+            "wear/src/main/res/values/strings.xml",
+        ):
+            with self.subTest(wear_xml_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": False,
+                        "app_instrumentation": False,
+                        "import_build": False,
+                        "opensim": False,
+                    },
+                )
+
+        for path in (
+            "wear/build.gradle.kts",
+            "wear/src/main/kotlin/app/linkpoint/wear/WearCompanionScreen.kt",
+            "wear/src/test/kotlin/app/linkpoint/wear/WearTileAndComplicationTest.kt",
+        ):
+            with self.subTest(wear_kt_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": True,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": False,
+                        "app_instrumentation": False,
+                        "import_build": False,
+                        "opensim": False,
+                    },
+                )
+
+        doc_flags = detector.classify_changed_files(["wear/README.md"])
+        self.assertEqual(doc_flags, detector.ALL_FALSE_FLAGS)
+
+    def test_format_job_summary_for_wear_test_and_lint(self) -> None:
+        enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
+        enabled_msg = detector.format_job_summary("wear-test-and-lint", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("Wear OS unit tests", enabled_msg)
+
+        skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        skipped_msg = detector.format_job_summary("wear-test-and-lint", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping Android SDK and Wear OS Gradle checks", skipped_msg)
 
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
@@ -663,6 +765,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "jvm_gradle": False,
                         "jvm_tests": False,
                         "app": False,
+                        "wear": False,
                         "filament_matc": False,
                         "app_build": False,
                         "app_instrumentation": False,
@@ -781,6 +884,7 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertEqual(outputs["code"], "true")
         self.assertEqual(outputs["spotless"], "true")
         self.assertEqual(outputs["app"], "true")
+        self.assertEqual(outputs["wear"], "false")
         self.assertEqual(outputs["app_build"], "false")
         self.assertEqual(outputs["app_instrumentation"], "false")
         self.assertEqual(outputs["import_build"], "false")
@@ -2171,9 +2275,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         out = self._run_preflight_script({"EVENT_NAME": "merge_group"})
         self.assertEqual(out, {"run_opensim": "unknown", "needs_fallback_detect": "true", "big_oar": "false"})
 
-        # schedule -> run with big_oar=true
+        # schedule -> run live gate without mandatory multi-GB big_oar download (nightly workload profiles run in matrix)
         out = self._run_preflight_script({"EVENT_NAME": "schedule"})
-        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "true"})
+        self.assertEqual(out, {"run_opensim": "true", "needs_fallback_detect": "false", "big_oar": "false"})
 
         # workflow_dispatch with big_oar=true and false
         out_big = self._run_preflight_script({"EVENT_NAME": "workflow_dispatch", "INPUT_BIG_OAR": "true"})
@@ -2329,7 +2433,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
         self.assertNotIn('check_job "ci-helper-tests"', verify_gate_runs)
 
-        self.assertEqual(len(junit_steps), 3, f"Expected 3 JUnit report steps in reusable-verify.yml, got {junit_steps}")
+        self.assertEqual(len(junit_steps), 4, f"Expected 4 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         for job_id, step_name, step_if in junit_steps:
             self.assertIn(
                 "!cancelled()",
@@ -2378,6 +2482,42 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         preflight_outputs = jobs.get("preflight", {}).get("outputs", {})
         self.assertEqual(
+            preflight_outputs.get("wear"),
+            "${{ steps.changes.outputs.wear }}",
+        )
+        wear_job = jobs.get("wear-test-and-lint")
+        self.assertIsInstance(wear_job, dict)
+        assert isinstance(wear_job, dict)
+        self.assertEqual(wear_job.get("needs"), ["preflight"])
+        self.assertEqual(
+            wear_job.get("if"),
+            "needs.preflight.outputs.wear == 'true'",
+        )
+        wear_steps = wear_job.get("steps", [])
+        wear_uses = [str(step.get("uses") or "") for step in wear_steps]
+        self.assertIn("./.github/actions/setup-android-sdk", wear_uses)
+        self.assertNotIn("./.github/actions/setup-filament-matc", wear_uses)
+        wear_runs = "\n".join(str(step.get("run") or "") for step in wear_steps)
+        self.assertIn(":wear:testDebugUnitTest", wear_runs)
+        self.assertIn(":wear:checkDebugAarMetadata", wear_runs)
+        self.assertIn(":wear:lintDebug", wear_runs)
+        self.assertIn(":wear:checkReleaseAarMetadata", wear_runs)
+        self.assertIn(":wear:lintRelease", wear_runs)
+        self.assertIn(":wear:assembleRelease", wear_runs)
+        self.assertIn("--dependency-verification=strict", wear_runs)
+        self.assertIn("wear/build/test-results/testDebugUnitTest", wear_runs)
+        wear_upload_steps = [
+            step
+            for step in wear_steps
+            if step.get("name") == "Upload wear JUnit XML and Android Lint reports"
+        ]
+        self.assertEqual(len(wear_upload_steps), 1)
+        self.assertEqual(
+            str(wear_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
+        )
+
+        self.assertEqual(
             preflight_outputs.get("import_build"),
             "${{ steps.changes.outputs.import_build }}",
         )
@@ -2398,10 +2538,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--dependency-verification=strict", import_runs)
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
+        self.assertIn("wear-test-and-lint", verify_gate_needs)
         self.assertIn("import-build-compile", verify_gate_needs)
         verify_gate_run = "\n".join(
             str(step.get("run") or "") for step in jobs.get("verify-gate", {}).get("steps", [])
         )
+        self.assertIn('check_job "wear-test-and-lint"', verify_gate_run)
         self.assertIn('check_job "import-build-compile"', verify_gate_run)
 
     def test_reusable_verify_runs_unratcheted_spotless_on_merge_group_and_main_push(self) -> None:
@@ -2509,6 +2651,55 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             })
             self.assertIn(f"Running Spotless (ratcheted from {base_sha})", non_main_push_out)
             self.assertIn(f"RATCHET_FROM={base_sha}", non_main_push_out)
+
+    def test_app_build_excludes_lint_vital_release_while_app_lint_release_runs_full_lint(self) -> None:
+        wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
+        ci_path = self.REPO_ROOT / ".github/workflows/ci.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'out = ARGV.map { |p| YAML.safe_load(File.read(p, encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true) }; "
+                    "puts JSON.generate(out)"
+                ),
+                str(wf_path),
+                str(ci_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow, ci_workflow = json.loads(ruby_extract.stdout)
+        jobs = workflow["jobs"]
+
+        app_build_runs = [
+            str(step.get("run") or "")
+            for step in jobs["app-build"]["steps"]
+            if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+        ]
+        self.assertTrue(app_build_runs, "Expected a ./gradlew step in app-build")
+        app_build_cmd = " ".join(app_build_runs)
+        self.assertIn(":app:checkReleaseAarMetadata", app_build_cmd)
+        self.assertIn(":app:assembleRelease", app_build_cmd)
+        self.assertRegex(app_build_cmd, r"(?:^|\s)-x\s+lintVitalRelease(?:\s|$)")
+        self.assertNotIn("-x :app:lintVitalRelease", app_build_cmd)
+
+        app_lint_runs = [
+            str(step.get("run") or "")
+            for step in jobs["app-lint-release"]["steps"]
+            if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
+        ]
+        self.assertTrue(app_lint_runs, "Expected a ./gradlew step in app-lint-release")
+        app_lint_cmd = " ".join(app_lint_runs)
+        self.assertIn(":app:lintRelease", app_lint_cmd)
+
+        self.assertIn("app-lint-release", jobs["verify-gate"]["needs"])
+        ci_assemble_apks = str(ci_workflow["jobs"]["verify"]["with"]["assemble_apks"])
+        self.assertIn("github.event_name != 'pull_request'", ci_assemble_apks)
 
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):

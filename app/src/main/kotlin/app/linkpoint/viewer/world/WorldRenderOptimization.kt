@@ -7,6 +7,8 @@ import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentTaaBoxType
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -866,7 +868,23 @@ object WorldRenderOptimization {
         val ssaoBentNormals: Boolean = false,
         val ssaoSsctEnabled: Boolean = false,
         val terrainTriplanarEnabled: Boolean = false,
-    )
+        val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+    ) {
+        val taaPreventFlickering: Boolean
+            get() = taaPlan.preventFlickering
+
+        val taaBoxType: FilamentTaaBoxType
+            get() = taaPlan.boxType
+
+        val taaVarianceGamma: Float
+            get() = taaPlan.varianceGamma
+
+        val taaDepthDisocclusion: Boolean
+            get() = taaPlan.depthDisocclusion
+
+        val taaSharpness: Float
+            get() = taaPlan.sharpness
+    }
 
     /**
      * Resolve safe Filament 1.81.1 AA, TAA upscaling, HDR color buffer precision, SSAO, SSR, and
@@ -937,19 +955,23 @@ object WorldRenderOptimization {
         val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
         val requiresPost = wantTaa || effectiveSsr
 
-        val taaEnabled = wantTaa && postProcessingActive
-        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive && !fsrUpscalingActive
-        val taaUpscalingFactor = if (taaUpscalingEnabled) {
-            DEFAULT_TAA_UPSCALING_FACTOR
-        } else {
-            DISABLED_TAA_UPSCALING_FACTOR
-        }
-        val taaMotionVectorsEnabled = taaEnabled && postProcessingActive && motionVectorsSupported && !stereoActive
-        val taaFeedback = if (taaMotionVectorsEnabled) {
-            DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS
-        } else {
-            DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
-        }
+        val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
+        val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
+            presetLevel = clampedPresetLevel,
+            taaRequested = wantTaa,
+            postProcessingActive = postProcessingActive,
+            dynamicResolutionActive = dynamicResolutionActive,
+            fsrUpscalingActive = fsrUpscalingActive,
+            motionVectorsEnabled = taaMotionVectorsEnabled,
+            batterySaver = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+        )
+        val taaEnabled = taaPlan.enabled
+        val taaUpscalingEnabled = taaEnabled && taaPlan.upscaling > DISABLED_TAA_UPSCALING_FACTOR
+        val taaUpscalingFactor = taaPlan.upscaling
+        val taaFeedback = taaPlan.feedback
         val fxaaEnabled = when {
             antiAliasingMode == AntiAliasingMode.FXAA -> true
             else -> false
@@ -1024,6 +1046,7 @@ object WorldRenderOptimization {
             ssaoBentNormals = ssaoBentNormals,
             ssaoSsctEnabled = ssaoSsctEnabled,
             terrainTriplanarEnabled = terrainTriplanarEnabled,
+            taaPlan = taaPlan,
         )
     }
 
