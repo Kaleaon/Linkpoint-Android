@@ -1175,6 +1175,7 @@
     <string name="world_eep_editor_revert">还原</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">保存到目录设置文件夹</string>
     <string name="world_eep_editor_settings_asset_name">设置资产名称</string>
+    <string name="world_eep_editor_syncing_loading">正在与网格同步 EEP 环境…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大气、云层与 IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">昼夜循环模式与进度条</string>
     <string name="world_eep_section_save_settings_asset">将环境设置资产保存至库存</string>
@@ -1201,6 +1202,7 @@
     <string name="world_estate_status_updated_list">已更新 %1$s 的领地列表。</string>
     <string name="world_fire_button_state_firing">开火</string>
     <string name="world_fire_button_state_ready">准备</string>
+    <string name="world_fly_parcel_restricted_cd">飞行（地块限制飞行）</string>
     <string name="world_gesture_editor_action_create">创建</string>
     <string name="world_gesture_editor_action_playing">正在播放…</string>
     <string name="world_gesture_editor_action_preview">预览</string>
@@ -1518,6 +1520,7 @@
     <string name="world_map_scan_qr_prompt">扫描 SLurl 二维码以填充地图目的地。</string>
     <string name="world_map_scanned_slurl">已扫描 SLurl：%1$s</string>
     <string name="world_map_searching_regions">正在搜索区域…</string>
+    <string name="world_map_select_region_center_teleport_action">选择区域中心以进行传送</string>
     <string name="world_map_selected_region_cd">已选区域</string>
     <string name="world_map_set_home">设定主机</string>
     <string name="world_map_sim_clear_beacon">清除信标</string>
@@ -1540,7 +1543,13 @@
     <string name="world_map_teleport_to_region_or_slurl">传送到区域或SLurl</string>
     <string name="world_map_teleporting_to">正在传送至 %1$s</string>
     <string name="world_map_teleporting_to_friend">正在传送至 %2$s 的 %1$s</string>
+    <string name="world_map_waiting_region_data">正在等待区域数据。</string>
     <string name="world_minimap_about_land">关于土地</string>
+    <string name="world_minimap_action_inspect_target">检查 %1$s</string>
+    <string name="world_minimap_action_teleport_center">传送到区域中心</string>
+    <string name="world_minimap_action_teleport_target">传送到 %1$s</string>
+    <string name="world_minimap_action_walk_center">步行到区域中心</string>
+    <string name="world_minimap_action_walk_target">步行到 %1$s</string>
     <string name="world_minimap_altitude_above">上方 (+%1$dm)</string>
     <string name="world_minimap_altitude_below">下方 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">同高度</string>
@@ -1562,6 +1571,7 @@
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">附近 %1$d 个化身</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">最近的化身</string>
     <string name="world_minimap_north_up">正北朝上</string>
     <string name="world_minimap_north_up_short">北↑</string>
     <string name="world_minimap_recenter">重新居中</string>
@@ -1785,6 +1795,7 @@
     <string name="world_places_tab_favorites">爱好</string>
     <string name="world_places_tab_history">历史</string>
     <string name="world_places_tab_landmarks">地标</string>
+    <string name="world_places_unpin_from_favorites">从收藏夹取消固定</string>
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
@@ -1946,6 +1957,8 @@
     <string name="world_radial_pie_slice_unmute">取消屏蔽</string>
     <string name="world_radial_pie_state_rlva_blocked">已被 RLVa 阻止</string>
     <string name="world_radial_pie_state_unavailable">不可用</string>
+    <string name="world_render_stats_hidden_state">已隐藏 Filament 和 OpenGL ES 渲染统计信息</string>
+    <string name="world_render_stats_visible_state">已显示 Filament 和 OpenGL ES 渲染统计信息</string>
     <string name="world_rlva_inventory_locked_message">当前有效的 RLVa 会话限制了物品栏访问。</string>
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
@@ -2120,10 +2133,16 @@
     <string name="world_sound_world_master_volume">世界主音量</string>
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">传送失败 · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">收起最近传送位置下拉列表</string>
     <string name="world_teleport_history_empty">尚未访问任何地点</string>
+    <string name="world_teleport_history_hide_cd">隐藏最近传送位置</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="other">打开最近传送位置下拉列表（已保存 %1$d 个）</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="other">最近 %1$d 处 · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">搜索最近传送位置</string>
     <string name="world_teleporting_to_destination">正在传送至 %1$s</string>
     <string name="world_theater_mode_cd">在影院模式下将3D世界投射到外部显示器</string>
     <string name="world_theater_mode_chip">影院模式</string>
@@ -2197,6 +2216,7 @@
     <string name="world_touch_joystick_action_strafe_left">左转</string>
     <string name="world_touch_joystick_action_strafe_right">右转</string>
     <string name="world_touch_joystick_action_switch_dpad">切换到 D- Pad</string>
+    <string name="world_touch_joystick_action_switch_joystick">切换到触控摇杆</string>
     <string name="world_touch_joystick_action_turn_left">左转</string>
     <string name="world_touch_joystick_action_turn_right">向右转</string>
     <string name="world_touch_joystick_state_active">移动</string>
@@ -2312,4 +2332,6 @@
     <string name="world_world_up">上边</string>
     <string name="world_xr_head_track_off">头轨: 关闭</string>
     <string name="world_xr_head_track_on">头轨: 打开</string>
+    <string name="world_zen_mode_enter_cd">进入 Zen 3D 模式</string>
+    <string name="world_zen_mode_exit_cd">退出 Zen 3D 模式</string>
 </resources>

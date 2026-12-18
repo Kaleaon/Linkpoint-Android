@@ -393,11 +393,13 @@
     <string name="settings_appearance_density_value">Densità: %1$s</string>
     <string name="settings_appearance_effects_paused_note">In pausa mentre il risparmio energetico o la protezione termica sono attivi</string>
     <string name="settings_appearance_expand_all">Espandi tutto</string>
+    <string name="settings_appearance_expand_group_action">Espandi %1$s</string>
     <string name="settings_appearance_featured_combos_title">Combinazioni di design in evidenza</string>
     <string name="settings_appearance_glass_summary">Rifrazione fluida AGSL su Android 13+ con ripiego in vetro speculare nitido</string>
     <string name="settings_appearance_glass_title">Vetro rifrattivo e sfocatura speculare</string>
     <string name="settings_appearance_layout_pack_title">Pacchetto layout (%1$d)</string>
     <string name="settings_appearance_minimize_all">Comprimi tutto</string>
+    <string name="settings_appearance_minimize_group_action">Riduci a icona %1$s</string>
     <string name="settings_appearance_motion_value">Movimento: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">Tavolozza scura</string>
     <string name="settings_appearance_palette_light_cd">Tavolozza chiara</string>
@@ -640,6 +642,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Batteria senza restrizioni</string>
     <string name="settings_connection_subtitle_reconnect_off">Riconnessione automatica spenta</string>
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
+    <string name="settings_controller_map_button_action">Associa %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Mappatura personalizzata — tocca un pulsante sul diagramma per modificare o scambiare.</string>
     <string name="settings_controller_mapping_dia_actions">AZIONI</string>
     <string name="settings_controller_mapping_dia_all">Tutti</string>
@@ -663,6 +666,9 @@
     <string name="settings_controls_keyboard_turn_speed">Velocità rotazione tastiera</string>
     <string name="settings_controls_panel_title">Controlli e input</string>
     <string name="settings_controls_primary_key_cd">%1$s, tasto principale per %2$s</string>
+    <string name="settings_controls_rebind_alternate_action">Riassegna tasto alternativo per %1$s</string>
+    <string name="settings_controls_rebind_controller_action">Riassegna pulsante controller per %1$s</string>
+    <string name="settings_controls_rebind_primary_action">Riassegna tasto principale per %1$s</string>
     <string name="settings_controls_reset_defaults_undo">Assegnazioni tastiera e controller ripristinate ai predefiniti</string>
     <string name="settings_controls_scan_controllers_cd">Cerca controller</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilità e assi</string>
@@ -1350,6 +1356,7 @@
     <string name="settings_panel_expand_cd">Espandi %1$s</string>
     <string name="settings_panel_state_collapsed">Compresso</string>
     <string name="settings_panel_state_expanded">Espanso</string>
+    <string name="settings_panel_state_minimized">Ridotto</string>
     <string name="settings_parcel_admin_access_gates_apply">Applica impostazioni di accesso</string>
     <string name="settings_parcel_admin_access_gates_title">Controlli di verifica dell\'account</string>
     <string name="settings_parcel_admin_access_pass_apply">Applica accesso e pass</string>

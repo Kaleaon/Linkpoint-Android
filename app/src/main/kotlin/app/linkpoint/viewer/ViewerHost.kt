@@ -926,6 +926,7 @@ class ViewerHost(
     @Volatile
     internal var renderBackendProbeFailure: Throwable? = null
         private set
+
     /**
      * Connectivity state owner. Production uses a [BasicNetworkMonitor] driven by
      * [AndroidConnectivityObserver]; when [networkMonitorOverride] is supplied (tests)

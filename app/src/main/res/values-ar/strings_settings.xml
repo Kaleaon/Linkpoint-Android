@@ -408,11 +408,13 @@
     <string name="settings_appearance_density_value">الكثافة: %1$s</string>
     <string name="settings_appearance_effects_paused_note">متوقف مؤقتًا أثناء تفعيل موفّر البطارية أو الحماية الحرارية</string>
     <string name="settings_appearance_expand_all">توسيع الكل</string>
+    <string name="settings_appearance_expand_group_action">توسيع %1$s</string>
     <string name="settings_appearance_featured_combos_title">توليفات التصميم المميزة</string>
     <string name="settings_appearance_glass_summary">انكسار سائل بتقنية AGSL على Android 13+ مع بديل زجاجي لامع واضح</string>
     <string name="settings_appearance_glass_title">زجاج انكساري وتمويه لامع</string>
     <string name="settings_appearance_layout_pack_title">حزمة التخطيط (%1$d)</string>
     <string name="settings_appearance_minimize_all">طي الكل</string>
+    <string name="settings_appearance_minimize_group_action">تصغير %1$s</string>
     <string name="settings_appearance_motion_value">الحركة: %1$s</string>
     <string name="settings_appearance_palette_dark_cd">لوحة داكنة</string>
     <string name="settings_appearance_palette_light_cd">لوحة فاتحة</string>
@@ -682,6 +684,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_controller_map_button_action">تعيين %1$s</string>
     <string name="settings_controller_mapping_custom_summary">تعيين مخصص — اضغط على أي زر في الرسم لتعديله أو تبديله.</string>
     <string name="settings_controller_mapping_dia_actions">الإجراءات</string>
     <string name="settings_controller_mapping_dia_all">كل شيء</string>
@@ -705,6 +708,9 @@
     <string name="settings_controls_keyboard_turn_speed">سرعة الالتفاف بلوحة المفاتيح</string>
     <string name="settings_controls_panel_title">التحكم والإدخال</string>
     <string name="settings_controls_primary_key_cd">%1$s، المفتاح الأساسي لـ %2$s</string>
+    <string name="settings_controls_rebind_alternate_action">إعادة تعيين المفتاح البديل لـ %1$s</string>
+    <string name="settings_controls_rebind_controller_action">إعادة تعيين زر وحدة التحكم لـ %1$s</string>
+    <string name="settings_controls_rebind_primary_action">إعادة تعيين المفتاح الأساسي لـ %1$s</string>
     <string name="settings_controls_reset_defaults_undo">تمت إعادة تعيين اختصارات لوحة المفاتيح وذراع التحكم إلى الافتراضي</string>
     <string name="settings_controls_scan_controllers_cd">البحث عن وحدات التحكم</string>
     <string name="settings_controls_sensitivity_axes_title">الحساسية والمحاور</string>
@@ -1440,6 +1446,7 @@
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>
     <string name="settings_panel_state_expanded">موسع</string>
+    <string name="settings_panel_state_minimized">مصغّر</string>
     <string name="settings_parcel_admin_access_gates_apply">تطبيق إعدادات الوصول</string>
     <string name="settings_parcel_admin_access_gates_title">بوابات التحقق من الحساب</string>
     <string name="settings_parcel_admin_access_pass_apply">تطبيق الوصول والتصاريح</string>
