@@ -267,6 +267,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
                     },
                 ) {
+                    val onOffState = stringResource(R.string.world_always_run_state_on) to stringResource(R.string.world_always_run_state_off)
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_controls_settings_hardware_keyboard_sl_standard),
                         summary = stringResource(R.string.settings_controls_settings_wasd_arrows_move_shift_a),
@@ -276,9 +277,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             Icon(Icons.Filled.Keyboard, contentDescription = null, tint = cs.primary)
                         },
                         modifier = Modifier
-                            .semantics(mergeDescendants = true) {
-                                stateDescription = if (config.keyboardEnabled) "On" else "Off"
-                            }
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.keyboardEnabled) onOffState.first else onOffState.second }
                             .testTag("controls_keyboard_toggle"),
                     )
 
@@ -295,9 +294,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.secondary)
                         },
                         modifier = Modifier
-                            .semantics(mergeDescendants = true) {
-                                stateDescription = if (config.gamepadEnabled) "On" else "Off"
-                            }
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
                             .testTag("controls_gamepad_toggle"),
                     )
                 }
@@ -419,14 +416,13 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             )
                         }
 
+                        val onOffState = stringResource(R.string.world_always_run_state_on) to stringResource(R.string.world_always_run_state_off)
                         ThemedSwitchRow(
                             title = stringResource(R.string.settings_controls_settings_invert_look_y_pitch),
                             checked = config.invertLookY,
                             onCheckedChange = { host.updateInputConfig(config.copy(invertLookY = it)) },
                             modifier = Modifier
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = if (config.invertLookY) "On" else "Off"
-                                }
+                                .semantics(mergeDescendants = true) { stateDescription = if (config.invertLookY) onOffState.first else onOffState.second }
                                 .testTag("controls_invert_y_toggle"),
                         )
 
@@ -435,9 +431,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             checked = config.invertLookX,
                             onCheckedChange = { host.updateInputConfig(config.copy(invertLookX = it)) },
                             modifier = Modifier
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = if (config.invertLookX) "On" else "Off"
-                                }
+                                .semantics(mergeDescendants = true) { stateDescription = if (config.invertLookX) onOffState.first else onOffState.second }
                                 .testTag("controls_invert_x_toggle"),
                         )
 
@@ -447,9 +441,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             checked = disableCameraConstraints,
                             onCheckedChange = host::setDisableCameraConstraints,
                             modifier = Modifier
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = if (disableCameraConstraints) "On" else "Off"
-                                }
+                                .semantics(mergeDescendants = true) { stateDescription = if (disableCameraConstraints) onOffState.first else onOffState.second }
                                 .testTag("controls_disable_camera_constraints_toggle"),
                         )
 
@@ -800,38 +792,42 @@ private fun BindingRow(
                     icon = Icons.Filled.Keyboard,
                     active = primaryKey != null,
                     stateDescription = primaryState,
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = primaryKeyCd
-                            stateDescription = primaryState
-                            role = Role.Button
-                            onClick(label = "Rebind $actionText Primary Key") {
-                                onEditPrimary()
-                                true
-                            }
-                        }.testTag("bind_key_primary_${action.name.lowercase()}"),
+                    modifier = run {
+                        val rebindPrimaryLabel = stringResource(R.string.settings_controls_rebind_primary_action, actionText)
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clearAndSetSemantics {
+                                contentDescription = primaryKeyCd
+                                stateDescription = primaryState
+                                role = Role.Button
+                                onClick(label = rebindPrimaryLabel) {
+                                    onEditPrimary()
+                                    true
+                                }
+                            }.testTag("bind_key_primary_${action.name.lowercase()}")
+                    },
                 )
                 ThemedHudChip(
                     label = secondaryVisibleLabel,
                     onClick = onEditSecondary,
                     active = secondaryKey != null,
                     stateDescription = secondaryState,
-                    modifier =
-                    Modifier
-                        .weight(0.85f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = alternateKeyCd
-                            stateDescription = secondaryState
-                            role = Role.Button
-                            onClick(label = "Rebind $actionText Alternate Key") {
-                                onEditSecondary()
-                                true
-                            }
-                        }.testTag("bind_key_secondary_${action.name.lowercase()}"),
+                    modifier = run {
+                        val rebindAlternateLabel = stringResource(R.string.settings_controls_rebind_alternate_action, actionText)
+                        Modifier
+                            .weight(0.85f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clearAndSetSemantics {
+                                contentDescription = alternateKeyCd
+                                stateDescription = secondaryState
+                                role = Role.Button
+                                onClick(label = rebindAlternateLabel) {
+                                    onEditSecondary()
+                                    true
+                                }
+                            }.testTag("bind_key_secondary_${action.name.lowercase()}")
+                    },
                 )
                 ThemedHudChip(
                     label = gamepadVisibleLabel,
@@ -840,19 +836,21 @@ private fun BindingRow(
                     active = gamepadCode != 0,
                     stateDescription = gamepadState,
                     accent = cs.secondary,
-                    modifier =
-                    Modifier
-                        .weight(0.95f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clearAndSetSemantics {
-                            contentDescription = gamepadButtonCd
-                            stateDescription = gamepadState
-                            role = Role.Button
-                            onClick(label = "Rebind $actionText Controller Button") {
-                                onEditGamepad()
-                                true
-                            }
-                        }.testTag("bind_gamepad_${action.name.lowercase()}"),
+                    modifier = run {
+                        val rebindControllerLabel = stringResource(R.string.settings_controls_rebind_controller_action, actionText)
+                        Modifier
+                            .weight(0.95f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clearAndSetSemantics {
+                                contentDescription = gamepadButtonCd
+                                stateDescription = gamepadState
+                                role = Role.Button
+                                onClick(label = rebindControllerLabel) {
+                                    onEditGamepad()
+                                    true
+                                }
+                            }.testTag("bind_gamepad_${action.name.lowercase()}")
+                    },
                 )
             }
         }

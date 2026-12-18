@@ -134,18 +134,25 @@ fun SearchableTeleportHistoryDropdown(
                     width = 1.dp,
                     color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f),
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .semantics {
-                        contentDescription = if (isExpanded) {
-                            "Collapse recent teleport locations dropdown"
-                        } else {
-                            "Open recent teleport locations dropdown (${entries.size} saved)"
-                        }
+                modifier = run {
+                    val triggerCd = if (isExpanded) {
+                        stringResource(R.string.world_teleport_history_collapse_cd)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.world_teleport_history_open_cd,
+                            entries.size,
+                            entries.size,
+                        )
                     }
-                    .testTag(triggerTag),
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .semantics {
+                            contentDescription = triggerCd
+                        }
+                        .testTag(triggerTag)
+                },
             ) {
                 Row(
                     modifier = Modifier

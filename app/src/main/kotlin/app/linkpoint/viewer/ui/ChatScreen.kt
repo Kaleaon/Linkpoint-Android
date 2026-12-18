@@ -958,7 +958,7 @@ private fun LocalChat(
         )
         TranscriptList(
             messages = transcriptMessages,
-            emptyMessage = "Nothing yet.",
+            emptyMessage = stringResource(R.string.social_chat_transcript_empty),
             clipboardLabel = "Chat Message",
             rowTestTagPrefix = "chat_message_row_",
             modifier = Modifier.weight(1f),
@@ -1100,7 +1100,7 @@ private fun LocalChat(
                             .clip(pillShape)
                             .audioClickable(
                                 role = Role.Button,
-                                onClickLabel = "Switch to $nextRangeLabel range",
+                                onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
                                 onClick = { range = range.next() },
                             )
                             .semantics {
@@ -2173,7 +2173,7 @@ private fun Messages(
                 )
                 TranscriptList(
                     messages = transcriptMessages,
-                    emptyMessage = "Nothing yet.",
+                    emptyMessage = stringResource(R.string.social_chat_transcript_empty),
                     clipboardLabel = "Chat Message",
                     rowTestTagPrefix = "chat_message_row_",
                     modifier = Modifier.weight(1f),
@@ -3735,7 +3735,7 @@ private fun GroupsChat(
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
-                                emptyMessage = "Group session joined. Messages sent while you are connected appear here.",
+                                emptyMessage = stringResource(R.string.social_chat_group_session_joined_empty),
                                 clipboardLabel = "Group Message",
                                 rowTestTagPrefix = "group_message_row_",
                                 modifier = mod,

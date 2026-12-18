@@ -1175,6 +1175,7 @@
     <string name="world_eep_editor_revert">リバート</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">在庫設定フォルダに保存</string>
     <string name="world_eep_editor_settings_asset_name">設定 アセット名</string>
+    <string name="world_eep_editor_syncing_loading">EEP環境をグリッドと同期中…</string>
     <string name="world_eep_section_atmosphere_clouds_ibl">大気・雲・IBL</string>
     <string name="world_eep_section_day_cycle_scrubber">デイサイクルモードと時間スライダー</string>
     <string name="world_eep_section_save_settings_asset">環境設定アセットをインベントリに保存</string>
@@ -1201,6 +1202,7 @@
     <string name="world_estate_status_updated_list">%1$sのエステートリストを更新しました。</string>
     <string name="world_fire_button_state_firing">フィリング</string>
     <string name="world_fire_button_state_ready">レディー</string>
+    <string name="world_fly_parcel_restricted_cd">飛行（区画で飛行が制限されています）</string>
     <string name="world_gesture_editor_action_create">作成</string>
     <string name="world_gesture_editor_action_playing">再生中…</string>
     <string name="world_gesture_editor_action_preview">プレビュー</string>
@@ -1518,6 +1520,7 @@
     <string name="world_map_scan_qr_prompt">SLurl の QR コードをスキャンしてマップの目的地を入力します。</string>
     <string name="world_map_scanned_slurl">スキャン済み SLurl: %1$s</string>
     <string name="world_map_searching_regions">地域検索…</string>
+    <string name="world_map_select_region_center_teleport_action">テレポート先としてリージョン中央を選択</string>
     <string name="world_map_selected_region_cd">選択中のリージョン</string>
     <string name="world_map_set_home">セットホーム</string>
     <string name="world_map_sim_clear_beacon">ビーコンを解除</string>
@@ -1540,7 +1543,13 @@
     <string name="world_map_teleport_to_region_or_slurl">地域またはSLurlへの通信</string>
     <string name="world_map_teleporting_to">%1$s へテレポート中</string>
     <string name="world_map_teleporting_to_friend">%2$s の %1$s へテレポート中</string>
+    <string name="world_map_waiting_region_data">リージョンデータを待機しています。</string>
     <string name="world_minimap_about_land">土地情報</string>
+    <string name="world_minimap_action_inspect_target">%1$sを調べる</string>
+    <string name="world_minimap_action_teleport_center">リージョン中央へテレポート</string>
+    <string name="world_minimap_action_teleport_target">%1$sへテレポート</string>
+    <string name="world_minimap_action_walk_center">リージョン中央へ歩く</string>
+    <string name="world_minimap_action_walk_target">%1$sへ歩く</string>
     <string name="world_minimap_altitude_above">上 (+%1$dm)</string>
     <string name="world_minimap_altitude_below">下 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">同じ高さ</string>
@@ -1562,6 +1571,7 @@
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">近くのアバター%1$d人</item>
     </plurals>
+    <string name="world_minimap_nearest_avatar_fallback">最も近いアバター</string>
     <string name="world_minimap_north_up">北を上に固定</string>
     <string name="world_minimap_north_up_short">北↑</string>
     <string name="world_minimap_recenter">中央に戻す</string>
@@ -1785,6 +1795,7 @@
     <string name="world_places_tab_favorites">お気に入り</string>
     <string name="world_places_tab_history">履歴</string>
     <string name="world_places_tab_landmarks">ランドマーク</string>
+    <string name="world_places_unpin_from_favorites">お気に入りからピン留め解除</string>
     <string name="world_planet_leave">退出</string>
     <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
     <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
@@ -1946,6 +1957,8 @@
     <string name="world_radial_pie_slice_unmute">解除</string>
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
+    <string name="world_render_stats_hidden_state">FilamentおよびOpenGL ESの描画統計は非表示</string>
+    <string name="world_render_stats_visible_state">FilamentおよびOpenGL ESの描画統計を表示中</string>
     <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>
@@ -2120,10 +2133,16 @@
     <string name="world_sound_world_master_volume">ワールドマスター音量</string>
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">テレポート失敗 · %1$s</string>
+    <string name="world_teleport_history_collapse_cd">最近のテレポート先ドロップダウンを閉じる</string>
     <string name="world_teleport_history_empty">訪問履歴はまだありません</string>
+    <string name="world_teleport_history_hide_cd">最近のテレポート先を非表示</string>
+    <plurals name="world_teleport_history_open_cd">
+        <item quantity="other">最近のテレポート先ドロップダウンを開く（%1$d件保存済み）</item>
+    </plurals>
     <plurals name="world_teleport_history_recent_summary">
         <item quantity="other">最近 %1$d件 · %2$s</item>
     </plurals>
+    <string name="world_teleport_history_search_cd">最近のテレポート先を検索</string>
     <string name="world_teleporting_to_destination">%1$s へテレポート中</string>
     <string name="world_theater_mode_cd">シアターモードで3Dワールドを外部ディスプレイに投影</string>
     <string name="world_theater_mode_chip">シアター</string>
@@ -2197,6 +2216,7 @@
     <string name="world_touch_joystick_action_strafe_left">ストラフェ左</string>
     <string name="world_touch_joystick_action_strafe_right">シュトラフ 右</string>
     <string name="world_touch_joystick_action_switch_dpad">Dパッドへの切り替え</string>
+    <string name="world_touch_joystick_action_switch_joystick">タッチジョイスティックに切り替え</string>
     <string name="world_touch_joystick_action_turn_left">左折</string>
     <string name="world_touch_joystick_action_turn_right">右折</string>
     <string name="world_touch_joystick_state_active">交通アクセス</string>
@@ -2312,4 +2332,6 @@
     <string name="world_world_up">アップスカート</string>
     <string name="world_xr_head_track_off">ヘッド トラック: オフ</string>
     <string name="world_xr_head_track_on">ヘッド トラック: オン</string>
+    <string name="world_zen_mode_enter_cd">Zen 3Dモードに入る</string>
+    <string name="world_zen_mode_exit_cd">Zen 3Dモードを終了</string>
 </resources>
