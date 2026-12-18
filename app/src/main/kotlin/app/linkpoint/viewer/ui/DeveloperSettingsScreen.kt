@@ -55,7 +55,9 @@ import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SemanticContainerRole
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.opaqueContainerPair
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -459,9 +461,10 @@ internal fun DeveloperSettingsScreen(
 
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
+                        val statusPair = cs.opaqueContainerPair(SemanticContainerRole.SECONDARY)
                         Surface(
-                            color = cs.secondaryContainer.copy(alpha = 0.55f),
-                            contentColor = cs.onSecondaryContainer,
+                            color = statusPair.container,
+                            contentColor = statusPair.content,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()

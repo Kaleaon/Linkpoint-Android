@@ -59,6 +59,8 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.opaqueContainerPair
 
 internal fun formatRecentTeleportAge(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
     if (timestampMs <= 0L) return ""
@@ -125,11 +127,12 @@ fun SearchableTeleportHistoryDropdown(
                 animationSpec = if (effectiveMotion.isMotionCollapsed) snap() else effectiveMotion.toggleSlideSpec(),
                 label = "teleportHistoryChevron",
             )
+            val expandedPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
             ThemedClickableSurface(
                 onClick = { setExpanded(!isExpanded) },
                 shape = look.cardShape,
-                color = if (isExpanded) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerHigh.copy(alpha = 0.78f),
-                contentColor = if (isExpanded) cs.onPrimaryContainer else cs.onSurface,
+                color = if (isExpanded) expandedPair.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
+                contentColor = if (isExpanded) expandedPair.content else cs.onSurface,
                 border = BorderStroke(
                     width = 1.dp,
                     color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f),
@@ -157,7 +160,7 @@ fun SearchableTeleportHistoryDropdown(
                     Icon(
                         imageVector = Icons.Filled.History,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = if (isExpanded) expandedPair.content else cs.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -179,7 +182,7 @@ fun SearchableTeleportHistoryDropdown(
                                 )
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = if (isExpanded) expandedPair.content else cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -187,7 +190,7 @@ fun SearchableTeleportHistoryDropdown(
                     Icon(
                         imageVector = Icons.Filled.ExpandMore,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = if (isExpanded) expandedPair.content else cs.onSurfaceVariant,
                         modifier = Modifier
                             .size(20.dp)
                             .rotate(chevronRotation),

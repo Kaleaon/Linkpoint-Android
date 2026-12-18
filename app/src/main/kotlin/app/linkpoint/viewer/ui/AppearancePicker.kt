@@ -57,6 +57,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -1305,7 +1307,7 @@ private fun FeaturedDesignCombosStrip(
                 val shape = SettingsThemeStyle.buttonShape(layout)
                 Surface(
                     shape = shape,
-                    color = if (isSelected) cs.primaryContainer.copy(alpha = 0.65f) else cs.surfaceContainerLow,
+                    color = if (isSelected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = if (isSelected) cs.primary else cs.outlineVariant,
@@ -1738,8 +1740,7 @@ private fun LayoutPackTile(
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val containerColor = when {
-        selected && activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.primaryContainer.copy(alpha = 0.45f)
-        selected -> cs.primaryContainer.copy(alpha = 0.35f)
+        selected -> cs.subtleContainerTint(SemanticContainerRole.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
@@ -2040,7 +2041,7 @@ private fun PaletteRow(
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) groupAccent else cs.outlineVariant
-    val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.30f) else cs.surfaceContainerLow
+    val bgColor = if (selected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,

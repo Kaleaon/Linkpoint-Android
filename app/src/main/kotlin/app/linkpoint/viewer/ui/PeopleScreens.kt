@@ -130,6 +130,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -1489,8 +1491,8 @@ fun FriendsScreen(host: ViewerHost) {
                                         }
                                         .testTag("friend_row_${f.id}"),
                                     containerColor = when {
-                                        isConferenceSelected -> cs.primaryContainer.copy(alpha = 0.45f)
-                                        isSelected -> cs.secondaryContainer.copy(alpha = 0.35f)
+                                        isConferenceSelected -> cs.subtleContainerTint(SemanticContainerRole.PRIMARY)
+                                        isSelected -> cs.subtleContainerTint(SemanticContainerRole.SECONDARY)
                                         else -> null
                                     },
                                 ) {
@@ -4932,7 +4934,7 @@ internal fun RadarElevationBadge(
     }
     val containerColor = when {
         hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.surfaceContainerHigh
-        deltaMeters > 0 -> cs.tertiaryContainer.copy(alpha = 0.28f)
+        deltaMeters > 0 -> cs.subtleContainerTint(SemanticContainerRole.TERTIARY)
         else -> lp.warn.copy(alpha = 0.22f)
     }
     val preferredFg = when {

@@ -165,7 +165,10 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -1799,7 +1802,7 @@ private fun InventoryHeaderAndBreadcrumbs(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            tint = LocalLinkpoint.current.mutedOnSurface,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -3958,7 +3961,7 @@ internal fun FolderRow(
         },
         containerColor = when {
             isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(SemanticContainerRole.PRIMARY)
             else -> Color.Transparent
         },
         modifier = (
@@ -4155,7 +4158,7 @@ internal fun ItemRow(
         },
         containerColor = when {
             isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(SemanticContainerRole.PRIMARY)
             else -> Color.Transparent
         },
         modifier = (
@@ -8646,7 +8649,7 @@ private fun GroupsListAndNoticesView(
                     val groupNoticeCount = liveNotices.count { it.groupId == g.id }
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
+                        color = if (isTagActive) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -9807,7 +9810,7 @@ private fun InviteGroupMemberDialog(
                         val isSelected = selectedInvitee?.first == id
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = if (isSelected) cs.primaryContainer.copy(alpha = 0.5f) else cs.surfaceContainerLow,
+                            color = if (isSelected) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerLow,
                             border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .fillMaxWidth()

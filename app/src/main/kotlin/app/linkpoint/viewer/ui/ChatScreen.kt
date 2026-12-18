@@ -104,6 +104,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
@@ -2541,7 +2543,7 @@ internal fun ConferenceConversationView(
                                 .testTag("conference_message_row_${line.id}"),
                             containerColor = when {
                                 isKeywordMatch -> keywordAlertStyle.bubbleSurface
-                                line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                line.outgoing -> MaterialTheme.colorScheme.subtleContainerTint(SemanticContainerRole.PRIMARY)
                                 else -> null
                             },
                             border = if (isKeywordMatch) BorderStroke(1.dp, keywordAlertStyle.bubbleBorder) else null,
@@ -4350,7 +4352,7 @@ private fun QueuedChatBubble(
         QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
     }
     val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBg = if (isFailed) cs.subtleContainerTint(SemanticContainerRole.ERROR) else lp.warn.copy(alpha = 0.12f)
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
     val locale = Locale.getDefault()
     val time = remember(queued.enqueuedAtMs, locale) {

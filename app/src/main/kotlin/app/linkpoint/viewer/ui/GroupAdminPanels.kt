@@ -67,6 +67,8 @@ import app.linkpoint.core.model.GroupRoleUpdateType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.opaqueContainerPair
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -396,15 +398,16 @@ private fun GroupRoleCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val abilityPair = cs.opaqueContainerPair(SemanticContainerRole.SECONDARY)
                     activeAbilityLabels.take(4).forEach { desc ->
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = cs.secondaryContainer.copy(alpha = 0.55f),
+                            color = abilityPair.container,
                         ) {
                             Text(
                                 text = stringResource(desc.labelRes),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSecondaryContainer,
+                                color = abilityPair.content,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
@@ -1446,15 +1449,16 @@ internal fun CreateGroupDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val feeNoticePair = cs.opaqueContainerPair(SemanticContainerRole.SECONDARY)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                color = feeNoticePair.container,
                 border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
                 Text(
                     text = stringResource(R.string.group_create_fee_notice),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSecondaryContainer,
+                    color = feeNoticePair.content,
                     modifier = Modifier.padding(10.dp),
                 )
             }

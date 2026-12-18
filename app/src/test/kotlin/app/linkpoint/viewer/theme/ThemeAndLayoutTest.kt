@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -465,6 +466,55 @@ class ThemeAndLayoutTest {
                 assertContrast("$tag PresenceStatusChip BUSY onErrorContainer vs errorContainer", scheme.onErrorContainer, scheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
 
                 // Filled container / on-accent pairs (>= 4.5:1)
+                for (role in SemanticContainerRole.entries) {
+                    val pair = scheme.opaqueContainerPair(role)
+                    assertEquals("$tag opaqueContainerPair($role).container must be opaque", 1f, pair.container.alpha, 0.001f)
+                    assertEquals("$tag opaqueContainerPair($role).content must be opaque", 1f, pair.content.alpha, 0.001f)
+                    assertContrast(
+                        "$tag opaqueContainerPair($role) content vs container",
+                        pair.content,
+                        pair.container,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+
+                    for (alphaToTest in listOf(DEFAULT_SUBTLE_CONTAINER_TINT_ALPHA, MAX_SUBTLE_CONTAINER_TINT_ALPHA, 0.72f)) {
+                        val tint = scheme.subtleContainerTint(role, alphaToTest)
+                        assertTrue(
+                            "$tag subtleContainerTint($role, $alphaToTest) must clamp alpha <= $MAX_SUBTLE_CONTAINER_TINT_ALPHA (got ${tint.alpha})",
+                            tint.alpha <= MAX_SUBTLE_CONTAINER_TINT_ALPHA + 0.0001f,
+                        )
+                        val overSurface = tint.compositeOver(scheme.surface)
+                        val overSurfaceHigh = tint.compositeOver(scheme.surfaceContainerHigh)
+                        for ((bgName, compositedBg) in listOf("surface" to overSurface, "surfaceContainerHigh" to overSurfaceHigh)) {
+                            assertContrast(
+                                "$tag subtleContainerTint($role, $alphaToTest) onSurface over $bgName",
+                                scheme.onSurface,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            assertContrast(
+                                "$tag subtleContainerTint($role, $alphaToTest) onSurfaceVariant over $bgName",
+                                scheme.onSurfaceVariant,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            assertContrast(
+                                "$tag subtleContainerTint($role, $alphaToTest) primary over $bgName",
+                                scheme.primary,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                        }
+                        val preBlendedSurface = scheme.subtleContainerTintOver(role, scheme.surface, alphaToTest)
+                        assertEquals("$tag subtleContainerTintOver($role) must be opaque", 1f, preBlendedSurface.alpha, 0.001f)
+                        assertContrast(
+                            "$tag subtleContainerTintOver($role, $alphaToTest) onSurface vs surface",
+                            scheme.onSurface,
+                            preBlendedSurface,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
                 assertContrast("$tag onPrimary vs primary", scheme.onPrimary, scheme.primary, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onPrimaryContainer vs primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onSecondary vs secondary", scheme.onSecondary, scheme.secondary, ColorContrast.WCAG_AA_TEXT)

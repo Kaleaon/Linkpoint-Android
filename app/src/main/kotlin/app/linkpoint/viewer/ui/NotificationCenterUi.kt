@@ -100,6 +100,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.opaqueContainerPair
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -198,11 +201,12 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
+        val cautionPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
-                contentColor = if (hasCaution) cs.onErrorContainer else cs.onSurface,
+                containerColor = if (hasCaution) cautionPair.container else cs.surface.copy(alpha = 0.78f),
+                contentColor = if (hasCaution) cautionPair.content else cs.onSurface,
             ),
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -301,7 +305,7 @@ fun ScriptCautionModal(
         ) {
             Surface(
                 shape = look.badgeShape,
-                color = cs.errorContainer.copy(alpha = 0.25f),
+                color = cs.subtleContainerTint(SemanticContainerRole.ERROR),
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1038,7 +1042,7 @@ fun NotificationCenterDrawer(
                             val active = tab == selectedFilter
                             Surface(
                                 shape = filterTabShape,
-                                color = if (active) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerHigh,
+                                color = if (active) cs.subtleContainerTint(SemanticContainerRole.PRIMARY) else cs.surfaceContainerHigh,
                                 border = BorderStroke(
                                     1.dp,
                                     if (active) cs.primary else cs.outlineVariant,
@@ -1120,7 +1124,7 @@ private fun NotificationCard(
     val cs = MaterialTheme.colorScheme
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val cardBg = when {
-        isCautionCard && item.isActive -> cs.errorContainer.copy(alpha = 0.45f)
+        isCautionCard && item.isActive -> cs.subtleContainerTint(SemanticContainerRole.ERROR)
         !item.isActive -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }

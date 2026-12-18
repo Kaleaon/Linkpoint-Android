@@ -90,6 +90,54 @@ class UiSemanticTokenGuardrailTest {
     private val rawSnackbarHostCallRegex = Regex("""(?<![A-Za-z0-9_])SnackbarHost\s*\(""")
     private val rawSurfaceCallRegex = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
     private val materialThemeShapeArgRegex = Regex("""\bshape\s*=\s*MaterialTheme\.shapes\b""")
+    private val midAlphaContainerCopyRegex = Regex(
+        """\b(primary|secondary|tertiary|error)Container\.copy\(\s*(?:alpha\s*=\s*)?([0-9]*\.?[0-9]+)f?\s*\)""",
+    )
+    private val containerBorderCallRegex = Regex("""\b(BorderStroke|\.border)\s*\(""")
+    private val inlineMidAlphaContainerExemptionRegex = Regex("""//\s*guardrail-allow-mid-alpha-container:\s*\S+""")
+
+    /**
+     * Ratcheted legacy allowlist of untouched UI files that still contain mid-alpha
+     * (`0.22f < alpha < 1.0f`) `*Container.copy(alpha = ...)` fills. Migrate these incrementally
+     * to `themedOpaqueContainerPair` / `themedSubtleContainerTint` and lower/remove entries.
+     */
+    private val legacyMidAlphaContainerFillAllowlist = mapOf(
+        "AssetUploadPreviewCards.kt" to 2,
+        "BodyShapeStudio.kt" to 2,
+        "ChatRichContent.kt" to 1,
+        "ClassicAppShells.kt" to 3,
+        "CockpitDragAndDrop.kt" to 2,
+        "GestureEditorDialog.kt" to 1,
+        "GraphicsSettingsSection.kt" to 2,
+        "GridSplashPanel.kt" to 3,
+        "InboundShareDestinationSheet.kt" to 2,
+        "InventoryLinkManagerSheet.kt" to 2,
+        "InventoryMediaPreviewSheet.kt" to 4,
+        "LslScriptEditorDialog.kt" to 2,
+        "MapScreen.kt" to 2,
+        "MyEnvironmentsPickerSheet.kt" to 1,
+        "ObjectBuySheet.kt" to 2,
+        "OutfitBomDialogs.kt" to 1,
+        "OutfitsAppearanceScreen.kt" to 3,
+        "PhototoolsDrawer.kt" to 2,
+        "PostDisconnectChatSheet.kt" to 1,
+        "ProfileExtrasDialog.kt" to 2,
+        "QuickRoutinesSection.kt" to 4,
+        "RecentPeopleScreen.kt" to 4,
+        "RoutinesAndRulesScreen.kt" to 1,
+        "SellLandModal.kt" to 1,
+        "SnapshotPreviewSheet.kt" to 2,
+        "SystemDialogSheetHost.kt" to 1,
+        "VoiceUi.kt" to 4,
+        "WardrobeLayerPickerSheet.kt" to 2,
+        "WorldActionSheet.kt" to 2,
+        "WorldScreen.kt" to 6,
+        "components/AccessibleControls.kt" to 3,
+        "components/StatePrimitives.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 1,
+        "lens/VisualLensSheet.kt" to 1,
+        "qr/QrPairingSheet.kt" to 2,
+    )
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
@@ -848,6 +896,87 @@ class UiSemanticTokenGuardrailTest {
                 "(use ThemedSurface, ThemedCard, or ThemedInlineStatusBanner instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    private fun findMidAlphaContainerFillViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (inlineMidAlphaContainerExemptionRegex.find(line) != null) return@forEachIndexed
+            if (containerBorderCallRegex.find(line) != null) return@forEachIndexed
+            var searchFrom = 0
+            while (searchFrom < line.length) {
+                val match = midAlphaContainerCopyRegex.find(line, searchFrom) ?: break
+                val alpha = match.groupValues[2].toFloatOrNull()
+                if (alpha != null && alpha > 0.22f && alpha < 1.0f) {
+                    violations += "$relPath:${idx + 1} (alpha=$alpha): $trimmed"
+                }
+                searchFrom = match.range.last + 1
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noNewMidAlphaContainerFillsOutsideAllowlist() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findMidAlphaContainerFillViolations(relPath, readSourceLines(file))
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = legacyMidAlphaContainerFillAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: mid-alpha *Container.copy(alpha = ...) fill count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in legacyMidAlphaContainerFillAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale mid-alpha container allowlist entry (0 remaining fills; remove from allowlist, ceiling was $ceiling)"
+            }
+        }
+
+        assertTrue(
+            "Found forbidden mid-alpha (0.22f < alpha < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
+                "(use themedOpaqueContainerPair / opaqueContainerPair for active states & banners, " +
+                "themedSubtleContainerTint / subtleContainerTint for subtle tints <= 0.22f, " +
+                "or annotate genuine overlays with // guardrail-allow-mid-alpha-container: <reason>):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun midAlphaContainerGuardrailRejectsUnexemptedMidAlphaAndAllowsSafeOrExempted() {
+        val sampleLines = listOf(
+            "val bad1 = cs.primaryContainer.copy(alpha = 0.25f)",
+            "val bad2 = cs.secondaryContainer.copy(alpha = 0.55f)",
+            "val bad3 = cs.tertiaryContainer.copy(0.4f)",
+            "val bad4 = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)",
+            "val bad5 = cs.errorContainer.copy(alpha = 0.35f) // guardrail-allow-mid-alpha-container:",
+            "val okSubtle = cs.primaryContainer.copy(alpha = 0.18f)",
+            "val okBoundary = cs.primaryContainer.copy(alpha = 0.22f)",
+            "val okOpaque = cs.secondaryContainer.copy(alpha = 1.0f)",
+            "val okBorder1 = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.5f))",
+            "val okBorder2 = Modifier.border(1.dp, cs.errorContainer.copy(alpha = 0.45f))",
+            "val okExempt = cs.primaryContainer.copy(alpha = 0.5f) // guardrail-allow-mid-alpha-container: HUD translucent overlay",
+            "// val okComment = cs.errorContainer.copy(alpha = 0.5f)",
+        )
+        val violations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
+        assertTrue(
+            "Expected exactly 5 unexempted mid-alpha violations (lines 1-5), got: $violations",
+            violations.size == 5,
         )
     }
 }

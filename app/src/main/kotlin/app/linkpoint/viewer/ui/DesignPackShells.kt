@@ -41,6 +41,9 @@ import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.opaqueContainerPair
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 
@@ -154,12 +157,13 @@ internal fun PipBoyConsoleShell(
                     HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
+                        val activeTabPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(navShape)
-                                .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                .background(if (active) activeTabPair.container else Color.Transparent)
                                 .border(
                                     width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
                                     color = if (active) cs.primary else cs.outlineVariant,
@@ -179,7 +183,7 @@ internal fun PipBoyConsoleShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                tint = if (active) activeTabPair.content else cs.onSurfaceVariant,
                                 iconSize = 16.dp,
                                 active = active,
                             )
@@ -187,7 +191,7 @@ internal fun PipBoyConsoleShell(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                color = if (active) activeTabPair.content else cs.onSurfaceVariant,
                                 softWrap = true,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -357,7 +361,7 @@ private fun PipBoyTelemetryCell(
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     Row(
         modifier = modifier
-            .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
+            .background(cs.subtleContainerTint(SemanticContainerRole.PRIMARY), cellShape)
             .border(borderWidth, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +395,7 @@ private fun PipBoyLinkGaugeCell(
     val filledBars = if (statusLabel.contains("AWAY") || statusLabel.contains("BUSY")) 5 else 8
     Column(
         modifier = modifier
-            .background(cs.primaryContainer.copy(alpha = 0.28f), cellShape)
+            .background(cs.subtleContainerTint(SemanticContainerRole.PRIMARY), cellShape)
             .border(borderWidth, cs.outlineVariant, cellShape)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -486,10 +490,11 @@ internal fun StargateCommandShell(
                 HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
+                    val activeTabPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
-                        color = if (active) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainer,
+                        color = if (active) activeTabPair.container else cs.surfaceContainer,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                             color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
@@ -509,7 +514,7 @@ internal fun StargateCommandShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                tint = if (active) activeTabPair.content else cs.onSurfaceVariant,
                                 iconSize = 18.dp,
                                 active = active,
                             )
@@ -517,7 +522,7 @@ internal fun StargateCommandShell(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                color = if (active) activeTabPair.content else cs.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
                                 maxLines = 2,
@@ -599,11 +604,12 @@ internal fun StargateCommandShell(
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
+                        val activeTabPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
                         Box(
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 52.dp)
                                 .clip(navShape)
-                                .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                .background(if (active) activeTabPair.container else Color.Transparent)
                                 .border(
                                     width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.6f).coerceAtLeast(0.75.dp),
                                     color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
@@ -626,12 +632,12 @@ internal fun StargateCommandShell(
                                     modifier = Modifier
                                         .width(if (active) 18.dp else 8.dp)
                                         .height(2.5.dp)
-                                        .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                                        .background(if (active) activeTabPair.content else cs.outlineVariant.copy(alpha = 0.45f)),
                                 )
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    tint = if (active) activeTabPair.content else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -639,7 +645,7 @@ internal fun StargateCommandShell(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) cs.primary else cs.onSurfaceVariant,
+                                    color = if (active) activeTabPair.content else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -755,7 +761,7 @@ internal fun LiquidGlassShell(
                                         if (active) {
                                             Modifier
                                                 .clip(navShape)
-                                                .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                .background(cs.opaqueContainerPair(SemanticContainerRole.PRIMARY).container)
                                                 .border(
                                                     chromeRuleWidth,
                                                     cs.outlineVariant,
@@ -872,7 +878,7 @@ internal fun LiquidGlassShell(
                                         if (active) {
                                             Modifier
                                                 .clip(navShape)
-                                                .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                .background(cs.opaqueContainerPair(SemanticContainerRole.PRIMARY).container)
                                                 .border(
                                                     chromeRuleWidth,
                                                     cs.outlineVariant,

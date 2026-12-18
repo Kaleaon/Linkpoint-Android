@@ -149,7 +149,9 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.SemanticContainerRole
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.theme.opaqueContainerPair
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -837,7 +839,7 @@ fun MoreScreen(
                                                         if (navChrome == NavChrome.PIP_BOY) {
                                                             cs.primary.copy(alpha = 0.16f)
                                                         } else {
-                                                            cs.primaryContainer.copy(alpha = 0.72f)
+                                                            cs.opaqueContainerPair(SemanticContainerRole.PRIMARY).container
                                                         },
                                                     ),
                                                 contentAlignment = Alignment.Center,
@@ -851,7 +853,7 @@ fun MoreScreen(
                                                     ) {
                                                         cs.primary
                                                     } else {
-                                                        cs.onPrimaryContainer
+                                                        cs.opaqueContainerPair(SemanticContainerRole.PRIMARY).content
                                                     },
                                                     modifier = Modifier.size(20.dp),
                                                 )

@@ -80,6 +80,8 @@ import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.SemanticContainerRole
+import app.linkpoint.viewer.theme.opaqueContainerPair
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -661,9 +663,10 @@ internal fun NotificationsSettingsPanel(
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
         if (!osNotificationsEnabled) {
+            val blockedPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer.copy(alpha = 0.7f),
+                color = blockedPair.container,
                 border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -680,14 +683,14 @@ internal fun NotificationsSettingsPanel(
                         Icon(
                             imageVector = Icons.Filled.NotificationsOff,
                             contentDescription = null,
-                            tint = cs.error,
+                            tint = blockedPair.content,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = stringResource(R.string.settings_notifications_blocked_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onErrorContainer,
+                            color = blockedPair.content,
                         )
                     }
                     Text(

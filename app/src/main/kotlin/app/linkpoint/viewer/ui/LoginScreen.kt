@@ -126,7 +126,9 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SemanticContainerRole
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.opaqueContainerPair
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1085,16 +1087,17 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.LIQUID_GLASS_PILL -> {
+            val pillPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
             Surface(
                 shape = look.badgeShape,
-                color = cs.primaryContainer.copy(alpha = 0.52f),
+                color = pillPair.container,
                 border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.18f)),
                 modifier = Modifier.testTag("login_header_liquid_glass"),
             ) {
                 Text(
                     text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onPrimaryContainer,
+                    color = pillPair.content,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
@@ -1582,10 +1585,11 @@ private fun ColumnScope.LoginStatusBanners(
 
             else -> stringResource(R.string.login_auto_reconnecting_title)
         }
+        val reconnectPair = cs.opaqueContainerPair(SemanticContainerRole.SECONDARY)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.secondaryContainer.copy(alpha = 0.6f),
-            contentColor = cs.onSecondaryContainer,
+            containerColor = reconnectPair.container,
+            contentColor = reconnectPair.content,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_auto_reconnect_banner"),
@@ -1636,10 +1640,11 @@ private fun ColumnScope.LoginStatusBanners(
             stringResource(R.string.login_reconnect_generic)
         }
         val disconnectLook = LocalLinkpointLook.current
+        val disconnectPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.errorContainer.copy(alpha = 0.35f),
-            contentColor = cs.onErrorContainer,
+            containerColor = disconnectPair.container,
+            contentColor = disconnectPair.content,
             border = BorderStroke(disconnectLook.controlBorderWidth.coerceAtLeast(1.dp), cs.error.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -4146,10 +4151,11 @@ private fun LoginHandoffBanner(
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
     }
+    val handoffPair = cs.opaqueContainerPair(SemanticContainerRole.PRIMARY)
     Surface(
         shape = LocalLinkpointLook.current.cardShape,
-        color = cs.primaryContainer.copy(alpha = 0.35f),
-        contentColor = cs.onPrimaryContainer,
+        color = handoffPair.container,
+        contentColor = handoffPair.content,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -4163,13 +4169,13 @@ private fun LoginHandoffBanner(
             Icon(
                 imageVector = Icons.Filled.Info,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = handoffPair.content,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = handoffText,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onPrimaryContainer,
+                color = handoffPair.content,
             )
         }
     }
@@ -4193,10 +4199,11 @@ private fun LoginFailedErrorCard(
     val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
     val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
+    val errorPair = cs.opaqueContainerPair(SemanticContainerRole.ERROR)
     Surface(
         shape = LocalLinkpointLook.current.cardShape,
-        color = cs.errorContainer.copy(alpha = 0.35f),
-        contentColor = cs.onErrorContainer,
+        color = errorPair.container,
+        contentColor = errorPair.content,
         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -4214,7 +4221,7 @@ private fun LoginFailedErrorCard(
                 Icon(
                     imageVector = Icons.Filled.Warning,
                     contentDescription = null,
-                    tint = cs.error,
+                    tint = errorPair.content,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .size(20.dp),
