@@ -55,6 +55,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -78,6 +79,7 @@ internal data class RetainedChannelThread(
     val title: String,
     val lastTimestampMs: Long,
     val messages: List<TranscriptMessage>,
+    val aiThreadKey: String = key,
 )
 
 internal object PostDisconnectChatLogic {
@@ -108,11 +110,18 @@ internal object PostDisconnectChatLogic {
             val peerName = sorted.lastOrNull { !it.outgoing }?.fromName?.takeIf { it.isNotBlank() }
                 ?: sorted.lastOrNull { !it.peerName.isNullOrBlank() }?.peerName
                 ?: last.fromName.ifBlank { "—" }
+            val peerId = sorted.lastOrNull { !it.outgoing }?.fromId?.takeUnless { it == Messages.NULL_UUID || it == selfId }
+                ?: if (selfId != null && threadId != Messages.NULL_UUID && sorted.any { it.sessionId == threadId }) {
+                    Messages.imSessionId(selfId, threadId)
+                } else {
+                    threadId
+                }
             threads += RetainedChannelThread(
                 key = "im_$threadId",
                 title = peerName,
                 lastTimestampMs = last.timestampMs,
                 messages = sorted.map { it.toTranscriptMessage() },
+                aiThreadKey = ChatIntelligenceController.imThreadKey(peerId.toString()),
             )
         }
 
@@ -148,6 +157,7 @@ internal object PostDisconnectChatLogic {
                 title = title,
                 lastTimestampMs = last.timestampMs,
                 messages = live.map { it.toTranscriptMessage() },
+                aiThreadKey = ChatIntelligenceController.groupThreadKey(groupId.toString()),
             )
         }.sortedByDescending { it.lastTimestampMs }
     }
@@ -410,7 +420,7 @@ internal fun PostDisconnectChatSheet(
             val rowPrefix: String
             when (activeTab) {
                 PostDisconnectChatTab.LOCAL -> {
-                    activeThreadKey = "post_disconnect_local"
+                    activeThreadKey = ChatIntelligenceController.localThreadKey()
                     activeThreadTitle = stringResource(R.string.login_disconnect_chat_tab_local)
                     displayedMessages = localMessages
                     emptyMessage = stringResource(R.string.login_disconnect_chat_empty_local)
@@ -420,7 +430,7 @@ internal fun PostDisconnectChatSheet(
                 PostDisconnectChatTab.IM -> {
                     val activeThread = imThreads.firstOrNull { it.key == selectedImThreadKey }
                         ?: imThreads.firstOrNull()
-                    activeThreadKey = activeThread?.key?.let { "post_disconnect_$it" } ?: "post_disconnect_im"
+                    activeThreadKey = activeThread?.aiThreadKey ?: "im"
                     activeThreadTitle = activeThread?.title ?: stringResource(R.string.login_disconnect_chat_tab_im)
                     displayedMessages = activeThread?.messages.orEmpty()
                     emptyMessage = stringResource(R.string.login_disconnect_chat_empty_im)
@@ -430,7 +440,7 @@ internal fun PostDisconnectChatSheet(
                 PostDisconnectChatTab.GROUPS -> {
                     val activeThread = groupThreads.firstOrNull { it.key == selectedGroupThreadKey }
                         ?: groupThreads.firstOrNull()
-                    activeThreadKey = activeThread?.key?.let { "post_disconnect_$it" } ?: "post_disconnect_group"
+                    activeThreadKey = activeThread?.aiThreadKey ?: "group"
                     activeThreadTitle = activeThread?.title ?: stringResource(R.string.login_disconnect_chat_tab_groups)
                     displayedMessages = activeThread?.messages.orEmpty()
                     emptyMessage = stringResource(R.string.login_disconnect_chat_empty_groups)
@@ -439,6 +449,8 @@ internal fun PostDisconnectChatSheet(
             }
 
             val digestEnabled by host.chatAiDigestEnabled.collectAsState()
+            val optedOutThreads by host.chatAiOptOutThreadIds.collectAsState()
+            val isThreadOptedOut = activeThreadKey in optedOutThreads
             val digestStates by host.chatIntelligenceController.digestStates.collectAsState()
             val retainedDigestMessages = remember(displayedMessages) {
                 displayedMessages.map { msg ->
@@ -452,8 +464,8 @@ internal fun PostDisconnectChatSheet(
                     )
                 }
             }
-            LaunchedEffect(activeThreadKey, retainedDigestMessages, digestEnabled) {
-                if (digestEnabled && retainedDigestMessages.size >= app.linkpoint.viewer.chat.ChatIntelligenceController.DEFAULT_RETAINED_THREAD_MIN_MESSAGES) {
+            LaunchedEffect(activeThreadKey, retainedDigestMessages, digestEnabled, isThreadOptedOut) {
+                if (digestEnabled && !isThreadOptedOut && retainedDigestMessages.size >= ChatIntelligenceController.DEFAULT_RETAINED_THREAD_MIN_MESSAGES) {
                     host.chatIntelligenceController.summarizeRetainedThread(
                         threadKey = activeThreadKey,
                         threadTitle = activeThreadTitle,
@@ -462,7 +474,7 @@ internal fun PostDisconnectChatSheet(
                 }
             }
             val retainedDigestState = digestStates[activeThreadKey]
-            if (digestEnabled && retainedDigestState != null) {
+            if (digestEnabled && !isThreadOptedOut && retainedDigestState != null) {
                 ChatCatchUpDigestCard(
                     state = retainedDigestState,
                     onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(activeThreadKey) },

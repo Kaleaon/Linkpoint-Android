@@ -22,9 +22,9 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 
@@ -178,10 +179,11 @@ internal fun ChatCatchUpDigestCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 if (ready.digest.mentions.isNotEmpty()) {
-                                    Surface(
+                                    ThemedSurface(
                                         shape = MaterialTheme.shapes.small,
-                                        color = cs.secondaryContainer,
+                                        containerColor = cs.secondaryContainer,
                                         contentColor = cs.onSecondaryContainer,
+                                        useDefaultBorder = false,
                                     ) {
                                         Text(
                                             text = pluralStringResource(
@@ -195,10 +197,11 @@ internal fun ChatCatchUpDigestCard(
                                     }
                                 }
                                 if (ready.digest.slurls.isNotEmpty()) {
-                                    Surface(
+                                    ThemedSurface(
                                         shape = MaterialTheme.shapes.small,
-                                        color = cs.tertiaryContainer,
+                                        containerColor = cs.tertiaryContainer,
                                         contentColor = cs.onTertiaryContainer,
+                                        useDefaultBorder = false,
                                     ) {
                                         Text(
                                             text = pluralStringResource(
@@ -417,6 +420,11 @@ internal fun ChatThreadDigestHeader(
     threadKey: String,
     modifier: Modifier = Modifier,
 ) {
+    DisposableEffect(threadKey) {
+        onDispose {
+            host.chatIntelligenceController.cancelThreadJobs(threadKey, clearState = false)
+        }
+    }
     val digestStates by host.chatIntelligenceController.digestStates.collectAsState()
     val state = digestStates[threadKey] ?: return
     ChatCatchUpDigestCard(
@@ -543,13 +551,15 @@ internal fun ImUnreadCaptureEffect(
 ) {
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(peerId.toString())
     LaunchedEffect(sessionId, sessionUnread) {
-        if (sessionId != null && sessionUnread > 0) {
-            val _ = host.chatIntelligenceController.captureAndSummarizeUnread(
-                threadKey = threadKey,
-                threadTitle = peerName,
-                messages = lines.toDigestMessages(),
-                unreadCount = sessionUnread,
-            )
+        if (sessionId != null) {
+            if (sessionUnread > 0) {
+                val _ = host.chatIntelligenceController.captureAndSummarizeUnread(
+                    threadKey = threadKey,
+                    threadTitle = peerName,
+                    messages = lines.toDigestMessages(),
+                    unreadCount = sessionUnread,
+                )
+            }
             host.session.markImSessionRead(sessionId)
         }
     }

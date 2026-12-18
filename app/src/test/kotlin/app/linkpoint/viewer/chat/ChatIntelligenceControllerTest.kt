@@ -226,4 +226,72 @@ class ChatIntelligenceControllerTest {
         assertFalse(governance.hasSufficientFreeDisk())
         assertFalse(governance.canDownloadModel(allowMeteredOverride = true))
     }
+
+    @Test
+    fun `cancelThreadJobs with clearState false clears stuck Loading state but preserves Ready state`() = runTest {
+        val slowEngine = object : app.linkpoint.core.chat.ChatIntelligenceEngine {
+            override suspend fun checkSummarizerCapability(): ChatAiCapabilityStatus = ChatAiCapabilityStatus.UNAVAILABLE
+
+            override suspend fun summarize(
+                request: ChatDigestRequest,
+                allowTier1Download: Boolean,
+            ): app.linkpoint.core.chat.ChatDigestResult {
+                delay(5_000L)
+                return DeterministicChatIntelligenceEngine().summarize(request, allowTier1Download)
+            }
+
+            override suspend fun suggestReplies(
+                recentMessages: List<ChatDigestMessage>,
+                selfDisplayName: String?,
+                maxSuggestions: Int,
+            ): app.linkpoint.core.chat.SmartReplyResult = DeterministicChatIntelligenceEngine().suggestReplies(recentMessages, selfDisplayName, maxSuggestions)
+
+            override fun clearCache() {}
+
+            override fun trimMemory(aggressive: Boolean) {}
+
+            override fun close() {}
+        }
+        val controller = ChatIntelligenceController(
+            engine = slowEngine,
+            scope = this,
+            digestEnabledProvider = { true },
+            smartReplyEnabledProvider = { true },
+            unreadThresholdProvider = { 5 },
+        )
+
+        // Start an in-flight digest -> state enters Loading.
+        assertTrue(
+            controller.captureAndSummarizeUnread(
+                threadKey = "im_peer1",
+                threadTitle = "Maya",
+                messages = sampleUnreadMessages(6),
+                unreadCount = 6,
+            ),
+        )
+        assertTrue(controller.digestStates.value["im_peer1"] is ChatDigestUiState.Loading)
+
+        // Cancelling thread jobs with clearState = false must not leave Loading stuck.
+        controller.cancelThreadJobs("im_peer1", clearState = false)
+        assertNull(controller.digestStates.value["im_peer1"])
+
+        // When a digest finishes to Ready, cancelThreadJobs(clearState = false) preserves Ready.
+        assertTrue(
+            controller.captureAndSummarizeUnread(
+                threadKey = "im_peer1",
+                threadTitle = "Maya",
+                messages = sampleUnreadMessages(6),
+                unreadCount = 6,
+            ),
+        )
+        advanceUntilIdle()
+        assertTrue(controller.digestStates.value["im_peer1"] is ChatDigestUiState.Ready)
+
+        controller.cancelThreadJobs("im_peer1", clearState = false)
+        assertTrue(controller.digestStates.value["im_peer1"] is ChatDigestUiState.Ready)
+
+        // Calling with clearState = true clears Ready as well.
+        controller.cancelThreadJobs("im_peer1", clearState = true)
+        assertNull(controller.digestStates.value["im_peer1"])
+    }
 }

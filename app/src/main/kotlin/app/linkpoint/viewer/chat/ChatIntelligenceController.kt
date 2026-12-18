@@ -266,6 +266,13 @@ class ChatIntelligenceController(
                 _digestStates.value = _digestStates.value - threadKey
                 _smartReplies.value = _smartReplies.value - threadKey
                 val _ = smartReplySignatures.remove(threadKey)
+            } else {
+                if (_digestStates.value[threadKey] is ChatDigestUiState.Loading) {
+                    _digestStates.value = _digestStates.value - threadKey
+                }
+                if (_smartReplies.value[threadKey].isNullOrEmpty()) {
+                    val _ = smartReplySignatures.remove(threadKey)
+                }
             }
             list
         }

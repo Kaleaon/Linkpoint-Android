@@ -1201,12 +1201,50 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
+        val prefs = Prefs(context)
+        val aiThreadKey = when (replyTarget) {
+            is DirectReplyTarget.PrivateIm -> {
+                val keyId = replyTarget.peerId ?: replyTarget.sessionId
+                keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+            }
+
+            is DirectReplyTarget.GroupChat -> {
+                app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(replyTarget.groupId.toString())
+            }
+
+            null -> when (snapshot.deepLink.destination) {
+                NotificationDestination.PRIVATE_IM -> {
+                    val keyId = snapshot.replyPeerId ?: snapshot.deepLink.targetId ?: snapshot.replySessionId
+                    keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+                }
+
+                NotificationDestination.GROUP_CHAT -> {
+                    snapshot.deepLink.targetId?.let {
+                        app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(it.toString())
+                    }
+                }
+
+                NotificationDestination.LOCAL_CHAT -> {
+                    app.linkpoint.viewer.chat.ChatIntelligenceController.localThreadKey()
+                }
+
+                else -> null
+            }
+        }
+        val aiThreadOptedOut = aiThreadKey != null && aiThreadKey in prefs.chatAiOptOutThreadIds
+        val effectiveCatchUpSummary = if (prefs.chatAiDigestEnabled && !aiThreadOptedOut) {
+            snapshot.catchUpSummary?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+
         val style: NotificationCompat.Style = if (replyTarget != null) {
             buildMessagingStyle(
                 localized = localized,
                 snapshot = snapshot,
                 isGroup = replyTarget is DirectReplyTarget.GroupChat,
                 conversationPerson = conversationPerson,
+                catchUpSummary = effectiveCatchUpSummary,
             )
         } else {
             val inboxStyle = NotificationCompat.InboxStyle()
@@ -1218,8 +1256,8 @@ internal class AndroidBackgroundNotificationPoster(
                     },
                 )
                 .setSummaryText(summaryFooterFor(localized, snapshot.baseChannel, snapshot.totalUnreadCount))
-            if (!snapshot.catchUpSummary.isNullOrBlank()) {
-                inboxStyle.addLine(snapshot.catchUpSummary)
+            if (effectiveCatchUpSummary != null) {
+                inboxStyle.addLine(effectiveCatchUpSummary)
             }
             for (line in snapshot.inboxLines) {
                 inboxStyle.addLine(line)
@@ -1286,19 +1324,7 @@ internal class AndroidBackgroundNotificationPoster(
         }
         if (replyTarget != null) {
             val sessionScope = sessionScopeProvider()
-            val prefs = Prefs(context)
-            val threadKey = when (replyTarget) {
-                is DirectReplyTarget.PrivateIm -> {
-                    val keyId = replyTarget.peerId ?: replyTarget.sessionId
-                    keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
-                }
-
-                is DirectReplyTarget.GroupChat -> {
-                    app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(replyTarget.groupId.toString())
-                }
-            }
-            val optedOut = threadKey != null && threadKey in prefs.chatAiOptOutThreadIds
-            val smartReplyChoices = if (prefs.chatAiSmartReplyEnabled && !optedOut) {
+            val smartReplyChoices = if (prefs.chatAiSmartReplyEnabled && !aiThreadOptedOut) {
                 val recent = snapshot.messages.mapIndexed { idx, line ->
                     app.linkpoint.core.chat.ChatDigestMessage(
                         id = idx.toLong(),
@@ -1576,6 +1602,7 @@ internal class AndroidBackgroundNotificationPoster(
         snapshot: UnreadConversationSnapshot,
         isGroup: Boolean,
         conversationPerson: Person? = null,
+        catchUpSummary: String? = snapshot.catchUpSummary,
     ): NotificationCompat.MessagingStyle {
         val selfPerson = Person.Builder()
             .setName(resolveSelfReplyLabel(localized))
@@ -1583,12 +1610,12 @@ internal class AndroidBackgroundNotificationPoster(
         val style = NotificationCompat.MessagingStyle(selfPerson)
             .setConversationTitle(snapshot.title)
             .setGroupConversation(isGroup)
-        if (!snapshot.catchUpSummary.isNullOrBlank()) {
+        if (!catchUpSummary.isNullOrBlank()) {
             val catchUpPerson = Person.Builder()
                 .setName(localized.getString(R.string.notif_catch_up_sender_label))
                 .build()
             val summaryTs = snapshot.messages.firstOrNull()?.timestampMs ?: snapshot.latestTimestampMs
-            style.addMessage(snapshot.catchUpSummary, summaryTs, catchUpPerson)
+            style.addMessage(catchUpSummary, summaryTs, catchUpPerson)
         }
         if (snapshot.messages.isNotEmpty()) {
             val queuedStatus = if (snapshot.messages.any { it.queued }) {

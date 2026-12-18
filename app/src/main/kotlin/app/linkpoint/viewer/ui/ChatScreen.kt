@@ -1251,9 +1251,7 @@ private fun Messages(
     }
 
     fun openImThread(peerId: UUID, peerName: String) {
-        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
         host.dismissedImThreads.reopen(peerId)
-        host.session.markImSessionRead(sessionKey)
         openConferenceId = null
         openId = peerId
         openName = peerName
@@ -1744,9 +1742,10 @@ private fun Messages(
         ) {
             Column(Modifier.fillMaxSize()) {
                 val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
-                val lines = imsBySession[sid].orEmpty()
+                val imSessionKey = sid ?: id
+                val lines = imsBySession[imSessionKey].orEmpty()
                 val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
-                ImUnreadCaptureEffect(host, sid, id, openName, sid?.let { unreadIms[it] } ?: 0, lines)
+                ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
                 val peerLures = remember(offers, id, openName) {
                     matchLuresForPeer(offers, id, openName)
                 }

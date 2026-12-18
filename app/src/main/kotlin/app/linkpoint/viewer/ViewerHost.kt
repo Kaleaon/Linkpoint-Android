@@ -5564,6 +5564,7 @@ class ViewerHost(
         clearSessionNotifications()
         session.clearReconnectSnapshot()
         chatTranslationController.resetSessionState()
+        chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
         clearUntilRelogGroupSnoozes()
@@ -6097,6 +6098,7 @@ class ViewerHost(
                 backgroundCache.resetPendingWrites()
                 clearInMemoryAssetCaches(clearStagedSoundFiles = true)
                 chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 prefs.clearGridSessionCaches(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -6125,6 +6127,7 @@ class ViewerHost(
                         backgroundCache.resetPendingWrites()
                         clearInMemoryAssetCaches(clearStagedSoundFiles = true)
                         chatTranslationController.resetSessionState()
+                        chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -6335,6 +6338,7 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                         },
@@ -6346,6 +6350,7 @@ class ViewerHost(
                             }
                             session.clearReconnectSnapshot()
                             chatTranslationController.resetSessionState()
+                            chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
                             clearUntilRelogGroupSnoozes()
                         },
@@ -6369,6 +6374,7 @@ class ViewerHost(
                 }
                 session.clearReconnectSnapshot()
                 chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
                 clearUntilRelogGroupSnoozes()
             },
@@ -6594,6 +6600,7 @@ class ViewerHost(
         clearSessionNotifications()
         privacyShieldController.resetTransientNotices()
         chatTranslationController.resetSessionState()
+        chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
@@ -8248,6 +8255,7 @@ class ViewerHost(
             autoReconnectController.cancel()
             if (session.state.value == ConnectionState.DISCONNECTED) {
                 chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
                 stopSessionForegroundService()
             }
         }
