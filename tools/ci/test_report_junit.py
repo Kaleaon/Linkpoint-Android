@@ -231,6 +231,83 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("### Service Log (tail)", content_fail)
             self.assertIn("_`missing.log` was not found._", content_fail)
 
+    def test_latency_json_reports_render_table_and_preserve_junit_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "live-latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            with open(os.path.join(results_dir, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="OpenSimLiveTest" tests="2" failures="0" errors="0" skipped="0">\n'
+                    '  <testcase name="logsInAndStreamsTheRegion" classname="OpenSimLiveTest"/>\n'
+                    '  <testcase name="streamsAndDecodesRegionContent" classname="OpenSimLiveTest"/>\n'
+                    '</testsuite>\n'
+                )
+
+            with open(os.path.join(latency_dir, "OpenSimLiveTest-logsInAndStreamsTheRegion.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "logsInAndStreamsTheRegion",\n'
+                    '  "status": "PASS",\n'
+                    '  "enforcementMode": "warn",\n'
+                    '  "totalElapsedMs": 4200,\n'
+                    '  "lastPingRttMs": 38,\n'
+                    '  "packetLossRatio": 0.0125,\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 620, "budgetMs": 15000, "withinBudget": true},\n'
+                    '    {"name": "terrain_completion", "elapsedMs": 1100, "p95Ms": 1150, "budgetMs": 20000, "withinBudget": true}\n'
+                    '  ],\n'
+                    '  "assets": {"requested": 10, "decoded": 10, "failed": 0, "pending": 0, "completionRatio": 1.0},\n'
+                    '  "budgetViolations": []\n'
+                    '}\n'
+                )
+
+            with open(os.path.join(latency_dir, "OpenSimLiveSessionTest-warnCase.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSessionTest",\n'
+                    '  "testName": "warnCase",\n'
+                    '  "status": "WARN",\n'
+                    '  "enforcementMode": "warn",\n'
+                    '  "totalElapsedMs": 1900,\n'
+                    '  "lastPingRttMs": null,\n'
+                    '  "packetLossRatio": 0.08,\n'
+                    '  "operations": [{"name": "chat_echo", "elapsedMs": 310}],\n'
+                    '  "budgetViolations": [\n'
+                    '    {"metric": "circuit.packetLossRatio", "measured": "8.00%", "threshold": "<=5.00%", "message": "Circuit.packetLossRatio was 8.00% (budget <=5.00%)"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+
+            # Malformed JSON must be ignored gracefully without failing summary generation.
+            with open(os.path.join(latency_dir, "corrupt.json"), "w", encoding="utf-8") as f:
+                f.write("{not valid json")
+
+            summary_path = os.path.join(tmp, "summary.md")
+            rc = report_junit.main([
+                "--title", "OpenSim Live Protocol Tests",
+                "--results-dir", results_dir,
+                "--latency-dir", latency_dir,
+                "--step-outcome", "success",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+
+            self.assertIn("| 2 | 2 | 0 | 0 | 0 |", summary)
+            self.assertIn("### Protocol Latency & Packet-Loss Baselines", summary)
+            self.assertIn("`OpenSimLiveTest.logsInAndStreamsTheRegion`", summary)
+            self.assertIn("login=620, terrain_completion=1100 (p95=1150)", summary)
+            self.assertIn("| 38 | 1.25% | 10/10 (100%) | `PASS` |", summary)
+            self.assertIn("| — | 8.00% | — | `WARN` |", summary)
+            self.assertIn("#### Budget Threshold Notices", summary)
+            self.assertIn("Circuit.packetLossRatio was 8.00% (budget <=5.00%)", summary)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -218,7 +218,7 @@ internal object StaticInstancingPolicy {
         isWaterHidden: Boolean,
         isAnimesh: Boolean = o.isAnimesh,
     ): Boolean {
-        if (o.isAvatar || o.pcode != PCode.PRIM) return false
+        if (o.isAvatar || (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode))) return false
         if (hasOwnerAvatar || hasAttachRoot) return false
         if (o.flexible != null || isAnimesh) return false
         if (o.hasNonZeroKinematics()) return false
@@ -500,7 +500,58 @@ internal object StaticInstancingPolicy {
         if (highlightTransparentChanged) return true
         return false
     }
+
+    fun resolveStaticCandidatePrepDecision(
+        hasValidCachedCandidate: Boolean,
+        created: Int,
+        maxCreatePerSync: Int,
+    ): StaticCandidatePrepDecision {
+        if (hasValidCachedCandidate) return StaticCandidatePrepDecision.REUSE_CACHED
+        if (created >= maxCreatePerSync) return StaticCandidatePrepDecision.DEFER_OVER_BUDGET
+        return StaticCandidatePrepDecision.PREPARE_UNCACHED
+    }
+
+    fun resolveStaticBatchSyncDecision(
+        canReuseExisting: Boolean,
+        createdOrRebuilt: Int,
+        maxBatchCreations: Int,
+    ): StaticBatchSyncDecision {
+        if (canReuseExisting) return StaticBatchSyncDecision.REUSE_UNCHANGED
+        if (createdOrRebuilt >= maxBatchCreations) return StaticBatchSyncDecision.DEFER_OVER_BUDGET
+        return StaticBatchSyncDecision.BUILD_OR_REBUILD
+    }
+
+    fun shouldRetainInactiveBatchForDeferredMembers(
+        batchMemberIds: LongArray,
+        deferredMemberIds: Set<Long>?,
+        activeMemberIds: Set<Long>,
+    ): Boolean {
+        if (deferredMemberIds.isNullOrEmpty()) return false
+        var hasDeferredMember = false
+        for (id in batchMemberIds) {
+            if (id in activeMemberIds) return false
+            if (id in deferredMemberIds) hasDeferredMember = true
+        }
+        return hasDeferredMember
+    }
 }
+
+internal enum class StaticCandidatePrepDecision {
+    REUSE_CACHED,
+    PREPARE_UNCACHED,
+    DEFER_OVER_BUDGET,
+}
+
+internal enum class StaticBatchSyncDecision {
+    REUSE_UNCHANGED,
+    BUILD_OR_REBUILD,
+    DEFER_OVER_BUDGET,
+}
+
+internal data class StaticInstanceBatchSyncResult(
+    val createdOrRebuilt: Int,
+    val deferred: Boolean,
+)
 
 /**
  * Input fingerprint for a cached static-instance candidate.
@@ -1285,6 +1336,7 @@ class WorldRenderer(
     private val staticInstancePool = StaticInstancePool()
     private val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
     private val visibleStaticCandidateIds = HashSet<Long>()
+    private val deferredPooledStaticIds = HashSet<Long>()
     private var readyAttachmentsVersion: Long = 0L
     private val scratchTx = FloatArray(16)
     private val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
@@ -1363,6 +1415,11 @@ class WorldRenderer(
         onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
     )
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
+        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
+    private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
@@ -1903,6 +1960,14 @@ class WorldRenderer(
 
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
+    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+        get() = avatarRenderer.onSelfComplexityUpdated
+        set(value) {
+            avatarRenderer.onSelfComplexityUpdated = value
+        }
+
+    override fun selfComplexityReport(): AvatarComplexityReport? = avatarRenderer.selfComplexityReport()
+
     private var lastAppliedFov = 60.0
     private var lastStereoApplied = false
     private var screenOverlayLayerEnabled = true
@@ -2297,6 +2362,8 @@ class WorldRenderer(
     override fun setHudVisible(id: Long, visible: Boolean) = hudControls.setHudVisible(id, visible)
 
     override fun toggleHudVisibility(id: Long) = hudControls.toggleHudVisibility(id)
+
+    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
 
     override fun showAllHuds() = hudControls.showAllHuds()
 
@@ -4531,11 +4598,19 @@ class WorldRenderer(
         syncLights(dt, shouldSyncNow)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
-            val terrainStep = TerrainLodPolicy.selectStep(
+            val terrainUpdate = terrain.update(
+                h = session.heightmap,
+                info = region.terrain,
+                gridX = region.gridX,
+                gridY = region.gridY,
+                nowNanos = now,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
                 effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
                 budgetTier = currentBudget.tier,
             )
-            if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now, step = terrainStep)) {
+            if (terrainUpdate.shadowDirty) {
                 projectorShadowSceneMotionDirty = true
             }
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
@@ -4768,7 +4843,7 @@ class WorldRenderer(
                 if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
                     projectorShadowSceneMotionDirty = true
                     val currentMeshLod = staticInstancePool.meshLodFor(localId)
-                    if (!o.isAvatar && o.pcode == PCode.PRIM && currentMeshLod != null) {
+                    if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && currentMeshLod != null) {
                         val dx = wt.first.x - camPos[0]
                         val dy = wt.first.y - camPos[1]
                         val dz = wt.first.z - camPos[2]
@@ -4850,7 +4925,7 @@ class WorldRenderer(
                     abs(o.scale.z),
                     isAvatar = false,
                 )
-                if (!o.isAvatar && o.pcode == PCode.PRIM && d.meshLod != null) {
+                if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && d.meshLod != null) {
                     val dx = wt.first.x - camPos[0]
                     val dy = wt.first.y - camPos[1]
                     val dz = wt.first.z - camPos[2]
@@ -4928,6 +5003,7 @@ class WorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
                 maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                nameLookup = attachmentNameLookup,
             )
         }
         val keep = HashSet<Long>()
@@ -5035,6 +5111,7 @@ class WorldRenderer(
         val eyeForAlpha = cullingParams.camPos
         val pendingStaticInstances = ArrayList<Pair<StaticInstanceBatchKey, PendingStaticInstance>>()
         visibleStaticCandidateIds.clear()
+        deferredPooledStaticIds.clear()
         val pbrMaterialVerForSync = materialFetcher.completionVersion
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
@@ -5047,7 +5124,7 @@ class WorldRenderer(
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
             val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
-            val meshLod = if (!o.isAvatar && o.pcode == PCode.PRIM) {
+            val meshLod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
                 MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
             } else {
                 null
@@ -5063,6 +5140,8 @@ class WorldRenderer(
             val isSelfAtt = isBodyAtt && c.ownerAvatar?.localId == selfLocalId
             val geomKind = when {
                 o.isAvatar -> "AvatarBody"
+                o.isTree -> "Tree"
+                o.isGrass -> "Grass"
                 o.sculpt?.kind == SculptKind.MESH -> "LLMesh"
                 o.sculpt != null -> "Sculpt"
                 else -> "Prim"
@@ -5076,6 +5155,47 @@ class WorldRenderer(
                     isAnimesh = animeshRoot != null,
                 )
             ) {
+                visibleStaticCandidateIds += o.localId
+                val cachedPrepared = tryReuseCachedStaticInstanceCandidate(
+                    candidate = c,
+                    distMeters = dist,
+                    sig = sig,
+                    meshLod = meshLod,
+                    castShadows = castShadows,
+                    tierPolicy = tierPolicyForSync,
+                    allowLitBlend = allowLitBlendForSync,
+                    allowTwoPassBlend = allowTwoPassBlendForSync,
+                    pbrMaterialVersion = pbrMaterialVerForSync,
+                    legacyMaterialVersion = legacyMaterialVerForSync,
+                )
+                when (
+                    StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
+                        hasValidCachedCandidate = cachedPrepared != null,
+                        created = created,
+                        maxCreatePerSync = budget.maxCreatePerSync,
+                    )
+                ) {
+                    StaticCandidatePrepDecision.REUSE_CACHED -> {
+                        val prepared = cachedPrepared!!
+                        pendingStaticInstances += prepared.batchKey to prepared
+                        drawnCount++
+                        continue
+                    }
+
+                    StaticCandidatePrepDecision.DEFER_OVER_BUDGET -> {
+                        forceSync = true
+                        if (drawn[o.localId] != null) {
+                            keep += o.localId
+                            drawnCount++
+                        } else if (staticInstancePool.hasMember(o.localId)) {
+                            deferredPooledStaticIds += o.localId
+                            drawnCount++
+                        }
+                        continue
+                    }
+
+                    StaticCandidatePrepDecision.PREPARE_UNCACHED -> Unit
+                }
                 var activeMeshLod = meshLod
                 var activeSig = sig
                 val faces = DrawnRetentionPolicy.resolveStaticInstancingFaces(
@@ -5099,7 +5219,6 @@ class WorldRenderer(
                         drawnCount++
                     },
                 ) ?: continue
-                visibleStaticCandidateIds += o.localId
                 val prepared = resolveOrPrepareStaticInstanceCandidate(
                     candidate = c,
                     distMeters = dist,
@@ -5116,6 +5235,9 @@ class WorldRenderer(
                     legacyMaterialVersion = legacyMaterialVerForSync,
                 )
                 if (prepared != null) {
+                    if (!prepared.reusedFromCache) {
+                        created++
+                    }
                     pendingStaticInstances += prepared.batchKey to prepared
                     drawnCount++
                     continue
@@ -5410,7 +5532,20 @@ class WorldRenderer(
                 isAvatar = false,
             )
         }
-        staticInstancePool.syncBatches(instancedBatches)
+        val batchSyncResult = staticInstancePool.syncBatches(
+            groups = instancedBatches,
+            maxBatchCreations = (budget.maxCreatePerSync - created).coerceAtLeast(0),
+            deferredMemberIds = deferredPooledStaticIds,
+            onRetainDeferredMember = { localId ->
+                if (drawn[localId] != null) {
+                    keep += localId
+                }
+            },
+        )
+        created += batchSyncResult.createdOrRebuilt
+        if (batchSyncResult.deferred) {
+            forceSync = true
+        }
         val _ = preparedStaticCandidateCache.pruneNotIn(visibleStaticCandidateIds)
         sharedPool.pumpAsyncStreams(textureFetcherRef)
         val newlyUploaded = gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
@@ -5874,6 +6009,7 @@ class WorldRenderer(
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
                 maxSkinDistanceMeters = if (gpuSkinningEnabled) AVATAR_GPU_SKIN_DISTANCE else AVATAR_SKIN_DISTANCE,
+                nameLookup = attachmentNameLookup,
             )
         }
         ownerTransformCache.beginFrame()
@@ -7074,6 +7210,7 @@ class WorldRenderer(
         cpuSkinRequired = o.localId in cpuSkinRequiredIds,
         pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
+        foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
     )
 
     private fun mirrorIfNeeded(faces: List<MeshFace>, mask: Int): List<MeshFace> = if (mask == 0) faces else faces.map { Geometry.mirrorFace(it, mask) }
@@ -7125,6 +7262,20 @@ class WorldRenderer(
     /** Geometry for an object, or null if it cannot be drawn (yet). */
     internal fun facesFor(o: SimObject, distance: Float, lodOverride: String? = null): List<GpuFace>? {
         if (o.isAvatar) return avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
+        if (PCode.isFoliage(o.pcode)) {
+            val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+            val detailTier = MeshLod.detailFromName(lodOverride) ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor)
+            val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+            val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap)
+            val sharedKey = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
+            foliageCache[sharedKey]?.let { return it }
+            val up = uploadFromSharedOrBuild(sharedKey) {
+                val raw = FoliageMeshGenerator.build(o, detailTier = detailTier, heightmap = session.heightmap)
+                if (raw.isEmpty()) null else mirrorIfNeeded(raw, mask)
+            } ?: return null
+            foliageCache[sharedKey] = up
+            return up
+        }
         if (o.pcode != PCode.PRIM) return null
         val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
         val s = o.sculpt
@@ -7190,7 +7341,11 @@ class WorldRenderer(
             }
         }
 
-    private fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = if (o.isAvatar) null else o.textures?.face(f.faceIndex)
+    private fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = when {
+        o.isAvatar -> null
+        o.isFoliage -> FoliageMeshGenerator.defaultFaceAppearance(o, f.faceIndex)
+        else -> o.textures?.face(f.faceIndex)
+    }
 
     private fun avatarFallbackAppearance(faceIndex: Int): FaceAppearance = when (faceIndex) {
         AvatarBodyMesh.FACE_HEAD -> AVATAR_HEAD_FALLBACK
@@ -7434,6 +7589,9 @@ class WorldRenderer(
         if (hud && isInvisibleTex && resolved?.alphaMode != AlphaMode.OPAQUE) {
             return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true) to "prim_blend"
         }
+        val isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, f.faceIndex)
+        val effectivePbrAlphaMode = resolved?.alphaMode ?: if (isFoliageCard && legacyMat?.diffuseAlphaMode == null) AlphaMode.MASK else null
+        val effectivePbrAlphaCutoff = if (resolved?.alphaMode != null) resolved.alphaCutoff else FoliageMeshGenerator.FOLIAGE_ALPHA_CUTOFF
         val resolvedAlpha = AlphaResolver.resolve(
             hud = hud,
             isInvisibleTexture = isInvisibleTex,
@@ -7441,8 +7599,8 @@ class WorldRenderer(
             isBom = isBom,
             textureHasAlpha = tex?.hasAlpha == true,
             textureFullyTransparent = tex?.isFullyTransparent == true,
-            pbrAlphaMode = resolved?.alphaMode,
-            pbrAlphaCutoff = resolved?.alphaCutoff ?: 0.5f,
+            pbrAlphaMode = effectivePbrAlphaMode,
+            pbrAlphaCutoff = effectivePbrAlphaCutoff,
             legacyAlphaMode = legacyMat?.diffuseAlphaMode,
             legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
         )
@@ -7654,6 +7812,10 @@ class WorldRenderer(
         }
     }
 
+    private val attachmentNameLookup: (SimObject) -> String? = { obj ->
+        session.objectPropertiesFor(obj.localId, obj.fullId)?.name
+    }
+
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
         if (!pbrMaterialsEnabled) return null
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
@@ -7715,6 +7877,109 @@ class WorldRenderer(
         )
     }
 
+    private data class StaticCandidateFingerprintPlan(
+        val targetDim: Int,
+        val fingerprint: StaticCandidateInputFingerprint,
+    )
+
+    private fun buildStaticCandidateFingerprint(
+        o: SimObject,
+        localHalfExtents: Vec3,
+        distMeters: Float,
+        sig: Int,
+        meshLod: String?,
+        castShadows: Boolean,
+        tierPolicy: RenderTierPolicy,
+        allowLitBlend: Boolean,
+        allowTwoPassBlend: Boolean,
+        pbrMaterialVersion: Long,
+        legacyMaterialVersion: Long,
+    ): StaticCandidateFingerprintPlan {
+        val worldHalfExtents = Vec3(
+            maxOf(0.04f, abs(o.scale.x) * localHalfExtents.x),
+            maxOf(0.04f, abs(o.scale.y) * localHalfExtents.y),
+            maxOf(0.04f, abs(o.scale.z) * localHalfExtents.z),
+        )
+        val targetDim = J2kHeader.recommendedTargetDimension(
+            distanceMeters = distMeters,
+            boundingRadiusMeters = worldHalfExtents.length().coerceAtLeast(0.5f),
+            maxDimension = textureFetcherRef.maxDimension,
+            discardBoost = currentBudget.distantDiscardBoost,
+            isAvatarOrAttachment = false,
+        )
+        val secondaryPolicy = SharedSecondaryMaterialMapPolicy.resolve(
+            tierPolicy = tierPolicy,
+            budget = currentBudget,
+            baseTargetDimension = targetDim,
+            distanceMeters = distMeters,
+            currentlyBound = false,
+        )
+        return StaticCandidateFingerprintPlan(
+            targetDim = targetDim,
+            fingerprint = StaticCandidateInputFingerprint(
+                sig = sig,
+                meshLod = meshLod,
+                castShadows = castShadows,
+                targetDim = targetDim,
+                allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
+                secondaryTargetMaxDimension = secondaryPolicy.targetMaxDimension,
+                allowLitBlend = allowLitBlend,
+                allowTwoPassBlend = allowTwoPassBlend,
+                pbrMaterialVersion = pbrMaterialVersion,
+                legacyMaterialVersion = legacyMaterialVersion,
+            ),
+        )
+    }
+
+    private fun tryReuseCachedStaticInstanceCandidate(
+        candidate: SceneDrawCandidate,
+        distMeters: Float,
+        sig: Int,
+        meshLod: String?,
+        castShadows: Boolean,
+        tierPolicy: RenderTierPolicy,
+        allowLitBlend: Boolean,
+        allowTwoPassBlend: Boolean,
+        pbrMaterialVersion: Long,
+        legacyMaterialVersion: Long,
+    ): PendingStaticInstance? {
+        val o = candidate.obj
+        val existingCached = preparedStaticCandidateCache.peek(o.localId) ?: return null
+        val plan = buildStaticCandidateFingerprint(
+            o = o,
+            localHalfExtents = existingCached.localHalfExtents,
+            distMeters = distMeters,
+            sig = sig,
+            meshLod = meshLod,
+            castShadows = castShadows,
+            tierPolicy = tierPolicy,
+            allowLitBlend = allowLitBlend,
+            allowTwoPassBlend = allowTwoPassBlend,
+            pbrMaterialVersion = pbrMaterialVersion,
+            legacyMaterialVersion = legacyMaterialVersion,
+        )
+        val cached = preparedStaticCandidateCache.getIfValid(o.localId, plan.fingerprint) {
+            it.faces.isNotEmpty() && it.materialInstances.all { mi -> safeMaterialNativeObject(mi) != 0L }
+        } ?: return null
+        return PendingStaticInstance(
+            candidate = candidate,
+            distMeters = distMeters,
+            sig = sig,
+            meshLod = meshLod,
+            castShadows = castShadows,
+            faces = cached.faces,
+            materialInstances = cached.materialInstances,
+            shaderPaths = cached.shaderPaths,
+            referencedTextures = cached.referencedTextures,
+            hasPreviewMip = false,
+            localHalfExtents = cached.localHalfExtents,
+            geomKind = cached.geomKind,
+            assetStr = cached.assetStr,
+            batchKey = cached.batchKey,
+            reusedFromCache = true,
+        )
+    }
+
     private fun resolveOrPrepareStaticInstanceCandidate(
         candidate: SceneDrawCandidate,
         distMeters: Float,
@@ -7738,38 +8003,20 @@ class WorldRenderer(
         } else {
             computeLocalHalfExtents(faces)
         }
-        val worldHalfExtents = Vec3(
-            maxOf(0.04f, abs(o.scale.x) * localHalfExtents.x),
-            maxOf(0.04f, abs(o.scale.y) * localHalfExtents.y),
-            maxOf(0.04f, abs(o.scale.z) * localHalfExtents.z),
-        )
-        val targetDim = J2kHeader.recommendedTargetDimension(
-            distanceMeters = distMeters,
-            boundingRadiusMeters = worldHalfExtents.length().coerceAtLeast(0.5f),
-            maxDimension = textureFetcherRef.maxDimension,
-            discardBoost = currentBudget.distantDiscardBoost,
-            isAvatarOrAttachment = false,
-        )
-        val secondaryPolicy = SharedSecondaryMaterialMapPolicy.resolve(
-            tierPolicy = tierPolicy,
-            budget = currentBudget,
-            baseTargetDimension = targetDim,
-            distanceMeters = distMeters,
-            currentlyBound = false,
-        )
-        val fingerprint = StaticCandidateInputFingerprint(
+        val plan = buildStaticCandidateFingerprint(
+            o = o,
+            localHalfExtents = localHalfExtents,
+            distMeters = distMeters,
             sig = sig,
             meshLod = meshLod,
             castShadows = castShadows,
-            targetDim = targetDim,
-            allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
-            secondaryTargetMaxDimension = secondaryPolicy.targetMaxDimension,
+            tierPolicy = tierPolicy,
             allowLitBlend = allowLitBlend,
             allowTwoPassBlend = allowTwoPassBlend,
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
         )
-        val cached = preparedStaticCandidateCache.getIfValid(o.localId, fingerprint) {
+        val cached = preparedStaticCandidateCache.getIfValid(o.localId, plan.fingerprint) {
             it.faces == faces && it.materialInstances.all { mi -> safeMaterialNativeObject(mi) != 0L }
         }
         if (cached != null) {
@@ -7801,13 +8048,19 @@ class WorldRenderer(
             geomKind = geomKind,
             assetStr = assetStr,
             localHalfExtents = localHalfExtents,
-            targetDim = targetDim,
-            fingerprint = fingerprint,
+            targetDim = plan.targetDim,
+            fingerprint = plan.fingerprint,
         )
     }
 
     private fun resolveStaticGeometryKey(o: SimObject, meshLod: String?): SharedGeometryKey? {
         val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+        if (PCode.isFoliage(o.pcode)) {
+            val detailTier = MeshLod.detailFromName(meshLod) ?: 3
+            val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+            val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap)
+            return SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
+        }
         val s = o.sculpt
         return if (s != null) {
             if (s.kind == SculptKind.MESH) {
@@ -8124,7 +8377,14 @@ class WorldRenderer(
 
         fun meshLodFor(localId: Long): String? = memberMeshLod[localId]
 
-        fun syncBatches(groups: List<Pair<StaticInstanceBatchKey, List<PendingStaticInstance>>>) {
+        fun hasMember(localId: Long): Boolean = localId in memberToBatch
+
+        fun syncBatches(
+            groups: List<Pair<StaticInstanceBatchKey, List<PendingStaticInstance>>>,
+            maxBatchCreations: Int = Int.MAX_VALUE,
+            deferredMemberIds: MutableSet<Long>? = null,
+            onRetainDeferredMember: ((Long) -> Unit)? = null,
+        ): StaticInstanceBatchSyncResult {
             activeKeys.clear()
             chunkCounters.clear()
             memberToBatch.clear()
@@ -8132,6 +8392,9 @@ class WorldRenderer(
             memberMeshLod.clear()
             var instanceCount = 0
             var anyPreview = false
+            var createdOrRebuilt = 0
+            var deferred = false
+            val budgetLimit = maxBatchCreations.coerceAtLeast(0)
 
             for ((key, items) in groups) {
                 val count = items.size
@@ -8139,7 +8402,6 @@ class WorldRenderer(
                 val chunkIdx = chunkCounters[key] ?: 0
                 chunkCounters[key] = chunkIdx + 1
                 val slotKey = BatchSlotKey(key, chunkIdx)
-                activeKeys += slotKey
 
                 val first = items[0]
                 val localHalf = first.localHalfExtents
@@ -8155,6 +8417,32 @@ class WorldRenderer(
                         localIdOf = { item -> item.candidate.obj.localId },
                     )
                 }
+                val decision = StaticInstancingPolicy.resolveStaticBatchSyncDecision(
+                    canReuseExisting = reusableBatch != null,
+                    createdOrRebuilt = createdOrRebuilt,
+                    maxBatchCreations = budgetLimit,
+                )
+                if (decision == StaticBatchSyncDecision.DEFER_OVER_BUDGET) {
+                    deferred = true
+                    for (idx in 0 until count) {
+                        val id = items[idx].candidate.obj.localId
+                        deferredMemberIds?.let { it += id }
+                        onRetainDeferredMember?.invoke(id)
+                    }
+                    if (existing != null && existing.memberIds.none { it in memberToBatch }) {
+                        activeKeys += slotKey
+                        for (idx in existing.memberIds.indices) {
+                            val id = existing.memberIds[idx]
+                            memberToBatch[id] = existing
+                            memberToIndex[id] = idx
+                            existing.meshLod?.let { memberMeshLod[id] = it }
+                        }
+                        instanceCount += existing.memberIds.size
+                        if (existing.hasPreviewMip) anyPreview = true
+                    }
+                    continue
+                }
+                activeKeys += slotKey
                 var reusedHasPreview = false
                 var reusedNeedsTransformRecompute = false
                 if (reusableBatch != null) {
@@ -8324,6 +8612,7 @@ class WorldRenderer(
                     )
                     val unionBox = updateScratchUnionBox(bounds)
                     if (batchHasPreview) anyPreview = true
+                    createdOrRebuilt++
                     buildBatch(
                         key = key,
                         faces = first.faces,
@@ -8354,13 +8643,35 @@ class WorldRenderer(
             while (it.hasNext()) {
                 val e = it.next()
                 if (e.key !in activeKeys) {
-                    destroyBatch(e.value)
-                    it.remove()
+                    val batch = e.value
+                    if (StaticInstancingPolicy.shouldRetainInactiveBatchForDeferredMembers(
+                            batchMemberIds = batch.memberIds,
+                            deferredMemberIds = deferredMemberIds,
+                            activeMemberIds = memberToBatch.keys,
+                        )
+                    ) {
+                        activeKeys += e.key
+                        for (idx in batch.memberIds.indices) {
+                            val id = batch.memberIds[idx]
+                            memberToBatch[id] = batch
+                            memberToIndex[id] = idx
+                            batch.meshLod?.let { memberMeshLod[id] = it }
+                        }
+                        instanceCount += batch.memberIds.size
+                        if (batch.hasPreviewMip) anyPreview = true
+                    } else {
+                        destroyBatch(batch)
+                        it.remove()
+                    }
                 }
             }
             dirtyBatchCoordinator.clearDirtyBatches()
             totalInstanceCount = instanceCount
             hasPreviewMips = anyPreview
+            return StaticInstanceBatchSyncResult(
+                createdOrRebuilt = createdOrRebuilt,
+                deferred = deferred,
+            )
         }
 
         fun updateMemberTransform(localId: Long, o: SimObject, pos: Vec3, rot: Quat): Boolean {
@@ -11172,6 +11483,22 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    internal fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
+        if (destroyed) {
+            return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
+        }
+        val geometryBytes = primCache.totalEstimatedBytes +
+            meshCache.totalEstimatedBytes +
+            riggedMeshCache.totalEstimatedBytes +
+            sculptCache.totalEstimatedBytes
+        return app.linkpoint.viewer.RendererMemoryResidency(
+            gpuTextureBytes = gpuTextures.textureBytesUsed,
+            gpuGeometryBytes = geometryBytes,
+            pendingTrim = pendingTrim.isPending,
+            drawnCount = drawn.size,
+        )
+    }
+
     override fun updateDeviceTier(tier: DeviceTier) {
         if (destroyed) return
         if (tier == deviceTier && !pendingDeviceTier.isPending) return
@@ -11225,10 +11552,12 @@ class WorldRenderer(
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive, activeFaces)
+        foliageCache.trim(aggressive, activeFaces)
         meshCache.trim(aggressive, activeFaces)
         riggedMeshCache.trim(aggressive, activeFaces)
         sculptCache.trim(aggressive, activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
@@ -11406,10 +11735,12 @@ class WorldRenderer(
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
+        foliageCache.trim(aggressive = true, activeFaces = activeFaces)
         meshCache.trim(aggressive = true, activeFaces = activeFaces)
         riggedMeshCache.trim(aggressive = true, activeFaces = activeFaces)
         sculptCache.trim(aggressive = true, activeFaces = activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
@@ -11422,6 +11753,9 @@ class WorldRenderer(
             active.addAll(d.faces)
         }
         staticInstancePool.collectActiveFaces(active)
+        preparedStaticCandidateCache.forEachValue { cached ->
+            active.addAll(cached.faces)
+        }
         hudRenderer.collectActiveFaces(active)
         beaconFace?.let { active.add(it) }
         return active
@@ -11450,6 +11784,7 @@ class WorldRenderer(
 
     private fun reclaimRetiredGeometry() {
         if (primCache.pendingRetirementCount == 0 &&
+            foliageCache.pendingRetirementCount == 0 &&
             meshCache.pendingRetirementCount == 0 &&
             riggedMeshCache.pendingRetirementCount == 0 &&
             sculptCache.pendingRetirementCount == 0
@@ -11458,6 +11793,7 @@ class WorldRenderer(
         }
         val activeFaces = collectActiveGpuFaces()
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
@@ -11840,6 +12176,7 @@ class WorldRenderer(
         lightSyncGate.invalidate()
         clearLightSyncScratch()
         primCache.destroyAll { it.destroy(engine) }
+        foliageCache.destroyAll { it.destroy(engine) }
         meshCache.destroyAll { it.destroy(engine) }
         riggedMeshCache.destroyAll { it.destroy(engine) }
         sculptCache.destroyAll { it.destroy(engine) }
@@ -12594,6 +12931,7 @@ internal fun computeWorldObjectSignature(
     cpuSkinRequired: Boolean = false,
     pbrOverridesHash: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
+    foliageTerrainKey: Long = 0L,
 ): Int {
     // System avatars keep a stable entity signature across appearance changes; baked textures
     // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
@@ -12602,6 +12940,9 @@ internal fun computeWorldObjectSignature(
         return 0x41564154 xor gpuFlag
     }
     var h = o.params.hashCode()
+    h = h * 31 + o.pcode
+    h = h * 31 + (o.treeSpecies ?: -1)
+    h = h * 31 + foliageTerrainKey.hashCode()
     h = h * 31 + ownerKey.hashCode()
     h = h * 31 + attachmentPoint
     h = h * 31 + animeshRootLocalId.hashCode()

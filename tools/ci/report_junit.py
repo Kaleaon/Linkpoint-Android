@@ -10,6 +10,7 @@ Uses only the Python standard library and works with `permissions: contents: rea
 """
 import argparse
 import glob
+import json
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -130,6 +131,99 @@ def parse_junit_reports(results_paths):
     return totals, failures
 
 
+def discover_latency_files(latency_paths):
+    if isinstance(latency_paths, (str, os.PathLike)):
+        entries = [os.fspath(latency_paths)]
+    else:
+        entries = [os.fspath(p) for p in (latency_paths or []) if p]
+
+    seen = {}
+    for entry in entries:
+        candidates = []
+        if os.path.isdir(entry):
+            candidates = glob.glob(os.path.join(entry, "**", "*.json"), recursive=True)
+        elif os.path.isfile(entry):
+            candidates = [entry]
+        else:
+            for match in glob.glob(entry, recursive=True):
+                if os.path.isdir(match):
+                    candidates.extend(glob.glob(os.path.join(match, "**", "*.json"), recursive=True))
+                elif os.path.isfile(match):
+                    candidates.append(match)
+
+        for path in candidates:
+            if not os.path.isfile(path):
+                continue
+            key = os.path.abspath(path)
+            if key not in seen:
+                seen[key] = os.path.normpath(path)
+
+    return sorted(seen.values())
+
+
+def parse_latency_reports(latency_paths):
+    json_files = discover_latency_files(latency_paths)
+    reports = []
+    for path in json_files:
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        test_name = str(data.get("testName") or os.path.splitext(os.path.basename(path))[0])
+        suite = str(data.get("suite") or data.get("testClass") or "")
+        operations = data.get("operations") if isinstance(data.get("operations"), list) else []
+        violations = data.get("budgetViolations") if isinstance(data.get("budgetViolations"), list) else []
+        assets = data.get("assets") if isinstance(data.get("assets"), dict) else None
+        reports.append({
+            "suite": suite,
+            "testName": test_name,
+            "status": str(data.get("status") or data.get("budgetStatus") or "PASS"),
+            "enforcementMode": str(data.get("enforcementMode") or data.get("budgetMode") or "warn"),
+            "totalElapsedMs": data.get("totalElapsedMs") if data.get("totalElapsedMs") is not None else data.get("elapsedMs"),
+            "lastPingRttMs": data.get("lastPingRttMs"),
+            "packetLossRatio": data.get("packetLossRatio"),
+            "operations": operations,
+            "assets": assets,
+            "budgetViolations": violations,
+        })
+    return reports
+
+
+def _format_latency_cell_ops(operations):
+    parts = []
+    for op in operations:
+        if not isinstance(op, dict):
+            continue
+        name = op.get("name")
+        elapsed = op.get("elapsedMs")
+        if not name or elapsed is None:
+            continue
+        p95 = op.get("p95Ms")
+        if p95 is not None:
+            parts.append(f"{name}={elapsed} (p95={p95})")
+        else:
+            parts.append(f"{name}={elapsed}")
+    return ", ".join(parts) if parts else "—"
+
+
+def _format_assets_cell(assets):
+    if not isinstance(assets, dict):
+        return "—"
+    requested = assets.get("requested")
+    decoded = assets.get("decoded")
+    if requested is None or decoded is None:
+        return "—"
+    ratio = assets.get("completionRatio")
+    if isinstance(ratio, (int, float)):
+        return f"{decoded}/{requested} ({ratio * 100.0:.0f}%)"
+    return f"{decoded}/{requested}"
+
+
+def _escape_md_cell(text):
+    return str(text).replace("|", "\\|").replace("\n", " ")
 def read_log_tail(log_path, max_lines=MAX_LOG_LINES, max_chars=MAX_LOG_CHARS):
     if not log_path or not os.path.isfile(log_path):
         return None
@@ -162,6 +256,7 @@ def render_markdown(
     include_log_section=False,
     log_title="Console Log (tail)",
     log_name="log file",
+    latency_reports=None,
 ):
     lines = [f"## {title}", ""]
     if step_outcome:
@@ -206,6 +301,40 @@ def render_markdown(
                     "  </details>",
                     "",
                 ])
+
+    if latency_reports:
+        lines.extend([
+            "### Protocol Latency & Packet-Loss Baselines",
+            "",
+            "| Test | Total (ms) | Operations (ms) | Ping RTT (ms) | Packet Loss | Assets | Budget |",
+            "| :--- | ---: | :--- | ---: | ---: | :--- | :--- |",
+        ])
+        all_violations = []
+        for report in latency_reports:
+            label = f"{report['suite']}.{report['testName']}" if report.get("suite") else report["testName"]
+            total_ms = report.get("totalElapsedMs")
+            total_str = str(total_ms) if isinstance(total_ms, (int, float)) else "—"
+            ops_str = _format_latency_cell_ops(report.get("operations") or [])
+            ping_ms = report.get("lastPingRttMs")
+            ping_str = str(ping_ms) if isinstance(ping_ms, (int, float)) and ping_ms >= 0 else "—"
+            loss = report.get("packetLossRatio")
+            loss_str = f"{loss * 100.0:.2f}%" if isinstance(loss, (int, float)) and loss >= 0 else "—"
+            assets_str = _format_assets_cell(report.get("assets"))
+            status = report.get("status") or "PASS"
+            lines.append(
+                f"| `{_escape_md_cell(label)}` | {total_str} | {_escape_md_cell(ops_str)} | "
+                f"{ping_str} | {loss_str} | {_escape_md_cell(assets_str)} | `{_escape_md_cell(status)}` |"
+            )
+            for v in report.get("budgetViolations") or []:
+                if isinstance(v, dict) and v.get("message"):
+                    all_violations.append((label, v["message"]))
+        lines.append("")
+        if all_violations:
+            lines.append("#### Budget Threshold Notices")
+            lines.append("")
+            for label, msg in all_violations:
+                lines.append(f"- **`{label}`**: {msg}")
+            lines.append("")
 
     if include_log_section:
         lines.append(f"### {log_title}")
@@ -267,6 +396,14 @@ def build_arg_parser():
         help="Only include the trailing log section when --step-outcome is set and not 'success'.",
     )
     ap.add_argument(
+        "--latency-dir",
+        "--latency-metrics",
+        dest="latency_dirs",
+        action="append",
+        default=[],
+        help="Optional directory, JSON file, or glob pattern containing live latency metrics (may be repeated).",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -280,6 +417,7 @@ def main(argv=None):
 
     result_inputs = list(args.results) + list(args.paths)
     totals, failures = parse_junit_reports(result_inputs)
+    latency_reports = parse_latency_reports(args.latency_dirs)
     emit_annotations(failures)
 
     include_log = False
@@ -299,6 +437,7 @@ def main(argv=None):
         include_log_section=include_log,
         log_title=args.log_title,
         log_name=log_name,
+        latency_reports=latency_reports,
     )
 
     if args.summary_file:

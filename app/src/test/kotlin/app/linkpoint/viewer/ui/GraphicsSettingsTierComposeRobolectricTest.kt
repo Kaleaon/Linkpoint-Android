@@ -384,10 +384,11 @@ class GraphicsSettingsTierComposeRobolectricTest {
         assertTrue(host.pbrMaterialsEnabled.value)
         val _ = pbrSwitch.assertIsOn()
 
-        // Simulate Samsung A53B Vulkan 1.1.2 capability -> auto-disabled with badge and version label,
+        // Simulate Samsung A53B Vulkan 1.1.2 capability on active Filament Vulkan -> auto-disabled with badge and version label,
         // without mutating stored user preference.
         composeRule.runOnUiThread {
             host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeFilamentApi = app.linkpoint.viewer.world.FilamentBackendApi.VULKAN,
                 vulkanCapability = VulkanCapabilityInfo(
                     supported = true,
                     major = 1,
@@ -405,5 +406,16 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = pbrSwitch.assertTextContains("Vulkan < 1.2", substring = true)
         val _ = pbrSwitch.assertTextContains("Vulkan 1.1.2", substring = true)
         assertTrue("Auto-disable on Vulkan < 1.2 must not mutate stored user preference", host.pbrMaterialsEnabled.value)
+
+        // Switching the same Vulkan 1.1.2 device to Filament OpenGL ES re-enables the PBR toggle.
+        composeRule.runOnUiThread {
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeFilamentApi = app.linkpoint.viewer.world.FilamentBackendApi.OPENGL_ES,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = pbrSwitch.assertIsEnabled()
+        val _ = pbrSwitch.assertIsOn()
     }
 }
