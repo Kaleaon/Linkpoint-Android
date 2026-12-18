@@ -84,6 +84,7 @@
     <string name="core_notice_cannot_create_in_cof">Impossible de créer des éléments dans la tenue actuelle.</string>
     <string name="core_notice_cannot_create_in_library_folder">Impossible de créer des dossiers dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Impossible de créer des gestes dans la bibliothèque.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Impossible d’enregistrer des repères dans la Bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Impossible de créer des notes dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_script">Impossible de créer des scripts dans la bibliothèque.</string>
     <string name="core_notice_cannot_create_in_library_upload">Impossible d\'importer des éléments dans la bibliothèque.</string>
@@ -881,7 +882,9 @@
     <string name="link_manager_error_unexpected_delete">Erreur inattendue lors de la suppression des liens.</string>
     <string name="link_manager_error_unexpected_replace">Erreur inattendue lors du remplacement des liens.</string>
     <string name="link_manager_error_unknown_folder">dossier inconnu</string>
+    <string name="link_manager_hide_error_details">Masquer les détails</string>
     <string name="link_manager_jump">Aller</string>
+    <string name="link_manager_picker_cap_notice">Affichage des %1$d premiers éléments sur %2$d correspondants. Affinez votre recherche pour réduire les résultats.</string>
     <string name="link_manager_picker_empty">Aucun élément correspondant trouvé.</string>
     <string name="link_manager_picker_replacement_title">Sélectionner l’élément de remplacement</string>
     <string name="link_manager_picker_search_hint">Rechercher des éléments…</string>
@@ -901,9 +904,14 @@
     </plurals>
     <string name="link_manager_replace_source">Remplacer la source</string>
     <string name="link_manager_replacement_item">Élément de remplacement</string>
+    <string name="link_manager_retry_failed">Réessayer les échecs</string>
     <string name="link_manager_scan_remaining_folders">Analyser les dossiers restants</string>
     <string name="link_manager_scope_all_inventory">Tout l’inventaire</string>
     <string name="link_manager_scope_my_outfits">Mes tenues</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Afficher les détails (%1$d)</item>
+        <item quantity="other">Afficher les détails (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Source de lien cassé · %1$d lien trouvé</item>
         <item quantity="many">Source de lien cassé · %1$d liens trouvés</item>

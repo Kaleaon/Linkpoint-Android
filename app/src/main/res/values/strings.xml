@@ -86,6 +86,7 @@
     <string name="core_notice_cannot_create_in_cof">Cannot create items inside Current Outfit.</string>
     <string name="core_notice_cannot_create_in_library_folder">Cannot create folders in Library.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Cannot create gestures in Library.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Cannot save landmarks in Library.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Cannot create notecards in Library.</string>
     <string name="core_notice_cannot_create_in_library_script">Cannot create scripts in Library.</string>
     <string name="core_notice_cannot_create_in_library_upload">Cannot upload items into Library.</string>
@@ -861,7 +862,9 @@
     <string name="link_manager_error_unexpected_delete">Unexpected error while deleting links.</string>
     <string name="link_manager_error_unexpected_replace">Unexpected error while replacing links.</string>
     <string name="link_manager_error_unknown_folder">unknown folder</string>
+    <string name="link_manager_hide_error_details">Hide details</string>
     <string name="link_manager_jump">Jump</string>
+    <string name="link_manager_picker_cap_notice">Showing the first %1$d of %2$d matching items. Refine your search to narrow results.</string>
     <string name="link_manager_picker_empty">No matching items found.</string>
     <string name="link_manager_picker_replacement_title">Select Replacement Item</string>
     <string name="link_manager_picker_search_hint">Search items…</string>
@@ -879,9 +882,14 @@
     </plurals>
     <string name="link_manager_replace_source">Replace Source</string>
     <string name="link_manager_replacement_item">Replacement item</string>
+    <string name="link_manager_retry_failed">Retry Failed</string>
     <string name="link_manager_scan_remaining_folders">Scan Remaining Folders</string>
     <string name="link_manager_scope_all_inventory">All Inventory</string>
     <string name="link_manager_scope_my_outfits">My Outfits</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Show details (%1$d)</item>
+        <item quantity="other">Show details (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Broken link source · %1$d link found</item>
         <item quantity="other">Broken link source · %1$d links found</item>

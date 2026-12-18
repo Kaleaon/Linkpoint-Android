@@ -82,6 +82,7 @@
     <string name="core_notice_cannot_create_in_cof">現在のアウトフィット内にアイテムを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_folder">ライブラリ内にフォルダを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_gesture">ライブラリ内にジェスチャーを作成できません。</string>
+    <string name="core_notice_cannot_create_in_library_landmark">ライブラリにランドマークを保存できません。</string>
     <string name="core_notice_cannot_create_in_library_notecard">ライブラリ内にノートカードを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_script">ライブラリ内にスクリプトを作成できません。</string>
     <string name="core_notice_cannot_create_in_library_upload">ライブラリ内にアイテムをアップロードできません。</string>
@@ -833,7 +834,9 @@
     <string name="link_manager_error_unexpected_delete">リンクの削除中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unexpected_replace">リンクの置換中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
+    <string name="link_manager_hide_error_details">詳細を隠す</string>
     <string name="link_manager_jump">ジャンプ</string>
+    <string name="link_manager_picker_cap_notice">一致する %2$d 件中、最初の %1$d 件を表示しています。検索条件を絞り込んでください。</string>
     <string name="link_manager_picker_empty">一致するアイテムが見つかりませんでした。</string>
     <string name="link_manager_picker_replacement_title">置換アイテムを選択</string>
     <string name="link_manager_picker_search_hint">アイテムを検索…</string>
@@ -849,9 +852,13 @@
     </plurals>
     <string name="link_manager_replace_source">ソースを置換</string>
     <string name="link_manager_replacement_item">置換アイテム</string>
+    <string name="link_manager_retry_failed">失敗を再試行</string>
     <string name="link_manager_scan_remaining_folders">残りのフォルダーをスキャン</string>
     <string name="link_manager_scope_all_inventory">すべてのインベントリ</string>
     <string name="link_manager_scope_my_outfits">マイアウトフィット</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="other">詳細を表示 (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="other">壊れたリンクのソース · リンク %1$d 件が見つかりました</item>
     </plurals>

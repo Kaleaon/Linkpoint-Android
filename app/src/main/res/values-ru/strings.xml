@@ -85,6 +85,7 @@
     <string name="core_notice_cannot_create_in_cof">Нельзя создавать элементы в папке текущего наряда.</string>
     <string name="core_notice_cannot_create_in_library_folder">Нельзя создавать папки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Нельзя создавать жесты в Библиотеке.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Нельзя сохранять ориентиры в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Нельзя создавать заметки в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_script">Нельзя создавать скрипты в Библиотеке.</string>
     <string name="core_notice_cannot_create_in_library_upload">Нельзя загружать предметы в Библиотеку.</string>
@@ -905,7 +906,9 @@
     <string name="link_manager_error_unexpected_delete">Непредвиденная ошибка при удалении ссылок.</string>
     <string name="link_manager_error_unexpected_replace">Непредвиденная ошибка при замене ссылок.</string>
     <string name="link_manager_error_unknown_folder">неизвестная папка</string>
+    <string name="link_manager_hide_error_details">Скрыть подробности</string>
     <string name="link_manager_jump">Перейти</string>
+    <string name="link_manager_picker_cap_notice">Показаны первые %1$d из %2$d подходящих объектов. Уточните запрос, чтобы сузить результаты.</string>
     <string name="link_manager_picker_empty">Совпадающих элементов не найдено.</string>
     <string name="link_manager_picker_replacement_title">Выбрать заменяющий элемент</string>
     <string name="link_manager_picker_search_hint">Поиск элементов…</string>
@@ -927,9 +930,16 @@
     </plurals>
     <string name="link_manager_replace_source">Заменить источник</string>
     <string name="link_manager_replacement_item">Заменяющий элемент</string>
+    <string name="link_manager_retry_failed">Повторить неудачные</string>
     <string name="link_manager_scan_remaining_folders">Проверить оставшиеся папки</string>
     <string name="link_manager_scope_all_inventory">Весь инвентарь</string>
     <string name="link_manager_scope_my_outfits">Мои наряды</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Показать подробности (%1$d)</item>
+        <item quantity="few">Показать подробности (%1$d)</item>
+        <item quantity="many">Показать подробности (%1$d)</item>
+        <item quantity="other">Показать подробности (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Источник битой ссылки · найдена %1$d ссылка</item>
         <item quantity="few">Источник битой ссылки · найдено %1$d ссылки</item>

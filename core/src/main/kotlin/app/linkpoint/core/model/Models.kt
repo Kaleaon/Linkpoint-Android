@@ -449,6 +449,7 @@ enum class InventoryCreationKind {
     WEARABLE,
     GESTURE,
     UPLOAD,
+    LANDMARK,
 }
 
 /** Pure-JVM action blocked on read-only Library items. */
