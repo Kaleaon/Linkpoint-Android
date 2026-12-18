@@ -434,18 +434,10 @@ fun ThemedTextField(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
-    val resolvedSupportingText: (@Composable () -> Unit)? =
-        supportingText
-            ?: errorMessage
-                ?.takeIf { it.isNotBlank() }
-                ?.let { message ->
-                    {
-                        Text(
-                            text = message,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    }
-                }
+    val resolvedSupportingText = resolveThemedTextFieldSupportingText(
+        supportingText = supportingText,
+        errorMessage = errorMessage,
+    )
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -543,18 +535,10 @@ fun ThemedTextField(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
-    val resolvedSupportingText: (@Composable () -> Unit)? =
-        supportingText
-            ?: errorMessage
-                ?.takeIf { it.isNotBlank() }
-                ?.let { message ->
-                    {
-                        Text(
-                            text = message,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    }
-                }
+    val resolvedSupportingText = resolveThemedTextFieldSupportingText(
+        supportingText = supportingText,
+        errorMessage = errorMessage,
+    )
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -579,6 +563,36 @@ fun ThemedTextField(
         shape = shape ?: look.inputShape,
         colors = resolveThemedTextFieldColors(look, cs),
     )
+}
+
+private fun resolveThemedTextFieldSupportingText(
+    supportingText: (@Composable () -> Unit)?,
+    errorMessage: String?,
+): (@Composable () -> Unit)? {
+    val nonBlankError = errorMessage?.takeIf { it.isNotBlank() }
+    return when {
+        supportingText != null && nonBlankError != null -> {
+            {
+                Box(modifier = Modifier.linkpointPoliteStatus()) {
+                    supportingText()
+                }
+            }
+        }
+
+        supportingText != null -> supportingText
+
+        nonBlankError != null -> {
+            {
+                ThemedInlineStatusText(
+                    text = nonBlankError,
+                    color = LocalContentColor.current,
+                    style = LocalTextStyle.current,
+                )
+            }
+        }
+
+        else -> null
+    }
 }
 
 /**
