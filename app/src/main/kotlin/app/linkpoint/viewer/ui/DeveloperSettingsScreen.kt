@@ -113,11 +113,11 @@ internal fun DeveloperSettingsScreen(
     fun handleSaveResult(res: BugReportSaveResult) {
         when (res) {
             is BugReportSaveResult.Saved -> {
-                exportFeedback = "Saved to ${res.locationLabel}"
+                exportFeedback = ctx.getString(R.string.settings_dev_export_saved, res.locationLabel)
             }
 
             is BugReportSaveResult.Failed -> {
-                exportFeedback = "Export failed: ${res.reason}"
+                exportFeedback = ctx.getString(R.string.settings_dev_export_failed, res.reason)
             }
         }
     }

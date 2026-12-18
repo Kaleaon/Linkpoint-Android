@@ -693,7 +693,7 @@ class GridWebViewStorageRobolectricTest {
         val placesSrc = readRepoFile("$uiRootRelPath/PlacesDrawer.kt")
 
         val smAttachIdx = sharedMediaSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
-        val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url)", startIndex = smAttachIdx.coerceAtLeast(0))
+        val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
         assertTrue("SharedMediaWebViewCanvas must call attachWebView", smAttachIdx > 0)
         assertTrue("SharedMediaWebViewCanvas must call attachWebView before loadUrl", smLoadIdx > smAttachIdx)
         assertTrue(sharedMediaSrc.contains("webViewStorage?.detachWebView(wv, gridCacheKey)"))
@@ -701,7 +701,7 @@ class GridWebViewStorageRobolectricTest {
         assertTrue(sharedMediaSrc.contains("webViewStorage = host.webViewStorage"))
 
         val slurlAttachIdx = splashSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
-        val slurlLoadIdx = splashSrc.indexOf("webView.loadUrl(url)")
+        val slurlLoadIdx = splashSrc.indexOf("webView.loadUrl(url, headers)")
         assertTrue("SlurlWebView must call attachWebView", slurlAttachIdx > 0)
         assertTrue("SlurlWebView must call attachWebView before loadUrl", slurlLoadIdx > slurlAttachIdx)
         assertTrue(splashSrc.contains("gridCacheKey = GridCacheKey.fromGrid(grid)"))
@@ -719,7 +719,7 @@ class GridWebViewStorageRobolectricTest {
         val tripleQuote = "\"\"\""
         val commentOrStringRegex =
             Regex("""$tripleQuote[\s\S]*?$tripleQuote|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
-        val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView)\s*\(""")
+        val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")
         val actualWebViewCallSiteFiles = uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filter { file ->
@@ -731,7 +731,7 @@ class GridWebViewStorageRobolectricTest {
             .toSet()
 
         assertEquals(
-            "UI files calling WebView( or SlurlWebView( must match the tested per-grid profile binding allowlist",
+            "UI files calling WebView(, SlurlWebView(, or createWebView( must match the tested per-grid profile binding allowlist",
             expectedWebViewCallSiteFiles,
             actualWebViewCallSiteFiles,
         )
