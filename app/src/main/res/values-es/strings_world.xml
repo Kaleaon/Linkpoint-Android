@@ -1364,6 +1364,14 @@
     <string name="world_phototools_delete_look">Eliminar estilo</string>
     <string name="world_phototools_delete_preset">Eliminar preajuste</string>
     <string name="world_phototools_dof_bokeh_title">Profundidad de campo (Bokeh)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">Bloquear foco</string>
+    <string name="world_phototools_dof_locked_focus">Foco bloqueado</string>
+    <string name="world_phototools_dof_mode_auto">Auto</string>
+    <string name="world_phototools_dof_mode_locked">Bloqueado</string>
+    <string name="world_phototools_dof_mode_manual">Manual</string>
+    <string name="world_phototools_dof_target_distance">Distancia al objetivo</string>
+    <string name="world_phototools_dof_unlock_focus">Desbloquear</string>
     <string name="world_phototools_exposure_label">Exposición</string>
     <string name="world_phototools_focus_distance_label">Distancia de enfoque</string>
     <string name="world_phototools_fog_density">Densidad de niebla</string>

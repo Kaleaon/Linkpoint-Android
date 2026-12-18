@@ -1268,6 +1268,14 @@
     <string name="world_phototools_delete_look">룩 삭제</string>
     <string name="world_phototools_delete_preset">프리셋 삭제</string>
     <string name="world_phototools_dof_bokeh_title">피사계 심도 (보케)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_lock_focus">초점 잠금</string>
+    <string name="world_phototools_dof_locked_focus">잠긴 초점</string>
+    <string name="world_phototools_dof_mode_auto">자동</string>
+    <string name="world_phototools_dof_mode_locked">잠금</string>
+    <string name="world_phototools_dof_mode_manual">수동</string>
+    <string name="world_phototools_dof_target_distance">대상 거리</string>
+    <string name="world_phototools_dof_unlock_focus">잠금 해제</string>
     <string name="world_phototools_exposure_label">노출</string>
     <string name="world_phototools_focus_distance_label">초점 거리</string>
     <string name="world_phototools_fog_density">Fog 조밀도</string>
