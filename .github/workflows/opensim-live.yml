@@ -375,8 +375,17 @@ jobs:
           fi
           python3 tools/opensim/report_junit.py \
             --results-dir core/build/test-results/liveTest \
+            --latency-dir core/build/reports/live-latency \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
+
+      - name: Upload OpenSim latency and packet-loss metrics
+        if: always() && steps.decision.outputs.run_opensim == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: opensim-live-latency-metrics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: core/build/reports/live-latency/**/*.json
+          if-no-files-found: ignore
 
       - name: Upload OpenSim console log and JUnit reports on failure
         if: (failure() || cancelled()) && steps.decision.outputs.run_opensim == 'true'
