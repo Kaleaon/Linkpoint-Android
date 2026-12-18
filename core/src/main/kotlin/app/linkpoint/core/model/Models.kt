@@ -466,6 +466,10 @@ sealed class ViewerNotice {
         val text: String,
     ) : ViewerNotice()
 
+    data class Info(
+        val text: String,
+    ) : ViewerNotice()
+
     data class Disconnected(
         val reason: String,
         val kicked: Boolean = false,
