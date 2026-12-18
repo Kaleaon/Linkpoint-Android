@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Eingeklappt</string>
+    <string name="a11y_state_expanded">Ausgeklappt</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_retry">Erneut versuchen</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -88,6 +90,7 @@
     <string name="core_notice_cannot_create_in_cof">Im Ordner Aktuelles Outfit können keine Elemente erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_folder">In der Bibliothek können keine Ordner erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_gesture">In der Bibliothek können keine Gesten erstellt werden.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Landmarken können nicht in der Bibliothek gespeichert werden.</string>
     <string name="core_notice_cannot_create_in_library_notecard">In der Bibliothek können keine Notizkarten erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_script">In der Bibliothek können keine Skripte erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_upload">In die Bibliothek können keine Elemente hochgeladen werden.</string>
@@ -876,7 +879,9 @@
     <string name="link_manager_error_unexpected_delete">Unerwarteter Fehler beim Löschen von Links.</string>
     <string name="link_manager_error_unexpected_replace">Unerwarteter Fehler beim Ersetzen von Links.</string>
     <string name="link_manager_error_unknown_folder">unbekannter Ordner</string>
+    <string name="link_manager_hide_error_details">Details ausblenden</string>
     <string name="link_manager_jump">Springen</string>
+    <string name="link_manager_picker_cap_notice">Es werden die ersten %1$d von %2$d passenden Objekten angezeigt. Verfeinere die Suche, um die Ergebnisse einzugrenzen.</string>
     <string name="link_manager_picker_empty">Keine übereinstimmenden Elemente gefunden.</string>
     <string name="link_manager_picker_replacement_title">Ersatzelement auswählen</string>
     <string name="link_manager_picker_search_hint">Elemente suchen…</string>
@@ -894,9 +899,14 @@
     </plurals>
     <string name="link_manager_replace_source">Quelle ersetzen</string>
     <string name="link_manager_replacement_item">Ersatzelement</string>
+    <string name="link_manager_retry_failed">Fehlgeschlagene wiederholen</string>
     <string name="link_manager_scan_remaining_folders">Übrige Ordner scannen</string>
     <string name="link_manager_scope_all_inventory">Gesamtes Inventar</string>
     <string name="link_manager_scope_my_outfits">Meine Outfits</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Details anzeigen (%1$d)</item>
+        <item quantity="other">Details anzeigen (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Quelle defekter Links · %1$d Link gefunden</item>
         <item quantity="other">Quelle defekter Links · %1$d Links gefunden</item>

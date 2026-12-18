@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">Recolhido</string>
+    <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_retry">Tentar novamente</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -89,6 +91,7 @@
     <string name="core_notice_cannot_create_in_cof">Não é possível criar itens dentro de Traje Atual.</string>
     <string name="core_notice_cannot_create_in_library_folder">Não é possível criar pastas na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Não é possível criar gestos na Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">Não é possível salvar marcos na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Não é possível criar notecards na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">Não é possível criar scripts na Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">Não é possível enviar itens para a Biblioteca.</string>
@@ -900,7 +903,9 @@
     <string name="link_manager_error_unexpected_delete">Erro inesperado ao excluir os links.</string>
     <string name="link_manager_error_unexpected_replace">Erro inesperado ao substituir os links.</string>
     <string name="link_manager_error_unknown_folder">pasta desconhecida</string>
+    <string name="link_manager_hide_error_details">Ocultar detalhes</string>
     <string name="link_manager_jump">Ir</string>
+    <string name="link_manager_picker_cap_notice">Mostrando os primeiros %1$d de %2$d itens correspondentes. Refine sua busca para filtrar os resultados.</string>
     <string name="link_manager_picker_empty">Nenhum item correspondente encontrado.</string>
     <string name="link_manager_picker_replacement_title">Selecionar item substituto</string>
     <string name="link_manager_picker_search_hint">Buscar itens…</string>
@@ -920,9 +925,14 @@
     </plurals>
     <string name="link_manager_replace_source">Substituir origem</string>
     <string name="link_manager_replacement_item">Item substituto</string>
+    <string name="link_manager_retry_failed">Tentar novamente os falhos</string>
     <string name="link_manager_scan_remaining_folders">Verificar pastas restantes</string>
     <string name="link_manager_scope_all_inventory">Todo o inventário</string>
     <string name="link_manager_scope_my_outfits">Meus visuais</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="one">Mostrar detalhes (%1$d)</item>
+        <item quantity="other">Mostrar detalhes (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="one">Origem de link quebrado · %1$d link encontrado</item>
         <item quantity="many">Origem de link quebrado · %1$d links encontrados</item>

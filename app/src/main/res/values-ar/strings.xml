@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="a11y_state_collapsed">مطوي</string>
+    <string name="a11y_state_expanded">موسّع</string>
     <string name="action_cancel">إلغاء</string>
     <string name="action_retry">إعادة المحاولة</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
@@ -92,6 +94,7 @@
     <string name="core_notice_cannot_create_in_cof">لا يمكن إنشاء عناصر داخل مجلد الزي الحالي.</string>
     <string name="core_notice_cannot_create_in_library_folder">لا يمكن إنشاء مجلدات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_gesture">لا يمكن إنشاء إيماءات في المكتبة.</string>
+    <string name="core_notice_cannot_create_in_library_landmark">لا يمكن حفظ المعالم في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_notecard">لا يمكن إنشاء بطاقات ملاحظات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_script">لا يمكن إنشاء نصوص برمجية في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_upload">لا يمكن رفع عناصر إلى المكتبة.</string>
@@ -972,7 +975,9 @@
     <string name="link_manager_error_unexpected_delete">حدث خطأ غير متوقع أثناء حذف الروابط.</string>
     <string name="link_manager_error_unexpected_replace">حدث خطأ غير متوقع أثناء استبدال الروابط.</string>
     <string name="link_manager_error_unknown_folder">مجلد غير معروف</string>
+    <string name="link_manager_hide_error_details">إخفاء التفاصيل</string>
     <string name="link_manager_jump">انتقال</string>
+    <string name="link_manager_picker_cap_notice">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</string>
     <string name="link_manager_picker_empty">لم يتم العثور على عناصر مطابقة.</string>
     <string name="link_manager_picker_replacement_title">اختيار عنصر الاستبدال</string>
     <string name="link_manager_picker_search_hint">البحث في العناصر…</string>
@@ -998,9 +1003,18 @@
     </plurals>
     <string name="link_manager_replace_source">استبدال المصدر</string>
     <string name="link_manager_replacement_item">عنصر الاستبدال</string>
+    <string name="link_manager_retry_failed">إعادة محاولة الفاشل</string>
     <string name="link_manager_scan_remaining_folders">فحص المجلدات المتبقية</string>
     <string name="link_manager_scope_all_inventory">كل المخزون</string>
     <string name="link_manager_scope_my_outfits">أزيائي</string>
+    <plurals name="link_manager_show_error_details">
+        <item quantity="zero">عرض التفاصيل (%1$d)</item>
+        <item quantity="one">عرض التفاصيل (%1$d)</item>
+        <item quantity="two">عرض التفاصيل (%1$d)</item>
+        <item quantity="few">عرض التفاصيل (%1$d)</item>
+        <item quantity="many">عرض التفاصيل (%1$d)</item>
+        <item quantity="other">عرض التفاصيل (%1$d)</item>
+    </plurals>
     <plurals name="link_manager_source_broken_summary">
         <item quantity="zero">مصدر رابط معطل · تم العثور على %1$d رابط</item>
         <item quantity="one">مصدر رابط معطل · تم العثور على %1$d رابط</item>
