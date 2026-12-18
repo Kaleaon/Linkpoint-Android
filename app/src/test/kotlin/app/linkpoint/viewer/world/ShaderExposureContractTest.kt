@@ -23,12 +23,10 @@ class ShaderExposureContractTest {
     private companion object {
         /**
          * Explicit allowlist of canonical `.mat` shaders exempt from main-view `getExposure()`:
-         * - `beacon.mat`: UI/navigation sky-beam marker overlay.
          * - `flat.mat`: Simple fallback/debug translucent flat-colour surface.
          * - `probe_ggx_prefilter.mat`: Offscreen cubemap-to-cubemap GGX prefilter pass operating on already-captured linear radiance.
          */
         val NON_WORLD_EXPOSURE_ALLOWLIST = setOf(
-            "beacon.mat",
             "flat.mat",
             "probe_ggx_prefilter.mat",
         )

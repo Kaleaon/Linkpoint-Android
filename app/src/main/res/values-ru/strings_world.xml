@@ -1412,6 +1412,14 @@
     <string name="world_phototools_delete_look">Удалить образ</string>
     <string name="world_phototools_delete_preset">Удалить пресет</string>
     <string name="world_phototools_dof_bokeh_title">Глубина резкости (боке)</string>
+    <string name="world_phototools_dof_distance_meters">%1$.1f м</string>
+    <string name="world_phototools_dof_lock_focus">Зафиксировать</string>
+    <string name="world_phototools_dof_locked_focus">Фокус зафиксирован</string>
+    <string name="world_phototools_dof_mode_auto">Авто</string>
+    <string name="world_phototools_dof_mode_locked">Фикс.</string>
+    <string name="world_phototools_dof_mode_manual">Вручную</string>
+    <string name="world_phototools_dof_target_distance">До цели</string>
+    <string name="world_phototools_dof_unlock_focus">Снять блок</string>
     <string name="world_phototools_exposure_label">Экспозиция</string>
     <string name="world_phototools_focus_distance_label">Дистанция фокуса</string>
     <string name="world_phototools_fog_density">Плотность тумана</string>

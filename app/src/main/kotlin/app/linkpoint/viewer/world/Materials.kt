@@ -824,6 +824,19 @@ object LitMaterial {
     )
 
     /**
+     * Computes the linear-space RGBA `beamColor` uniform for `beacon.mat` by
+     * linearizing display-sRGB RGB channels (clamped to `0f..1f`) with the
+     * IEC 61966-2-1 sRGB EOTF via [DynamicSH.srgbToLinear] while keeping alpha
+     * linear (clamped to `0f..1f`).
+     */
+    fun resolveBeaconColor(r: Float, g: Float, b: Float, a: Float): FloatArray = floatArrayOf(
+        srgbChannelToLinear(r),
+        srgbChannelToLinear(g),
+        srgbChannelToLinear(b),
+        a.coerceIn(0f, 1f),
+    )
+
+    /**
      * Computes the effective linear-space RGB `uEmissive` uniform by multiplying
      * `resolved.emissive` by `resolved.emissiveStrength` (from
      * `KHR_materials_emissive_strength`) on the CPU so HDR values > 1.0 trigger
@@ -2990,8 +3003,9 @@ class Materials(
     /** Create an animated sky-beam instance backed by the mobile-compiled `beacon.filamat` shader. */
     fun createBeaconInstance(r: Float = 0.15f, g: Float = 0.92f, b: Float = 1.0f, a: Float = 0.75f): MaterialInstance? {
         val mat = beacon ?: return null
+        val linearColor = LitMaterial.resolveBeaconColor(r, g, b, a)
         return mat.createInstance().apply {
-            setParameter("beamColor", r, g, b, a)
+            setParameter("beamColor", linearColor[0], linearColor[1], linearColor[2], linearColor[3])
             setParameter("timeSeconds", 0f)
         }
     }

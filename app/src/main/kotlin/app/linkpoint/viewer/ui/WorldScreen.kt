@@ -1043,6 +1043,7 @@ fun WorldScreen(
     }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
     val studioLightThermalCapActive by renderer.studioLightThermalCapActive.collectAsState()
+    val liveDofFocusDistanceMeters by renderer.liveDofFocusDistanceMeters.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
     LaunchedEffect(
@@ -4188,6 +4189,7 @@ fun WorldScreen(
                                                 videoRecordingSupported = renderer.supportsViewportVideoRecording,
                                                 videoRecordingState = videoRecordingState,
                                                 studioLightThermalCapActive = studioLightThermalCapActive,
+                                                liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                                                 selectedVideoResolution = selectedVideoResolution,
                                                 onSelectVideoResolution = { selectedVideoResolution = it },
                                                 selectedVideoAudioMode = selectedVideoAudioMode,
@@ -4209,11 +4211,15 @@ fun WorldScreen(
                                                 },
                                                 onShareVideoClip = { clip ->
                                                     performHaptic(HapticEffect.CHIP_TAP)
-                                                    ViewportVideoMediaStore.launchVideoShareIntent(
+                                                    val launched = ViewportVideoMediaStore.launchVideoShareIntent(
                                                         context = ctx,
                                                         clip = clip,
                                                         chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
                                                     )
+                                                    if (!launched) {
+                                                        performHaptic(HapticEffect.REJECT)
+                                                        captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+                                                    }
                                                 },
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
@@ -4992,6 +4998,8 @@ fun WorldScreen(
                             onSelectCaptureMode = { phototoolsCaptureMode = it },
                             videoRecordingSupported = renderer.supportsViewportVideoRecording,
                             videoRecordingState = videoRecordingState,
+                            studioLightThermalCapActive = studioLightThermalCapActive,
+                            liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                             selectedVideoResolution = selectedVideoResolution,
                             onSelectVideoResolution = { selectedVideoResolution = it },
                             onStartVideoRecording = {
@@ -5010,11 +5018,15 @@ fun WorldScreen(
                             },
                             onShareVideoClip = { clip ->
                                 performHaptic(HapticEffect.CHIP_TAP)
-                                ViewportVideoMediaStore.launchVideoShareIntent(
+                                val launched = ViewportVideoMediaStore.launchVideoShareIntent(
                                     context = ctx,
                                     clip = clip,
                                     chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
                                 )
+                                if (!launched) {
+                                    performHaptic(HapticEffect.REJECT)
+                                    captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+                                }
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
