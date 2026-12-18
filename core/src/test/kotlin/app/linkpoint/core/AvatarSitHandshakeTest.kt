@@ -468,6 +468,8 @@ class AvatarSitHandshakeTest {
                 assertFalse("Avatar must stand while walking to ForceSit target", session.isSeated.value)
 
                 // Arrive at target and verify AgentSit is confirmed.
+                val ownAvatar = session.scene.get(40L)!!
+                session.scene.putForTest(ownAvatar.copy(position = expectedWorldTarget))
                 session.setAgentPositionForTest(expectedWorldTarget)
                 session.stepAutoPilot()
                 grid.awaitCondition(what = "AgentSit sent upon ForceSit autopilot arrival") { grid.agentSitCount.get() == 2 }
@@ -953,6 +955,8 @@ class AvatarSitHandshakeTest {
                 assertFalse("Avatar must remain standing while walking to distant seat", session.isSeated.value)
 
                 // Arrive at target and confirm AgentSit.
+                val ownAvatar = session.scene.get(40L)!!
+                session.scene.putForTest(ownAvatar.copy(position = expectedWorldTarget))
                 session.setAgentPositionForTest(expectedWorldTarget)
                 session.stepAutoPilot()
                 grid.awaitCondition(what = "AgentSit sent upon arrival at distant seat") { grid.agentSitCount.get() == 2 }
@@ -1530,6 +1534,8 @@ class AvatarSitHandshakeTest {
                 )
 
                 // Arrival still completes the pending object sit cleanly.
+                val ownAvatar = session.scene.get(40L)!!
+                session.scene.putForTest(ownAvatar.copy(position = expectedWorldTarget))
                 session.setAgentPositionForTest(expectedWorldTarget)
                 session.stepAutoPilot()
                 grid.awaitCondition(what = "AgentSit sent after passive camera drags") { it.agentSitCount.get() == 1 }
@@ -1542,6 +1548,8 @@ class AvatarSitHandshakeTest {
                     scene.get(40L)?.takeIf { it.parentId == 0L }
                 }
                 val farPos = Vec3(expectedWorldTarget.x - 10f, expectedWorldTarget.y, expectedWorldTarget.z)
+                val standingAvatar = session.scene.get(40L)!!
+                session.scene.putForTest(standingAvatar.copy(position = farPos))
                 session.setAgentPositionForTest(farPos)
 
                 assertTrue(session.sitOn(benchId))
