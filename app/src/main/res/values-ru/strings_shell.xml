@@ -609,6 +609,10 @@
     <string name="shell_login_before_logging_in_read_the">Перед входом ознакомьтесь с Условиями использования, опубликованными %1$s на официальном сайте.</string>
     <string name="shell_login_biometric_cancelled">Биометрическая разблокировка отменена. Введите пароль вручную или попробуйте снова.</string>
     <string name="shell_login_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
+    <string name="shell_login_biometric_failed_generic">не удалось завершить аутентификацию. Введите пароль вручную или попробуйте снова.</string>
+    <string name="shell_login_biometric_failed_hardware">биометрическое оборудование недоступно. Введите пароль вручную.</string>
+    <string name="shell_login_biometric_failed_lockout">слишком много попыток. Подождите немного или введите пароль вручную.</string>
+    <string name="shell_login_biometric_failed_timeout">время запроса истекло. Попробуйте снова или введите пароль вручную.</string>
     <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>

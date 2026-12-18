@@ -587,6 +587,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_before_logging_in_read_the">Bevor Sie sich anmelden, lesen Sie die von %1$s auf seiner Website veröffentlichten Nutzungsbedingungen.</string>
     <string name="shell_login_biometric_cancelled">Biometrische Entsperrung abgebrochen. Gib dein Passwort manuell ein oder versuche es erneut.</string>
     <string name="shell_login_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
+    <string name="shell_login_biometric_failed_generic">die Authentifizierung konnte nicht abgeschlossen werden. Gib dein Passwort manuell ein oder versuche es erneut.</string>
+    <string name="shell_login_biometric_failed_hardware">die biometrische Hardware ist nicht verfügbar. Gib dein Passwort manuell ein.</string>
+    <string name="shell_login_biometric_failed_lockout">zu viele Versuche. Warte einen Moment oder gib dein Passwort manuell ein.</string>
+    <string name="shell_login_biometric_failed_timeout">die Abfrage ist abgelaufen. Versuche es erneut oder gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_not_found">Für dieses Konto wurde kein gespeichertes Passwort gefunden. Gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_subtitle">Bestätige deine Identität, um das gespeicherte Passwort für %1$s einzufügen</string>
     <string name="shell_login_biometric_title">Gespeichertes Konto entsperren</string>
