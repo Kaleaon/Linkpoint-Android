@@ -92,6 +92,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -145,11 +146,11 @@ fun AvatarHealthSheet(
         scriptsState = ResourceLoadState.Loading
         scope.launch {
             scriptsState = try {
-                host.session.requestAttachmentResources().toResourceLoadState()
+                host.session.requestAttachmentResources().toResourceLoadState(context)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ResourceLoadState.Error(e.message ?: "Request failed")
+                ResourceLoadState.Error(e.toUserFacingError(context))
             }
         }
     }

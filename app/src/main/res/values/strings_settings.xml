@@ -1050,6 +1050,16 @@
     <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
     <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
+    <string name="settings_panel_category_appearance">Appearance</string>
+    <string name="settings_panel_category_connectivity">Connectivity</string>
+    <string name="settings_panel_category_controls">Controls</string>
+    <string name="settings_panel_category_diagnostics">Diagnostics</string>
+    <string name="settings_panel_category_graphics">Graphics</string>
+    <string name="settings_panel_category_integrations">Integrations</string>
+    <string name="settings_panel_category_notifications">Notifications</string>
+    <string name="settings_panel_category_overview">Overview</string>
+    <string name="settings_panel_category_security">Security</string>
+    <string name="settings_panel_category_storage">Storage</string>
     <string name="settings_panel_collapse_cd">Collapse %1$s</string>
     <string name="settings_panel_expand_cd">Expand %1$s</string>
     <string name="settings_panel_state_collapsed">Collapsed</string>

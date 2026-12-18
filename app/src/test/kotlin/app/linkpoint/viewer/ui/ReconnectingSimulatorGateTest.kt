@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.ClickAction
@@ -18,6 +19,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -822,5 +825,73 @@ class ReconnectingSimulatorGateTest {
         assertFalse(canMutateTaskContents(isConnected = true, inspectInfo = noModPrim, agentId = agent, activeGroupId = group))
         assertTrue(canMutateTaskContents(isConnected = true, inspectInfo = groupModPrim, agentId = agent, activeGroupId = group))
         assertTrue(canMutateTaskContents(isConnected = true, inspectInfo = null, agentId = agent, activeGroupId = null))
+    }
+
+    @Test
+    fun paymentModalDefaultsGateAdvanceAndTransmitWhenDisconnected() {
+        val valid = PaymentValidationResult.Valid(25)
+        assertTrue(
+            LindenPaymentModalDefaults.canAdvanceToConfirmation(
+                step = PaymentModalStep.ENTRY,
+                validation = valid,
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            LindenPaymentModalDefaults.canAdvanceToConfirmation(
+                step = PaymentModalStep.ENTRY,
+                validation = valid,
+                isConnected = false,
+            ),
+        )
+        assertTrue(
+            LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                step = PaymentModalStep.CONFIRM,
+                validation = valid,
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                step = PaymentModalStep.CONFIRM,
+                validation = valid,
+                isConnected = false,
+            ),
+        )
+    }
+
+    @Test
+    fun voicePreSessionFailuresPopulateFailureStateInsteadOfFailingSilently() = runBlocking {
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+
+            // 1. Joining spatial voice with no voice engine installed populates voice.failure + FAILED state.
+            assertFalse(session.switchToSpatialVoice())
+            assertEquals("No voice engine installed", session.voice.failure.value)
+            assertEquals(VoiceSessionState.FAILED, session.voice.state.value)
+
+            // 2. Switching to an active call when none exists populates voice.failure.
+            session.leaveVoice()
+            assertNull(session.voice.failure.value)
+            assertFalse(session.switchToActiveCall())
+            assertEquals("No active voice call to switch to", session.voice.failure.value)
+            assertEquals(VoiceSessionState.FAILED, session.voice.state.value)
+
+            // 3. Rejoining active channel with microphone when no active channel exists populates voice.failure.
+            session.leaveVoice()
+            assertNull(session.voice.failure.value)
+            assertFalse(session.voice.rejoinActiveWithMicrophone())
+            assertNotNull(session.voice.failure.value)
+            assertEquals("No active voice channel to rejoin", session.voice.failure.value)
+            assertEquals(VoiceSessionState.FAILED, session.voice.state.value)
+        } finally {
+            scope.cancel()
+        }
     }
 }

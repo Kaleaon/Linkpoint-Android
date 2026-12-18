@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">Desconectado pelo simulador: %1$s</string>
     <string name="core_disconnect_kicked_generic">Você foi desconectado pelo simulador</string>
     <string name="core_disconnect_simulator_unresponsive">Conexão com o simulador perdida (sem resposta)</string>
+    <string name="core_error_capability_unavailable">Este recurso não está disponível nesta região no momento.</string>
+    <string name="core_error_generic">Algo deu errado. Tente novamente.</string>
+    <string name="core_error_offline">Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.</string>
+    <string name="core_error_server_request_failed">O servidor não conseguiu concluir esta solicitação. Tente novamente.</string>
+    <string name="core_error_timeout">A solicitação expirou. Tente novamente.</string>
     <string name="core_login_account_disabled">A conta está suspensa ou desativada</string>
     <string name="core_login_already_logged_in">A conta ainda está saindo de outra sessão. Aguarde um instante e tente novamente.</string>
     <string name="core_login_bad_credentials">Nome de usuário ou senha incorretos</string>

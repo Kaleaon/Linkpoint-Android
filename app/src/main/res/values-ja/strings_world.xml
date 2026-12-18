@@ -322,8 +322,8 @@
     <string name="world_action_sheet_blocked_by_rlva">RLVaにより制限中</string>
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">面 %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
-    <string name="world_action_sheet_object_subtitle">所有者: %1$s · %2$s m · 面 %3$d</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">所有者: %1$s · %2$s m · 面 %3$d · 販売中 L$%4$d (%5$s)</string>
+    <string name="world_action_sheet_object_subtitle">所有者: %1$s · %2$s m</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">所有者: %1$s · %2$s m · 販売中 L$%3$d (%4$s)</string>
     <string name="world_action_sheet_resident_distance">住人 · %1$s m</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">RLVa により着席がブロックされています（最大 %1$s）</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">RLVa によりタッチがブロックされています（最大 %1$s）</string>
@@ -343,6 +343,7 @@
     <string name="world_action_status_updated_name_desc">名前と説明を更新しました</string>
     <string name="world_action_take_chip">取得</string>
     <string name="world_action_take_copy_chip">コピーを取得</string>
+    <string name="world_action_touched_object">オブジェクトにタッチしました</string>
     <string name="world_action_unpack_chip">展開</string>
     <string name="world_always_run_locked_cd">常に走るはRLVaによりロックされています</string>
     <string name="world_always_run_off_cd">常に無効に実行します。 タップして実行します</string>
@@ -1437,6 +1438,7 @@
     <string name="world_minimap_world_map">ワールドマップ</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
+    <string name="world_nearby_resident">近くの住人</string>
     <string name="world_notecard_tp_chip">テレポート: %1$s</string>
     <plurals name="world_object_buy_contents_header">
         <item quantity="other">内容物（%1$d件）</item>
@@ -1446,6 +1448,7 @@
     <string name="world_object_buy_error_balance_timeout">L$残高を確認できませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
     <string name="world_object_buy_error_contents_timeout">オブジェクトの内容を読み込めませんでした。シミュレーターから10秒以内に応答がありませんでした。</string>
     <string name="world_object_buy_error_missing_id">オブジェクトの内容を読み込めませんでした。識別子が見つかりません。</string>
+    <string name="world_object_kind_generic">オブジェクト</string>
     <string name="world_object_weights_download">ダウンロード</string>
     <string name="world_object_weights_error">オブジェクトウェイトを読み込めませんでした (%1$s)。</string>
     <string name="world_object_weights_land_impact">ランドインパクト</string>
@@ -1802,7 +1805,12 @@
     <string name="world_radial_pie_slice_unmute">解除</string>
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
+    <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
+    <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
+    <string name="world_rlva_location_locked_title">場所が非表示</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_rlva_world_map_locked_message">現在、有効なRLVaセッションによりワールドマップへのアクセスが制限されています。</string>
+    <string name="world_rlva_world_map_locked_title">ワールドマップ</string>
     <string name="world_screen_banner_focused_on">%1$sにフォーカスしました</string>
     <string name="world_screen_banner_sitting_on">%1$s に座っています</string>
     <string name="world_screen_banner_touch_blocked_rlva">タッチするには遠すぎます（RLVa制限: %1$.1f m）</string>
@@ -2060,6 +2068,7 @@
     <string name="world_tp_history_close_recent_cd">最近のテレポート履歴を閉じる</string>
     <string name="world_tp_history_teleport_to_cd">%1$s へテレポート</string>
     <string name="world_unit_meters_format">%1$s m</string>
+    <string name="world_unnamed_object">無名のオブジェクト</string>
     <string name="world_upload_convert_z_up_summary">Collada の Z-Up 座標を glTF 2.0 右手系 Y-Up 空間へ回転します</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up に変換</string>
     <string name="world_upload_loop_animation_summary">先頭から末尾まで連続して再生を繰り返します</string>

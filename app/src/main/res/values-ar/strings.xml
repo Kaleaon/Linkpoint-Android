@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">تم فصل الاتصال بواسطة المحاكي: %1$s</string>
     <string name="core_disconnect_kicked_generic">تم فصل اتصالك بواسطة المحاكي</string>
     <string name="core_disconnect_simulator_unresponsive">فُقد الاتصال بالمحاكي (لا توجد استجابة)</string>
+    <string name="core_error_capability_unavailable">هذه الميزة غير متوفرة حالياً في هذه المنطقة.</string>
+    <string name="core_error_generic">حدث خطأ ما. يُرجى المحاولة مرة أخرى.</string>
+    <string name="core_error_offline">تعذر الوصول إلى الخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
+    <string name="core_error_server_request_failed">تعذر على الخادم إكمال هذا الطلب. يُرجى المحاولة مرة أخرى.</string>
+    <string name="core_error_timeout">انتهت مهلة الطلب. يُرجى المحاولة مرة أخرى.</string>
     <string name="core_login_account_disabled">الحساب موقوف أو معطّل</string>
     <string name="core_login_already_logged_in">لا يزال الحساب يسجل الخروج من جلسة أخرى. انتظر لحظة وحاول مرة أخرى.</string>
     <string name="core_login_bad_credentials">اسم المستخدم أو كلمة المرور غير صحيحة</string>

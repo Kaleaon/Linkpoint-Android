@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">已被模拟器断开连接：%1$s</string>
     <string name="core_disconnect_kicked_generic">您已被模拟器断开连接</string>
     <string name="core_disconnect_simulator_unresponsive">与模拟器的连接已断开（无响应）</string>
+    <string name="core_error_capability_unavailable">此功能在当前区域暂不可用。</string>
+    <string name="core_error_generic">出现问题，请重试。</string>
+    <string name="core_error_offline">无法连接到服务器。请检查网络连接后重试。</string>
+    <string name="core_error_server_request_failed">服务器无法完成此请求，请重试。</string>
+    <string name="core_error_timeout">请求超时，请重试。</string>
     <string name="core_login_account_disabled">账号已被暂停或禁用</string>
     <string name="core_login_already_logged_in">账号仍在从另一个会话退出登录。请稍候再试。</string>
     <string name="core_login_bad_credentials">用户名或密码不正确</string>

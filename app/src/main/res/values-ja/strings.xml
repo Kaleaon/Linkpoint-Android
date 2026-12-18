@@ -46,6 +46,11 @@
     <string name="core_disconnect_kicked_detail">シミュレーターにより切断されました: %1$s</string>
     <string name="core_disconnect_kicked_generic">シミュレーターにより切断されました</string>
     <string name="core_disconnect_simulator_unresponsive">シミュレーターとの接続が失われました（応答なし）</string>
+    <string name="core_error_capability_unavailable">この機能はこのリージョンでは現在利用できません。</string>
+    <string name="core_error_generic">問題が発生しました。もう一度お試しください。</string>
+    <string name="core_error_offline">サーバーに接続できません。インターネット接続を確認してもう一度お試しください。</string>
+    <string name="core_error_server_request_failed">サーバーがこのリクエストを完了できませんでした。もう一度お試しください。</string>
+    <string name="core_error_timeout">リクエストがタイムアウトしました。もう一度お試しください。</string>
     <string name="core_login_account_disabled">アカウントは一時停止または無効化されています</string>
     <string name="core_login_already_logged_in">アカウントが別のセッションからログアウト中です。しばらく待ってから再試行してください。</string>
     <string name="core_login_bad_credentials">ユーザー名またはパスワードが正しくありません</string>

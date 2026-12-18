@@ -49,6 +49,11 @@
     <string name="core_disconnect_other_detail" translatable="false">%1$s</string>
     <string name="core_disconnect_sentence" translatable="false">%1$s.</string>
     <string name="core_disconnect_simulator_unresponsive">Lost connection to simulator (no response)</string>
+    <string name="core_error_capability_unavailable">This feature is currently unavailable in this region.</string>
+    <string name="core_error_generic">Something went wrong. Please try again.</string>
+    <string name="core_error_offline">Unable to reach the server. Check your internet connection and try again.</string>
+    <string name="core_error_server_request_failed">The server could not complete this request. Please try again.</string>
+    <string name="core_error_timeout">The request timed out. Please try again.</string>
     <string name="core_login_account_disabled">Account is suspended or disabled</string>
     <string name="core_login_already_logged_in">Account is still logging out from another session. Wait a moment and try again.</string>
     <string name="core_login_bad_credentials">Incorrect username or password</string>
