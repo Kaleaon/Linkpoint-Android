@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -223,6 +224,7 @@ fun ReportAbuseDialog(
             // Category selector
             ThemedSectionTitle(stringResource(R.string.report_abuse_category_label))
             Box(modifier = Modifier.fillMaxWidth()) {
+                val canSelectCategory = !isSubmitting && submittedResult == null
                 Surface(
                     color = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
@@ -233,8 +235,9 @@ fun ReportAbuseDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
+                        .themedEnabledState(canSelectCategory)
                         .clickable(
-                            enabled = !isSubmitting && submittedResult == null,
+                            enabled = canSelectCategory,
                             role = Role.DropdownList,
                         ) { categoryMenuOpen = true }
                         .testTag("report_abuse_category_selector"),

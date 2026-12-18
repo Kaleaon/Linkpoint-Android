@@ -53,10 +53,12 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarGroupEntry
+import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -813,7 +815,7 @@ fun ProfileExtrasDialog(
                                                 profile = updatedProfile
                                                 profileState = AsyncLoadState.Loaded(updatedProfile)
                                                 editingBio = false
-                                                setStatus("Profile saved to grid.")
+                                                setStatus(context.getString(R.string.social_profile_status_saved))
                                             } else {
                                                 setStatus(result.exceptionOrNull()?.message ?: "Could not save profile.", isError = true)
                                             }
@@ -1127,7 +1129,13 @@ fun ProfileExtrasDialog(
                                                 val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
                                                 selectedPick = detail
                                                 if (detail == null) {
-                                                    setStatus("Could not load details for \"${pk.name.ifBlank { "Pick" }}\".", isError = true)
+                                                    setStatus(
+                                                        context.getString(
+                                                            R.string.social_profile_status_load_item_failed,
+                                                            pk.name.ifBlank { "Pick" },
+                                                        ),
+                                                        isError = true,
+                                                    )
                                                 }
                                                 pickDetailLoading = false
                                             }
@@ -1151,7 +1159,7 @@ fun ProfileExtrasDialog(
                                                         picks = picks.filterNot { it.pickId == pk.pickId }
                                                         picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
                                                         if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                                                        setStatus("Deleted pick.")
+                                                        setStatus(context.getString(R.string.social_profile_status_deleted_pick))
                                                     } else {
                                                         setStatus(del.exceptionOrNull()?.message ?: "Could not delete pick.", isError = true)
                                                     }
@@ -1501,7 +1509,13 @@ fun ProfileExtrasDialog(
                                                 }.getOrNull()
                                                 selectedClassified = detail
                                                 if (detail == null) {
-                                                    setStatus("Could not load details for \"${ad.name.ifBlank { "Listing" }}\".", isError = true)
+                                                    setStatus(
+                                                        context.getString(
+                                                            R.string.social_profile_status_load_item_failed,
+                                                            ad.name.ifBlank { "Listing" },
+                                                        ),
+                                                        isError = true,
+                                                    )
                                                 }
                                                 classifiedDetailLoading = false
                                             }
@@ -1525,7 +1539,7 @@ fun ProfileExtrasDialog(
                                                         classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
                                                         classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
                                                         if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                                                        setStatus("Deleted classified.")
+                                                        setStatus(context.getString(R.string.social_profile_status_deleted_classified))
                                                     } else {
                                                         setStatus(del.exceptionOrNull()?.message ?: "Could not delete classified.", isError = true)
                                                     }
@@ -1697,7 +1711,7 @@ fun ProfileExtrasDialog(
                                     if (result.isSuccess) {
                                         savedNotes = notes
                                         notesState = AsyncLoadState.Loaded(notes)
-                                        setStatus("Saved notes to grid.")
+                                        setStatus(context.getString(R.string.social_profile_status_saved_notes))
                                     } else {
                                         setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
                                     }
@@ -1755,7 +1769,7 @@ fun ProfileExtrasDialog(
                     onClick = {
                         val res = runCatching { host.session.offerTeleport(id) }
                         if (res.isSuccess) {
-                            setStatus("Sent teleport offer to $resolvedTitle.")
+                            setStatus(context.getString(R.string.social_profile_status_sent_tp_offer, resolvedTitle))
                         } else {
                             setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
                         }
@@ -1805,7 +1819,7 @@ fun ProfileExtrasDialog(
                         onClick = {
                             val res = runCatching { host.session.sendFriendRequest(id) }
                             if (res.isSuccess) {
-                                setStatus("Sent friend request to $resolvedTitle.")
+                                setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle))
                             } else {
                                 setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
                             }
@@ -1897,15 +1911,79 @@ fun ProfileExtrasDialog(
         }
     }
 
+    ProfileExtrasSubDialogs(
+        host = host,
+        id = id,
+        isOwnProfile = isOwnProfile,
+        isConnected = isConnected,
+        resolvedTitle = resolvedTitle,
+        avatarNameEntry = avatarNameEntry,
+        friendRecord = friendRecord,
+        showEditDisplayName = showEditDisplayName,
+        onDismissEditDisplayName = { showEditDisplayName = false },
+        activeTexturePickerSlot = activeTexturePickerSlot,
+        onSelectTexture = { slot, value ->
+            if (slot == ProfilePortraitSlot.SECOND_LIFE) {
+                editImageId = value
+                slImageUuidError = null
+            } else {
+                editFlImageId = value
+                flImageUuidError = null
+            }
+            activeTexturePickerSlot = null
+        },
+        onDismissTexturePicker = { activeTexturePickerSlot = null },
+        inspectedGroup = inspectedGroup,
+        onDismissInspectedGroup = { inspectedGroup = null },
+        showGroupInviteDialog = showGroupInviteDialog,
+        onDismissGroupInviteDialog = { showGroupInviteDialog = false },
+        showFriendControlsDialog = showFriendControlsDialog,
+        onDismissFriendControlsDialog = { showFriendControlsDialog = false },
+        showDiscardConfirm = showDiscardConfirm,
+        onDismissDiscardConfirm = { showDiscardConfirm = false },
+        onConfirmDiscard = {
+            showDiscardConfirm = false
+            onDismiss()
+        },
+        onStatus = { message, isError -> setStatus(message, isError = isError) },
+    )
+}
+
+@Composable
+private fun ProfileExtrasSubDialogs(
+    host: ViewerHost,
+    id: UUID,
+    isOwnProfile: Boolean,
+    isConnected: Boolean,
+    resolvedTitle: String,
+    avatarNameEntry: AvatarName?,
+    friendRecord: Friend?,
+    showEditDisplayName: Boolean,
+    onDismissEditDisplayName: () -> Unit,
+    activeTexturePickerSlot: ProfilePortraitSlot?,
+    onSelectTexture: (ProfilePortraitSlot, String) -> Unit,
+    onDismissTexturePicker: () -> Unit,
+    inspectedGroup: AvatarGroupEntry?,
+    onDismissInspectedGroup: () -> Unit,
+    showGroupInviteDialog: Boolean,
+    onDismissGroupInviteDialog: () -> Unit,
+    showFriendControlsDialog: Boolean,
+    onDismissFriendControlsDialog: () -> Unit,
+    showDiscardConfirm: Boolean,
+    onDismissDiscardConfirm: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
     if (showEditDisplayName) {
         EditDisplayNameDialog(
             host = host,
             currentAvatarName = avatarNameEntry,
             onUpdated = { updatedName ->
-                showEditDisplayName = false
-                setStatus(context.getString(R.string.social_profile_display_name_updated, updatedName))
+                onDismissEditDisplayName()
+                onStatus(context.getString(R.string.social_profile_display_name_updated, updatedName), false)
             },
-            onDismiss = { showEditDisplayName = false },
+            onDismiss = onDismissEditDisplayName,
         )
     }
 
@@ -1913,18 +1991,8 @@ fun ProfileExtrasDialog(
         InventoryTexturePickerDialog(
             host = host,
             slot = slot,
-            onSelectTexture = { selectedUuid ->
-                val value = selectedUuid?.toString().orEmpty()
-                if (slot == ProfilePortraitSlot.SECOND_LIFE) {
-                    editImageId = value
-                    slImageUuidError = null
-                } else {
-                    editFlImageId = value
-                    flImageUuidError = null
-                }
-                activeTexturePickerSlot = null
-            },
-            onDismiss = { activeTexturePickerSlot = null },
+            onSelectTexture = { selectedUuid -> onSelectTexture(slot, selectedUuid?.toString().orEmpty()) },
+            onDismiss = onDismissTexturePicker,
         )
     }
 
@@ -1932,7 +2000,7 @@ fun ProfileExtrasDialog(
         ProfileGroupInspectorDialog(
             host = host,
             group = group,
-            onDismiss = { inspectedGroup = null },
+            onDismiss = onDismissInspectedGroup,
         )
     }
 
@@ -1942,14 +2010,14 @@ fun ProfileExtrasDialog(
             inviteeId = id,
             inviteeName = resolvedTitle,
             onInvited = { message ->
-                showGroupInviteDialog = false
-                setStatus(message)
+                onDismissGroupInviteDialog()
+                onStatus(message, false)
             },
             onError = { message ->
-                showGroupInviteDialog = false
-                setStatus(message, isError = true)
+                onDismissGroupInviteDialog()
+                onStatus(message, true)
             },
-            onDismiss = { showGroupInviteDialog = false },
+            onDismiss = onDismissGroupInviteDialog,
         )
     }
 
@@ -1959,22 +2027,19 @@ fun ProfileExtrasDialog(
             friend = friendRecord,
             residentName = resolvedTitle,
             isConnected = isConnected,
-            onStatus = { message, isError -> setStatus(message, isError = isError) },
+            onStatus = onStatus,
             onFriendRemoved = { message ->
-                showFriendControlsDialog = false
-                setStatus(message)
+                onDismissFriendControlsDialog()
+                onStatus(message, false)
             },
-            onDismiss = { showFriendControlsDialog = false },
+            onDismiss = onDismissFriendControlsDialog,
         )
     }
 
     if (showDiscardConfirm) {
         ConfirmDiscardChangesDialog(
-            onDiscard = {
-                showDiscardConfirm = false
-                onDismiss()
-            },
-            onKeepEditing = { showDiscardConfirm = false },
+            onDiscard = onConfirmDiscard,
+            onKeepEditing = onDismissDiscardConfirm,
             discardTestTag = "profile_discard_confirm",
             keepEditingTestTag = "profile_discard_keep_editing",
         )
@@ -2184,9 +2249,9 @@ private fun ProfileAboutHeader(
             ThemedButton(
                 onClick = {
                     if (copyTextToClipboard(context, "Resident UUID", residentId.toString())) {
-                        onStatus("Copied resident UUID to clipboard.", false)
+                        onStatus(context.getString(R.string.social_profile_status_copied_uuid), false)
                     } else {
-                        onStatus("Could not access clipboard.", true)
+                        onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)
                     }
                 },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),

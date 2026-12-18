@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,12 +79,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,24 +206,17 @@ internal fun GroupInlineLoaderStateView(
 ) {
     val cs = MaterialTheme.colorScheme
     if (state.status == GroupInlineLoadStatus.LOADING) {
-        Row(
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            size = 16.dp,
+            label = loadingText,
+            labelStyle = MaterialTheme.typography.bodySmall,
+            labelColor = cs.onSurfaceVariant,
+            contentPadding = PaddingValues(0.dp),
             modifier = modifier
                 .fillMaxWidth()
                 .testTag(loadingTestTag),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CrystalLoader(
-                modifier = Modifier.size(16.dp),
-                variant = CrystalLoaderVariant.Inline,
-                contentDescription = null,
-            )
-            Text(
-                text = loadingText,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        )
     } else {
         Column(
             modifier = modifier
@@ -230,10 +224,12 @@ internal fun GroupInlineLoaderStateView(
                 .testTag(errorTestTag),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
+            ThemedInlineStatusText(
                 text = state.errorMessage.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("${errorTestTag}_message"),
             )
             ThemedButton(
                 onClick = onRetry,
@@ -543,10 +539,12 @@ internal fun LazyListScope.groupBansTabContent(
     val combinedError = actionError ?: banListState.error
     if (combinedError != null) {
         item(key = "grp_bans_error") {
-            Text(
+            ThemedInlineStatusText(
                 text = combinedError,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_bans_error"),
             )
         }
     }
@@ -821,10 +819,11 @@ internal fun RoleEditorDialog(
                 )
             }
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_role_editor_error"),
                 )
             }
@@ -896,10 +895,11 @@ internal fun DeleteRoleConfirmDialog(
             }
             Text(stringResource(R.string.group_role_delete_confirm_body, role.name.ifBlank { "—" }, groupName))
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_role_delete_error"),
                 )
             }
@@ -1163,10 +1163,11 @@ internal fun AssignMemberRolesDialog(
                 }
             }
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_assign_roles_error"),
                 )
             }
@@ -1390,10 +1391,11 @@ internal fun EditGroupInfoDialog(
                 },
             )
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_edit_info_error"),
                 )
             }
@@ -1601,10 +1603,12 @@ internal fun CreateGroupDialog(
                 onCheckedChange = { maturePublish = it },
             )
             if (submitError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = submitError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("group_create_error"),
                 )
             }
         }

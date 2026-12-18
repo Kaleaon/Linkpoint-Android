@@ -24,6 +24,11 @@
     <string name="wear_action_sync">휴대전화 동기화</string>
     <string name="wear_action_teleport_home">홈으로 텔레포트</string>
     <string name="wear_action_unmute">음소거 해제</string>
+    <string name="wear_command_error_failed">명령 실패</string>
+    <string name="wear_command_error_no_phone">연결된 휴대전화 없음</string>
+    <string name="wear_command_sending">전송 중…</string>
+    <string name="wear_command_sent">휴대전화로 전송됨</string>
+    <string name="wear_command_tap_to_retry">탭하여 다시 시도</string>
     <string name="wear_complication_friends_title">친구</string>
     <string name="wear_complication_im_short">%1$d IM</string>
     <string name="wear_complication_im_title">IM</string>

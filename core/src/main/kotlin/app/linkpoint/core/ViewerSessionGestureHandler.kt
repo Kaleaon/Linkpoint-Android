@@ -299,19 +299,18 @@ internal class ViewerSessionGestureHandler(
         return savedItem
     }
 
+    /**
+     * Fetch and parse one gesture, merging it into the active list only if
+     * that exact item+asset is still active. The parsed gesture is returned
+     * even when it is no longer active: explicit play paths
+     * ([playGesture]/[playGestureItem]) deliberately play inactive gestures,
+     * while the activation path ignores the return value. Callers must not
+     * treat a non-null return as proof the gesture is active.
+     */
     private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
         val updated = fetchAndParseGestureAsset(itemId, assetId, fallbackName) ?: return null
         session._activeGestures.update { list ->
-            var changed = false
-            val next = list.map { existing ->
-                if (existing.itemId == itemId && existing.assetId == assetId) {
-                    changed = true
-                    updated
-                } else {
-                    existing
-                }
-            }
-            if (changed) next else list
+            GestureEngine.mergeLoadedActiveGestures(list, listOf(updated))
         }
         return updated
     }
@@ -347,17 +346,7 @@ internal class ViewerSessionGestureHandler(
             }
             if (loadedById.isNotEmpty()) {
                 session._activeGestures.update { list ->
-                    var changed = false
-                    val updated = list.map { existing ->
-                        val replacement = loadedById[existing.itemId]
-                        if (replacement != null) {
-                            changed = true
-                            replacement
-                        } else {
-                            existing
-                        }
-                    }
-                    if (changed) updated else list
+                    GestureEngine.mergeLoadedActiveGestures(list, loadedById.values)
                 }
             }
         } finally {

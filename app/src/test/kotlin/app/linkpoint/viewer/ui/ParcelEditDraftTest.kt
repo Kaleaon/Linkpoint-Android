@@ -328,13 +328,43 @@ class ParcelEditDraftTest {
     }
 
     @Test
-    fun parcelEditDraftSaverRoundTripsAllElevenFieldsDirtySetAndLocalId() {
-        val baseline = parcel(localId = 42)
+    fun obscureMusicAndObscureMediaPreserveDirtyEditsAcrossReconcileAndClearOnMediaSave() {
+        val initial = parcel().copy(obscureMusic = false, obscureMedia = false)
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withObscureMusic(true)
+            .withObscureMedia(true)
+
+        assertTrue(edited.isDirty(ParcelDraftField.OBSCURE_MUSIC))
+        assertTrue(edited.isDirty(ParcelDraftField.OBSCURE_MEDIA))
+
+        // Incoming unrelated parcel update preserves unsaved privacy toggles and syncs clean fields.
+        val reconciled = edited.reconcile(initial.copy(name = "Renamed By Sim"))
+        assertEquals("Renamed By Sim", reconciled.name)
+        assertTrue(reconciled.obscureMusic)
+        assertTrue(reconciled.obscureMedia)
+        assertFalse(reconciled.serverChangedWhileDirty)
+
+        // Confirmed Media save clears OBSCURE_MUSIC and OBSCURE_MEDIA dirty state.
+        val confirmed = reconciled.baseline.copy(obscureMusic = true, obscureMedia = true)
+        val cleared = reconciled.clearDirtyForUpdateFlags(
+            ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL or ParcelUpdateFlags.PARCEL_FLAGS,
+            confirmed,
+        )
+        assertFalse(cleared.isDirty(ParcelDraftField.OBSCURE_MUSIC))
+        assertFalse(cleared.isDirty(ParcelDraftField.OBSCURE_MEDIA))
+        assertFalse(cleared.hasDirtyFields)
+    }
+
+    @Test
+    fun parcelEditDraftSaverRoundTripsAllDirtyTrackedFieldsAndLocalId() {
+        val baseline = parcel(localId = 42).copy(obscureMusic = false, obscureMedia = false)
         val edited = ParcelEditDraft.fromParcel(baseline)
             .withName("Custom Marina")
             .withDescription("Updated parcel bio")
             .withMusicUrl("https://stream.example/custom.mp3")
             .withMediaUrl("https://media.example/custom")
+            .withObscureMusic(true)
+            .withObscureMedia(true)
             .withFlags(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT)
             .withLandingType(ParcelLandingType.LANDING_POINT)
             .withLandingLocation(Vec3(40f, 80f, 32f))
@@ -360,6 +390,8 @@ class ParcelEditDraftTest {
         assertEquals("Updated parcel bio", restored.description)
         assertEquals("https://stream.example/custom.mp3", restored.musicUrl)
         assertEquals("https://media.example/custom", restored.mediaUrl)
+        assertTrue(restored.obscureMusic)
+        assertTrue(restored.obscureMedia)
         assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT, restored.flags)
         assertEquals(ParcelLandingType.LANDING_POINT, restored.landingType)
         assertEquals(Vec3(40f, 80f, 32f), restored.landingLocation)

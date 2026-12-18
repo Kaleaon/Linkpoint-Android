@@ -627,11 +627,14 @@
     <string name="inventory_action_change_thumbnail_subtitle">Establecer o borrar la miniatura sincronizada con AISv3</string>
     <string name="inventory_action_cleanup_broken_links">Limpiar enlaces rotos…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspeccionar y eliminar enlaces colgantes de atuendos o del inventario</string>
+    <string name="inventory_action_copy">Copiar</string>
     <string name="inventory_action_copy_to_my_inventory">Copiar a Mi inventario…</string>
     <string name="inventory_action_find_all_links">Buscar todos los enlaces</string>
     <string name="inventory_action_find_all_links_subtitle">Listar cada atuendo y carpeta que enlaza a este elemento</string>
     <string name="inventory_action_find_original">Buscar original</string>
     <string name="inventory_action_find_original_subtitle">Ir al elemento o carpeta original en el inventario</string>
+    <string name="inventory_action_paste">Pegar</string>
+    <string name="inventory_action_paste_as_link">Pegar como enlace</string>
     <string name="inventory_action_properties">Propiedades</string>
     <string name="inventory_action_properties_subtitle">Permisos, creador y configuración de venta</string>
     <string name="inventory_action_replace_links">Reemplazar enlaces…</string>
@@ -695,6 +698,9 @@
     <string name="inventory_bulk_verb_sharing">Compartir</string>
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
+    <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
+    <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
+    <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
     <string name="inventory_empty_library">Esta red no proporcionó una biblioteca.</string>
@@ -1111,6 +1117,8 @@
     <string name="payment_notices_empty">No hay avisos de pago L$ en este período de sesiones todavía.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>
     <string name="phototools_action_360_pano">Pano 360°</string>
+    <string name="phototools_action_freeze_frame">Congelar cuadro</string>
+    <string name="phototools_action_freeze_frame_on">Congelar cuadro (Activo)</string>
     <string name="phototools_action_full_eep_studio">Estudio EEP completo</string>
     <string name="phototools_action_hide_hud">Ocultar HUD</string>
     <string name="phototools_action_locked_rlva">Cerrado (RLVa)</string>
@@ -1350,6 +1358,8 @@
     <string name="snapshot_preview_fee_paid">Pagado: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Cotización en subida</string>
     <string name="snapshot_preview_fee_quoted">Tasa: L$%1$d</string>
+    <string name="snapshot_preview_freeze_frame_label">Congelar cuadro</string>
+    <string name="snapshot_preview_freeze_frame_summary">Pausa los avatares locales, las partículas, el agua y el clima mientras encuadras</string>
     <string name="snapshot_preview_hide_hud_label">Ocultar HUD antes de capturar</string>
     <string name="snapshot_preview_hide_hud_summary">Temporalmente esconde sobrecargas cuando toma un disparo</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot vista previa</string>
@@ -1581,6 +1591,9 @@
     <string name="world_eep_editor_load_from_inventory">Cargar desde inventario</string>
     <string name="world_fire_button">Fuego</string>
     <string name="world_fire_button_cd">Sosténganse al fuego</string>
+    <string name="world_frozen_banner_label">Mundo congelado</string>
+    <string name="world_frozen_banner_resume">Reanudar</string>
+    <string name="world_frozen_banner_resume_cd">Reanudar el movimiento del mundo</string>
     <string name="world_quick_prefs_audio_spoken_readout">Lectura hablada en trayecto</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leer en voz alta chats, IM y avisos entrantes</string>
     <string name="world_release_keys_cd">Controles de script-captured</string>
