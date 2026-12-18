@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.safeLaunch
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
@@ -105,6 +106,7 @@ fun PoseCaptureDialog(
     val cameraUnavailableText = stringResource(R.string.world_poser_capture_camera_unavailable)
     val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
     val noFaceText = stringResource(R.string.world_poser_capture_no_face)
+    val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -347,9 +349,11 @@ fun PoseCaptureDialog(
                 ThemedButton(
                     onClick = {
                         liveCameraActive.value = false
-                        photoPickerLauncher.launch(
+                        val _ = photoPickerLauncher.safeLaunch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                        ) {
+                            statusMessage.value = photoPickerUnavailableText
+                        }
                     },
                     enabled = !isProcessing,
                     variant = ThemedButtonVariant.OUTLINED,
