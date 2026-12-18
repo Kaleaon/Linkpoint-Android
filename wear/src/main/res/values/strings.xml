@@ -29,7 +29,7 @@
     <string name="wear_action_sync">Sync phone</string>
     <string name="wear_action_teleport_home">Teleport Home</string>
     <string name="wear_action_unmute">Unmute mic</string>
-    <string name="wear_app_name">Linkpoint</string>
+    <string name="wear_app_name" translatable="false">Linkpoint</string>
     <string name="wear_complication_friends_title">Friends</string>
     <string name="wear_complication_im_short">%1$d IM</string>
     <string name="wear_complication_im_title">IMs</string>
@@ -41,7 +41,7 @@
     <string name="wear_presence_busy">Busy</string>
     <string name="wear_presence_offline">Offline</string>
     <string name="wear_presence_online">Online</string>
-    <string name="wear_region_unknown">—</string>
+    <string name="wear_region_unknown" translatable="false">—</string>
     <string name="wear_status_disconnected_hint">Connect on phone to control session</string>
     <string name="wear_teleport_confirm_body">Leave current region and teleport home?</string>
     <string name="wear_teleport_confirm_title">Teleport Home?</string>
