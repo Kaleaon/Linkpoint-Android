@@ -72,7 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -448,23 +450,11 @@ fun OutfitLookbookSheet(
                     tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
                 )
             }
-            ThemedIconButton(
-                onClick = toggleExpanded,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("outfit_lookbook_collapse_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                    contentDescription = stringResource(
-                        if (expanded) {
-                            R.string.world_tool_dock_collapse
-                        } else {
-                            R.string.world_tool_dock_expand
-                        },
-                    ),
-                )
-            }
+            ThemedToolPanelCollapseButton(
+                collapsed = !expanded,
+                onToggle = toggleExpanded,
+                testTag = "outfit_lookbook_collapse_toggle",
+            )
         },
         embeddedInSheet = embeddedInSheet,
         modifier = sheetModifier,
@@ -598,6 +588,7 @@ fun OutfitLookbookSheet(
                             .testTag("lookbook_outfit_card_${folder.id}"),
                         border = if (isActive) BorderStroke(2.dp, cs.primary) else null,
                         accentBarColor = if (isActive) cs.primary else null,
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -620,11 +611,22 @@ fun OutfitLookbookSheet(
                                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+                                val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) {
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = stringResource(
+                                                if (isFolderExpanded) {
+                                                    R.string.outfits_collapse_contents_cd
+                                                } else {
+                                                    R.string.outfits_expand_contents_cd
+                                                },
+                                            ),
+                                        ) {
                                             if (folder.id in expandedOutfitIds) {
                                                 expandedOutfitIds = expandedOutfitIds - folder.id
                                                 failedOutfitIds = failedOutfitIds - folder.id
@@ -649,6 +651,11 @@ fun OutfitLookbookSheet(
                                                 }
                                             }
                                         }
+                                        .linkpointExpandableState(
+                                            expanded = isFolderExpanded,
+                                            expandedStateLabel = expandedStateLabel,
+                                            collapsedStateLabel = collapsedStateLabel,
+                                        )
                                         .testTag("lookbook_outfit_expand_${folder.id}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -673,13 +680,7 @@ fun OutfitLookbookSheet(
                                     }
                                     Icon(
                                         imageVector = if (isFolderExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                        contentDescription = stringResource(
-                                            if (isFolderExpanded) {
-                                                R.string.outfits_collapse_contents_cd
-                                            } else {
-                                                R.string.outfits_expand_contents_cd
-                                            },
-                                        ),
+                                        contentDescription = null,
                                         tint = cs.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )

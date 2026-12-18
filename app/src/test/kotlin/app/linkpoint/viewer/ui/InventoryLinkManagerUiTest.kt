@@ -1,17 +1,28 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.inventory.InventoryLinkScanner
+import app.linkpoint.core.inventory.LinkBulkFailureKind
+import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
@@ -52,6 +63,17 @@ class InventoryLinkManagerUiTest {
         invType = 18,
         description = "",
         assetId = UUID.fromString("20000000-0000-4000-8000-000000000010"),
+        flags = 4,
+    )
+
+    private val bodyV60 = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000011"),
+        parentId = clothingId,
+        name = "Maitreya LaraX Body v6.0",
+        assetType = InventoryActionLogic.ASSET_CLOTHING,
+        invType = 18,
+        description = "",
+        assetId = UUID.fromString("20000000-0000-4000-8000-000000000011"),
         flags = 4,
     )
 
@@ -119,7 +141,7 @@ class InventoryLinkManagerUiTest {
             rootId = rootId,
             folders = folders,
             items = mapOf(
-                clothingId to listOf(bodyV53, brokenClothingLink),
+                clothingId to listOf(bodyV53, bodyV60, brokenClothingLink),
                 summerOutfitId to listOf(summerLink, brokenOutfitLink),
                 clubOutfitId to listOf(clubLink),
                 cofId to listOf(cofLink),
@@ -303,5 +325,329 @@ class InventoryLinkManagerUiTest {
         val _ = composeRule.onNodeWithTag("link_manager_replace_source_${brokenOutfitLink.id}").performClick()
         val _ = composeRule.onNodeWithTag("link_manager_source_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Purged Dress Link", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun stateRestorationPreservesRequestTabSelectionsSourceReplacementAndPickerQuery() {
+        val state = sampleState()
+        val initialRequest = LinkManagerLaunchRequest(
+            initialTab = LinkManagerTab.FIND_LINKS,
+            source = linkManagerSourceForItem(state, bodyV53),
+            initialBrokenScope = BrokenLinkScope.MY_OUTFITS,
+        )
+        var observedRequest: LinkManagerLaunchRequest? = null
+        val restorationTester = StateRestorationTester(composeRule)
+
+        restorationTester.setContent {
+            MaterialTheme {
+                var savedRequest by rememberSaveable(stateSaver = LinkManagerLaunchRequestSaver) {
+                    mutableStateOf<LinkManagerLaunchRequest?>(initialRequest)
+                }
+                observedRequest = savedRequest
+                savedRequest?.let { req ->
+                    InventoryLinkManagerSheetContent(
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(),
+                        request = req,
+                        onScanRemainingFolders = {},
+                        onJumpToLink = {},
+                        onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                        onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                        onDismiss = { savedRequest = null },
+                        scanDispatcher = Dispatchers.Unconfined,
+                    )
+                }
+            }
+        }
+
+        // 1. Select summerLink in Find Links tab
+        val _ = composeRule.onNodeWithTag("link_manager_find_cb_${summerLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_find_cb_${summerLink.id}").assertIsOn()
+
+        // 2. Switch to Broken Links tab, switch scope to All Inventory, select brokenClothingLink
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_scope_all_inventory").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_broken_cb_${brokenClothingLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_broken_cb_${brokenClothingLink.id}").assertIsOn()
+
+        // 3. Switch to Replace tab, uncheck clubLink, pick bodyV60 replacement, toggle deleteLinksOnly
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_affected_list")
+        val _ = composeRule.onNodeWithTag("link_manager_replace_cb_${clubLink.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_cb_${clubLink.id}").assertIsOff()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_target_card")
+        val _ = composeRule.onNodeWithTag("link_manager_change_replacement").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV60.id}").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_delete_only_toggle")
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+
+        // 4. Open source picker and enter search query before recreating
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_source_card")
+        val _ = composeRule.onNodeWithTag("link_manager_change_source").performClick()
+        composeRule.onNodeWithTag("link_manager_picker_search").performTextInput("LaraX")
+
+        // Emulate activity recreation / saved instance state restore
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        // Request and picker mode + query must survive restoration
+        assertEquals(initialRequest, observedRequest)
+        val _ = composeRule.onNodeWithTag("link_manager_item_picker_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_search").assertTextContains("LaraX")
+
+        // Dismiss picker and verify Replace tab state survived
+        val _ = composeRule.onNodeWithTag("link_manager_picker_close").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_source_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(bodyV60.name, substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta")
+            .assertIsEnabled()
+            .assertTextContains("Delete 1 Link")
+
+        // Verify Find Links selection survived
+        val _ = composeRule.onNodeWithTag("link_manager_tab_find").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_find_cb_${summerLink.id}").assertIsOn()
+
+        // Verify Broken Links scope and selection survived
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_broken_cb_${brokenClothingLink.id}").assertIsOn()
+    }
+
+    @Test
+    fun resultBannerExpandsMultipleLocalizedErrorsAndExceptionFallback() {
+        val state = sampleState()
+        var throwOnNextDelete = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ ->
+                        if (throwOnNextDelete) {
+                            throw IllegalStateException("Simulated timeout")
+                        }
+                        LinkBulkOperationResult(
+                            succeededCount = 0,
+                            skippedCount = 0,
+                            failedCount = 2,
+                            cancelled = false,
+                            affectedFolderIds = emptySet(),
+                            errors = listOf(
+                                LinkBulkOperationError(
+                                    kind = LinkBulkFailureKind.DELETE_FAILED,
+                                    folderId = summerOutfitId,
+                                    folderName = "Summer Casual Outfit",
+                                ),
+                                LinkBulkOperationError(
+                                    kind = LinkBulkFailureKind.PARTIAL_DELETE,
+                                    folderId = clubOutfitId,
+                                    folderName = "Club Neon Outfit",
+                                ),
+                            ),
+                        )
+                    },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Trigger bulk delete returning 2 typed errors
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").performClick()
+
+        val _ = composeRule.onNodeWithTag("link_manager_result_banner")
+            .assertIsDisplayed()
+            .assertTextContains("Done: 0 succeeded, 0 skipped, 2 failed.")
+        composeRule.onNodeWithTag("link_manager_result_errors_list").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextContains("Show details (2)")
+            .performClick()
+
+        val _ = composeRule.onNodeWithTag("link_manager_result_errors_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_result_error_0")
+            .assertTextContains("Could not delete link in Summer Casual Outfit.", substring = true)
+        val _ = composeRule.onNodeWithTag("link_manager_result_error_1")
+            .assertTextContains("Old link in Club Neon Outfit was removed only partially.", substring = true)
+
+        // Now throw an exception on retry and verify localized error fallback + detail
+        throwOnNextDelete = true
+        val _ = composeRule.onNodeWithTag("link_manager_retry_failed").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_result_error_0")
+            .assertTextContains("Unexpected error while deleting links.", substring = true)
+            .assertTextContains("Simulated timeout", substring = true)
+    }
+
+    @Test
+    fun retryFailedRerunsOnlyRemainingPendingLinks() {
+        val invState = mutableStateOf(sampleState())
+        val deletedBatches = mutableListOf<List<UUID>>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = invState.value,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(invState.value, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { links, _ ->
+                        deletedBatches += links.map { it.id }
+                        if (deletedBatches.size == 1) {
+                            // First attempt removes summerLink, fails on clubLink
+                            val current = invState.value
+                            invState.value = current.copy(
+                                items = current.items + (summerOutfitId to listOf(brokenOutfitLink)),
+                            )
+                            LinkBulkOperationResult(
+                                succeededCount = 1,
+                                skippedCount = 0,
+                                failedCount = 1,
+                                cancelled = false,
+                                affectedFolderIds = setOf(summerOutfitId),
+                                errors = listOf(
+                                    LinkBulkOperationError(
+                                        kind = LinkBulkFailureKind.DELETE_FAILED,
+                                        folderId = clubOutfitId,
+                                        folderName = "Club Neon Outfit",
+                                    ),
+                                ),
+                            )
+                        } else {
+                            // Retry removes remaining clubLink
+                            val current = invState.value
+                            invState.value = current.copy(
+                                items = current.items + (clubOutfitId to emptyList()),
+                            )
+                            LinkBulkOperationResult(
+                                succeededCount = links.size,
+                                skippedCount = 0,
+                                failedCount = 0,
+                                cancelled = false,
+                                affectedFolderIds = setOf(clubOutfitId),
+                            )
+                        }
+                    },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").performClick()
+
+        assertEquals(1, deletedBatches.size)
+        assertEquals(setOf(summerLink.id, clubLink.id), deletedBatches[0].toSet())
+
+        val _ = composeRule.onNodeWithTag("link_manager_retry_failed")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(2, deletedBatches.size)
+        assertEquals(listOf(clubLink.id), deletedBatches[1])
+        composeRule.onNodeWithTag("link_manager_retry_failed").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("link_manager_result_banner")
+            .assertTextContains("Done: 1 succeeded, 0 skipped, 0 failed.")
+    }
+
+    @Test
+    fun itemPickerSortsAlphabeticallyBeforeCapAndShowsTruncationNotice() {
+        val earlyItem = InventoryItem(
+            id = UUID(0x40000000L, 9001L),
+            parentId = clothingId,
+            name = "AAA_Early_001",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = null,
+        )
+        val lateItem = InventoryItem(
+            id = UUID(0x40000000L, 9999L),
+            parentId = clothingId,
+            name = "ZZZ_Late_999",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = null,
+        )
+        val bulkItems = buildList {
+            for (i in 10..219) {
+                add(
+                    InventoryItem(
+                        id = UUID(0x40000000L, i.toLong()),
+                        parentId = clothingId,
+                        name = "Item_${i.toString().padStart(3, '0')}",
+                        assetType = InventoryActionLogic.ASSET_CLOTHING,
+                        invType = 18,
+                        description = "",
+                        assetId = null,
+                    ),
+                )
+            }
+            // Inserted after index 200 to verify sorting happens before capping
+            add(earlyItem)
+            add(lateItem)
+        }
+        val base = sampleState()
+        val largeState = base.copy(
+            items = mapOf(clothingId to bulkItems),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = largeState,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = null,
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("link_manager_find_change_source").performClick()
+
+        // Truncation banner shows 200 of 212 total matches and search refinement hint
+        val _ = composeRule.onNodeWithTag("link_manager_picker_cap_notice")
+            .assertIsDisplayed()
+            .assertTextContains("200", substring = true)
+            .assertTextContains("212", substring = true)
+            .assertTextContains("Refine your search", substring = true)
+
+        // Alphabetically earliest item (even though inserted past index 200) must be shown
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${earlyItem.id}").assertIsDisplayed()
+        // Alphabetically last item must be truncated past 200
+        composeRule.onNodeWithTag("link_manager_picker_item_${lateItem.id}").assertDoesNotExist()
+
+        // Refining search reveals ZZZ_Late_999 and hides the truncation notice
+        composeRule.onNodeWithTag("link_manager_picker_search").performTextInput("ZZZ_Late_999")
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${lateItem.id}").assertIsDisplayed()
+        composeRule.onNodeWithTag("link_manager_picker_cap_notice").assertDoesNotExist()
     }
 }

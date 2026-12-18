@@ -569,7 +569,13 @@ fun WorldScreen(
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
             },
-            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
+            preloadCore = {
+                MobileMaterialCompiler.prepareCoreMaterialPayloads(
+                    ctx,
+                    names = Materials.selectCoreStartupMaterialNames(host.deviceTier),
+                    targetApi = preFlightTargetApi,
+                )
+            },
             createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
             requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
             attachFirstFrameListener = { (engine, _), onRendered ->
@@ -801,6 +807,14 @@ fun WorldScreen(
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
+    LaunchedEffect(renderer, audioSettings.mediaOn) {
+        renderer.sharedMediaEnabled = audioSettings.mediaOn
+    }
+    LaunchedEffect(audioSettings.mediaOn) {
+        if (!audioSettings.mediaOn) {
+            host.session.clearObjectMediaFocus()
+        }
+    }
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     LaunchedEffect(renderer, doubleTapLandAction) {
         renderer.doubleTapLandEnabled = doubleTapLandAction.isEnabled
@@ -1370,6 +1384,7 @@ fun WorldScreen(
                 selectedPick = null
                 radialProfileTarget = null
                 sharedMediaTarget = null
+                host.session.clearObjectMediaFocus()
                 quickBuyTarget = null
                 buildStudioTarget = null
                 buildMultiSelectMode = false
@@ -1393,6 +1408,7 @@ fun WorldScreen(
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
             sharedMediaTarget = null
+            host.session.clearObjectMediaFocus()
             quickBuyTarget = null
             quickTouchBanner = null
             hudPanExpanded = false
@@ -1593,12 +1609,13 @@ fun WorldScreen(
             }
             if (!hit.isAvatar && host.quickTouchEnabled.value) {
                 val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
+                val mediaEnabled = host.audioSettings.value.mediaOn
                 val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
                 val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
                     obj = liveObj,
                     pickedFaceIndex = hit.faceIndex,
                     mediaImpl = mediaImpl,
-                    settingAllows = true,
+                    settingAllows = mediaEnabled,
                 )
                 if (firstClickMedia != null) {
                     LinkpointHaptics.perform(
@@ -1611,7 +1628,16 @@ fun WorldScreen(
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
                     sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
+                } else if (mediaEnabled && targetId != null && liveObj.mediaEntries.getOrNull(hit.faceIndex) != null) {
+                    host.session.focusObjectMedia(targetId, hit.faceIndex)
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_PICK,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    quickTouchBanner = hit to "Media focused — tap again to open"
                 } else {
+                    host.session.clearObjectMediaFocus()
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
                         ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
@@ -1769,6 +1795,7 @@ fun WorldScreen(
                     quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
                 }
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
+                host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
@@ -1799,6 +1826,7 @@ fun WorldScreen(
                 }
                 quickTouchBanner = null
             } else {
+                host.session.clearObjectMediaFocus()
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
@@ -2093,7 +2121,10 @@ fun WorldScreen(
 
                 visualLensTarget != null -> visualLensTarget = null
 
-                sharedMediaTarget != null -> sharedMediaTarget = null
+                sharedMediaTarget != null -> {
+                    sharedMediaTarget = null
+                    host.session.clearObjectMediaFocus()
+                }
 
                 radialProfileTarget != null -> radialProfileTarget = null
 
@@ -4662,7 +4693,10 @@ fun WorldScreen(
                             onFocusCamera = { pos ->
                                 renderer.cameraRig.focusOn(pos)
                             },
-                            onDismiss = { sharedMediaTarget = null },
+                            onDismiss = {
+                                sharedMediaTarget = null
+                                host.session.clearObjectMediaFocus()
+                            },
                             isHud = target.isHud,
                         )
                     }
@@ -7028,6 +7062,7 @@ private fun WorldToolGridChip(
         contentColor = contentColor,
         border = border,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
@@ -7101,6 +7136,7 @@ private fun WorldToolMoreLinkPill(
     ThemedCard(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -7939,7 +7975,7 @@ internal fun WorldFrozenBanner(
                 maxLines = 1,
             )
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
-            Surface(
+            ThemedClickableSurface(
                 onClick = onResume,
                 shape = look.buttonShape,
                 color = cs.secondary.copy(alpha = 0.20f),
@@ -9191,6 +9227,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_tools_teleport_history_row_$index"),
+                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Row(
                             modifier = Modifier

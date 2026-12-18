@@ -59,7 +59,8 @@ data class PrivacyShieldState(
     ): String = if (isActive) {
         LocaleFormatters.isolateLtr(maskedLabel, locale)
     } else {
-        balance?.let { LocaleFormatters.isolateLtr("L$ $it", locale) } ?: LocaleFormatters.lindenFallback(locale)
+        balance?.let { LocaleFormatters.formatLinden(it, locale = locale) }
+            ?: LocaleFormatters.lindenFallback(locale)
     }
 
     companion object {

@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -102,15 +104,35 @@ fun ReportAbuseDialog(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val hasScreenshotCap = remember(host.session) { host.session.hasAbuseReportScreenshotCapability() }
+    val targetKey = remember(target) {
+        "${target.abuserId}|${target.objectId}|${target.regionId}|${target.abuserName}|${target.objectName}"
+    }
 
-    var selectedCategory by remember(target) { mutableStateOf<AbuseReportCategory?>(null) }
-    var categoryMenuOpen by remember(target) { mutableStateOf(false) }
-    var summary by remember(target) { mutableStateOf("") }
-    var details by remember(target) { mutableStateOf("") }
-    var attachScreenshot by remember(target, hasScreenshotCap) { mutableStateOf(hasScreenshotCap) }
-    var isSubmitting by remember(target) { mutableStateOf(false) }
-    var submittedResult by remember(target) { mutableStateOf<AbuseReportResult?>(null) }
-    var errorMessage by remember(target) { mutableStateOf<String?>(null) }
+    var selectedCategory by rememberSaveable(targetKey) { mutableStateOf<AbuseReportCategory?>(null) }
+    var categoryMenuOpen by remember(targetKey) { mutableStateOf(false) }
+    var summary by rememberSaveable(targetKey) { mutableStateOf("") }
+    var details by rememberSaveable(targetKey) { mutableStateOf("") }
+    var attachScreenshot by rememberSaveable(targetKey, hasScreenshotCap) { mutableStateOf(hasScreenshotCap) }
+    var isSubmitting by remember(targetKey) { mutableStateOf(false) }
+    var submittedResult by remember(targetKey) { mutableStateOf<AbuseReportResult?>(null) }
+    var errorMessage by remember(targetKey) { mutableStateOf<String?>(null) }
+    var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
+
+    val hasUnsavedDraft = submittedResult == null && (
+        selectedCategory != null ||
+            summary.isNotEmpty() ||
+            details.isNotEmpty() ||
+            attachScreenshot != hasScreenshotCap
+        )
+    val requestDismiss: () -> Unit = {
+        if (!isSubmitting) {
+            if (hasUnsavedDraft) {
+                showDiscardConfirm = true
+            } else {
+                onDismiss()
+            }
+        }
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -148,7 +170,12 @@ fun ReportAbuseDialog(
         title = stringResource(R.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
         onDismissRequest = onDismiss,
-        canDismiss = !isSubmitting,
+        canDismiss = !isSubmitting && !hasUnsavedDraft,
+        onDismissBlocked = {
+            if (!isSubmitting && hasUnsavedDraft) {
+                showDiscardConfirm = true
+            }
+        },
         accentColor = cs.error,
         maxWidth = 540.dp,
         maxHeight = 680.dp,
@@ -376,7 +403,7 @@ fun ReportAbuseDialog(
                 }
             } else {
                 ThemedButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     enabled = !isSubmitting,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
@@ -448,6 +475,18 @@ fun ReportAbuseDialog(
                 }
             }
         }
+    }
+
+    if (showDiscardConfirm && !isSubmitting) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+            discardTestTag = "report_abuse_discard_confirm",
+            keepEditingTestTag = "report_abuse_discard_keep_editing",
+        )
     }
 }
 

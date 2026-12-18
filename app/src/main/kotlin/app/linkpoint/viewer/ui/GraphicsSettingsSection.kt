@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -437,7 +438,7 @@ internal fun GraphicsSettingsPanel(
             statusLabel,
             drawDistanceMeters.roundToInt(),
             maxDrawnObjects,
-            "%.2f".format(lodFactor),
+            LocaleFormatters.formatDecimal(lodFactor, decimals = 2),
             batterySuffix,
         ),
         accentColor = panelAccent,
@@ -1328,7 +1329,7 @@ internal fun GraphicsSettingsPanel(
                         stringResource(
                             R.string.settings_graphics_openxr_stereo_summary_active,
                             xrStatus.runtimeName,
-                            "%.0f".format(xrIpdMm),
+                            LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
                         )
                     } else {
                         stringResource(

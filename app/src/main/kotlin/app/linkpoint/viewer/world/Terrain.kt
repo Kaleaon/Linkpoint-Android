@@ -944,6 +944,7 @@ class TerrainRenderer(
                 supportsSrgb8A8Mipmaps = textures.supportsSrgb8A8Mipmaps,
                 supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
             ),
+            stagingPool = createTerrainPbrStagingPool(deviceTier),
             createTexture = { dim, mipPlan ->
                 createArrayTexture(dim, mipPlan, Texture.InternalFormat.RGBA8)
             },
@@ -1162,6 +1163,7 @@ class TerrainRenderer(
     fun trimMemory(aggressive: Boolean) {
         sliceCache.trim()
         pbrArrayUploader.trimStagingPool()
+        pbrArrayUploader.clearCpuSlices()
         if (aggressive) {
             releasePbrArrayTextures()
         }
@@ -1182,6 +1184,7 @@ class TerrainRenderer(
         val dimChanged = sliceCache.updateConfig(nextDim, nextCacheEntries)
         pbrArrayDimension = nextDim
         pbrArrayUploader.updateDimension(nextDim)
+        pbrArrayUploader.updateStagingLimits(tier)
         if (dimChanged) {
             pbrArrayUploader.trimStagingPool()
             releasePbrArrayTextures()
@@ -1313,11 +1316,55 @@ class TerrainRenderer(
                     instance.setParameter("uEmissiveOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
                 },
                 onUnbindTexture = { textures.touch(it) },
+                hasMrCompanionSlice = { slot -> pbrArrayUploader.hasMrRgbSlice(slot) },
+                hasOcclusionCompanionSlice = { slot -> pbrArrayUploader.hasOccAlphaSlice(slot) },
             )
             sliceCache.evictAll(uploadedSliceIds)
         } finally {
             uploadedSliceIds.clear()
         }
+        val aliveInstance = safeMaterialNativeObject(instance) != 0L
+        releaseUnusedSecondaryTerrainPbrArrays(
+            state = pbrState,
+            uploader = pbrArrayUploader,
+            pbrEnabled = pbrEnabled,
+            rebindNormalDefault = {
+                if (aliveInstance && safeTextureNativeObject(defaultNormalArray) != 0L) {
+                    instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
+                }
+            },
+            rebindMrDefault = {
+                if (aliveInstance && safeTextureNativeObject(defaultMrArray) != 0L) {
+                    instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
+                }
+            },
+            rebindEmissiveDefault = {
+                if (aliveInstance && safeTextureNativeObject(defaultEmissiveArray) != 0L) {
+                    instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
+                }
+            },
+            resetNormalUse = {
+                if (aliveInstance) {
+                    instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            resetMrUse = {
+                if (aliveInstance) {
+                    instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            resetOcclusionUse = {
+                if (aliveInstance) {
+                    instance.setParameter("uOcclusionUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            resetEmissiveUse = {
+                if (aliveInstance) {
+                    instance.setParameter("uEmissiveUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            retireTexture = ::retireTexture,
+        )
         pbrArrayUploader.flushDirtyMipmaps()
     }
 
@@ -1549,7 +1596,14 @@ internal class FilamentTerrainChunkController<T : Any>(
         minStep: Int = TerrainLodPolicy.STEP_FULL,
         maxChunksPerFrame: Int = defaultMaxChunksPerFrame,
     ): TerrainUpdateResult {
-        if (h.patchCount == 0) return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = false)
+        if (h.patchCount == 0) {
+            if (hasBuiltAnyChunk || pendingDirtyCount > 0) {
+                val hadBuiltChunks = hasBuiltAnyChunk
+                reset()
+                return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = hadBuiltChunks)
+            }
+            return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = false)
+        }
 
         val budget = maxChunksPerFrame.coerceAtLeast(1)
         val hasCamera = camX.isFinite() && camY.isFinite()
@@ -1839,7 +1893,22 @@ internal const val TERRAIN_PBR_SLICE_CACHE_MAX_ENTRIES_CONSTRAINED: Int =
     RenderTierPolicy.CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES
 internal const val TERRAIN_PBR_STAGING_MAX_SLAB_BYTES: Int = 1 * 1024 * 1024
 internal const val TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES: Long = 4L * 1024L * 1024L
+internal const val TERRAIN_PBR_STAGING_MAX_SLAB_BYTES_CONSTRAINED: Int =
+    TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED * TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED * 4
+internal const val TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES_CONSTRAINED: Long =
+    TERRAIN_PBR_STAGING_MAX_SLAB_BYTES_CONSTRAINED.toLong() * 4L
 private val TERRAIN_DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+/**
+ * Resolve effective terrain PBR enablement by gating the user PBR setting against the active
+ * adaptive budget's [allowSecondaryMaterialMaps] flag (false under `BudgetTier.CONSERVE`) and
+ * Battery Saver.
+ */
+internal fun resolveTerrainPbrEnabled(
+    pbrMaterialsEnabled: Boolean,
+    allowSecondaryMaterialMaps: Boolean,
+    batterySaverEnabled: Boolean,
+): Boolean = pbrMaterialsEnabled && allowSecondaryMaterialMaps && !batterySaverEnabled
 
 internal fun resolveTerrainPbrArrayDimension(
     deviceTier: DeviceTier,
@@ -1857,11 +1926,27 @@ internal fun resolveTerrainPbrSliceCacheMaxEntries(
     deviceTier: DeviceTier,
 ): Int = RenderTierPolicy.forTier(deviceTier).maxTerrainPbrSliceCacheEntries
 
-internal fun createTerrainPbrStagingPool(): NativeBufferPool = NativeBufferPool(
-    minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
-    maxRetainedSlabBytes = TERRAIN_PBR_STAGING_MAX_SLAB_BYTES,
-    maxTotalRetainedBytes = TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES,
-)
+internal fun resolveTerrainPbrStagingLimits(
+    deviceTier: DeviceTier,
+): Pair<Int, Long> = when (deviceTier) {
+    DeviceTier.CONSTRAINED ->
+        TERRAIN_PBR_STAGING_MAX_SLAB_BYTES_CONSTRAINED to TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES_CONSTRAINED
+
+    DeviceTier.STANDARD,
+    DeviceTier.HIGH_END,
+    -> TERRAIN_PBR_STAGING_MAX_SLAB_BYTES to TERRAIN_PBR_STAGING_MAX_TOTAL_BYTES
+}
+
+internal fun createTerrainPbrStagingPool(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): NativeBufferPool {
+    val (maxSlabBytes, maxTotalBytes) = resolveTerrainPbrStagingLimits(deviceTier)
+    return NativeBufferPool(
+        minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
+        maxRetainedSlabBytes = maxSlabBytes,
+        maxTotalRetainedBytes = maxTotalBytes,
+    )
+}
 
 internal fun resolveTerrainPbrArrayMipPlan(
     dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
@@ -1953,6 +2038,13 @@ internal class TerrainPbrArrayUploader<T : Any>(
     private val mrRgbSlices = arrayOfNulls<ByteArray>(4)
     private val occAlphaSlices = arrayOfNulls<ByteArray>(4)
 
+    val mrRgbSliceCount: Int get() = mrRgbSlices.count { it != null }
+    val occAlphaSliceCount: Int get() = occAlphaSlices.count { it != null }
+
+    fun hasMrRgbSlice(slot: Int): Boolean = slot in 0..3 && mrRgbSlices[slot]?.size == dim * dim * 4
+
+    fun hasOccAlphaSlice(slot: Int): Boolean = slot in 0..3 && occAlphaSlices[slot]?.size == dim * dim * 4
+
     fun updateDimension(newDim: Int) {
         if (newDim == dim) return
         dim = newDim
@@ -1962,8 +2054,64 @@ internal class TerrainPbrArrayUploader<T : Any>(
         occAlphaSlices.fill(null)
     }
 
+    fun updateStagingLimits(deviceTier: DeviceTier) {
+        val (maxSlabBytes, maxTotalBytes) = resolveTerrainPbrStagingLimits(deviceTier)
+        stagingPool.resize(
+            newMaxTotalRetainedBytes = maxTotalBytes,
+            newMaxRetainedSlabBytes = maxSlabBytes,
+        )
+    }
+
+    fun clearCpuSlices() {
+        mrRgbSlices.fill(null)
+        occAlphaSlices.fill(null)
+    }
+
     fun trimStagingPool() {
         stagingPool.clear()
+    }
+
+    /**
+     * Detach selected secondary PBR array textures (`normalArrayTex`, `mrArrayTex`,
+     * `emissiveArrayTex`) while leaving `detailArrayTex` bound and intact.
+     */
+    fun detachSecondaryArrays(
+        detachNormal: Boolean = true,
+        detachMr: Boolean = true,
+        detachEmissive: Boolean = true,
+    ): DetachedTerrainArrays<T> {
+        val detachedNormal = if (detachNormal) {
+            normalArrayTex.also {
+                normalArrayTex = null
+                normalArrayDirty = false
+            }
+        } else {
+            null
+        }
+        val detachedMr = if (detachMr) {
+            mrArrayTex.also {
+                mrArrayTex = null
+                mrArrayDirty = false
+                mrRgbSlices.fill(null)
+                occAlphaSlices.fill(null)
+            }
+        } else {
+            null
+        }
+        val detachedEmissive = if (detachEmissive) {
+            emissiveArrayTex.also {
+                emissiveArrayTex = null
+                emissiveArrayDirty = false
+            }
+        } else {
+            null
+        }
+        return DetachedTerrainArrays(
+            detail = null,
+            normal = detachedNormal,
+            mr = detachedMr,
+            emissive = detachedEmissive,
+        )
     }
 
     fun detachArrays(): DetachedTerrainArrays<T> {
@@ -2263,8 +2411,8 @@ internal class TerrainPbrSliceCache(
     private val clockNanos: () -> Long = System::nanoTime,
     private val initialBackoffNanos: Long = INITIAL_RETRY_BACKOFF_NANOS,
     private val maxBackoffNanos: Long = MAX_RETRY_BACKOFF_NANOS,
-    private val fetchTexture: suspend (TextureFetcher, UUID) -> TextureData? = { fetcher, id ->
-        fetcher.awaitTexture(id)
+    private val fetchTexture: suspend (TextureFetcher, UUID, Int) -> TextureData? = { fetcher, id, targetMaxDimension ->
+        fetcher.awaitTexture(id, targetMaxDimension = targetMaxDimension)
     },
     private val onJobSettled: (UUID) -> Unit = {},
     private val resample: (
@@ -2301,7 +2449,8 @@ internal class TerrainPbrSliceCache(
 
     fun requestOrGet(id: UUID, fetcher: TextureFetcher?): ByteArray? {
         if (fetcher == null) return ready[id]
-        return requestOrGet(id) { fetchTexture(fetcher, it) }
+        val targetDim = dim
+        return requestOrGet(id) { fetchTexture(fetcher, it, targetDim) }
     }
 
     fun requestOrGet(id: UUID, fetch: suspend (UUID) -> TextureData?): ByteArray? {
@@ -2546,6 +2695,78 @@ internal inline fun <T : Any> releaseTerrainPbrArrays(
     }
 }
 
+/**
+ * Detach, rebind to defaults, and retire any secondary PBR array textures (`normalArrayTex`,
+ * `mrArrayTex`, `emissiveArrayTex`) that are no longer needed because [pbrEnabled] is `false` or
+ * all four terrain slots for that channel are cleared. Keeps `detailArrayTex` bound and intact.
+ */
+internal inline fun <T : Any> releaseUnusedSecondaryTerrainPbrArrays(
+    state: TerrainPbrLayerState,
+    uploader: TerrainPbrArrayUploader<T>,
+    pbrEnabled: Boolean,
+    rebindNormalDefault: () -> Unit,
+    rebindMrDefault: () -> Unit,
+    rebindEmissiveDefault: () -> Unit,
+    resetNormalUse: () -> Unit,
+    resetMrUse: () -> Unit,
+    resetOcclusionUse: () -> Unit,
+    resetEmissiveUse: () -> Unit,
+    retireTexture: (T) -> Unit,
+) {
+    val releaseNormal = (!pbrEnabled || state.normalApplied.none { it }) && uploader.normalArrayTex != null
+    val releaseMr = (
+        !pbrEnabled ||
+            (state.mrApplied.none { it } && state.occlusionApplied.none { it })
+        ) && uploader.mrArrayTex != null
+    val releaseEmissive = (!pbrEnabled || state.emissiveApplied.none { it }) && uploader.emissiveArrayTex != null
+    if (!releaseNormal && !releaseMr && !releaseEmissive) return
+
+    val detached = uploader.detachSecondaryArrays(
+        detachNormal = releaseNormal,
+        detachMr = releaseMr,
+        detachEmissive = releaseEmissive,
+    )
+    if (releaseNormal) {
+        for (i in 0..3) {
+            state.normalApplied[i] = false
+        }
+    }
+    if (releaseMr) {
+        for (i in 0..3) {
+            state.mrApplied[i] = false
+            state.occlusionApplied[i] = false
+            state.appliedOcclusionUse[i] = 0f
+        }
+    }
+    if (releaseEmissive) {
+        for (i in 0..3) {
+            state.emissiveApplied[i] = false
+        }
+    }
+    if (detached.normal != null) {
+        rebindNormalDefault()
+    }
+    if (detached.mr != null) {
+        rebindMrDefault()
+    }
+    if (detached.emissive != null) {
+        rebindEmissiveDefault()
+    }
+    if (detached.normal != null) {
+        resetNormalUse()
+    }
+    if (detached.mr != null) {
+        resetMrUse()
+        resetOcclusionUse()
+    }
+    if (detached.emissive != null) {
+        resetEmissiveUse()
+    }
+    detached.normal?.let(retireTexture)
+    detached.mr?.let(retireTexture)
+    detached.emissive?.let(retireTexture)
+}
+
 internal class TerrainPbrLayerState {
     val detailApplied = BooleanArray(4)
     val detailIds = arrayOfNulls<UUID>(4)
@@ -2732,6 +2953,8 @@ internal inline fun reconcileTerrainPbrLayers(
     updateEmissiveTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
     updateEmissiveOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
     pbrEnabled: Boolean = true,
+    hasMrCompanionSlice: (slot: Int) -> Boolean = { true },
+    hasOcclusionCompanionSlice: (slot: Int) -> Boolean = { true },
 ) {
     var detailUseChanged = false
     var normalUseChanged = false
@@ -2932,8 +3155,14 @@ internal inline fun reconcileTerrainPbrLayers(
         }
 
         // Reconcile linear metallic-roughness-AO map slice for layer i.
-        if (reconcileTerrainSlice(i, desiredMrId, state.mrApplied, state.mrIds, resolveMrSlice, uploadMrSlice, onUnbindTexture)) {
+        val mrChanged = reconcileTerrainSlice(i, desiredMrId, state.mrApplied, state.mrIds, resolveMrSlice, uploadMrSlice, onUnbindTexture)
+        if (mrChanged) {
             mrUseChanged = true
+            // If MR just uploaded after a moderate trim cleared occAlphaSlices, invalidate
+            // occlusionApplied so the companion occlusion channel re-fetches and composites cleanly.
+            if (state.mrApplied[i] && state.occlusionApplied[i] && !hasOcclusionCompanionSlice(i)) {
+                state.occlusionApplied[i] = false
+            }
         }
 
         // Reconcile ambient occlusion for layer i:
@@ -2943,7 +3172,14 @@ internal inline fun reconcileTerrainPbrLayers(
             desiredOccId == desiredMrId &&
             desiredOccXform == desiredMrXform
         val separateOccId = if (desiredOccId != null && !isPackedOrm) desiredOccId else null
-        val _ = reconcileTerrainSlice(i, separateOccId, state.occlusionApplied, state.occlusionIds, resolveOcclusionSlice, uploadOcclusionSlice, onUnbindTexture)
+        val occChanged = reconcileTerrainSlice(i, separateOccId, state.occlusionApplied, state.occlusionIds, resolveOcclusionSlice, uploadOcclusionSlice, onUnbindTexture)
+        if (occChanged && state.occlusionApplied[i] && state.mrApplied[i] && !hasMrCompanionSlice(i)) {
+            // Separate occlusion just uploaded after a moderate trim cleared mrRgbSlices; re-fetch
+            // the companion MR channel so RGB is not left overwritten with white.
+            state.mrApplied[i] = false
+            mrUseChanged = true
+            val _ = reconcileTerrainSlice(i, desiredMrId, state.mrApplied, state.mrIds, resolveMrSlice, uploadMrSlice, onUnbindTexture)
+        }
         val desiredOcclusionUse = when {
             desiredOcclusion <= 0f || desiredOccId == null -> 0f
             isPackedOrm && state.mrApplied[i] -> 1f
