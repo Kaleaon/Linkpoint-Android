@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
@@ -357,6 +358,7 @@ class RenderBackendCapabilitiesTest {
         val vk112Status = RenderBackendStatus(
             requestedBackend = RenderEngineBackend.FILAMENT,
             activeBackend = RenderEngineBackend.FILAMENT,
+            activeFilamentApi = FilamentBackendApi.VULKAN,
             detectedGlesMajor = 3,
             detectedGlesMinor = 2,
             vulkanCapability = VulkanCapabilityInfo(
@@ -374,6 +376,25 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2, vk112Cap.pbrMaterialsBadgeKey)
         assertFalse(vk112Cap.effectivePbrMaterialsChecked(rawEnabled = true))
         assertEquals(PbrMaterialsSummaryKey.VULKAN_BELOW_1_2, vk112Cap.pbrMaterialsSummaryKey(rawEnabled = true))
+
+        val vk112FilamentGlesCap = resolveGraphicsControlCapabilities(
+            status = vk112Status.copy(activeFilamentApi = FilamentBackendApi.OPENGL_ES),
+        )
+        assertFalse(vk112FilamentGlesCap.pbrAutoDisabledForVulkan)
+        assertTrue(vk112FilamentGlesCap.pbrMaterialsControlEnabled)
+        assertNull(vk112FilamentGlesCap.pbrMaterialsBadgeKey)
+        assertTrue(vk112FilamentGlesCap.effectivePbrMaterialsChecked(rawEnabled = true))
+
+        val vk112StandaloneGlesCap = resolveGraphicsControlCapabilities(
+            status = vk112Status.copy(
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+            ),
+        )
+        assertFalse(vk112StandaloneGlesCap.pbrAutoDisabledForVulkan)
+        assertTrue(vk112StandaloneGlesCap.pbrMaterialsControlEnabled)
+        assertNull(vk112StandaloneGlesCap.pbrMaterialsBadgeKey)
+        assertTrue(vk112StandaloneGlesCap.effectivePbrMaterialsChecked(rawEnabled = true))
 
         val vk12Status = vk112Status.copy(
             vulkanCapability = vk112Status.vulkanCapability.copy(major = 1, minor = 2, patch = 0),

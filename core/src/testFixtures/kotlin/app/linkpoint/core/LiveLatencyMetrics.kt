@@ -81,38 +81,64 @@ data class LiveLatencyBudgets(
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): LiveLatencyBudgets {
-            fun envLong(key: String, default: Long): Long = env[key]?.trim()?.toLongOrNull()?.takeIf { it > 0L } ?: default
+            fun envLong(vararg keys: String, default: Long): Long {
+                for (key in keys) {
+                    val parsed = env[key]?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+                    if (parsed != null) return parsed
+                }
+                return default
+            }
 
-            fun envFloat(key: String, default: Float): Float = env[key]?.trim()?.toFloatOrNull()?.takeIf { it >= 0f } ?: default
+            fun envFloat(vararg keys: String, default: Float): Float {
+                for (key in keys) {
+                    val parsed = env[key]?.trim()?.toFloatOrNull()?.takeIf { it >= 0f }
+                    if (parsed != null) return parsed
+                }
+                return default
+            }
 
-            fun envDouble(key: String, default: Double): Double = env[key]?.trim()?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: default
+            fun envDouble(vararg keys: String, default: Double): Double {
+                for (key in keys) {
+                    val parsed = env[key]?.trim()?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 }
+                    if (parsed != null) return parsed
+                }
+                return default
+            }
 
-            val modeRaw = env["OPENSIM_BUDGET_MODE"]?.trim()?.lowercase(Locale.ROOT)
+            val modeRaw = (env["OPENSIM_BUDGET_MODE"] ?: env["OPENSIM_LATENCY_BUDGET_MODE"])
+                ?.trim()
+                ?.lowercase(Locale.ROOT)
             val strictFlag = env["OPENSIM_STRICT_BUDGETS"]?.trim()?.lowercase(Locale.ROOT)
             val mode = when {
-                modeRaw == "strict" || strictFlag == "1" || strictFlag == "true" -> BudgetEnforcementMode.STRICT
+                modeRaw in setOf("strict", "fail", "error", "1", "true") || strictFlag in setOf("1", "true") ->
+                    BudgetEnforcementMode.STRICT
+
                 else -> BudgetEnforcementMode.WARN
             }
 
             return LiveLatencyBudgets(
                 enforcementMode = mode,
-                loginMs = envLong("OPENSIM_BUDGET_LOGIN_MS", 15_000L),
-                regionHandshakeMs = envLong("OPENSIM_BUDGET_REGION_HANDSHAKE_MS", 15_000L),
-                terrainCompletionMs = envLong("OPENSIM_BUDGET_TERRAIN_MS", 20_000L),
-                capabilitiesMs = envLong("OPENSIM_BUDGET_CAPABILITIES_MS", 15_000L),
-                objectStreamingMs = envLong("OPENSIM_BUDGET_OBJECT_STREAM_MS", 30_000L),
-                bigObjectStreamingMs = envLong("OPENSIM_BUDGET_BIG_OBJECT_STREAM_MS", 120_000L),
-                primGeometryMs = envLong("OPENSIM_BUDGET_PRIM_GEOMETRY_MS", 15_000L),
-                assetFetchMs = envLong("OPENSIM_BUDGET_ASSET_FETCH_MS", 30_000L),
-                bigAssetFetchMs = envLong("OPENSIM_BUDGET_BIG_ASSET_FETCH_MS", 300_000L),
-                chatEchoMs = envLong("OPENSIM_BUDGET_CHAT_ECHO_MS", 10_000L),
-                inventoryFetchMs = envLong("OPENSIM_BUDGET_INVENTORY_FETCH_MS", 15_000L),
-                localTeleportMs = envLong("OPENSIM_BUDGET_LOCAL_TELEPORT_MS", 15_000L),
-                interRegionTeleportMs = envLong("OPENSIM_BUDGET_INTER_REGION_TELEPORT_MS", 30_000L),
-                borderCrossingMs = envLong("OPENSIM_BUDGET_BORDER_CROSSING_MS", 30_000L),
-                maxPingRttMs = envLong("OPENSIM_BUDGET_PING_RTT_MS", 500L),
-                maxPacketLossRatio = envFloat("OPENSIM_BUDGET_PACKET_LOSS_RATIO", 0.05f),
-                minAssetCompletionRatio = envDouble("OPENSIM_BUDGET_MIN_ASSET_COMPLETION_RATIO", 0.90),
+                loginMs = envLong("OPENSIM_BUDGET_LOGIN_MS", default = 15_000L),
+                regionHandshakeMs = envLong("OPENSIM_BUDGET_REGION_HANDSHAKE_MS", default = 15_000L),
+                terrainCompletionMs = envLong("OPENSIM_BUDGET_TERRAIN_MS", default = 20_000L),
+                capabilitiesMs = envLong("OPENSIM_BUDGET_CAPABILITIES_MS", default = 15_000L),
+                objectStreamingMs = envLong("OPENSIM_BUDGET_OBJECT_STREAM_MS", "OPENSIM_BUDGET_OBJECT_STREAMING_MS", default = 30_000L),
+                bigObjectStreamingMs = envLong("OPENSIM_BUDGET_BIG_OBJECT_STREAM_MS", default = 120_000L),
+                primGeometryMs = envLong("OPENSIM_BUDGET_PRIM_GEOMETRY_MS", default = 15_000L),
+                assetFetchMs = envLong("OPENSIM_BUDGET_ASSET_FETCH_MS", "OPENSIM_BUDGET_ASSET_FETCHES_MS", default = 30_000L),
+                bigAssetFetchMs = envLong("OPENSIM_BUDGET_BIG_ASSET_FETCH_MS", default = 300_000L),
+                chatEchoMs = envLong("OPENSIM_BUDGET_CHAT_ECHO_MS", default = 10_000L),
+                inventoryFetchMs = envLong("OPENSIM_BUDGET_INVENTORY_FETCH_MS", default = 15_000L),
+                localTeleportMs = envLong("OPENSIM_BUDGET_LOCAL_TELEPORT_MS", default = 15_000L),
+                interRegionTeleportMs = envLong("OPENSIM_BUDGET_INTER_REGION_TELEPORT_MS", default = 30_000L),
+                borderCrossingMs = envLong("OPENSIM_BUDGET_BORDER_CROSSING_MS", default = 30_000L),
+                maxPingRttMs = envLong("OPENSIM_BUDGET_PING_RTT_MS", default = 500L),
+                maxPacketLossRatio = envFloat("OPENSIM_BUDGET_PACKET_LOSS_RATIO", default = 0.05f),
+                minAssetCompletionRatio = envDouble(
+                    "OPENSIM_BUDGET_MIN_ASSET_COMPLETION_RATIO",
+                    "OPENSIM_BUDGET_ASSET_COMPLETION_RATE",
+                    default = 0.90,
+                ),
             )
         }
     }
@@ -320,6 +346,8 @@ class LiveLatencyRecorder(
         fun resolveDefaultReportDir(env: Map<String, String> = System.getenv()): File {
             val override = env["OPENSIM_LATENCY_REPORT_DIR"]?.trim()?.takeIf { it.isNotEmpty() }
             if (override != null) return File(override)
+            val sysProp = System.getProperty("linkpoint.liveLatency.reportDir")?.trim()?.takeIf { it.isNotEmpty() }
+            if (sysProp != null) return File(sysProp)
             val fromRepoRoot = File("core")
             return if (fromRepoRoot.isDirectory && File("settings.gradle.kts").isFile) {
                 File("core/build/reports/live-latency")

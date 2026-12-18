@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -163,7 +164,7 @@ fun GesturesScreen(host: ViewerHost) {
                                     val triggerInfo = buildString {
                                         if (triggerLabel.isNotBlank()) append(triggerLabel)
                                         if (g.replaceWith.isNotBlank()) {
-                                            if (isNotEmpty()) append(" → ")
+                                            if (isNotEmpty()) append(" ${LocaleFormatters.directionalArrow()} ")
                                             append(g.replaceWith)
                                         }
                                         if (isNotEmpty()) append(" · ")

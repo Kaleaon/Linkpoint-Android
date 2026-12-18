@@ -2616,4 +2616,254 @@ class AdaptiveOptimizationPipelineTest {
         assertFalse(402L in batchedIds)
         assertFalse(403L in batchedIds)
     }
+
+    @Test
+    fun `balanced and conserve budgets cap uncached static candidate preparations while preserving cached reuse and deferred retention`() {
+        val balancedGov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 6)
+        val balancedBudget = balancedGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(BudgetTier.BALANCED, balancedBudget.tier)
+        assertEquals(14, balancedBudget.maxCreatePerSync)
+
+        val conserveGov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 6)
+        val conserveBudget = conserveGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(BudgetTier.CONSERVE, conserveBudget.tier)
+        assertEquals(8, conserveBudget.maxCreatePerSync)
+
+        fun verifyCandidatePrepCap(maxCreatePerSync: Int, totalObjects: Int) {
+            val cache = PreparedStaticCandidateCache<Int>()
+            val existingDrawn = hashSetOf(totalObjects.toLong() - 1L)
+            val existingPooled = hashSetOf(totalObjects.toLong())
+            val fingerprints = Array(totalObjects) { idx ->
+                StaticCandidateInputFingerprint(
+                    sig = 50_000 + idx,
+                    meshLod = "high",
+                    castShadows = true,
+                    targetDim = 512,
+                    allowSecondaryMaps = true,
+                    secondaryTargetMaxDimension = 256,
+                    allowLitBlend = true,
+                    allowTwoPassBlend = true,
+                    pbrMaterialVersion = 1L,
+                    legacyMaterialVersion = 1L,
+                )
+            }
+
+            // Pre-populate the deferred visible pooled candidate with a dirty cache entry to verify
+            // pruneNotIn(visibleStaticCandidateIds) does not evict deferred visible candidates.
+            val deferredPooledId = totalObjects.toLong()
+            val dirtyTex = UUID(99L, deferredPooledId)
+            cache.put(
+                localId = deferredPooledId,
+                value = -1,
+                fingerprint = fingerprints[totalObjects - 1],
+                referencedTextures = setOf(dirtyTex),
+                hasPreviewMip = false,
+                hasUnresolvedPbrMaterial = false,
+                hasUnresolvedLegacyMaterial = false,
+            )
+            assertEquals(1, cache.markDirtyForTextures(setOf(dirtyTex)))
+
+            fun runSyncPass(): Triple<Int, Int, Boolean> {
+                var created = 0
+                var reused = 0
+                var forceSync = false
+                val visibleIds = HashSet<Long>()
+                val deferredIds = HashSet<Long>()
+                val keepDrawn = HashSet<Long>()
+                val deferredPooled = HashSet<Long>()
+
+                for (i in 0 until totalObjects) {
+                    val id = i.toLong() + 1L
+                    visibleIds += id
+                    val cached = cache.getIfValid(id, fingerprints[i])
+                    when (
+                        StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
+                            hasValidCachedCandidate = cached != null,
+                            created = created,
+                            maxCreatePerSync = maxCreatePerSync,
+                        )
+                    ) {
+                        StaticCandidatePrepDecision.REUSE_CACHED -> {
+                            reused++
+                        }
+
+                        StaticCandidatePrepDecision.DEFER_OVER_BUDGET -> {
+                            forceSync = true
+                            deferredIds += id
+                            if (id in existingDrawn) {
+                                keepDrawn += id
+                            } else if (id in existingPooled) {
+                                deferredPooled += id
+                            }
+                        }
+
+                        StaticCandidatePrepDecision.PREPARE_UNCACHED -> {
+                            cache.put(
+                                localId = id,
+                                value = i,
+                                fingerprint = fingerprints[i],
+                                referencedTextures = emptySet(),
+                                hasPreviewMip = false,
+                                hasUnresolvedPbrMaterial = false,
+                                hasUnresolvedLegacyMaterial = false,
+                            )
+                            created++
+                        }
+                    }
+                }
+                val pruned = cache.pruneNotIn(visibleIds)
+                assertEquals("Deferred visible candidates must not be pruned", 0, pruned)
+                val deferredDrawnId = totalObjects.toLong() - 1L
+                if (deferredDrawnId in deferredIds) {
+                    assertTrue("Deferred drawn candidate must be retained in keep", deferredDrawnId in keepDrawn)
+                }
+                if (deferredPooledId in deferredIds) {
+                    assertTrue("Deferred pooled candidate must be retained", deferredPooledId in deferredPooled)
+                }
+                return Triple(created, reused, forceSync)
+            }
+
+            // Frame 1: prepares exactly maxCreatePerSync uncached candidates and requests follow-up sync.
+            val (created1, reused1, forceSync1) = runSyncPass()
+            assertEquals(maxCreatePerSync, created1)
+            assertEquals(0, reused1)
+            assertTrue(forceSync1)
+
+            // Frame 2: reuses the first maxCreatePerSync cached candidates for free and prepares the next slice.
+            val (created2, reused2, forceSync2) = runSyncPass()
+            assertEquals(maxCreatePerSync, reused2)
+            assertEquals(minOf(maxCreatePerSync, totalObjects - maxCreatePerSync), created2)
+            assertEquals(totalObjects > maxCreatePerSync * 2, forceSync2)
+
+            // Drain remaining frames until steady state; no frame may exceed maxCreatePerSync.
+            var remainingForceSync = forceSync2
+            var safety = 0
+            while (remainingForceSync && safety < 20) {
+                val (createdN, _, forceSyncN) = runSyncPass()
+                assertTrue("Uncached preparations must never exceed maxCreatePerSync", createdN <= maxCreatePerSync)
+                remainingForceSync = forceSyncN
+                safety++
+            }
+            assertFalse("All candidates must converge within bounded sync passes", remainingForceSync)
+
+            // Steady state: all candidates reuse cache with 0 creations and no follow-up sync.
+            val (createdSteady, reusedSteady, forceSyncSteady) = runSyncPass()
+            assertEquals(0, createdSteady)
+            assertEquals(totalObjects, reusedSteady)
+            assertFalse(forceSyncSteady)
+        }
+
+        verifyCandidatePrepCap(maxCreatePerSync = balancedBudget.maxCreatePerSync, totalObjects = 32)
+        verifyCandidatePrepCap(maxCreatePerSync = conserveBudget.maxCreatePerSync, totalObjects = 25)
+    }
+
+    @Test
+    fun `static batch sync respects remaining balanced and conserve budgets, preserves reusable batches, and retains deferred batches safely`() {
+        val balancedBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(14, balancedBudget.maxCreatePerSync)
+
+        val conserveBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(8, conserveBudget.maxCreatePerSync)
+
+        fun simulateBatchSync(
+            reusableFlags: List<Boolean>,
+            alreadyCreatedInSync: Int,
+            maxCreatePerSync: Int,
+        ): Pair<StaticInstanceBatchSyncResult, Int> {
+            val remainingBudget = (maxCreatePerSync - alreadyCreatedInSync).coerceAtLeast(0)
+            var createdOrRebuilt = 0
+            var reused = 0
+            var deferred = false
+            for (canReuse in reusableFlags) {
+                when (
+                    StaticInstancingPolicy.resolveStaticBatchSyncDecision(
+                        canReuseExisting = canReuse,
+                        createdOrRebuilt = createdOrRebuilt,
+                        maxBatchCreations = remainingBudget,
+                    )
+                ) {
+                    StaticBatchSyncDecision.REUSE_UNCHANGED -> reused++
+                    StaticBatchSyncDecision.BUILD_OR_REBUILD -> createdOrRebuilt++
+                    StaticBatchSyncDecision.DEFER_OVER_BUDGET -> deferred = true
+                }
+            }
+            return StaticInstanceBatchSyncResult(createdOrRebuilt = createdOrRebuilt, deferred = deferred) to reused
+        }
+
+        // BALANCED (14): 6 creations already spent on uncached prep -> 8 remaining for batch rebuilds.
+        // 3 reusable batches spend 0 budget; out of 12 dirty/new batches, 8 build and 4 defer.
+        val balancedFlags = List(3) { true } + List(12) { false }
+        val (balancedResult, balancedReused) = simulateBatchSync(
+            reusableFlags = balancedFlags,
+            alreadyCreatedInSync = 6,
+            maxCreatePerSync = balancedBudget.maxCreatePerSync,
+        )
+        assertEquals(3, balancedReused)
+        assertEquals(8, balancedResult.createdOrRebuilt)
+        assertTrue(balancedResult.deferred)
+
+        // CONSERVE (8): 8 creations already spent -> 0 remaining for batch rebuilds.
+        // Reusable batches still stay active; all dirty/new batches defer with forceSync.
+        val conserveFlags = List(4) { true } + List(5) { false }
+        val (conserveExhausted, conserveReused) = simulateBatchSync(
+            reusableFlags = conserveFlags,
+            alreadyCreatedInSync = 8,
+            maxCreatePerSync = conserveBudget.maxCreatePerSync,
+        )
+        assertEquals(4, conserveReused)
+        assertEquals(0, conserveExhausted.createdOrRebuilt)
+        assertTrue(conserveExhausted.deferred)
+
+        // Follow-up CONSERVE sync with 0 uncached candidate creations builds all 5 deferred batches without deferring.
+        val (conserveFollowUp, conserveFollowUpReused) = simulateBatchSync(
+            reusableFlags = conserveFlags,
+            alreadyCreatedInSync = 0,
+            maxCreatePerSync = conserveBudget.maxCreatePerSync,
+        )
+        assertEquals(4, conserveFollowUpReused)
+        assertEquals(5, conserveFollowUp.createdOrRebuilt)
+        assertFalse(conserveFollowUp.deferred)
+
+        // Deferred pooled batch retention keeps inactive batches whose members were deferred
+        // and rejects retention if any member is already active in another batch (avoiding double-draw).
+        assertTrue(
+            StaticInstancingPolicy.shouldRetainInactiveBatchForDeferredMembers(
+                batchMemberIds = longArrayOf(10L, 11L, 12L),
+                deferredMemberIds = setOf(11L),
+                activeMemberIds = setOf(20L, 21L),
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.shouldRetainInactiveBatchForDeferredMembers(
+                batchMemberIds = longArrayOf(10L, 11L, 12L),
+                deferredMemberIds = setOf(11L),
+                activeMemberIds = setOf(10L, 21L),
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.shouldRetainInactiveBatchForDeferredMembers(
+                batchMemberIds = longArrayOf(10L, 11L, 12L),
+                deferredMemberIds = emptySet(),
+                activeMemberIds = emptySet(),
+            ),
+        )
+    }
 }
