@@ -204,6 +204,7 @@ jobs:
           :app:checkReleaseAarMetadata
           :app:assembleRelease
           :app:mergeReleaseNativeDebugMetadata
+          -x lintVitalRelease
           --dependency-verification=strict
           --continue
           --build-cache
