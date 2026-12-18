@@ -306,6 +306,13 @@
     <string name="visual_lens_translation_same_language">Bereits in deiner Zielsprache.</string>
     <string name="visual_lens_translation_unavailable">Keine übersetzbare Sprache erkannt.</string>
     <string name="visual_lens_try_viewport_crop">Viewport-Ausschnitt testen</string>
+    <string name="world_a11y_distance_meters">%1$s Meter</string>
+    <string name="world_a11y_object_fallback">Objekt #%1$d</string>
+    <string name="world_a11y_resident_fallback">Bewohner #%1$d</string>
+    <string name="world_a11y_role_interactive_object">Interaktives Objekt</string>
+    <string name="world_a11y_role_object">Objekt</string>
+    <string name="world_a11y_role_resident">Bewohner</string>
+    <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
     <string name="world_action_build_chip">Bauen</string>
@@ -324,9 +331,13 @@
     <string name="world_action_section_name_description">Objektname &amp; Beschreibung</string>
     <string name="world_action_section_render_override">Avatar-Darstellung überschreiben</string>
     <string name="world_action_sheet_blocked_by_rlva">Durch RLVa blockiert</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
+    <string name="world_action_sheet_hit_face_uv_st">Fläche %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">Besitzer: %1$s · %2$s m · Fläche %3$d</string>
     <string name="world_action_sheet_object_subtitle_for_sale">Besitzer: %1$s · %2$s m · Fläche %3$d · Zu verkaufen L$%4$d (%5$s)</string>
     <string name="world_action_sheet_resident_distance">Bewohner · %1$s m</string>
+    <string name="world_action_sheet_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$s)</string>
+    <string name="world_action_sheet_touch_blocked_rlva_max">Berühren durch RLVa blockiert (max. %1$s)</string>
     <string name="world_action_sit_blocked_rlva">Sitzen durch RLVa blockiert</string>
     <string name="world_action_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$.1f m)</string>
     <string name="world_action_stand_blocked_rlva">Aufstehen durch RLVa blockiert</string>
@@ -337,7 +348,6 @@
     <string name="world_action_status_return_sent">Rückgabe-Anfrage gesendet</string>
     <string name="world_action_status_take_copy_sent">Kopie-nehmen-Anfrage gesendet</string>
     <string name="world_action_status_take_sent">Nehmen-Anfrage gesendet</string>
-    <string name="world_action_status_touch_blocked_rlva">Berühren durch RLVa blockiert (max. %1$.1f m)</string>
     <string name="world_action_status_touched_face">Fläche %1$d berührt</string>
     <string name="world_action_status_touched_object">%1$s berührt</string>
     <string name="world_action_status_tp_offer_sent">Teleport-Angebot gesendet</string>
@@ -531,6 +541,14 @@
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
+    <string name="world_avatar_health_complexity_detach">Ablegen</string>
+    <string name="world_avatar_health_complexity_empty">Keine getragenen Körperanhänge erkannt.</string>
+    <string name="world_avatar_health_complexity_entry_metrics">ARC %1$s · %2$s Dreiecke</string>
+    <string name="world_avatar_health_complexity_entry_point_metrics">%1$s · ARC %2$s · %3$s Dreiecke</string>
+    <string name="world_avatar_health_complexity_show_all">Alle anzeigen (%1$d)</string>
+    <string name="world_avatar_health_complexity_show_less">Top 5 anzeigen</string>
+    <string name="world_avatar_health_complexity_title">Avatar-Komplexität</string>
+    <string name="world_avatar_health_complexity_unavailable">Die Avatar-Komplexität ist erst verfügbar, wenn die Regionsszene geladen ist.</string>
     <string name="world_avatar_health_experiences_subtitle">Erlaubte Erlebnisse prüfen oder widerrufen, die deinen Avatar animieren oder teleportieren</string>
     <string name="world_avatar_health_experiences_title">Erlebnisse verwalten</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes-on-Mesh-Ebenen und klassische Kleidung neu backen</string>
@@ -1607,6 +1625,10 @@
     <string name="world_phototools_three_way_color_grading">3-Wege-Farbkorrektur</string>
     <string name="world_phototools_tint">Farbton</string>
     <string name="world_phototools_tone">Ton: %1$s</string>
+    <string name="world_phototools_unit_candela">%1$s cd</string>
+    <string name="world_phototools_unit_ev">%1$s EV</string>
+    <string name="world_phototools_unit_fstop">f/%1$s</string>
+    <string name="world_phototools_unit_kelvin">%1$s K</string>
     <string name="world_phototools_vignette_feather">Weichheit</string>
     <string name="world_phototools_vignette_midpoint">Mittelpunkt</string>
     <string name="world_phototools_vignette_roundness">Rundung</string>
@@ -1701,6 +1723,7 @@
     <string name="world_poser_capture_camera_hint">Erfasse den ganzen Körper oder Oberkörper im Bild und tippe dann auf Bild aufnehmen.</string>
     <string name="world_poser_capture_camera_live">Live-Kamera</string>
     <string name="world_poser_capture_camera_unavailable">Kamerahardware ist auf diesem Gerät nicht verfügbar. Wähle stattdessen ein Foto.</string>
+    <string name="world_poser_capture_detection_failed">Posenerkennung fehlgeschlagen. Versuche besseres Licht oder richte die Kamera neu aus.</string>
     <string name="world_poser_capture_dialog_subtitle">Die gesamte Posenerkennung läuft ausschließlich auf dem Gerät. Kamerabilder und Orientierungspunkte werden niemals über das Netzwerk gesendet.</string>
     <string name="world_poser_capture_dialog_title">Pose erfassen</string>
     <string name="world_poser_capture_face_hint">Zentriere dein Gesicht bei gutem Licht, halte den Ausdruck und tippe auf Frame aufnehmen.</string>
@@ -1756,12 +1779,22 @@
     <string name="world_poser_publish_confirm_action">Bestätigen &amp; hochladen (%1$s)</string>
     <string name="world_poser_publish_confirm_body">\"%1$s\" für %2$s in deinen Inventarordner Animationen hochladen?</string>
     <string name="world_poser_publish_confirm_title">Gebühr für Animations-Upload bestätigen</string>
+    <string name="world_poser_publish_default_name">Eigene Pose</string>
     <string name="world_poser_publish_dialog_title">Posen-Animation veröffentlichen</string>
     <string name="world_poser_publish_ease_in_label">Einblenden (s)</string>
     <string name="world_poser_publish_ease_out_label">Ausblenden (s)</string>
     <string name="world_poser_publish_emote_label">Klassischer Emote-Fallback (Optional)</string>
     <string name="world_poser_publish_emote_none">Keine</string>
+    <string name="world_poser_publish_error_compile">.anim-Nutzdaten konnten nicht kompiliert werden.</string>
+    <string name="world_poser_publish_error_quote">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden.</string>
+    <string name="world_poser_publish_error_upload">Hochladen der Animation fehlgeschlagen.</string>
+    <string name="world_poser_publish_hand_pose_fist">Faust</string>
     <string name="world_poser_publish_hand_pose_label">Handpose</string>
+    <string name="world_poser_publish_hand_pose_open_palm">Offene Handfläche</string>
+    <string name="world_poser_publish_hand_pose_peace">Peace</string>
+    <string name="world_poser_publish_hand_pose_point">Zeigen</string>
+    <string name="world_poser_publish_hand_pose_relaxed">Entspannt</string>
+    <string name="world_poser_publish_hand_pose_spread">Gespreizt</string>
     <string name="world_poser_publish_loop_summary">Hält die statische Pose in der Welt dauerhaft aktiv.</string>
     <string name="world_poser_publish_loop_title">Statische Pose wiederholen</string>
     <string name="world_poser_publish_looping">Schleife</string>
@@ -2102,6 +2135,7 @@
     <string name="world_tp_history_clear_search_cd">Teleport-Suche löschen</string>
     <string name="world_tp_history_close_recent_cd">Letzten Teleport-Verlauf schließen</string>
     <string name="world_tp_history_teleport_to_cd">Teleportieren nach %1$s</string>
+    <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_upload_convert_z_up_summary">Dreht Collada-Z-Up-Koordinaten in den rechtshändigen glTF-2.0-Y-Up-Raum</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up konvertieren</string>
     <string name="world_upload_loop_animation_summary">Wiederholt die Wiedergabe fortlaufend von Anfang bis Ende</string>
@@ -2193,7 +2227,11 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Tippen: Gehen · Halten: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatare: %1$s · Att: %2$s · GPU-Skin: %3$s · Gelee: %4$s</string>
+    <string name="world_world_performance_draw_calls_ktris">Draw: %1$s Aufrufe · %2$s KTris</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
+    <string name="world_world_performance_phases_sync_skin_ui_swap">Phasen: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Warteschlange: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">Szene: %1$s/%2$s gezeichnet (%3$s gekeult) · %4$s Lichter · %5$s Wasser</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Synchr.: %3$s · CSM=%4$s · IBL=%5$s</string>

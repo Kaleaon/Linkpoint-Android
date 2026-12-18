@@ -412,6 +412,19 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * Exposes expanded/collapsed `stateDescription` for expandable triggers such as accordion rows,
+     * panel collapse buttons, and popup menu triggers (WCAG 2.2 SC 4.1.2, Techniques G10 & G135,
+     * avoiding Failure F15).
+     */
+    fun buildExpandableStateSemantics(
+        expanded: Boolean,
+        expandedStateLabel: String = "Expanded",
+        collapsedStateLabel: String = "Collapsed",
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+    }
+
+    /**
      * Exposes overlay pane announcement and focus traversal grouping (`paneTitle` +
      * `isTraversalGroup = true`) for modal drawers and sheets (WCAG 2.2 SC 2.4.3, 4.1.2).
      */
@@ -1445,6 +1458,25 @@ fun Modifier.accessibleOverlayPane(
     title: String,
 ): Modifier = semantics(
     properties = AccessibleControlsDefaults.buildOverlayPaneSemantics(title),
+)
+
+/**
+ * Exposes expanded/collapsed `stateDescription` semantics on an expandable trigger such as an
+ * accordion row, panel collapse button, or popup menu trigger (WCAG 2.2 SC 4.1.2, Techniques
+ * G10 & G135, avoiding Failure F15).
+ */
+fun Modifier.linkpointExpandableState(
+    expanded: Boolean,
+    expandedStateLabel: String = "Expanded",
+    collapsedStateLabel: String = "Collapsed",
+    mergeDescendants: Boolean = false,
+): Modifier = semantics(
+    mergeDescendants = mergeDescendants,
+    properties = AccessibleControlsDefaults.buildExpandableStateSemantics(
+        expanded = expanded,
+        expandedStateLabel = expandedStateLabel,
+        collapsedStateLabel = collapsedStateLabel,
+    ),
 )
 
 /**

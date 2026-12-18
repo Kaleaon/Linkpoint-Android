@@ -1047,6 +1047,10 @@
     <string name="social_rlva_audit_panel_title">Statut et audit RLVa</string>
     <string name="social_rlva_disable">Désactiver RLVa</string>
     <string name="social_rlva_emergency_clear_all">Urgence : lever toutes les restrictions</string>
+    <string name="social_rlva_guard_cam_max">Caméra ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_min">Caméra ≥ %1$s</string>
+    <string name="social_rlva_guard_sit_max">S\'asseoir ≤ %1$s</string>
+    <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
     <string name="social_rlva_restriction_active_subtitle">Restriction RLVa active</string>
     <string name="social_script_perm_deny_cd">Refuser %1$s pour %2$s (Propriétaire : %3$s)</string>
     <string name="social_script_perm_grant_cd">Accorder %1$s à %2$s (Propriétaire : %3$s)</string>

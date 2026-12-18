@@ -1640,12 +1640,14 @@ class GlesEngineTest {
                         "$q vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, waterHeight));" in fs,
                 )
                 assertTrue(
-                    "$label must clamp ray-plane and extinction denominators like Filament pbr_water_fog.glsl",
+                    "$label must clamp ray-plane denominator and preserve signed extinction t2 with near-zero guard like Filament pbr_water_fog.glsl",
                     "min(view.z, -1e-6)" in fs &&
-                        "max(kd + ks * es, 1e-4)" in fs &&
+                        "float t2 = kd + ks * es;" in fs &&
+                        "float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;" in fs &&
                         "pow(0.98, l * kd)" in fs &&
-                        "pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7)" in fs,
+                        "pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7)" in fs,
                 )
+                assertFalse("$label must not clamp signed extinction t2 to positive 1e-4", "max(kd + ks * es, 1e-4)" in fs)
                 assertTrue(
                     "$label must apply water fog to submerged fragments and sky fog only when camera is above water",
                     "if (vWorldPos.z <= uWaterHeight)" in fs &&

@@ -88,7 +88,7 @@ fun GesturesScreen(host: ViewerHost) {
     }
 
     ResponsiveScreenContainer(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize(),
         maxWidth = 720.dp,
     ) {
         ThemedToolPanel(
