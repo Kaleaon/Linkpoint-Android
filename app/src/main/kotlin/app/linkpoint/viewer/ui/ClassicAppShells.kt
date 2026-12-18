@@ -194,15 +194,13 @@ internal fun WinampClassicShell(
                 }
             },
             bottomBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surfaceContainerHigh)
-                        .shadow(chromeElevation, RectangleShape)
-                        .bevel3DFrame(sunken = false, doubleBevel = false)
-                        .safeBottomBarPadding()
-                        .testTag("shell_winamp_dock"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surfaceContainerHigh,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
+                    modifier = Modifier.testTag("shell_winamp_dock"),
                 ) {
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
@@ -392,84 +390,88 @@ internal fun Win95ClassicShell(
                         .background(cs.surface)
                         .bevel3DFrame(sunken = false, doubleBevel = false),
                 ) {
-                    // Iconic Win95 vibrant titlebar
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(3.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
-                                ),
-                            )
-                            .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .heightIn(min = packGeometry.toolbarHeightDp.dp),
                     ) {
-                        Box(
+                        // Iconic Win95 vibrant titlebar
+                        Row(
                             modifier = Modifier
-                                .size(18.dp)
-                                .background(cs.surface)
-                                .bevel3DFrame(sunken = false, doubleBevel = false),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(3.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
+                                    ),
+                                )
+                                .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(
-                                imageVector = state.selectedDestination.icon,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            ShellTitleHeading(
-                                text = stringResource(R.string.shell_classic_app_linkpoint, state.title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = cs.onPrimary,
-                            )
-                            if (state.subtitle.isNotBlank()) {
-                                Text(
-                                    text = state.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onPrimary.copy(alpha = 0.85f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .background(cs.surface)
+                                    .bevel3DFrame(sunken = false, doubleBevel = false),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = state.selectedDestination.icon,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(12.dp),
                                 )
                             }
+                            Column(Modifier.weight(1f)) {
+                                ShellTitleHeading(
+                                    text = stringResource(R.string.shell_classic_app_linkpoint, state.title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onPrimary,
+                                )
+                                if (state.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = state.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onPrimary.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
-                    }
-                    // Classic beveled tool/action bar strip directly beneath titlebar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(cs.surface)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shell_classic_app_file_view_world_help),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HeaderActionIcons(state)
+                        // Classic beveled tool/action bar strip directly beneath titlebar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.surface)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_classic_app_file_view_world_help),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            HeaderActionIcons(state)
+                        }
                     }
                 }
             },
             bottomBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dockBarHeight)
-                        .background(cs.surface)
-                        .shadow(chromeElevation, RectangleShape)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                        .bevel3DFrame(sunken = false, doubleBevel = false)
-                        .safeBottomBarPadding()
-                        .testTag("shell_win95_taskbar"),
+                ShellBottomBarContainer(
+                    minHeight = dockBarHeight,
+                    color = cs.surface,
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
+                    modifier = Modifier.testTag("shell_win95_taskbar"),
                 ) {
                     if (chromeRuleWidth > 0.dp) {
                         HorizontalDivider(thickness = chromeRuleWidth, color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -851,7 +853,6 @@ internal fun PspXmbShell(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     modifier = Modifier
                         .fillMaxHeight()
-                        .shadow(chromeElevation, RectangleShape)
                         .testTag("shell_psp_xmb_rail"),
                     contentPadding = PaddingValues(
                         vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
@@ -929,14 +930,13 @@ internal fun PspXmbShell(
                     }
                 },
                 bottomBar = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .background(cs.surfaceContainerLow)
-                            .then(if (chromeBorder != null) Modifier.border(chromeBorder, RectangleShape) else Modifier)
-                            .safeBottomBarPadding()
-                            .testTag("shell_psp_xmb_crossbar"),
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surfaceContainerLow,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
                     ) {
                         HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.30f))
                         AdaptiveCompactNavBar(

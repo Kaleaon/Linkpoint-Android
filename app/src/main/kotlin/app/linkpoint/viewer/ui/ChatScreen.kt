@@ -179,6 +179,12 @@ fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
     val conferenceTarget by host.conferenceTarget.collectAsState()
@@ -250,8 +256,22 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
 
-    LaunchedEffect(chat, mutedIds) {
-        if (coalescer.ingest(chat, mutedIds)) {
+    LaunchedEffect(chat, mutedIds, hideNearbyNames, hiddenSenderFallback) {
+        val announceSender: (ChatEntry) -> String = { entry ->
+            if (entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM) {
+                NearbyChatNamePolicy.displaySender(
+                    name = entry.fromName,
+                    senderId = entry.fromId,
+                    selfId = host.session.selfId,
+                    isObject = entry.kind == ChatKind.OBJECT_IM,
+                    canShowNames = !hideNearbyNames,
+                    localizedFallback = hiddenSenderFallback,
+                )
+            } else {
+                entry.fromName.ifBlank { "Unknown" }
+            }
+        }
+        if (coalescer.ingest(chat, mutedIds, senderDisplay = announceSender)) {
             val now = System.currentTimeMillis()
             val immediate = coalescer.flush(now)
             if (immediate != null) {
@@ -744,6 +764,12 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
@@ -835,7 +861,15 @@ private fun LocalChat(
                     .testTag("local_chat_slash_error"),
             )
         }
-        val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
+        val transcriptMessages = remember(lines, hideNearbyNames, hiddenSenderFallback) {
+            lines.map {
+                it.toTranscriptMessage(
+                    hideNames = hideNearbyNames,
+                    localizedFallback = hiddenSenderFallback,
+                    selfId = host.session.selfId,
+                )
+            }
+        }
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = "Nothing yet.",
@@ -865,7 +899,7 @@ private fun LocalChat(
             onViewLandmarkOnMap = host::openLocationOnMap,
             onSaveLandmark = host::saveLandmarkDestination,
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-            resolveAgentName = { host.session.knownName(it) },
+            resolveAgentName = { if (hideNearbyNames) null else host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
             onOpenFullLog = onOpenFullLog,
@@ -3828,16 +3862,33 @@ internal data class TranscriptMessage(
     val isObject: Boolean,
     val isHistorical: Boolean,
     val isSystem: Boolean = false,
+    val namesHidden: Boolean = false,
 )
 
-internal fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
-    val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(this)
+internal fun ChatEntry.toTranscriptMessage(
+    hideNames: Boolean = false,
+    localizedFallback: String = "Resident",
+    selfId: UUID? = null,
+): TranscriptMessage {
     val sanitizedSenderId =
         if (kind == ChatKind.SYSTEM) {
             null
         } else {
             fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
         }
+    val isObject = kind == ChatKind.OBJECT_IM
+    val displaySender = NearbyChatNamePolicy.displaySender(
+        name = fromName,
+        senderId = sanitizedSenderId,
+        selfId = selfId,
+        isObject = isObject,
+        canShowNames = !hideNames || kind == ChatKind.SYSTEM,
+        localizedFallback = localizedFallback,
+    )
+    val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+        fromName = displaySender,
+        outgoing = outgoing,
+    )
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
@@ -3845,10 +3896,12 @@ internal fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
         senderHeader = senderHeader,
         bodyText = AccessibleControlsDefaults.formatChatBodyText(this),
         senderId = sanitizedSenderId,
-        actionSenderName = fromName.ifBlank { senderHeader },
-        isObject = kind == ChatKind.OBJECT_IM,
+        actionSenderName = displaySender,
+        isObject = isObject,
         isHistorical = isHistorical,
         isSystem = kind == ChatKind.SYSTEM,
+        namesHidden = hideNames && kind != ChatKind.SYSTEM && !isObject &&
+            sanitizedSenderId != selfId,
     )
 }
 
@@ -4094,7 +4147,11 @@ internal fun TranscriptList(
                 } else {
                     null
                 }
-                val effectiveSenderHeader = senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
+                val effectiveSenderHeader = if (msg.namesHidden) {
+                    msg.senderHeader
+                } else {
+                    senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
+                }
                 val senderColor = when {
                     !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
                         rememberContrastSafeContactColor(
